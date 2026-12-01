@@ -1,0 +1,882 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.labor_force_by_nativity
+name: labor_force_by_nativity
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'Labor-force status of the population 16 years and over by nativity and citizenship from the
+    American Community Survey 5-year estimates (subject table S0501, Selected Characteristics of the Native
+    and Foreign-Born Populations - the EMPLOYMENT STATUS rows), for Georgia and the 20 to 24 counties
+    the Census publishes it for, vintages 2020-2024: the population 16+ (a count) and its labor-force
+    participation (the headline metric), civilian labor force, employed, unemployed, Armed Forces and
+    not-in-labor-force shares plus the unemployment rate (a share of the civilian labor force), for the
+    total, native, foreign-born, naturalized-citizen and noncitizen populations, each with its 90 percent
+    margin of error.'
+  usage: Star-schema fact table at state and county grain, one row per year x geography x citizenship_status.
+    Join the counties dimension on county_fips (NULL on the state row); district_code and tract_geoid
+    are always NULL. Only the 20 to 24 counties the Census publishes appear - filter citizenship_status
+    to one value and never sum across it. Read directly with DuckDB over Parquet.
+  limitations: 'County coverage is PARTIAL: the Census publishes S0501 for only 20 to 24 of Georgia''s
+    159 counties per vintage (22 in 2020, 20 in 2021, 23 in 2022, 24 in 2023, 24 in 2024) - the counties
+    above a FOREIGN-BORN population threshold, not a total-population cut (2024 vintage: Bibb County,
+    roughly 157,000 people, is unpublished; Barrow, roughly 90,000, is published) - and the published
+    set shifts by vintage as counties cross it. Unpublished counties are absent from this table (not NULL,
+    not zero, not imputed), so summing county rows never reproduces the state; the state row is always
+    published; no school-district or tract geography is served at all. Statewide figures are complete;
+    county figures cover metro Atlanta and the larger immigrant-receiving counties only. citizenship_status
+    is a hierarchy, not a partition: all = native + foreign_born and foreign_born = naturalized + noncitizen,
+    so never sum across it; the ACS asks citizenship, not legal status, so noncitizen covers lawful permanent
+    residents, temporary visa holders, humanitarian migrants, and unauthorized migrants alike. num_population_16_plus
+    is a count of persons; every other metric is a share published to one decimal percent and served as
+    a proportion (three decimals). Do not multiply a share by the count to rebuild a headcount - the rounding
+    makes such counts and their margins false precision - and note that unemployment_rate is a share of
+    the CIVILIAN LABOR FORCE while pct_unemployed is a share of everyone 16 and over. ACS 5-year period
+    estimates: the year column is the vintage END year and each estimate pools five years of survey responses
+    (2024 = 2020-2024). Consecutive vintages share about 80% of their sample, so the series is heavily
+    smoothed - never difference overlapping vintages as if they were annual change. Estimates are survey-based
+    and carry 90% margins of error (the *_moe columns, in the same unit as their estimate); county margins
+    on the citizenship subgroups reach 10 to 12 percentage points. State and county rows serve vintages
+    2020-2024 only: the state row has NULL county_fips, county rows carry county_fips, and district_code
+    and tract_geoid are NULL on every row.'
+tags:
+- census
+- u.s. census bureau, american community survey 5-year estimates
+- labor_force_by_nativity
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/labor_force_by_nativity/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/labor_force_by_nativity/**/*.parquet
+  format: parquet
+schema:
+- name: labor_force_by_nativity
+  logicalType: object
+  physicalType: parquet
+  physicalName: labor_force_by_nativity
+  description: labor_force_by_nativity fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid, citizenship_status
+    (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: acs
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+    - citizenship_status
+  - property: key_metric
+    value: labor_force_participation_rate
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/labor_force_by_nativity/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM labor_force_by_nativity WHERE year = 2024 LIMIT 100
+    - description: Filter by citizenship_status = foreign_born
+      query: SELECT * FROM labor_force_by_nativity WHERE citizenship_status = 'foreign_born' AND year
+        = 2024 LIMIT 100
+  - property: non_additive
+    value:
+    - column: citizenship_status
+      reason: 'citizenship_status is a hierarchy, not a partition: foreign_born is naturalized plus noncitizen,
+        and all is native plus foreign_born, so adding its values counts the foreign-born twice.'
+  - property: search_aliases
+    value:
+      en:
+      - labor force participation
+      - workforce participation
+      - employment rate
+      - immigrant workers
+      - immigrant unemployment
+      - foreign-born workers
+      - not in labor force
+      - jobs
+      - immigrants
+      es:
+      - participación laboral
+      - tasa de participación
+      - fuerza laboral
+      - trabajadores inmigrantes
+      - desempleo de inmigrantes
+      - tasa de empleo
+      - empleo
+      - trabajo
+      - inmigrantes
+      - inmigrante
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'ACS 5-year vintage END year: 2024 covers the pooled 2020-2024 survey period. Consecutive
+      vintages overlap.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county-level rows; NULL
+      on the state row. Only the 20 to 24 counties the Census publishes S0501 for appear (a foreign-born
+      population threshold).
+    examples:
+    - '13135'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: this topic collects state and county geography only. The Census publishes
+      S0501 for just 27 of Georgia''s 182 unified school districts (2024 vintage), so the district level
+      was not collected and no district rows are served. Kept for the census domain''s standard key shape.'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: S0501 is NULL at every census tract, so no tract rows are served. Kept
+      for the census domain''s standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: citizenship_status
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Nativity and citizenship status. Hierarchical, not a partition: all = native + foreign_born,
+      and foreign_born = naturalized + noncitizen, so the five values must never be summed. ''all'' is
+      the total row. The ACS asks citizenship, not legal status: noncitizen covers lawful permanent residents,
+      temporary visa holders, and unauthorized migrants alike. In this topic the universe is the population
+      16 years and over (S0501 columns C01-C05, EMPLOYMENT STATUS rows).'
+    examples:
+    - 'foreign_born'
+    enum:
+    - value: 'all'
+    - value: 'native'
+    - value: 'foreign_born'
+    - value: 'naturalized'
+    - value: 'noncitizen'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Citizenship Status
+    - property: short_description
+      value: Native vs foreign born, and the foreign born by citizenship; a hierarchy, never summed.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 118
+      - value: 'native'
+        first_year: 2020
+        last_year: 2024
+        rows: 118
+      - value: 'foreign_born'
+        first_year: 2020
+        last_year: 2024
+        rows: 118
+      - value: 'naturalized'
+        first_year: 2020
+        last_year: 2024
+        rows: 118
+      - value: 'noncitizen'
+        first_year: 2020
+        last_year: 2024
+        rows: 118
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: num_population_16_plus
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: ACS 5-year estimate of the population 16 years and over in the citizenship_status category
+      (S0501 row 'Population 16 years and over'), a count of persons. The denominator of labor_force_participation_rate
+      and of every other share except unemployment_rate. The count the shares were computed from is unrounded;
+      the published shares are rounded, so shares times this count are approximate.
+    examples:
+    - 1152869
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population 16 Plus
+    - property: short_description
+      value: Estimated people 16 and over in the citizenship category - the base every share is a percent
+        of.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL on a served row: unpublished geographies are dropped, and S0501 carries no annotation
+        sentinel in vintages 2020-2024.'
+    - property: metric_component
+      value: denominator
+  - name: num_population_16_plus_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 90 percent margin of error for num_population_16_plus, as published (integer persons).
+      Never the headline metric.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population 16 Plus Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Never NULL on a served row in vintages 2020-2024. A NULL margin beside a present estimate
+        would be a controlled estimate (no sampling error published), never suppression.
+  - name: labor_force_participation_rate
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Labor-force participation: the share of the population 16 and over that is in the labor
+      force - employed, unemployed and looking, or in the Armed Forces (S0501 row ''In labor force'').
+      Equals pct_civilian_labor_force + pct_armed_forces and 1 - pct_not_in_labor_force, within rounding.
+      Published as a one-decimal percent of the population 16 and over and served as a proportion (divided
+      by 100). Do not multiply by num_population_16_plus to rebuild a headcount - the rounding makes such
+      counts false precision. The numerator count is not published, so only the denominator is served.'
+    examples:
+    - 0.712
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Labor Force Participation Rate
+    - property: short_description
+      value: Share of people 16+ who are working or looking for work (civilian labor force plus Armed
+        Forces).
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Never NULL on a served row: unpublished geographies are dropped, and S0501 carries no annotation
+        sentinel in vintages 2020-2024.'
+    - property: key_metric
+      value: true
+  - name: labor_force_participation_rate_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for labor_force_participation_rate, in the same unit as the
+      estimate (a proportion: published percentage points divided by 100). Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Labor Force Participation Rate Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: Never NULL on a served row in vintages 2020-2024. A NULL margin beside a present estimate
+        would be a controlled estimate (no sampling error published), never suppression.
+  - name: pct_civilian_labor_force
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Share of the population 16 and over in the civilian labor force - employed or unemployed,
+      excluding the Armed Forces (S0501 row 'Civilian labor force'). Equals pct_employed + pct_unemployed
+      within rounding, and is the base of unemployment_rate. Published as a one-decimal percent of the
+      population 16 and over and served as a proportion (divided by 100). Do not multiply by num_population_16_plus
+      to rebuild a headcount - the rounding makes such counts false precision.
+    examples:
+    - 0.71
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Civilian Labor Force
+    - property: short_description
+      value: Share of people 16+ in the civilian labor force (employed plus unemployed, excluding Armed
+        Forces).
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Never NULL on a served row: unpublished geographies are dropped, and S0501 carries no annotation
+        sentinel in vintages 2020-2024.'
+  - name: pct_civilian_labor_force_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for pct_civilian_labor_force, in the same unit as the estimate
+      (a proportion: published percentage points divided by 100). Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Civilian Labor Force Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: Never NULL on a served row in vintages 2020-2024. A NULL margin beside a present estimate
+        would be a controlled estimate (no sampling error published), never suppression.
+  - name: pct_employed
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Share of the population 16 and over that is employed in the civilian labor force (S0501
+      row 'Employed') - the employment-to-population ratio, not the share of the labor force that has
+      a job. Published as a one-decimal percent of the population 16 and over and served as a proportion
+      (divided by 100). Do not multiply by num_population_16_plus to rebuild a headcount - the rounding
+      makes such counts false precision.
+    examples:
+    - 0.683
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Employed
+    - property: short_description
+      value: Share of people 16+ who are employed (the employment-to-population ratio).
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Never NULL on a served row: unpublished geographies are dropped, and S0501 carries no annotation
+        sentinel in vintages 2020-2024.'
+  - name: pct_employed_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for pct_employed, in the same unit as the estimate (a proportion:
+      published percentage points divided by 100). Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Employed Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: Never NULL on a served row in vintages 2020-2024. A NULL margin beside a present estimate
+        would be a controlled estimate (no sampling error published), never suppression.
+  - name: pct_unemployed
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Share of the population 16 and over that is unemployed - without a job, available, and
+      actively looking (S0501 row 'Unemployed') - as a share of everyone 16+, NOT of the labor force.
+      For the conventional unemployment rate use unemployment_rate, which divides by the civilian labor
+      force instead. Published as a one-decimal percent of the population 16 and over and served as a
+      proportion (divided by 100). Do not multiply by num_population_16_plus to rebuild a headcount -
+      the rounding makes such counts false precision.
+    examples:
+    - 0.027
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Unemployed
+    - property: short_description
+      value: Share of ALL people 16+ who are unemployed - smaller than the unemployment rate, which is
+        a share of the labor force.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Never NULL on a served row: unpublished geographies are dropped, and S0501 carries no annotation
+        sentinel in vintages 2020-2024.'
+  - name: pct_unemployed_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for pct_unemployed, in the same unit as the estimate (a proportion:
+      published percentage points divided by 100). Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Unemployed Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: Never NULL on a served row in vintages 2020-2024. A NULL margin beside a present estimate
+        would be a controlled estimate (no sampling error published), never suppression.
+  - name: unemployment_rate
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Unemployment rate: the unemployed as a proportion of the CIVILIAN LABOR FORCE, not of
+      the population 16+ (S0501 row ''Unemployed - Percent of civilian labor force''). Served as published
+      (one-decimal percent divided by 100), never recomputed from the rounded shares; it reproduces pct_unemployed
+      / pct_civilian_labor_force within 0.002. Published zeros are real: a county subgroup with no unemployed
+      respondents in the sample reports 0.0.'
+    examples:
+    - 0.037
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Unemployment Rate
+    - property: short_description
+      value: Unemployed as a share of the civilian labor force - the conventional unemployment rate.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Never NULL on a served row: unpublished geographies are dropped, and S0501 carries no annotation
+        sentinel in vintages 2020-2024.'
+  - name: unemployment_rate_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for unemployment_rate, in the same unit as the estimate (a
+      proportion: published percentage points divided by 100). Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Unemployment Rate Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: Never NULL on a served row in vintages 2020-2024. A NULL margin beside a present estimate
+        would be a controlled estimate (no sampling error published), never suppression.
+  - name: pct_armed_forces
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Share of the population 16 and over in the Armed Forces (S0501 row 'Armed Forces'), the
+      non-civilian part of the labor force. Published zeros are real (no Armed Forces respondents in the
+      sample). Published as a one-decimal percent of the population 16 and over and served as a proportion
+      (divided by 100). Do not multiply by num_population_16_plus to rebuild a headcount - the rounding
+      makes such counts false precision.
+    examples:
+    - 0.003
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Armed Forces
+    - property: short_description
+      value: Share of people 16+ serving in the Armed Forces.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Never NULL on a served row: unpublished geographies are dropped, and S0501 carries no annotation
+        sentinel in vintages 2020-2024.'
+  - name: pct_armed_forces_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for pct_armed_forces, in the same unit as the estimate (a
+      proportion: published percentage points divided by 100). Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Armed Forces Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: Never NULL on a served row in vintages 2020-2024. A NULL margin beside a present estimate
+        would be a controlled estimate (no sampling error published), never suppression.
+  - name: pct_not_in_labor_force
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Share of the population 16 and over not in the labor force - neither employed, unemployed
+      and looking, nor in the Armed Forces: students, retirees, caregivers, the disabled, and discouraged
+      workers (S0501 row ''Not in labor force''). Equals 1 - labor_force_participation_rate within rounding.
+      Published as a one-decimal percent of the population 16 and over and served as a proportion (divided
+      by 100). Do not multiply by num_population_16_plus to rebuild a headcount - the rounding makes such
+      counts false precision.'
+    examples:
+    - 0.288
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Not in Labor Force
+    - property: short_description
+      value: Share of people 16+ neither working nor looking for work (students, retirees, caregivers,
+        others).
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Never NULL on a served row: unpublished geographies are dropped, and S0501 carries no annotation
+        sentinel in vintages 2020-2024.'
+  - name: pct_not_in_labor_force_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for pct_not_in_labor_force, in the same unit as the estimate
+      (a proportion: published percentage points divided by 100). Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Not in Labor Force Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: Never NULL on a served row in vintages 2020-2024. A NULL margin beside a present estimate
+        would be a controlled estimate (no sampling error published), never suppression.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: citizenship_status_in_allowed_values
+    description: citizenship_status is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE citizenship_status IS NOT NULL AND citizenship_status NOT
+      IN ('all', 'native', 'foreign_born', 'naturalized', 'noncitizen')
+    mustBe: 0
+  - type: sql
+    name: num_population_16_plus_non_negative
+    description: num_population_16_plus is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_16_plus IS NOT NULL AND num_population_16_plus
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_16_plus_moe_non_negative
+    description: num_population_16_plus_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_16_plus_moe IS NOT NULL AND num_population_16_plus_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: labor_force_participation_rate_within_unit_interval
+    description: labor_force_participation_rate is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE labor_force_participation_rate IS NOT NULL AND (labor_force_participation_rate
+      < 0 OR labor_force_participation_rate > 1)
+    mustBe: 0
+  - type: sql
+    name: labor_force_participation_rate_moe_within_unit_interval
+    description: labor_force_participation_rate_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE labor_force_participation_rate_moe IS NOT NULL AND (labor_force_participation_rate_moe
+      < 0 OR labor_force_participation_rate_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_civilian_labor_force_within_unit_interval
+    description: pct_civilian_labor_force is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_civilian_labor_force IS NOT NULL AND (pct_civilian_labor_force
+      < 0 OR pct_civilian_labor_force > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_civilian_labor_force_moe_within_unit_interval
+    description: pct_civilian_labor_force_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_civilian_labor_force_moe IS NOT NULL AND (pct_civilian_labor_force_moe
+      < 0 OR pct_civilian_labor_force_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_employed_within_unit_interval
+    description: pct_employed is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_employed IS NOT NULL AND (pct_employed < 0 OR pct_employed
+      > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_employed_moe_within_unit_interval
+    description: pct_employed_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_employed_moe IS NOT NULL AND (pct_employed_moe < 0
+      OR pct_employed_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_unemployed_within_unit_interval
+    description: pct_unemployed is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_unemployed IS NOT NULL AND (pct_unemployed < 0 OR pct_unemployed
+      > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_unemployed_moe_within_unit_interval
+    description: pct_unemployed_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_unemployed_moe IS NOT NULL AND (pct_unemployed_moe
+      < 0 OR pct_unemployed_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: unemployment_rate_within_unit_interval
+    description: unemployment_rate is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE unemployment_rate IS NOT NULL AND (unemployment_rate <
+      0 OR unemployment_rate > 1)
+    mustBe: 0
+  - type: sql
+    name: unemployment_rate_moe_within_unit_interval
+    description: unemployment_rate_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE unemployment_rate_moe IS NOT NULL AND (unemployment_rate_moe
+      < 0 OR unemployment_rate_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_armed_forces_within_unit_interval
+    description: pct_armed_forces is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_armed_forces IS NOT NULL AND (pct_armed_forces < 0
+      OR pct_armed_forces > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_armed_forces_moe_within_unit_interval
+    description: pct_armed_forces_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_armed_forces_moe IS NOT NULL AND (pct_armed_forces_moe
+      < 0 OR pct_armed_forces_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_not_in_labor_force_within_unit_interval
+    description: pct_not_in_labor_force is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_not_in_labor_force IS NOT NULL AND (pct_not_in_labor_force
+      < 0 OR pct_not_in_labor_force > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_not_in_labor_force_moe_within_unit_interval
+    description: pct_not_in_labor_force_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_not_in_labor_force_moe IS NOT NULL AND (pct_not_in_labor_force_moe
+      < 0 OR pct_not_in_labor_force_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: in_plus_not_in_labor_force_is_one
+    description: 'Partition-sums-to-one: labor_force_participation_rate + pct_not_in_labor_force = 1 within
+      0.0015 on every row (the two published one-decimal percents sum to 100.0 exactly in vintages 2020-2024;
+      the tolerance is the rounding headroom). NULL-guarded.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE labor_force_participation_rate IS NOT NULL   AND pct_not_in_labor_force
+      IS NOT NULL   AND ABS(labor_force_participation_rate + pct_not_in_labor_force - 1)       > 0.0015
+    mustBe: 0
+  - type: sql
+    name: employed_plus_unemployed_equals_civilian_labor_force
+    description: 'Component reconciliation: pct_employed + pct_unemployed = pct_civilian_labor_force within
+      0.0015 on every row (each term is a one-decimal percent of the population 16+; observed deviation
+      at most 0.001). NULL-guarded.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_employed IS NOT NULL AND pct_unemployed IS NOT NULL   AND
+      pct_civilian_labor_force IS NOT NULL   AND ABS(pct_employed + pct_unemployed - pct_civilian_labor_force)       >
+      0.0015
+    mustBe: 0
+  - type: sql
+    name: civilian_plus_armed_forces_equals_in_labor_force
+    description: 'Component reconciliation: pct_civilian_labor_force + pct_armed_forces = labor_force_participation_rate
+      within 0.0015 on every row (the labor force is civilian + Armed Forces; observed deviation at most
+      0.001). NULL-guarded.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_civilian_labor_force IS NOT NULL   AND pct_armed_forces
+      IS NOT NULL   AND labor_force_participation_rate IS NOT NULL   AND ABS(pct_civilian_labor_force
+      + pct_armed_forces           - labor_force_participation_rate) > 0.0015
+    mustBe: 0
+  - type: sql
+    name: unemployment_rate_reproduces_from_shares
+    description: 'Same-event consistency: unemployment_rate (a share of the civilian labor force) equals
+      pct_unemployed / pct_civilian_labor_force within 0.002 on every row - the rounding bound of three
+      one-decimal percents is about 0.0015 at the smallest served civilian share (0.52) and the observed
+      maximum deviation is 0.00138. Guards a mis-paired row 053 and a rate served on the wrong denominator.
+      NULL-guarded and skipped where the civilian share is 0.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE unemployment_rate IS NOT NULL AND pct_unemployed IS NOT
+      NULL   AND pct_civilian_labor_force IS NOT NULL   AND pct_civilian_labor_force > 0   AND ABS(unemployment_rate           -
+      pct_unemployed / pct_civilian_labor_force)       > 0.002
+    mustBe: 0
+  - type: sql
+    name: all_equals_native_plus_foreign_born
+    description: 'citizenship_status is a hierarchy, not a partition: the ''all'' population 16+ equals
+      native + foreign_born EXACTLY per year x geography (S0501 C02 + C03 = C01 on the universe count;
+      the source publishes an exact partition - no tolerance, NULL-guarded). Pivot-style, never a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid,    MAX(CASE WHEN
+      citizenship_status = 'all'        THEN num_population_16_plus END) AS total,    MAX(CASE WHEN citizenship_status
+      = 'native'        THEN num_population_16_plus END) AS native,    MAX(CASE WHEN citizenship_status
+      = 'foreign_born'        THEN num_population_16_plus END) AS fb  FROM {object}  GROUP BY year, county_fips,
+      district_code, tract_geoid) WHERE total IS NOT NULL AND native IS NOT NULL  AND fb IS NOT NULL AND
+      total <> native + fb
+    mustBe: 0
+  - type: sql
+    name: foreign_born_equals_naturalized_plus_noncitizen
+    description: 'The second hierarchy level: the foreign_born population 16+ equals naturalized + noncitizen
+      EXACTLY per year x geography (S0501 C04 + C05 = C03 on the universe count; no tolerance, NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid,    MAX(CASE WHEN
+      citizenship_status = 'foreign_born'        THEN num_population_16_plus END) AS fb,    MAX(CASE WHEN
+      citizenship_status = 'naturalized'        THEN num_population_16_plus END) AS nat,    MAX(CASE WHEN
+      citizenship_status = 'noncitizen'        THEN num_population_16_plus END) AS noncit  FROM {object}  GROUP
+      BY year, county_fips, district_code, tract_geoid) WHERE fb IS NOT NULL AND nat IS NOT NULL  AND
+      noncit IS NOT NULL AND fb <> nat + noncit
+    mustBe: 0
+  - type: sql
+    name: five_citizenship_rows_per_geography
+    description: 'Shape the hierarchy checks assume: every served year x geography carries exactly five
+      citizenship_status rows and exactly one ''all'' row with a non-NULL population count (unpublished
+      counties are absent entirely, never partially present), so a missing or duplicated block surfaces
+      as a failure instead of a silently skipped group.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, COUNT(*) AS n,    COUNT(CASE
+      WHEN citizenship_status = 'all'          AND num_population_16_plus IS NOT NULL THEN 1 END)      AS
+      n_total  FROM {object}  GROUP BY year, county_fips, district_code, tract_geoid) WHERE n <> 5 OR
+      n_total <> 1
+    mustBe: 0
+  - type: sql
+    name: one_state_row_per_year
+    description: 'Structural fact: the Census publishes the state row in every vintage, so each served
+      year carries exactly one state geography (county_fips IS NULL) - counted on the ''all'' block so
+      the citizenship rows do not inflate the tally.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year,    COUNT(CASE WHEN county_fips IS NULL THEN 1 END) AS
+      n_state  FROM {object} WHERE citizenship_status = 'all'  GROUP BY year) WHERE n_state <> 1
+    mustBe: 0
+  - type: sql
+    name: county_population_never_exceeds_state
+    description: 'Geographic nesting: for every year x citizenship_status the population 16+ summed over
+      the served counties is strictly below the state row - the served counties are a subset of the 159
+      (20 to 24 per vintage), so they can never sum to or above the state. A sum at or above the state
+      means a duplicated county or a mis-assembled FIPS. NULL-guarded.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, citizenship_status,    MAX(CASE WHEN county_fips IS NULL        THEN
+      num_population_16_plus END) AS state_total,    SUM(CASE WHEN county_fips IS NOT NULL        THEN
+      num_population_16_plus END) AS county_sum  FROM {object}  GROUP BY year, citizenship_status) WHERE
+      state_total IS NOT NULL AND county_sum IS NOT NULL  AND county_sum >= state_total
+    mustBe: 0
+  - type: sql
+    name: metrics_never_null_on_served_rows
+    description: 'Completeness and the MOE co-null rule in one: every served row carries all eight estimates
+      and all eight margins. Unpublished geographies are dropped (never served as NULL), S0501 carries
+      no annotation sentinel in vintages 2020-2024, and no cell is controlled, so a NULL in any metric
+      column - estimate or margin - can only be a transform defect or a new sentinel in a future vintage,
+      and must be looked at, not passed.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_16_plus IS NULL OR num_population_16_plus_moe
+      IS NULL OR labor_force_participation_rate IS NULL OR labor_force_participation_rate_moe IS NULL
+      OR pct_civilian_labor_force IS NULL OR pct_civilian_labor_force_moe IS NULL OR pct_employed IS NULL
+      OR pct_employed_moe IS NULL OR pct_unemployed IS NULL OR pct_unemployed_moe IS NULL OR unemployment_rate
+      IS NULL OR unemployment_rate_moe IS NULL OR pct_armed_forces IS NULL OR pct_armed_forces_moe IS
+      NULL OR pct_not_in_labor_force IS NULL OR pct_not_in_labor_force_moe IS NULL
+    mustBe: 0
+  - type: sql
+    name: district_code_always_null
+    description: 'Structural fact: this topic collects state and county geography only (the Census publishes
+      S0501 for just 27 of 182 unified school districts, so the district level was not collected), so
+      no district rows are served and district_code is NULL on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE district_code IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: S0501 is NULL at every census tract, so no tract rows are served and
+      tract_geoid is NULL on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Labor Force Status by Nativity (ACS)
+- property: summary
+  value: How Georgia's native-born, foreign-born, naturalized and noncitizen residents 16 and over participate
+    in the labor force - participation, employment and unemployment rates from ACS 5-year estimates for
+    the state and its larger immigrant-receiving counties.
+- property: source
+  value: U.S. Census Bureau, American Community Survey 5-Year Estimates
+- property: source_url
+  value: https://data.census.gov/table/ACSST5Y2024.S0501?g=040XX00US13
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2024
+- property: schema_hash
+  value: 4c1d485587fc0cffc681256ca2133068b0c56988b0d66fdecea73949e7787c92
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

@@ -1,0 +1,293 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: _dimensions.places
+name: places
+version: 1.0.0
+status: active
+domain: shared
+tenant: georgia-public-data
+description:
+  purpose: 'Global Georgia places dimension: every incorporated city and town (and consolidated city-county
+    government) the Census Bureau''s Population Estimates Program has estimated since 2000, one row per
+    7-digit place code, with its name, type, primary county, years covered, and land area and location.'
+  usage: Join from any fact table's place_fips FK on place_fips to attach place_name. Every county a place
+    lies in is in the place_counties lookup table.
+  limitations: 'Incorporated places only: unincorporated communities (census designated places such as
+    Evans or Martinez) are not included. A place''s code can change when its government does (Macon city
+    became Macon-Bibb County in 2014); each code is its own row, linked by successor_place_fips. Names
+    and land areas are the latest published; city boundaries change with annexations.'
+tags:
+- shared
+- dimension
+- places
+- geography
+- census
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/_dimensions/places.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/_dimensions/places.parquet
+  format: parquet
+schema:
+- name: places
+  logicalType: object
+  physicalType: parquet
+  physicalName: places
+  description: Places (cities and towns) dimension table; single (non-partitioned) Parquet file. Shared
+    globally across domains.
+  dataGranularityDescription: One row per Georgia incorporated place (city, town or consolidated government).
+  customProperties:
+  - property: entity_kind
+    value: dimension
+  - property: scope
+    value: global
+  - property: physical_basename
+    value: places
+  - property: search_aliases
+    value:
+      en:
+      - list of cities
+      - cities and towns
+      - municipalities
+      - city codes
+      - place FIPS codes
+      - city land area
+      - which county is a city in
+      - incorporated cities
+      es:
+      - lista de ciudades
+      - ciudades y pueblos
+      - municipios
+      - códigos de ciudades
+      - área de la ciudad
+      - en qué condado está una ciudad
+      - ciudades incorporadas
+  properties:
+  - name: place_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '7-digit Census place code: state 13 + the 5-digit FIPS place code. Primary key; natural
+      join key for every fact table''s place_fips FK.'
+    examples:
+    - '1304000'
+    customProperties:
+    - property: column_role
+      value: key
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: place_name
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Place name without the Census legal suffix ('Atlanta', 'Lake Park'); consolidated governments
+      keep their full name ('Athens-Clarke County unified government', 'Macon-Bibb County'). The latest
+      name the Census Bureau published for the code.
+    examples:
+    - Atlanta
+    customProperties:
+    - property: column_role
+      value: attribute
+  - name: place_type
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '''city'' or ''town'' (the Census legal description), or ''consolidated_government''
+      for a consolidated or unified city-county government and Macon-Bibb County. Columbus is consolidated
+      with Muscogee County but the Census calls it a city; consolidated_county_fips marks every consolidation.'
+    examples:
+    - city
+    enum:
+    - value: city
+    - value: town
+    - value: consolidated_government
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 5-digit FIPS of the county holding the largest share of the place's people (its primary
+      county). Places in more than one county have every county in the place_counties lookup table.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: consolidated_county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'For the eight consolidated city-county governments (Athens-Clarke, Augusta-Richmond,
+      Columbus, Cusseta-Chattahoochee, Echols County, Georgetown-Quitman, Macon-Bibb, Webster County),
+      the county the government covers; NULL for every other place. Athens-Clarke and Augusta-Richmond
+      are the ''balance'' of the consolidated government: they exclude the towns inside the county that
+      kept their own charters (Winterville and part of Bogart; Hephzibah and part of Blythe), so the city
+      is slightly smaller than the county.'
+    examples:
+    - '13059'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: active
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+    description: True when the place is in the latest Census estimates (Vintage 2025). False for a place
+      that dissolved or merged; successor_place_fips names the place that took over its area where there
+      is one.
+    examples:
+    - true
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: first_year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'First July 1 year the resident_population topic has an estimate for the place. A city
+      that incorporated after 2000 can start before its incorporation: each Census series estimates every
+      year on the boundaries in force at its end.'
+    examples:
+    - 2000
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: last_year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Last July 1 year the resident_population topic has an estimate for the place.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: successor_place_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: For a dissolved or merged place, the place that took over its area (Macon city and Payne
+      city -> Macon-Bibb County; Helena and McRae -> McRae-Helena). NULL otherwise.
+    examples:
+    - '1349008'
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: land_area_sq_mi
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Land area in square miles, 2025 Census Gazetteer (January 1, 2025 boundaries). NULL for
+      places no longer active.
+    examples:
+    - 134.36
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: latitude
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Internal point latitude (WGS84), 2025 Census Gazetteer. NULL for places no longer active.
+    examples:
+    - 33.7628
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: longitude
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Internal point longitude (WGS84), 2025 Census Gazetteer. NULL for places no longer active.
+    examples:
+    - -84.4227
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dimension has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: place_type_in_allowed_values
+    description: place_type is one of the 3 canonical values.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE place_type IS NOT NULL AND place_type NOT IN ('city', 'town',
+      'consolidated_government')
+    mustBe: 0
+  - type: sql
+    name: place_fips_not_null
+    description: Primary-key column place_fips is never NULL.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE place_fips IS NULL
+    mustBe: 0
+  - type: sql
+    name: primary_key_unique
+    description: The primary key place_fips is unique (no duplicate rows).
+    dimension: uniqueness
+    query: SELECT COUNT(*) FROM (SELECT place_fips FROM {object} GROUP BY place_fips HAVING COUNT(*) >
+      1)
+    mustBe: 0
+  - type: sql
+    name: place_fips_is_7_digit_ga
+    description: place_fips is a 7-digit code with Georgia state prefix 13.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE place_fips IS NOT NULL AND NOT regexp_matches(place_fips,
+      '^13[0-9]{5}$')
+    mustBe: 0
+  - type: sql
+    name: first_year_not_after_last_year
+    description: first_year <= last_year, within the estimate years 2000-2025.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE first_year > last_year OR first_year < 2000 OR last_year
+      > 2025
+    mustBe: 0
+  - type: sql
+    name: active_places_run_to_2025
+    description: An active place has estimates through 2025; an inactive one ends earlier and has no Gazetteer
+      attributes.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (active AND (last_year <> 2025 OR land_area_sq_mi IS NULL))
+      OR (NOT active AND (last_year = 2025 OR land_area_sq_mi IS NOT NULL))
+    mustBe: 0
+  - type: sql
+    name: successor_only_on_inactive_places
+    description: successor_place_fips is set only on inactive places.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE successor_place_fips IS NOT NULL AND active
+    mustBe: 0
+customProperties:
+- property: schema_hash
+  value: 56f7850a690b45fdddd9384800900d32e4864afb2e6f737beb39fe163a66b997

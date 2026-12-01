@@ -1,0 +1,287 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.pathway_completion_advanced_academic
+name: pathway_completion_advanced_academic
+version: 1.1.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'Four-year adjusted cohort graduation rate of students who completed an Advanced Academic pathway
+    (AP, IB, or dual enrollment) at the state, district, and school level, 2021-2025: among cohort members
+    who completed the pathway, the share earning a regular diploma within four years. Published by GaDOE
+    / Georgia Insights as the ''Pathways Graduation Rate''. The denominator is the pathway completers,
+    not the whole cohort, so the rate says nothing about how many students completed the pathway; compare
+    to the all-students rate in `graduation_rate_4_year_cohort` (pathway completers graduate at rates
+    well above it). One of four sibling topics split from one shared Georgia Insights source — the others
+    are `pathway_completion_ctae`, `pathway_completion_fine_arts`, and `pathway_completion_world_language`.
+    All four read the same bronze workbooks and publish identical (year, district, school) row sets, but
+    the four per-area rates are INDEPENDENT: each has its own completer denominator and a student who
+    completed more than one pathway is counted in each area, so the rates neither partition the cohort
+    nor combine into an all-pathway figure. Distinct from the CCRPI Readiness ''Pathway Completion'' indicator
+    (the share of students completing any pathway, served by `ccrpi_readiness`). No demographic breakdown.
+    Source: Georgia Insights / GaDOE.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
+    on district_code + school_code. Read directly with DuckDB over Parquet.
+  limitations: 'Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code;
+    district rows have NULL school_code. advanced_academic_pathway_rate is the graduation rate of a self-selected
+    subgroup — students who completed an Advanced Academic (AP, IB, or dual enrollment) pathway — and
+    says nothing about how many students completed the pathway; completer rates run well above the all-students
+    rate in graduation_rate_4_year_cohort. It is one of four INDEPENDENT per-area completer graduation
+    rates — the sibling topics pathway_completion_ctae, pathway_completion_fine_arts, and pathway_completion_world_language
+    publish the other three areas over the identical row set. Each rate has its own denominator (that
+    area''s completers) and a student who completed more than one pathway is counted in each area, so
+    the four rates cannot be summed, averaged, or read as shares of one cohort. No completer counts (numerator
+    or denominator) are published, so rates cannot be re-aggregated across entities or years. District
+    and state rows are published aggregates, not roll-ups of the listed school rows — a district''s rate
+    can fall outside the range of its schools (e.g. in the sibling pathway_completion_ctae, single-school
+    Buford City 2022: district 0.9865 vs its high school 0.991). 2021 zero-encoding: the 2021 bronze file
+    carries no text suppression markers (unlike the ''NA''/''TFS'' used from 2022 on) and encodes ''no
+    pathway completers'' as 0.0. The 47 rows where all four sibling rates are exactly 0.0 are NULLed (implausible
+    as genuine rates; the same row identities appear as NA/TFS in later years). Then, per column and matched
+    on (district, school) identity, each surviving 2021 zero cell whose entity carries NA/TFS in the same
+    column in 2022 (the source''s own ''no/too few completers'' statement for that entity) is NULLed:
+    171 of the 180 surviving 2021 zero cells across the four sibling rates (21 of this topic''s 22). The
+    9 remaining 2021 zeros are preserved as published because 2022 offers no evidence either way: 6 belong
+    to schools absent from the 2022 file and 3 are numeric in 2022. This topic keeps 1: Alternative Education
+    Center at Morgan 721/0391, absent from 2022. Treat a 2021 0 with caution. Coverage is 2021-2025. The
+    series starts with the 2021 cohort because the Georgia Insights downloads do: no 2020 or earlier file
+    is published, although GaDOE computed these completer graduation rates for earlier cohorts (Georgia''s
+    ESSA state plan quotes them).'
+tags:
+- education
+- georgia insights
+- pathway_completion_advanced_academic
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/pathway_completion_advanced_academic/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/pathway_completion_advanced_academic/**/*.parquet
+  format: parquet
+schema:
+- name: pathway_completion_advanced_academic
+  logicalType: object
+  physicalType: parquet
+  physicalName: pathway_completion_advanced_academic
+  description: pathway_completion_advanced_academic fact table, year-partitioned Parquet (split by detail
+    level where present).
+  dataGranularityDescription: One row per year, district_code, school_code (geography columns are NULL
+    at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: georgiainsights
+  - property: detail_levels
+    value:
+    - schools
+    - districts
+    - states
+  - property: default_detail
+    value: schools
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+  - property: key_metric
+    value: advanced_academic_pathway_rate
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: false
+      zero_is_real_from_year: 2022
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/pathway_completion_advanced_academic/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+  - property: example_queries
+    value:
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM pathway_completion_advanced_academic WHERE year = 2025 LIMIT 100
+    - description: District 625 in 2025
+      query: SELECT * FROM pathway_completion_advanced_academic WHERE district_code = '625' AND year =
+        2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - AP IB dual enrollment
+      - advanced pathway
+      - dual enrollment graduates
+      - AP pathway graduates
+      - IB graduates
+      - advanced academic completers
+      - college credit pathway
+      - pathways graduation rate
+      es:
+      - inscripción dual
+      - camino avanzado
+      - graduados de AP
+      - graduados de IB
+      - crédito universitario
+      - vía académica avanzada
+      - graduación por vía
+      - estudiantes de cursos avanzados
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Cohort graduation year (e.g., 2024 = the 2023-2024 graduating cohort). Sourced from the
+      in-file COHORT YEAR column, which equals the filename year in every bronze file.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: GOSA district code (FK to districts dimension). Standard 3-digit codes are zero-padded;
+      7-digit state-charter network codes (e.g., '7820120') pass through unchanged. NULL on the state-level
+      aggregate row.
+    examples:
+    - '625'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 4-digit GOSA school code (FK to schools dimension; composite key with district_code).
+      Bronze 2021-2023 files mix 3- and 4-char school IDs; 3-char codes are zero-padded to align with
+      the uniformly 4-char format of 2024-2025 ('195' -> '0195'). NULL on state- and district-level aggregate
+      rows.
+    examples:
+    - '0411'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: advanced_academic_pathway_rate
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Four-year adjusted cohort graduation rate of students who completed an Advanced Academic
+      pathway (AP, IB, or dual enrollment): among cohort members who completed the pathway, the share
+      earning a regular diploma within four years, 0-1 scale (bronze ships 0-100; divided by 100). The
+      denominator is the pathway completers, not the cohort — this is not the share of students completing
+      the pathway. One of four INDEPENDENT per-area completer graduation rates published by the pathway_completion_*
+      sibling topics; each has its own denominator, so the four rates cannot be summed or averaged into
+      an all-pathway figure. Compare to the all-students rate in graduation_rate_4_year_cohort.'
+    examples:
+    - 0.995
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Advanced Academic Pathway Rate
+    - property: short_description
+      value: Four-year graduation rate of students who completed an Advanced Academic (AP, IB, or dual
+        enrollment) pathway, on a 0-1 scale.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'No Advanced Academic pathway completers in the cohort at this entity (bronze ''NA'' in 2022-2025)
+        or too few completers to report (bronze ''TFS''). In 2021 the source encoded both as 0 instead:
+        a 2021 NULL is a zero cell masked at transform time, either jointly (all four sibling pathway
+        rates 0 in the row) or because the same entity carries NA/TFS in this column in 2022 (the 2022
+        lookback).'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: advanced_academic_pathway_rate_within_unit_interval
+    description: advanced_academic_pathway_rate is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE advanced_academic_pathway_rate IS NOT NULL AND (advanced_academic_pathway_rate
+      < 0 OR advanced_academic_pathway_rate > 1)
+    mustBe: 0
+  - type: sql
+    name: one_state_row_per_year
+    description: Every bronze file carries exactly one state aggregate row (SYSTEM ID = 'ALL'), so gold
+      must have exactly one row with NULL district_code per year (verified against all five bronze files,
+      2021-2025).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING SUM(CASE WHEN district_code
+      IS NULL THEN 1 ELSE 0 END) <> 1)
+    mustBe: 0
+  - type: sql
+    name: no_zero_rates_from_2022
+    description: From 2022 the source suppresses with NA/TFS text markers and publishes no 0 cells (2021
+      alone zero-encodes 'no pathway completers'; verified 0 zero cells in every 2022-2025 bronze file),
+      so a 0 in a later year means the encoding reverted and the joint 2021 mask must be re-analyzed before
+      serving.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE year >= 2022 AND advanced_academic_pathway_rate = 0
+    mustBe: 0
+customProperties:
+- property: title
+  value: 'Pathway Completer Graduation Rate: Advanced Academic'
+- property: summary
+  value: Four-year cohort graduation rate of students who completed an Advanced Academic (AP, IB, or dual
+    enrollment) pathway, by school and district, 2021-2025.
+- property: source
+  value: Georgia Insights (GaDOE)
+- property: source_url
+  value: https://georgiainsights.gadoe.org/data-downloads/
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2021-2025
+- property: schema_hash
+  value: 81622502995f8e35a6fbeb80d7221969b6141551262052d2e35ccc578bc3bd6e
+- property: available_years
+  value:
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

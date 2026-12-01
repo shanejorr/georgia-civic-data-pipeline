@@ -1,0 +1,611 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.naturalizations
+name: naturalizations
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: 'Number of people aged 18 and over naturalized as U.S. citizens while living in Georgia, by
+    federal fiscal year, from the DHS Office of Homeland Security Statistics (OHSS) Yearbook of Immigration
+    Statistics 2024: Georgia''s statewide total FY2015-FY2024 (Table 23) and, for FY2024, the same total
+    broken down by country of birth (26 leading countries, other, unknown) and, separately, by world region
+    of birth (Supplemental Table 1). Rounded by OHSS to the nearest 10.'
+  usage: Star-schema fact table at Georgia statewide grain only (county_fips is always NULL). Filter country_of_birth
+    = 'all' and region_of_birth = 'all' for Georgia's total in each fiscal year. For FY2024, break down
+    by country_of_birth (keeping region_of_birth = 'all') or by region_of_birth (keeping country_of_birth
+    = 'all') - never both at once. Read directly with DuckDB over Parquet.
+  limitations: 'year is the FEDERAL FISCAL YEAR (October 1 - September 30; FY2024 = 2023-10-01 to 2024-09-30),
+    as OHSS publishes it; there is no month. Figures match OHSS''s published fiscal-year tables, not calendar-year
+    counts - the reverse of the calendar-year enforcement topics in this domain. Georgia statewide only:
+    county_fips is always NULL, because OHSS publishes naturalizations by state of residence and no county
+    figures exist. The Yearbook also ranks core based statistical areas (the Atlanta-Sandy Springs-Roswell
+    metro area among them); they are not included because this domain has no CBSA geography. People are
+    counted at their state of residence when naturalized. OHSS bases these tables on N-400 data for persons
+    aged 18 and over: children who derive U.S. citizenship through a parent (with no N-400 of their own)
+    are NOT counted, so this is not every new citizen. Coverage: Georgia''s total for FY2015-FY2024 from
+    the Yearbook of Immigration Statistics 2024, Table 23 (country_of_birth and region_of_birth = ''all'').
+    The country-of-birth and region-of-birth breakdowns exist for FY2024 only (Supplemental Table 1);
+    FY2015-FY2023 carry only the ''all'' total. Earlier Yearbook editions publish the same supplemental
+    table for their own year and were not collected. Rounding: OHSS rounds every published cell to the
+    nearest 10 and withholds nothing, so a 0 means 0-4 people (21 of Georgia''s 168 FY2024 country cells
+    are 0), and a total need not equal the sum of its parts. The ''all'' value is always OHSS''s own published
+    total, never a recomputed sum: Georgia''s FY2024 country cells sum to 24,820 against the published
+    24,790, while its region cells sum to 24,790. ''other'' (FY2024: 6,290) is NOT an OHSS-published figure:
+    it is this platform''s sum of 141 rounded OHSS country cells (21 of them 0), so its rounding error
+    accumulates (up to 5 per cell in principle). It holds every country outside the 26 served, including
+    the country of Georgia (the Caucasus nation), the United States and American Samoa as countries of
+    birth, dissolved states recorded as they stood at birth, and OHSS''s residual row of countries with
+    fewer than 100 naturalizations nationally (''All other countries'' 70). Each named country and ''unknown''
+    is a single OHSS cell. country_of_birth serves 26 named countries: the union of Georgia''s 20 leading
+    countries of birth among FY2024 new LPRs statewide, FY2024 naturalizations statewide, and new LPRs
+    in Georgia''s top-200 counties FY2007-FY2024. The new_permanent_residents topic serves the same vocabulary,
+    so the two compare country by country. ''china'' is OHSS''s "China, People''s Republic" (mainland
+    only): Hong Kong and Taiwan are separate OHSS countries in ''other''. Likewise ''united_kingdom''
+    leaves out Guernsey, Jersey and the Isle of Man, which OHSS lists separately. The census foreign_born_by_country_of_birth
+    topic''s china and united_kingdom include them, so compare with care. region_of_birth is OHSS''s world-region
+    breakdown of the same total, published separately from the country breakdown and never crossed with
+    it: country rows carry region_of_birth = ''all'' and region rows carry country_of_birth = ''all'',
+    so never sum across both axes. OHSS''s North America includes Mexico, Central America and the Caribbean
+    as well as Canada (it is not the ACS ''Northern America''). ''unknown'' appears on both axes and is
+    the same people. These are OHSS-published aggregates. This platform applies no suppression of its
+    own, and no value is NULL. Source: U.S. Department of Homeland Security, Office of Homeland Security
+    Statistics (OHSS), Yearbook of Immigration Statistics 2024, Table 23 and Naturalizations Supplemental
+    Table 1 (https://ohss.dhs.gov/topics/immigration/yearbook/2024).'
+tags:
+- immigration
+- dhs office of homeland security statistics
+- naturalizations
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/naturalizations/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/naturalizations/**/*.parquet
+  format: parquet
+schema:
+- name: naturalizations
+  logicalType: object
+  physicalType: parquet
+  physicalName: naturalizations
+  description: naturalizations fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, country_of_birth, region_of_birth.
+  customProperties:
+  - property: sub_topic
+    value: dhs_ohss
+  - property: detail_levels
+    value:
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - country_of_birth
+    - region_of_birth
+  - property: key_metric
+    value: num_naturalizations
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: false
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/naturalizations/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), states detail
+      query: SELECT * FROM naturalizations WHERE year = 2024 LIMIT 100
+    - description: Filter by country_of_birth = all
+      query: SELECT * FROM naturalizations WHERE country_of_birth = 'all' AND year = 2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - new citizens
+      - becoming a citizen
+      - citizenship
+      - naturalized citizens
+      - citizenship grants
+      - foreign-born citizens
+      - citizens by birthplace
+      - immigrants becoming citizens
+      - migrants becoming citizens
+      - immigration to citizenship
+      es:
+      - nuevos ciudadanos
+      - ciudadanía
+      - obtener la ciudadanía
+      - ciudadanos naturalizados
+      - nacidos en el extranjero
+      - inmigrantes nuevos ciudadanos
+      - migrantes que obtienen ciudadanía
+      - de inmigración a ciudadanía
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Federal fiscal year (October 1 - September 30) in which the people were naturalized,
+      as OHSS publishes it (FY2024 = 2023-10-01 to 2024-09-30). Georgia's total FY2015-FY2024; the country
+      and region breakdowns FY2024 only.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: OHSS publishes naturalizations by state of residence, not by county, so
+      every row is the Georgia statewide row. Kept for the immigration domain''s shared key shape.'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: country_of_birth
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Country of birth as OHSS records it. 'all' = every country (the total; the only value
+      FY2015-FY2023). The 26 named countries are the union of Georgia's 20 leading countries of birth
+      in three OHSS rankings (FY2024 new LPRs and naturalizations statewide, and new LPRs in Georgia's
+      top-200 counties FY2007-FY2024). 'other' = every other country, including the country of Georgia,
+      the United States, dissolved states and OHSS's residual row; it is the sum of 141 rounded OHSS cells.
+      'unknown' = country of birth not recorded. Country rows carry region_of_birth = 'all' (never crossed).
+      'china' is mainland China only (Hong Kong and Taiwan are in 'other') and 'united_kingdom' excludes
+      the Crown Dependencies, unlike the census country-of-birth topic. Shared with the new_permanent_residents
+      topic.
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'afghanistan'
+    - value: 'bangladesh'
+    - value: 'brazil'
+    - value: 'burma'
+    - value: 'china'
+    - value: 'colombia'
+    - value: 'cuba'
+    - value: 'dominican_republic'
+    - value: 'el_salvador'
+    - value: 'ethiopia'
+    - value: 'ghana'
+    - value: 'guatemala'
+    - value: 'haiti'
+    - value: 'honduras'
+    - value: 'india'
+    - value: 'iran'
+    - value: 'jamaica'
+    - value: 'kenya'
+    - value: 'mexico'
+    - value: 'nigeria'
+    - value: 'pakistan'
+    - value: 'philippines'
+    - value: 'south_korea'
+    - value: 'united_kingdom'
+    - value: 'venezuela'
+    - value: 'vietnam'
+    - value: 'other'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Country of Birth
+    - property: short_description
+      value: 'Country of birth: 26 leading countries, other, unknown, or all.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2015
+        last_year: 2024
+        rows: 17
+      - value: 'afghanistan'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'bangladesh'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'brazil'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'burma'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'china'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'colombia'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'cuba'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'dominican_republic'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'el_salvador'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'ethiopia'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'ghana'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'guatemala'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'haiti'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'honduras'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'india'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'iran'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'jamaica'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'kenya'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'mexico'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'nigeria'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'pakistan'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'philippines'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'south_korea'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'united_kingdom'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'venezuela'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'vietnam'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'other'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'unknown'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+    - property: total_row_years
+      value:
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: region_of_birth
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'OHSS world region of birth, FY2024 only: africa, asia, europe, north_america (OHSS''s
+      North America: Canada, Mexico, Central America and the Caribbean - not the ACS ''Northern America''),
+      oceania, south_america, unknown. ''all'' = every region (the total). Region rows carry country_of_birth
+      = ''all'': OHSS publishes regions and countries as two separate breakdowns of the same total, never
+      crossed. ''unknown'' here and country_of_birth = ''unknown'' are the same people.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'africa'
+    - value: 'asia'
+    - value: 'europe'
+    - value: 'north_america'
+    - value: 'oceania'
+    - value: 'south_america'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Region of Birth
+    - property: short_description
+      value: OHSS world region of birth, or all.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2015
+        last_year: 2024
+        rows: 38
+      - value: 'africa'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'asia'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'europe'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'north_america'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'oceania'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'south_america'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'unknown'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+    - property: total_row_years
+      value:
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: num_naturalizations
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Number of people naturalized as U.S. citizens (N-400 approved and oath taken) in the
+      fiscal year while living in Georgia; persons aged 18 and over (children deriving citizenship through
+      a parent are not counted). OHSS rounds every cell to the nearest 10, so a 0 means 0-4. The 'all'
+      x 'all' row is OHSS's published Georgia total (Yearbook Table 23). Each FY2024 named-country, 'unknown'
+      and region row is a single Supplemental Table 1 cell; the FY2024 'other' country row is the sum
+      of 141 rounded OHSS cells, not an OHSS figure.
+    examples:
+    - 24790
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Persons Naturalized
+    - property: short_description
+      value: Georgia residents aged 18 and over who became U.S. citizens by naturalization in the fiscal
+        year.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL here: OHSS withholds no cell in these tables (its disclosure control is rounding
+        to the nearest 10).'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: country_of_birth_in_allowed_values
+    description: country_of_birth is one of the 29 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE country_of_birth IS NOT NULL AND country_of_birth NOT IN
+      ('all', 'afghanistan', 'bangladesh', 'brazil', 'burma', 'china', 'colombia', 'cuba', 'dominican_republic',
+      'el_salvador', 'ethiopia', 'ghana', 'guatemala', 'haiti', 'honduras', 'india', 'iran', 'jamaica',
+      'kenya', 'mexico', 'nigeria', 'pakistan', 'philippines', 'south_korea', 'united_kingdom', 'venezuela',
+      'vietnam', 'other', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: region_of_birth_in_allowed_values
+    description: region_of_birth is one of the 8 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE region_of_birth IS NOT NULL AND region_of_birth NOT IN
+      ('all', 'africa', 'asia', 'europe', 'north_america', 'oceania', 'south_america', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: num_naturalizations_non_negative
+    description: num_naturalizations is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_naturalizations IS NOT NULL AND num_naturalizations
+      < 0
+    mustBe: 0
+  - type: sql
+    name: county_fips_always_null
+    description: 'Structural: OHSS publishes naturalizations by state of residence only, so every row
+      is the Georgia statewide row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: country_and_region_never_crossed
+    description: 'OHSS publishes country of birth and region of birth as two separate breakdowns of the
+      total: a country row carries region_of_birth = ''all'' and a region row country_of_birth = ''all''.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE country_of_birth <> 'all' AND region_of_birth <> 'all'
+    mustBe: 0
+  - type: sql
+    name: breakdowns_complete_together
+    description: A fiscal year either has no breakdown rows or has all 28 served country_of_birth values
+      AND all 7 region_of_birth values (Supplemental Table 1 publishes both blocks).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT CASE WHEN country_of_birth <> 'all' THEN
+      country_of_birth END) AS nc, COUNT(DISTINCT CASE WHEN region_of_birth <> 'all' THEN region_of_birth
+      END) AS nr FROM {object} GROUP BY year) WHERE NOT ((nc = 0 AND nr = 0) OR (nc = 28 AND nr = 7))
+    mustBe: 0
+  - type: sql
+    name: unknown_same_on_both_axes
+    description: country_of_birth = 'unknown' and region_of_birth = 'unknown' are the same OHSS 'Unknown'
+      row (the same people), so in a year that has both they are equal.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN country_of_birth = 'unknown' THEN num_naturalizations
+      END) AS c, MAX(CASE WHEN region_of_birth = 'unknown' THEN num_naturalizations END) AS r FROM {object}
+      WHERE country_of_birth = 'unknown' OR region_of_birth = 'unknown' GROUP BY year) WHERE c IS NOT
+      NULL AND r IS NOT NULL AND c <> r
+    mustBe: 0
+  - type: sql
+    name: counts_rounded_to_ten
+    description: OHSS rounds every cell to the nearest 10, so every value (and the 'other' sum of cells)
+      is a multiple of 10; anything else is a misread cell.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_naturalizations IS NOT NULL AND num_naturalizations
+      % 10 <> 0
+    mustBe: 0
+  - type: sql
+    name: num_naturalizations_never_null
+    description: OHSS withholds no cell in these tables (disclosure control is rounding), so no count
+      is NULL.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_naturalizations IS NULL
+    mustBe: 0
+  - type: sql
+    name: all_totals_match_table23
+    description: 'The country_of_birth = region_of_birth = ''all'' rows are exactly Yearbook 2024 Table
+      23''s Georgia series, one per fiscal year and no other year: the ''all'' value is OHSS''s published
+      total, never a recomputed sum of the country rows.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.v IS NULL AS missing, g.v <> e.v AS
+      differs FROM (VALUES (2015, 20790), (2016, 18870), (2017, 16460), (2018, 16590), (2019, 25860),
+      (2020, 18690), (2021, 16480), (2022, 28440), (2023, 20900), (2024, 24790)) AS e(year, v) FULL OUTER
+      JOIN (SELECT year, num_naturalizations AS v FROM {object} WHERE country_of_birth = 'all' AND region_of_birth
+      = 'all') AS g ON e.year = g.year) WHERE extra OR missing OR differs
+    mustBe: 0
+  - type: sql
+    name: country_of_birth_rows_reconcile_to_total
+    description: 'In a year with country_of_birth rows, their sum is within rounding of OHSS''s published
+      ''all'' total: at most 5 per summed cell plus 5 for the total (168 OHSS country cells, tolerance
+      845). FY2024: 24,820 vs 24,790. The total is never replaced by the sum.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN country_of_birth = 'all' AND region_of_birth
+      = 'all' THEN num_naturalizations END) AS total, SUM(CASE WHEN country_of_birth <> 'all' THEN num_naturalizations
+      END) AS parts, COUNT(CASE WHEN country_of_birth <> 'all' THEN 1 END) AS n_parts FROM {object} GROUP
+      BY year) WHERE n_parts > 0 AND (total IS NULL OR parts IS NULL OR ABS(parts - total) > 845)
+    mustBe: 0
+  - type: sql
+    name: region_of_birth_rows_reconcile_to_total
+    description: 'In a year with region_of_birth rows, their sum is within rounding of OHSS''s published
+      ''all'' total: at most 5 per summed cell plus 5 for the total (7 OHSS region cells, tolerance 40).
+      FY2024: 24,790 vs 24,790. The total is never replaced by the sum.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN region_of_birth = 'all' AND country_of_birth
+      = 'all' THEN num_naturalizations END) AS total, SUM(CASE WHEN region_of_birth <> 'all' THEN num_naturalizations
+      END) AS parts, COUNT(CASE WHEN region_of_birth <> 'all' THEN 1 END) AS n_parts FROM {object} GROUP
+      BY year) WHERE n_parts > 0 AND (total IS NULL OR parts IS NULL OR ABS(parts - total) > 40)
+    mustBe: 0
+customProperties:
+- property: title
+  value: Naturalizations
+- property: summary
+  value: Georgia residents who became U.S. citizens by naturalization each federal fiscal year, with FY2024
+    country and region of birth.
+- property: source
+  value: DHS Office of Homeland Security Statistics (OHSS) - Yearbook of Immigration Statistics 2024,
+    Table 23 and Naturalizations Supplemental Table 1
+- property: source_url
+  value: https://ohss.dhs.gov/topics/immigration/yearbook/2024
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2015-2024
+- property: schema_hash
+  value: e1d4799e39bb4084ba1bd663aba586027dba54c40e3d6d1d940d7a9d5467d0fc
+- property: available_years
+  value:
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

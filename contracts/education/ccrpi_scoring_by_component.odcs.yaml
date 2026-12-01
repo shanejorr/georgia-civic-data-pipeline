@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.ccrpi_scoring_by_component
 name: ccrpi_scoring_by_component
-version: 1.0.0
+version: 1.2.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -68,7 +68,7 @@ schema:
     - school_code
     - grade_cluster
   - property: key_metric
-    value: ccrpi_single_score
+    value: content_mastery
   - property: null_semantics
     value:
       suppressed_to_null: true
@@ -107,6 +107,26 @@ schema:
     - description: Filter by grade_cluster = elementary
       query: SELECT * FROM ccrpi_scoring_by_component WHERE grade_cluster = 'elementary' AND year = 2025
         LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - accountability score
+      - school report card
+      - school quality score
+      - overall school score
+      - performance index
+      - closing gaps
+      - component scores
+      - achievement gap points
+      es:
+      - boletín de calificaciones
+      - puntaje de la escuela
+      - calificación general
+      - índice de desempeño
+      - puntajes por componente
+      - rendición de cuentas
+      - cerrar brechas
+      - calidad escolar
   properties:
   - name: year
     logicalType: integer
@@ -147,9 +167,9 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: 4-digit GOSA school code (zero-padded; 2017 and 2024 bronze ship un-padded values that
-      zfill repairs). NULL for district- and state-level rows. FK to the schools dimension (composite
-      key with district_code).
+    description: 4-digit GOSA school code (zero-padded; 2017 and 2022-2025 bronze ship un-padded 3-digit
+      values that zfill repairs). NULL for district- and state-level rows. FK to the schools dimension
+      (composite key with district_code).
     examples:
     - '0103'
     relationships:
@@ -172,9 +192,9 @@ schema:
     examples:
     - 'elementary'
     enum:
-    - 'elementary'
-    - 'high'
-    - 'middle'
+    - value: 'elementary'
+    - value: 'high'
+    - value: 'middle'
     customProperties:
     - property: column_role
       value: categorical
@@ -187,6 +207,20 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'elementary'
+        first_year: 2018
+        last_year: 2025
+        rows: 9373
+      - value: 'high'
+        first_year: 2018
+        last_year: 2025
+        rows: 3936
+      - value: 'middle'
+        first_year: 2018
+        last_year: 2025
+        rows: 4924
     primaryKey: true
     primaryKeyPosition: 4
   - name: achievement_points
@@ -205,6 +239,8 @@ schema:
       value: Achievement Points
     - property: unit
       value: score
+    - property: value_min
+      value: 0
     - property: null_meaning
       value: Suppressed at source (`NA`), or a score-era row (2018+) where this points metric no longer
         exists.
@@ -225,6 +261,8 @@ schema:
       value: Progress Points
     - property: unit
       value: score
+    - property: value_min
+      value: 0
     - property: null_meaning
       value: Suppressed at source (`NA`) or true-null (entities without measurable progress, e.g. new
         schools), or a score-era row (2018+).
@@ -243,6 +281,8 @@ schema:
       value: Achievement Gap Points
     - property: unit
       value: score
+    - property: value_min
+      value: 0
     - property: null_meaning
       value: Suppressed at source (`NA`) or true-null, or a score-era row (2018+).
   - name: ed_el_swd_performance
@@ -262,9 +302,11 @@ schema:
       value: Ed EL Swd Performance
     - property: unit
       value: score
+    - property: value_min
+      value: 0
     - property: null_meaning
-      value: Suppressed at source (`NA`) or true-null (2013 ships 82 blank cells), or a score-era row
-        (2018+).
+      value: Suppressed at source (`NA`) or true-null (every 2012-2017 file ships ~80-110 blank cells,
+        e.g. 82 in 2013), or a score-era row (2018+).
   - name: etb_points
     logicalType: number
     physicalType: double
@@ -280,6 +322,8 @@ schema:
       value: Etb Points
     - property: unit
       value: score
+    - property: value_min
+      value: 0
     - property: null_meaning
       value: Suppressed at source (`NA`), or a score-era row (2018+).
   - name: challenge_points
@@ -287,9 +331,10 @@ schema:
     physicalType: double
     required: false
     description: 'Challenge bonus points (points era 2012-2017 only; range 0-10): the bonus bucket added
-      on top of the three base components, predominantly ED/EL/SWD performance + ETB points. Participates
-      in the exact identity achievement_points + progress_points + achievement_gap_points + challenge_points
-      = ccrpi_score (0 violations source-wide; enforced as a quality check). NULL for all 2018+ rows.'
+      on top of the three base components: exactly ED/EL/SWD performance + ETB points, capped at 10 (0
+      violations source-wide; enforced as a quality check). Participates in the exact identity achievement_points
+      + progress_points + achievement_gap_points + challenge_points = ccrpi_score (0 violations source-wide;
+      enforced as a quality check). NULL for all 2018+ rows.'
     examples:
     - 3.5
     customProperties:
@@ -299,15 +344,19 @@ schema:
       value: Challenge Points
     - property: unit
       value: score
+    - property: value_min
+      value: 0
     - property: null_meaning
       value: Suppressed at source (`NA`), or a score-era row (2018+).
   - name: content_mastery
     logicalType: number
     physicalType: double
     required: false
-    description: CCRPI Content Mastery component score, 0-100 scale (score columns are exempt from the
+    description: 'CCRPI Content Mastery component score, 0-100 scale (score columns are exempt from the
       0-1 percentage convention; components are capped at 100 by GaDOE rules — verified [0, 100] in every
-      year). Score era (2018+) only; NULL for all 2012-2017 rows.
+      year). Score era (2018+) only; NULL for all 2012-2017 rows. The headline metric for this topic:
+      the official cross-component rollup (ccrpi_single_score) was discontinued at source after 2019,
+      so Content Mastery — the achievement component — is the most recent, most complete headline series.'
     examples:
     - 68.4
     customProperties:
@@ -315,6 +364,8 @@ schema:
       value: metric
     - property: label
       value: Content Mastery
+    - property: short_description
+      value: CCRPI Content Mastery component score (0-100) — the achievement component, published 2018-2025.
     - property: unit
       value: score
     - property: value_min
@@ -323,6 +374,8 @@ schema:
       value: 100
     - property: null_meaning
       value: Suppressed at source (`NA`, `TFS`, `Too Few Students`), or a points-era row (2012-2017).
+    - property: key_metric
+      value: true
   - name: progress
     logicalType: number
     physicalType: double
@@ -374,7 +427,8 @@ schema:
     physicalType: double
     required: false
     description: CCRPI Readiness component score, 0-100 scale. Score era (2018+) only; NULL for all 2012-2017
-      rows. The only score component published for every cluster in 2022.
+      rows. Published for every cluster in 2022 alongside content_mastery (progress and closing_gaps were
+      suspended that year; graduation_rate is high-cluster only).
     examples:
     - 77.0
     customProperties:
@@ -428,6 +482,8 @@ schema:
       value: CCRPI Score
     - property: unit
       value: score
+    - property: value_min
+      value: 0
     - property: null_meaning
       value: Suppressed at source (`NA`), the 2022 COVID suppression, or a 2023+ row where the source
         dropped the column.
@@ -451,11 +507,11 @@ schema:
         from 2022 on.
     - property: unit
       value: score
+    - property: value_min
+      value: 0
     - property: null_meaning
       value: Suppressed at source (`NA`), the 2022 COVID suppression, or a 2023+ row where the source
         dropped the column.
-    - property: key_metric
-      value: true
   quality:
   - type: sql
     name: non_empty
@@ -503,6 +559,17 @@ schema:
     dimension: accuracy
     query: SELECT COUNT(*) FROM {object} WHERE graduation_rate IS NOT NULL AND (graduation_rate < 0 OR
       graduation_rate > 1)
+    mustBe: 0
+  - type: sql
+    name: points_era_and_aggregate_scores_non_negative
+    description: CCRPI points and aggregate scores are non-negative by definition. The six points-era
+      components and the two aggregates declare value_min 0 without a value_max (caps drift by era and
+      aggregates may exceed 100), so the emitter derives no range check - the lower bound is authored
+      here (observed minima all >= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE achievement_points < 0 OR progress_points < 0 OR achievement_gap_points
+      < 0 OR ed_el_swd_performance < 0 OR etb_points < 0 OR challenge_points < 0 OR ccrpi_score < 0 OR
+      ccrpi_single_score < 0
     mustBe: 0
   - type: sql
     name: points_metrics_null_in_score_era
@@ -570,6 +637,16 @@ schema:
     dimension: consistency
     query: SELECT COUNT(*) FROM {object} WHERE year <= 2017 AND ((achievement_points IS NULL) <> (etb_points
       IS NULL) OR (achievement_points IS NULL) <> (challenge_points IS NULL))
+    mustBe: 0
+  - type: sql
+    name: points_era_challenge_equals_capped_ed_el_swd_plus_etb
+    description: 'Points-era identity: challenge_points = min(10, ed_el_swd_performance + etb_points)
+      exactly (0 violations on 17,209 tested rows; the uncapped sum fails only at the 10-point cap). NULL-guarded
+      on all three inputs; 0.05 tolerance for one-decimal publication rounding.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE year <= 2017 AND challenge_points IS NOT NULL AND ed_el_swd_performance
+      IS NOT NULL AND etb_points IS NOT NULL AND ABS(challenge_points - LEAST(10, ed_el_swd_performance
+      + etb_points)) > 0.05
     mustBe: 0
   - type: sql
     name: graduation_rate_high_cluster_only

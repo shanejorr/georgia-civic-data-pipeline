@@ -4,23 +4,34 @@
 
 - Topic: georgia_milestones_end_of_grade
 - Source: georgiainsights
-- Files: 30 files spanning 2015-2025 (no 2020 file - COVID year). Three files per year (state / system / school) except 2015 where state is a single `.xls` and system/school are zipped bundles of per-grade files. Each year publishes a separate file (or zip) for each detail level; beginning 2022 every Excel file carries all six grades (3-8) as separate worksheets within one workbook.
+- Files: 33 files spanning 2015-2026 (no 2020 file - COVID year). Three files per year (state / system / school) except 2015 where state is a single `.xls` and system/school are zipped bundles of per-grade files. Each year publishes a separate file (or zip) for each detail level; beginning 2022 every Excel file carries all six grades (3-8) as separate worksheets within one workbook.
 - Unreadable files: none
-- Year representation: Year appears only in the filename / title row (`Spring YYYY Georgia Milestones End-of-Grade ...`); there is no `year` column inside the data. "Spring YYYY" refers to the school year ending in that calendar year (e.g., `Spring 2025` = the 2024-2025 school year).
-- Filename-to-data year offset: same (filename year = data year; no `year` column to compare against).
+- Year representation: Year appears only in the filename / title row (`Spring YYYY Georgia Milestones End-of-Grade ...`); there is no `year` column inside the data. "Spring YYYY" refers to the school year ending in that calendar year (e.g., `Spring 2026` = the 2025-2026 school year).
+- Filename-to-data year offset: same (filename year = data year; no `year` column to compare against). The 2026 title rows read `Spring 2026 Georgia Milestones End-of-Grade Assessment - Grade N - <Level> Level - August 6, 2026` (publication date suffix, as in 2025's `August 8, 2025`).
 - Detail levels: state, district (system), school - each published in a separate file/zip.
-- Percentage scale: All `%` columns are 0-100 across every year and every level. `Percent of Enrolled Students Tested` (2021 only) is also 0-100.
-- Checksums generated: 2026-05-22
+- Percentage scale: All `%` columns are 0-100 across every year and every level (re-verified for 2026: no value outside [0, 100], none on a 0-1 scale). `Percent of Enrolled Students Tested` (2021 only) is also 0-100.
+- **2026 English Language Arts results are withheld**: in all three Spring 2026 workbooks every cell of the `English Language Arts`, `Reading Status^`, and `SGP English Language Arts` blocks is `--`, at every grade and every level including the state rows (see Era 8).
+- Checksums generated: 2026-10-24
 
 ## Source Provenance
 
-- **Source URL**: Georgia Insights (GaDOE) public data downloads — exact page URL not recorded at acquisition time
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+- **2015-2025 files**
+  - **Source URL**: Georgia Insights (GaDOE) public data downloads — exact page URL not recorded at acquisition time
+  - **Retrieved**: unknown — predates provenance tracking
+  - **Method**: manual download (assumed; not recorded at acquisition time). The Spring 2025 files were re-checked on 2026-10-24 and match the copies GaDOE publishes today (no revision).
+- **2026 files** (`Spring-2026-EOG-{School,State,System}-Level-All-Grades.xlsx`)
+  - **Source page**: https://georgiainsights.gadoe.org/data-downloads/
+  - **File URLs** (file names unchanged from the publisher):
+    - `https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Grade/Spring-2026-EOG-School-Level-All-Grades.xlsx`
+    - `https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Grade/Spring-2026-EOG-State-Level-All-Grades.xlsx`
+    - `https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Grade/Spring-2026-EOG-System-Level-All-Grades.xlsx`
+  - **Retrieved**: 2026-10-24
+  - **Method**: scripted fetch (curl) of the publisher's download links, read from the download page that day.
+  - **Expected re-issue**: GaDOE withheld the 2026 ELA results pending additional test development for the first ELA assessments aligned to the new K-12 ELA standards; its principals' update of July 2026 planned their release for early December 2026 (https://georgiainsights.gadoe.org/july-6-2026-principals/). Re-fetch these three files after that release; the checksums below will then flag them as changed.
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-24
 
 | File | SHA-256 |
 |------|---------|
@@ -36,6 +47,9 @@ Generated: 2026-05-22
 | Spring-2025-EOG-School-Level-All-Grades.xlsx | 0b1374949aa07d92576c362cce039e785bc83e038fa9c06246179f977b81f712 |
 | Spring-2025-EOG-State-Level-All-Grades.xlsx | 5e08bdffea7da87469301d8989c6bb5a6bc77ac458062525274641bacbe6452d |
 | Spring-2025-EOG-System-Level-All-Grades.xlsx | b839570e52128fa31b62a88787049f040d07abfebd3f45356f6a6db887a1a91e |
+| Spring-2026-EOG-School-Level-All-Grades.xlsx | 32b4ae8ed350c8a5b34b6c74b9fce4c64106e17fb2a416ea86a98240df536d68 |
+| Spring-2026-EOG-State-Level-All-Grades.xlsx | d9eae831fb8eae2550003525db601023570b4f839d28c121ac4e05c90a828fcf |
+| Spring-2026-EOG-System-Level-All-Grades.xlsx | a323b6398711ffcf8a0e8bbc63d5359326b41b0973052fe1d796a4e5f11c08d5 |
 | Spring_2016_EOG-School_Level.zip | 1b86aeacd0f37532d2616087dc8b6293c76912b416777bb4695a6b3b74538d0f |
 | Spring_2016_EOG-State_Level.xlsx | 473736392e5b76f746e37fc4e09ace86695b3c50618c8d0c3f7b29a108178d76 |
 | Spring_2016_EOG-System_Level.zip | c34f56a79b293c72d937726162e0245e10530195a1f2d61324db6283dfe231b1 |
@@ -83,6 +97,7 @@ All six grades (3-8) are published for every year. The distribution between file
 | 2023 State / System / School | Same one-workbook-six-sheets layout as 2022. | Grade 8 files add `HS Physical Science` as an additional subject block (high-schoolers taking Physical Science early). |
 | 2024 State / System / School | Same layout as 2023. | Grade 4-8 sheets add **SGP (Student Growth Percentile)** blocks for ELA and Mathematics (`Number Received SGP`, `SGP Median`, `% SGP Low Growth`, `% SGP Typical Growth`, `% SGP High Growth`). |
 | 2025 State / System / School | Same layout as 2024 (same SGP columns). | No further schema changes from 2024. |
+| 2026 State / System / School | Same layout as 2025: six sheets per workbook with the same names (`State - Grade 3` ... `School - Grade 8`), the same super-header blocks in the same order, the same metric sub-headers (incl. the `% SGPTypical Growth` typo under `SGP Mathematics` on `State - Grade 5`), the same per-sheet column counts, the same title-row / footnote layout. | No schema change (verified 2026-10-24 by a sheet-by-sheet header diff against 2025). **Content change:** every ELA, Reading Status and SGP ELA cell is `--` (results withheld; see Era 8). |
 
 For every era, transform code must:
 
@@ -96,6 +111,17 @@ For every era, transform code must:
 ## Summary
 
 Georgia Milestones End-of-Grade (EOG) scores: the results of Georgia's annual state assessment for students in Grades 3-8. The raw files publish, for every subject × grade × location (state / district / school), the **Number Tested**, **Mean Scale Score** (2022+ also **Standard Deviation**), and the percent of test-takers falling into each of four **achievement levels** (Beginning Learner / Developing Learner / Proficient Learner / Distinguished Learner) plus their cumulative variants (% Developing & Above, % Proficient & Above). For ELA specifically the files also publish **Reading Status** metrics - `% Below Grade Level` and `% Grade Level or Above` - using grade-specific Lexile thresholds (520L for grade 3, 740L for grade 4, 830L for grade 5, 925L for grade 6, 970L for grade 7, 1010L for grade 8). Beginning 2018 some subjects split into `EOG`, `EOC`, and `EOG and EOC Combined` variants (middle-schoolers taking end-of-course exams early); 2024+ adds Student Growth Percentile (SGP) blocks for grades 4-8.
+
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (unchanged by the 2026 files, which add no block or metric)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | A Georgia Milestones EOG test sitting (students tested in a grade × subject × location × year) | Number Tested (denominator), Mean Scale Score, Standard Deviation, the four achievement-level shares and two cumulative shares, Reading Status shares, Percent of Enrolled Students Tested (2021), and the SGP block (Number Received SGP, SGP Median, three growth-band shares) | Mean Scale Score (`avg_scale_score`) | — (single topic) |
+
+Membership: Number Tested is the key metric's denominator component; the achievement-level shares, Lexile Reading Status shares and SGP statistics are same-event variants (different statistics computed on the same test sitting's takers; SGP on the SGP-scored subset of them); participation rate is a same-event variant of the sitting.
 
 ## Eras
 
@@ -217,15 +243,42 @@ Row volumes: state 6 rows, system ~1,279 rows, school ~5,600 rows.
 |--------|-----------------------------|
 | Every metric column | `--` (~1,480 across system file; dominant value in rate columns) |
 
-### Era 8: 2024-2025 (adds Student Growth Percentile for grades 4-8)
+### Era 8: 2024-2026 (adds Student Growth Percentile for grades 4-8)
 
 Same as Era 7 with one schema addition: Grade 4-8 sheets add **SGP (Student Growth Percentile)** super-header blocks for ELA and Mathematics. The SGP block has 5 metrics: `Number Received SGP, SGP Median, % SGP Low Growth, % SGP Typical Growth, % SGP High Growth`. Grade 3 still has no SGP block.
 
 Row volumes: state 6 rows, system ~1,300 rows, school ~5,600 rows. `--` remains the sole suppression marker.
 
+#### 2026 files (added 2026-10-24)
+
+The Spring 2026 workbooks have exactly the 2025 column set (sheet-by-sheet diff of every super-header and metric sub-header: identical), so 2026 extends Era 8 rather than opening a new era.
+
+Data rows per sheet (grade 3 / 4 / 5 / 6 / 7 / 8):
+
+| Level | 2026 | 2025 |
+|-------|------|------|
+| State | 1 each (6) | 1 each (6) |
+| System | 224 / 224 / 225 / 223 / 218 / 215 (1,329) | 221 / 219 / 218 / 219 / 217 / 212 (1,306) |
+| School | 1,251 / 1,255 / 1,255 / 629 / 630 / 630 (5,650) | 1,256 / 1,259 / 1,258 / 626 / 631 / 633 (5,663) |
+
+**ELA results withheld (new to 2026).** Every cell of the `Reading Status^`, `English Language Arts` and `SGP English Language Arts` blocks is the suppression marker `--` in every sheet of all three workbooks, Number Tested included, and the state rows too (a state aggregate is never small-N suppressed, so this is a withheld release, not suppression). Mathematics, SGP Mathematics, Science, HS Physical Science and Social Studies are published normally. GaDOE's July 2026 principals' update says the ELA results would follow in early December 2026 because additional test development had to be completed first; 2025-26 was the first administration of ELA tests aligned to the new K-12 ELA standards (https://georgiainsights.gadoe.org/july-6-2026-principals/; https://ses.rockdaleschools.org/p/~board/district-news/post/georgia-milestones-2025-2026-results-released-rcps-math-rises-in-elementary-and-middle-and-high-school-algebra).
+
+Sample (State - Grade 8, 2026, first cells after the Grade column): Reading Status and ELA `--` ×17; Mathematics `126997 | 528.30 | 62.55 | 20.70 | 32.94 | 23.22 | 23.13 | 79.30 | 46.35`; SGP Mathematics `120070 | 50 | 34.50 | 30.90 | 34.60`; Science `87626 | 493.61 | ...`; HS Physical Science `38726 | 545.94 | ...`.
+
+Suppression markers (2026, metric columns): only `--` (System 23,123 cells, School 96,656 cells, State 97 cells - the state count is entirely the withheld ELA blocks). Outside ELA, fully suppressed rows are ordinary small-N cases (e.g. system grade 8 HS Physical Science 116 of 215 rows; school grade 8 Science 48 of 630).
+
+Identifiers (2026 vs 2025):
+
+- System file: 232 distinct System Codes (182 three-digit, 50 seven-digit campus codes), all present in the rebuilt districts dimension. New: `7820622` Cherokee Classical Academy School, `7830650` Four Points Preparatory Academy, `7830651` Movement School South Fulton Elemen(tary), `7830652` Simple Vue Academy Charter School. Gone: `7830642` Destinations Career Academy of Geor(gia), `7830647` Rise Preparatory Charter School. One spelling change: `7820412` `GEORGIA CONNECTIONS ACADEMY` -> `GEORGIA CONNECTIONS ACADEMY (VIRTUA` (35-character cut; code unchanged).
+- School file: every (System Code, School Code) pair joins the rebuilt schools dimension (charter campuses are published directly under their 7-digit codes; no bare `782`/`783` school rows). 11 schools are new vs 2025 (incl. the four charter campuses, Appling County Primary, Kennesaw ES, Everwood ES, Maxwell ES, Muscogee `5052` Carver HS, Putnam County HS, Catoosa `0207` Barnhardt Academy); 20 are gone; 15 changed name with an unchanged code (e.g. Royston ES -> South Franklin ES, Pine Ridge ES -> Stephenson ES). Names are dimension attributes, so none of this changes the fact keys.
+- State schools keep the 2021+ convention: one `799` `STATE SCHOOLS` system aggregate and school rows `(799, 1893/1894/1895)` (1894/1895 have no grade-3 row in 2026).
+- No `State Specialty Schools` prefix appears anywhere in the EOG names (the EOC sibling's 2025-26 files rename charter networks that way; the EOG files do not).
+
 ## ETL Considerations
 
-- **Header variant (verified 2026-06-10):** grade 5 State sheets in both the 2024 and 2025 workbooks contain a `% SGPTypical Growth` header (missing space) alongside the normal `% SGP Typical Growth` on other sheets — the transform's header normalization must tolerate both spellings.
+- **2026 ELA blocks are withheld, not suppressed (added 2026-10-24).** The 2026 `English Language Arts`, `Reading Status^` and `SGP English Language Arts` blocks are `--` in every cell at every level (state included), so after casting every 2026 ELA row is all-NULL. Publishing them would add ~7,000 all-NULL ELA rows that look like small-N suppression but are a release GaDOE has not made yet. The existing placeholder-block logic (state rows: drop all-NULL rows; district/school: drop a (year, level, grade, subject, assessment) group whose every row is all-NULL) removes them, which leaves 2026 with no `english_language_arts` rows and no Lexile / SGP-ELA values; the ledger reason for these rows should say they were withheld rather than "non-administered", and the contract prose should say that 2026 has no ELA results yet. Mathematics / Science / Social Studies / Physical Science and SGP Mathematics are unaffected. When GaDOE re-issues the 2026 files with ELA (planned early December 2026), the freshness gate will flag the three files as changed and a refresh will add the ELA rows; the fold of Reading Status / SGP ELA onto the ELA row then applies as in 2024-2025.
+- **2026 identifiers need no new handling.** All 232 System Codes and every (System Code, School Code) pair in the 2026 files are in the rebuilt districts / schools dimensions; charter campuses already carry their 7-digit codes (the charter-promotion module is a no-op for 2026), and the state schools follow the 2021+ `799` convention. The `State Specialty Schools` renaming seen in the 2025-26 EOC files does not occur in the EOG files.
+- **Header variant (verified 2026-06-10; still present in 2026):** grade 5 State sheets in the 2024, 2025 and 2026 workbooks contain a `% SGPTypical Growth` header (missing space) alongside the normal `% SGP Typical Growth` on other sheets — the transform's header normalization must tolerate both spellings.
 
 - **Multi-row pivot header.** Every sheet has a banner row (row 0), a super-header row (row 1) naming subjects, and a metric row (row 2). Polars' `read_excel` will fold these into unusable names like `__UNNAMED__1`. The transform must read the first three rows explicitly (via openpyxl for `.xlsx` or xlrd for `.xls`), forward-fill the super-header row, and concatenate `subject + '_' + metric` to build working column names before parsing data rows.
 - **Unzipping 2015-2021 system/school bundles.** 2015-2021 ship system and school files as `.zip` archives of six per-grade Excel files. The 2015 zips additionally double-nest the content inside a redundant outer directory (`Spring 2015 EOG - School Level/Spring 2015 EOG - School Level/Gr3_School.xls`) - when unzipping, flatten directory paths (e.g., use `unzip -j` or Python's `zipfile` with `os.path.basename`).
@@ -240,7 +293,7 @@ Row volumes: state 6 rows, system ~1,300 rows, school ~5,600 rows. `--` remains 
 - **Three-level partitioning.** State, district, and school-level data live in three separate files per year, not in different rows of the same file. Transform should read all three and tag each row with a `detail_level` column ('state' / 'district' / 'school') before concatenation. There is NO "All" / state-total row interleaved in the system or school files.
 - **No demographic subgroup breakdown.** Unlike CCRPI Content Mastery or Attendance Dashboard, these EOG files publish aggregate results only - there is no `SUBGROUP_DESC` or `Reporting Category` column. The gold schema should either omit `demographic` (and rely on `all_students` being implicit) or hard-code `demographic = 'All Students'` to stay consistent with the star schema's demographic foreign key.
 - **No year column in the data.** Year must be extracted from the filename / title row. Every grade/subject/location/year combination is unique without a year column, but the transform still needs to stamp `year` onto every row.
-- **Subject-block column count varies by year/grade.** Not every file has the same subjects (2017 omits Science/SS; 2022 omits Science/SS for Gr 6-8; Gr 8 in 2023-2025 adds HS Physical Science; 2024-2025 Gr 4-8 adds SGP). Transform should handle a dynamic list of `(subject, metric)` tuples per sheet rather than assuming a fixed column layout.
+- **Subject-block column count varies by year/grade.** Not every file has the same subjects (2017 omits Science/SS; 2022 omits Science/SS for Gr 6-8; Gr 8 in 2023-2026 adds HS Physical Science; 2024-2026 Gr 4-8 adds SGP). Transform should handle a dynamic list of `(subject, metric)` tuples per sheet rather than assuming a fixed column layout.
 - **Tidy unpivot before export.** The gold fact table should be fully melted: one row per `year × detail_level × system_code × school_code × grade × subject × metric_name = value`. This keeps the schema stable across the evolving set of subjects and avoids ever-changing wide column counts in the fact table.
 
 ## Gold Schema Classification

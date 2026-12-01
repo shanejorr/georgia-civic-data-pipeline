@@ -1,7 +1,6 @@
 ---
 name: bronze-data-structure
 description: Bronze Data Structure: Create a data structure report for a single topic
-disable-model-invocation: true
 argument-hint: "[main_topic] [sub_topic] [topic]"
 allowed-tools: ["Read", "Write", "Edit", "Bash", "Glob", "Grep", "Agent"]
 ---
@@ -127,12 +126,46 @@ for col_name in df.select(pl.col(pl.Utf8)).columns:
 - **`[CATEGORICAL]`** — Truly categorical column. List all distinct values with the counts of each value in the report. These are candidates for demographic mapping, detail level detection, etc.
 - **`[SUPPRESSION MARKERS]`** — Numeric column stored as string due to suppressed values. Only list the non-numeric values with their counts. These are the markers that `strict=False` casting will convert to null.
 
-**Asian / Pacific Islander check**: when the bronze includes race buckets (either as values in a `subgroup` column or as wide-format columns like `Number of Asians`), explicitly note whether a separate Pacific Islander bucket exists. If the bronze has only 6 race buckets (American Indian, Asian, Black, Hispanic, Multiracial, White), flag this in the report and apply the math test: at a state-level row, sum the race-bucket counts and compare to the cohort total. If race sum equals total exactly, "Asian" is the pre-1997 OMB combined Asian + Pacific Islander bucket — not Asian-only — and the transform must remap it to `asian_pacific_islander` rather than `asian`. Document this finding in the bronze structure report so the downstream `/transform-topic` step does not silently misclassify. Also flag whether bronze publishes both the split rows (`Asian` + `Pacific Islander`) AND a combined `Asian/Pacific Islander` row in the same file — if so, the transform must keep only one to preserve mutual exclusivity within the race category (see `data-cleaning-standards` skill §5a). See `data-cleaning-standards` skill §5b for the bare-Asian → combined-bucket remapping pattern.
+**Asian / Pacific Islander check** (applies to any domain with race demographics — student cohorts, death counts, arrest counts alike): when the bronze includes race buckets (either as values in a `subgroup` column or as wide-format columns like `Number of Asians`), explicitly note whether a separate Pacific Islander bucket exists. If the bronze has only 6 race buckets (American Indian, Asian, Black, Hispanic, Multiracial, White), flag this in the report and apply the math test: at a state-level row, sum the race-bucket counts and compare to the population total (cohort, deaths, arrests — whatever the topic counts). If race sum equals total exactly, "Asian" is the pre-1997 OMB combined Asian + Pacific Islander bucket — not Asian-only — and the transform must remap it to `asian_pacific_islander` rather than `asian`. Document this finding in the bronze structure report so the downstream `/transform-topic` step does not silently misclassify. Also flag whether bronze publishes both the split rows (`Asian` + `Pacific Islander`) AND a combined `Asian/Pacific Islander` row in the same file — if so, the transform must keep only one to preserve mutual exclusivity within the race category (see `data-cleaning-standards` skill §5a). See `data-cleaning-standards` skill §5b for the bare-Asian → combined-bucket remapping pattern.
+
+## Step 4.5: Assess Measure Families (topic-split check)
+
+Gold enforces **one measure family per fact table** (`data-cleaning-standards`
+skill §2a): a key metric plus only the columns that support it — its
+numerator/denominator counts, its subset hierarchy, or same-event variants
+(different statistics/bands of the same observed event). Metric columns
+measuring a *different event* must become a **separate topic**, even at
+identical grain.
+
+Group the bronze metric columns into measure families:
+
+1. For each metric column, identify the real-world event it measures (a test
+   sitting, an enrollment count date, a court commitment, a program
+   admission, …).
+2. Columns measuring the same event — including subset counts of it and
+   different statistics over it — form one family.
+3. If more than one family emerges, the source must be split into one topic
+   per family. Apply the §2a litmus tests when unsure: would choosing a
+   single headline metric across the groups feel arbitrary? Does a
+   one-sentence summary need "and" between two measure nouns? Do the column
+   groups have structurally different coverage (different demographic
+   splits, year ranges, suppression)?
+
+Record the verdict in the report's **Measure-Family Assessment** section
+(see Step 8). A multi-family verdict means `/transform-topic` must NOT
+proceed on this topic as a single unit — the report should propose one
+event-named topic per family (e.g. `juvenile_commitments`,
+`juvenile_stp_admissions`; each name unused by every `topic-status.yaml` entry
+in every domain, tombstones included: `grep -E '/<name>:$' topic-status.yaml`
+must find nothing), and each proposed topic gets its own pipeline
+run against the shared bronze, through a `topic-status.yaml` entry whose
+`bronze:` field names this directory (the freshness gate and the pipeline
+skills follow it).
 
 ## Step 5: Identify Detail Levels
 
-Determine what geographic/organizational detail levels are present in the data (e.g., state, district, school). Look for:
-- Columns that identify geography (district codes, school codes, institution numbers)
+Determine what geographic/organizational detail levels are present in the data (e.g., education: state, district, school; Census: state, county, district, tract). Look for:
+- Columns that identify geography (district codes, school codes, institution numbers, county FIPS codes or county names)
 - Rows where these columns are blank, "ALL", or aggregated (indicating a higher-level summary row)
 - Distinct patterns that indicate which levels exist
 
@@ -144,16 +177,20 @@ Determine how the year is represented:
 - Is it a school year (spanning two calendar years) or a single calendar year?
 - What year(s) does the data actually represent? Check year columns or date values in the data itself.
 - **Filename year vs data year**: The year in the filename is the *publication year*, which may differ from the year the data represents. For example, a file named `2023.xlsx` might contain 2022 graduation rates. If a year column exists, compare its values to the filename year and note any offset (e.g., "filename year is consistently data year + 1").
+- **Sub-annual grain**: If the data is monthly, record how the month is represented too — use `month` as a `"01"`–`"12"` string categorical in gold when appropriate.
 
 ## Step 6.5: Record Source Provenance
 
 Record where the bronze files came from so re-acquisition is never tribal
-knowledge. If the source URL / retrieval date are not determinable (files
+knowledge. **If the bronze dir already contains a `_provenance.md`**, read it
+and copy the URL / retrieval date / method from it, citing `_provenance.md`.
+Otherwise, if the source URL / retrieval date are not determinable (files
 predate provenance tracking), say so explicitly rather than guessing.
 
 The report's **Source Provenance** section records:
 - **Source URL**: the page or endpoint the files were downloaded from (e.g.,
-  the GOSA downloadable-data page, a Georgia Insights dashboard export)
+  the GOEWS (formerly GOSA) downloadable-data page, a Georgia Insights
+  dashboard export)
 - **Retrieved**: date (or "unknown — predates provenance tracking")
 - **Method**: manual download / scripted fetch / emailed export / unknown
 
@@ -193,7 +230,7 @@ Use this format:
 - Unreadable files: {list or "none"}
 - Year representation: {description of how year is identified — column name and format, or filename pattern}
 - Filename-to-data year offset: {e.g., "filename year = data year + 1" or "same" or "no year column to compare"}
-- Detail levels: {e.g., state, district, school}
+- Detail levels: {e.g., state, district, school — or state, county}
 - Percentage scale: {0–100 or 0–1, noting which columns}
 - Checksums generated: {date}
 
@@ -227,6 +264,20 @@ Generated: {current date}
 ## Summary
 
 Brief summary of what distinguishes this dataset — focus on the specific measures and metrics it contains (e.g., SAT scores, percentage grade level mastery, graduation rates). These are the metrics a user would want to evaluate. Do not mention common fields like demographics or school identifiers that appear in most datasets.
+
+## Measure-Family Assessment
+
+{Required — see Step 4.5 and data-cleaning-standards §2a.}
+
+- **Families found**: {1, or N}
+- **Verdict**: {SINGLE TOPIC | SPLIT REQUIRED into N topics}
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | {e.g., juvenile-court commitment} | all_commitments, felony_commitments, felony_commitments_ohp | felony_commitments_ohp | {topic name, only if split} |
+| 2 | {e.g., STP admission} | all_stp_admissions, felony_stp_admissions | all_stp_admissions | {topic name} |
+
+{For a single-family source, one row; note which membership criterion (§2a: key metric / component / subset hierarchy / same-event variant) covers each supporting column. For a split verdict, state that each proposed topic runs its own pipeline against this shared bronze, and that the sibling reports must cross-reference each other.}
 
 ## Eras
 
@@ -302,6 +353,8 @@ For each bronze column (across all eras), classify its role in the gold star sch
 - `fact_categorical` — Topic-specific categorical column in the fact table (e.g., test component, subject)
 - `dimension_attribute` — Descriptive attribute stored in a dimension table, NOT in the fact table
 - `not_in_gold` — Column excluded from gold entirely (e.g., redundant identifiers, constant values)
+
+The example rows above use education's geography keys; substitute the domain CLAUDE.md's key shape for other domains (for example, Census county codes map to `fact_key` `county_fips`, while `county_name` is a `dimension_attribute`).
 ```
 
 ## Rules

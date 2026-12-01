@@ -1,32 +1,40 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.enrollment_program_participation
 name: enrollment_program_participation
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
 description:
-  purpose: 'Georgia Office of Student Achievement (GOSA) enrollment program participation. For every Georgia
-    public school, school district, and the state as a whole, the count and share of students enrolled
-    in each of nine state instructional programs: Remedial grades 6-8, Early Intervention Program (EIP)
-    K-5, Remedial grades 9-12, Special Education K-12, ESOL, Special Education Pre-K, Vocational grades
-    9-12, Alternative Programs, and Gifted. This topic is COMPUTED from the shared GOSA ''Enrollment by
-    Subgroup Programs'' bronze (FTE enrollment disaggregated by subgroup); the companion enrollment_demographic_shares
-    topic exposes the demographic-share side of the same files. participation_rate is the share GOSA publishes
-    for each program: students in the program over the entity''s total FTE enrollment in the grades the
-    program serves (the denominator GOSA standardized on at the May 2013 CCRPI launch). Coverage spans
-    school years 2010-11 through 2023-24 — the 2004-2010 bronze files predate the program-column schema
-    expansion and publish no program data, so those years are excluded (the companion topic covers their
-    demographic-share columns).'
+  purpose: 'Governor''s Office of Education and Workforce Strategy (GOEWS, formerly GOSA) enrollment program
+    participation. For every Georgia public school, school district, and the state as a whole, the count
+    and share of students enrolled in each of nine state instructional programs: Remedial grades 6-8,
+    Early Intervention Program (EIP) K-5, Remedial grades 9-12, Special Education K-12, ESOL, Special
+    Education Pre-K, Vocational grades 9-12, Alternative Programs, and Gifted. This topic is COMPUTED
+    from the shared ''Enrollment by Subgroup Programs'' files (FTE enrollment disaggregated by subgroup);
+    the companion enrollment_demographic_shares topic exposes the demographic-share side of the same files.
+    participation_rate is the share GOEWS publishes for each program: students in the program over the
+    entity''s total FTE enrollment in the grades the program serves (the denominator GOSA standardized
+    on at the May 2013 CCRPI launch). Coverage spans school years 2010-11 through 2024-25 — the 2004-2010
+    bronze files predate the program-column schema expansion and publish no program data, so those years
+    are excluded (the companion topic covers their demographic-share columns).'
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code. Read directly with DuckDB over Parquet.
-  limitations: Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
-    District rows have NULL school_code.
+  limitations: 'Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
+    District rows have NULL school_code. Some district codes have school rows but no district row in the
+    source file. For a single-school state charter (7-digit district code) the district row is then a
+    copy of its one school row, from 2018 on (6 charters in 2018, 2 in 2019, 14 in 2023 and 2024, 24 in
+    2025); where the source publishes such a charter''s district row it equals the school row. Still missing:
+    charter 7820210 in 2011 and, in 2023-2025, districts 799 (state schools) and 891 (Department of Juvenile
+    Justice), which have several schools, so a district-level query returns nothing for them in those
+    years and a sum over district rows leaves their students out.'
 tags:
 - education
-- governor's office of student achievement
+- governor's office of education and workforce strategy
 - enrollment_program_participation
+- goews
+- gosa
 servers:
 - server: s3_gold
   type: s3
@@ -93,14 +101,34 @@ schema:
       scope: domain
   - property: example_queries
     value:
-    - description: Latest year (2024), schools detail
-      query: SELECT * FROM enrollment_program_participation WHERE year = 2024 LIMIT 100
-    - description: District 601 in 2024
-      query: SELECT * FROM enrollment_program_participation WHERE district_code = '601' AND year = 2024
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM enrollment_program_participation WHERE year = 2025 LIMIT 100
+    - description: District 601 in 2025
+      query: SELECT * FROM enrollment_program_participation WHERE district_code = '601' AND year = 2025
         LIMIT 100
     - description: Filter by program = gifted
-      query: SELECT * FROM enrollment_program_participation WHERE program = 'gifted' AND year = 2024 LIMIT
+      query: SELECT * FROM enrollment_program_participation WHERE program = 'gifted' AND year = 2025 LIMIT
         100
+  - property: search_aliases
+    value:
+      en:
+      - gifted students
+      - gifted programs
+      - ESOL students
+      - early intervention program
+      - remedial classes
+      - vocational programs
+      - alternative education
+      - special education share
+      es:
+      - estudiantes dotados
+      - programas para dotados
+      - estudiantes de ESOL
+      - intervención temprana
+      - clases de recuperación
+      - educación vocacional
+      - educación especial
+      - inscripción en programas
   properties:
   - name: year
     logicalType: integer
@@ -165,15 +193,15 @@ schema:
     examples:
     - 'gifted'
     enum:
-    - 'alt_programs'
-    - 'eip_k_5'
-    - 'esol'
-    - 'gifted'
-    - 'remedial_gr_6_8'
-    - 'remedial_gr_9_12'
-    - 'special_ed_k_12'
-    - 'special_ed_pk'
-    - 'vocation_9_12'
+    - value: 'alt_programs'
+    - value: 'eip_k_5'
+    - value: 'esol'
+    - value: 'gifted'
+    - value: 'remedial_gr_6_8'
+    - value: 'remedial_gr_9_12'
+    - value: 'special_ed_k_12'
+    - value: 'special_ed_pk'
+    - value: 'vocation_9_12'
     customProperties:
     - property: column_role
       value: categorical
@@ -186,6 +214,44 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'alt_programs'
+        first_year: 2011
+        last_year: 2025
+        rows: 31466
+      - value: 'eip_k_5'
+        first_year: 2011
+        last_year: 2025
+        rows: 23326
+      - value: 'esol'
+        first_year: 2011
+        last_year: 2025
+        rows: 35129
+      - value: 'gifted'
+        first_year: 2011
+        last_year: 2025
+        rows: 34231
+      - value: 'remedial_gr_6_8'
+        first_year: 2011
+        last_year: 2025
+        rows: 11853
+      - value: 'remedial_gr_9_12'
+        first_year: 2011
+        last_year: 2025
+        rows: 9577
+      - value: 'special_ed_k_12'
+        first_year: 2011
+        last_year: 2025
+        rows: 37292
+      - value: 'special_ed_pk'
+        first_year: 2013
+        last_year: 2025
+        rows: 26594
+      - value: 'vocation_9_12'
+        first_year: 2011
+        last_year: 2025
+        rows: 10091
     primaryKey: true
     primaryKeyPosition: 4
   - name: num_students
@@ -212,7 +278,16 @@ schema:
       value: 'Several causes share the same NULL: (a) the program does not apply to the entity — preserved
         as NULL, never coerced to 0; (b) TFS small-cell suppression in the program count columns (2021
         onward); (c) for alt_programs in 2011/2019, the publisher-error mask (bronze count equalled total
-        enrollment). NULL is NOT a real zero.'
+        enrollment); (d) not published: the 2025 file lists 19 Department of Juvenile Justice (district
+        891) Regional Youth Detention Center schools with every program cell blank (not TFS, not zero),
+        so all nine of their program rows carry NULL in both metrics. Through 2020 a real zero is published
+        as 0 and NULL never means zero. From 2021 GOEWS (formerly GOSA) suppresses the program count columns
+        with TFS and no longer publishes 0 in them (none in 2021-2025), so from 2021 a NULL means ''program
+        not applicable, suppressed small cell, or a genuine zero'' — the three are indistinguishable (7,815
+        rows in 2021-2022 carry participation_rate = 0 with a NULL count). Counting entities with zero
+        participation is therefore not comparable across the 2020/2021 boundary. A participation_rate
+        of 0 does not prove a zero count either: the source rounds rates to one decimal place of a percent,
+        and 38 rows in 2011-2020 publish a 0 rate over a count of 1 to 3 students.'
     - property: metric_component
       value: numerator
   - name: participation_rate
@@ -241,8 +316,13 @@ schema:
       value: proportion
     - property: null_meaning
       value: 'Multiple causes share the same NULL: the program does not apply to the entity; TFS small-cell
-        suppression (percentage columns 2023 onward); or the pre-2013 special_ed_pk denominator-drift
-        mask (2011-2012). NULL is NOT a real zero participation rate.'
+        suppression (percentage columns 2023 onward); the pre-2013 special_ed_pk denominator-drift mask
+        (2011-2012); or not published (the 19 Department of Juvenile Justice Regional Youth Detention
+        Center schools of 2025, district 891, whose program cells are all blank — not TFS, not zero).
+        Through 2022 a real zero rate is published as 0 and NULL never means zero; from 2023 GOEWS (formerly
+        GOSA) suppresses the percentage columns with TFS and publishes no 0 (none in 2023-2025), so a
+        2023+ NULL may be a genuine zero, a suppressed small cell, or an inapplicable program — not comparable
+        across the 2022/2023 boundary.'
     - property: key_metric
       value: true
   quality:
@@ -272,6 +352,20 @@ schema:
     dimension: accuracy
     query: SELECT COUNT(*) FROM {object} WHERE participation_rate IS NOT NULL AND (participation_rate
       < 0 OR participation_rate > 1)
+    mustBe: 0
+  - type: sql
+    name: aggregate_count_never_below_child_count
+    description: 'An aggregate row''s num_students is never below that of any single school row for the
+      same year and program: each district row against each of its own schools (182,844 pairs with both
+      counts published) and the state row against every school (182,874 pairs), 0 violations, 2011-2025.
+      Levels are told apart only by the NULL geography keys; district rows are not compared with the state
+      row here. Only the max-child form is asserted: a district''s school counts may sum to more than
+      its district count for unduplicated counts (783 gifted district-years).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} p JOIN {object} c ON p.year = c.year AND p.program = c.program
+      AND (p.district_code IS NULL OR p.district_code = c.district_code) WHERE p.school_code IS NULL AND
+      c.school_code IS NOT NULL AND p.num_students IS NOT NULL AND c.num_students IS NOT NULL AND p.num_students
+      < c.num_students
     mustBe: 0
   - type: sql
     name: nine_program_rows_per_entity_year
@@ -307,26 +401,69 @@ schema:
       NULLs both; 2023+ TFS suppresses both), so outside the three known asymmetries — 2021-2022 TFS hitting
       only count columns, the pre-2013 special_ed_pk rate mask, and the 2011/2019 alt_programs count mask
       — num_students and participation_rate must be NULL or non-NULL together. Verified to hold on every
-      other (year, program) slice.'
+      other (year, program) slice 2011-2025 (in 2023-2025 each program''s count and rate are TFS or blank
+      on exactly the same rows).'
     dimension: consistency
     query: SELECT COUNT(*) FROM {object} WHERE year NOT IN (2021, 2022) AND NOT (program = 'special_ed_pk'
       AND year < 2013) AND NOT (program = 'alt_programs' AND year IN (2011, 2019)) AND ((num_students
       IS NULL) <> (participation_rate IS NULL))
+    mustBe: 0
+  - type: sql
+    name: no_published_zero_counts_2021_2025
+    description: 'Structural fact behind the num_students null_meaning: from 2021 the publisher suppresses
+      small program counts (TFS or blank) instead of printing 0, and the 2021-2025 files contain no literal
+      0 in any program count column, so no row in those years may carry num_students = 0. Pinned to the
+      verified years: a later file that prints zeros again should be checked and this range extended or
+      not.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year BETWEEN 2021 AND 2025 AND num_students = 0
+    mustBe: 0
+  - type: sql
+    name: no_published_zero_rates_2023_2025
+    description: 'Structural fact behind the participation_rate null_meaning: from 2023 the publisher
+      suppresses small program percentages (TFS or blank) instead of printing 0, and the 2023-2025 files
+      contain no literal 0 in any program percentage column, so no row in those years may carry participation_rate
+      = 0. Pinned to the verified years: a later file that prints zeros again should be checked and this
+      range extended or not.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year BETWEEN 2023 AND 2025 AND participation_rate = 0
+    mustBe: 0
+  - type: sql
+    name: single_school_charter_district_rows_equal_school_rows
+    description: A single-school state charter (7-digit district code starting 782 or 783 whose rows carry
+      one school code that year) has a district row for every school row, on the same program, with the
+      same num_students and participation_rate (to 1e-9 times the larger of 1 and the value), and no other
+      district row; checked in every year 2011-2025. It covers the district rows the source publishes
+      (the evidence that copying is exact) and the ones copied from the school row where the source omits
+      them (2018 on).
+    dimension: consistency
+    query: WITH codes AS (SELECT year, district_code FROM {object} WHERE school_code IS NOT NULL AND LENGTH(district_code)
+      = 7 AND SUBSTR(district_code, 1, 3) IN ('782', '783') GROUP BY year, district_code HAVING COUNT(DISTINCT
+      school_code) = 1), d AS (SELECT o.* FROM {object} o JOIN codes c ON o.year = c.year AND o.district_code
+      = c.district_code WHERE o.school_code IS NULL), s AS (SELECT o.* FROM {object} o JOIN codes c ON
+      o.year = c.year AND o.district_code = c.district_code WHERE o.school_code IS NOT NULL) SELECT (SELECT
+      COUNT(*) FROM d LEFT JOIN s ON s.year = d.year AND s.district_code = d.district_code AND s.program
+      IS NOT DISTINCT FROM d.program WHERE s.district_code IS NULL OR (s.district_code IS NOT NULL AND
+      (s.num_students IS DISTINCT FROM d.num_students OR ((s.participation_rate IS NULL) <> (d.participation_rate
+      IS NULL) OR ABS(s.participation_rate - d.participation_rate) > 1e-9 * GREATEST(1, ABS(d.participation_rate))))))
+      + (SELECT COUNT(*) FROM s JOIN (SELECT DISTINCT year, district_code FROM d) dy ON s.year = dy.year
+      AND s.district_code = dy.district_code LEFT JOIN d ON s.year = d.year AND s.district_code = d.district_code
+      AND s.program IS NOT DISTINCT FROM d.program WHERE d.district_code IS NULL)
     mustBe: 0
 customProperties:
 - property: title
   value: Enrollment Program Participation
 - property: summary
   value: Share of students enrolled in nine state instructional programs (gifted, special ed, ESOL, etc.)
-    by Georgia school, district, and statewide, 2011-2024.
+    by Georgia school, district, and statewide, 2011-2025.
 - property: source
-  value: Governor's Office of Student Achievement (GOSA)
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - property: source_url
-  value: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2011-2024
+  value: 2011-2025
 - property: schema_hash
   value: 0c3a1c756de1011f75889dced2a657ce3a06e5f308d031414aa3674f1d31b4da
 - property: available_years
@@ -345,5 +482,6 @@ customProperties:
   - 2022
   - 2023
   - 2024
+  - 2025
 - property: year_gaps
   value: []

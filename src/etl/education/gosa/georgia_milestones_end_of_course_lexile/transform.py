@@ -1,17 +1,18 @@
 """Transform bronze georgia_milestones_end_of_course_lexile to gold.
 
-Source: Governor's Office of Student Achievement (GOSA) — Georgia Milestones
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — Georgia Milestones
 End-of-Course (EOC) Lexile assessment results. For each (entity x subject)
 combination the bronze file reports five Lexile-distribution measures derived
 from Georgia's two English Language Arts EOC courses: 9th Grade Literature
 and Composition and American Literature and Composition. Coverage spans
-school years 2014-15 through 2023-24 (9 files; 2019-20 absent — EOC testing
+school years 2014-15 through 2024-25 (10 files; 2019-20 absent — EOC testing
 suspended due to COVID-19).
 
 Key data-model decisions (from bronze-data-structure.md, re-verified against
-all 9 bronze files where noted):
+all 10 bronze files where noted):
 
-- **Single era (2015-2024).** Every file shares the same 12-column tidy-long
+- **Single era (2015-2025).** Every file shares the same 12-column tidy-long
   header. Era detection still runs by column signature so schema drift fails
   loudly instead of silently NULLing metrics.
 
@@ -25,11 +26,12 @@ all 9 bronze files where noted):
   `demographic` column is omitted entirely (it would be constant `all`).
 
 - **Detail levels from the explicit DETAIL_LEVEL column,** cross-checked
-  against the `"All"` sentinels (title case — NOT the uppercase `"ALL"` other
-  GOSA topics use). Verified in all 9 files with zero exceptions: State Level
-  rows have district AND school sentinels, District Level rows have only the
-  school sentinel, School Level rows have neither. A mismatch is a hard stop
-  (bronze drift), not a silent reclassification.
+  against the aggregate sentinels, compared case-insensitively: the
+  2015-2024 files write title-case `"All"`, the 2025 file the uppercase
+  `"ALL"` other GOSA topics use. Verified in all 10 files with zero
+  exceptions: State Level rows have district AND school sentinels, District
+  Level rows have only the school sentinel, School Level rows have neither.
+  A mismatch is a hard stop (bronze drift), not a silent reclassification.
 
 - **Metrics map straight across** (no unpivot — bronze is already tidy):
       TOTAL_STUDENTS_TESTED       -> num_tested                      (Int64)
@@ -42,16 +44,17 @@ all 9 bronze files where noted):
   (condition counts use `num_*`, and these two are §16's own examples).
 
 - **num_without_lexile is a retained source count, NOT derivable.** Verified:
-  of the 140 rows (all years) where tested, with-Lexile, and without-Lexile
-  are all numeric, 45 disagree with the arithmetic complement
-  `num_tested - num_with_lexile` (largest gap 99 students, in 2021). The
+  of the 143 rows (all years) where tested, with-Lexile, and without-Lexile
+  are all numeric, 48 disagree with the arithmetic complement
+  `num_tested - num_with_lexile` (largest gap 99 students, in 2021; all 3
+  such 2025 rows disagree, the state row by 41). The
   column is GOSA's independently published count and carries information the
   other measures cannot reconstruct, so it is kept — and NO
   with+without=tested partition check is authored, because the source
   demonstrably violates it. This corrects the structure doc's "typically
   recovers the same number" claim (see doc amendment note there).
 
-- **Cross-column invariants verified with zero violations across all 9
+- **Cross-column invariants verified with zero violations across all 10
   files, authored as quality checks (§15b):**
     1. num_with_lexile <= num_tested (subset).
     2. num_at_or_above_lexile_midpoint <= num_with_lexile (subset of the
@@ -66,9 +69,14 @@ all 9 bronze files where noted):
        school 0115 — so only this direction is provable).
     6. The 9th-grade course never appears after 2021 (real curriculum
        change; GOSA moved 9th-grade ELA off the EOC program).
+  Not authored: district >= sum of its school rows for the midpoint count.
+  District rows are published, not summed, and in 15 district rows
+  (2015-2025) the midpoint count is 1-3 students below its schools' sum
+  (num_tested and num_with_lexile never are); documented on the column.
 
 - **No §4b mask.** avg_lexile_score observed range is 707.0-1679.3 across
-  all years/levels — comfortably inside the contract's [0, 2000] guard; no
+  all years/levels (2025 alone: 747.0-1648.3) — comfortably inside the
+  contract's [0, 2000] guard; no
   negative counts exist. Nothing impossible to NULL; no rows filtered,
   masked, or reclassified.
 
@@ -76,25 +84,40 @@ all 9 bronze files where noted):
   the 2024 state row: 69,660 of 132,835 students with a Lexile (52.4%).
   Derive a share by dividing by num_with_lexile (not num_tested).
 
-- **Missing-value regimes differ by era**: 2015-2019 files contain ZERO
-  `TFS` strings — missingness is genuinely blank metric cells (419 all-blank
-  metric rows: 82/77/84/87/89 by year); 2021-2024 use the literal `TFS`
-  (Too Few Students) marker. Both become NULL: read_bronze_file nulls TFS,
+- **Missing-value regimes differ by era and by column**: in the 2015-2019
+  files `TOTAL_STUDENTS_TESTED`, `STUDENTS_WITH_LEXILE` and `AVG_LEXILE_SCORE`
+  carry zero `TFS` strings — their missingness is blank metric cells (419
+  rows blank in every metric: 82/77/84/87/89 by year, plus 2 rows with
+  tested = 10 and NO_LEXILE_SCORE `TFS` whose with-Lexile, midpoint and
+  average cells are blank) — but
+  `NO_LEXILE_SCORE` (1,308-1,386 TFS/yr) and `LEXILE_ON_OR_ABOVE_MIDPOINT`
+  (67-97 TFS/yr) are TFS-suppressed in every year; 2021-2025 use the literal
+  `TFS` (Too Few Students) marker throughout. The blanks look like the same
+  small-cell suppression written as a blank: no published count in any
+  column or year (2015-2025) is below 10, and where the Georgia Insights
+  EOC topic (winter + spring rows) covers the same school, course and year
+  (311 of the 419 whole-blank rows) it counts 1-9 testers in 304 and 10-16
+  in 7 (5 of them DJJ `891` schools; on published cells this file's
+  tested count runs 0.89-1.20x the Georgia Insights one, p01-p99, so the
+  two counts are close but not the same). Both become NULL:
+  read_bronze_file nulls TFS,
   and strict=False casts absorb blank residue. num_without_lexile is
-  ~94-99% NULL in every year — a real data characteristic (few students
-  fail to receive a Lexile), not a bug.
+  97.4-99.9% NULL in every year (only 1-37 numeric cells a year) — a real
+  data characteristic (few students fail to receive a Lexile), not a bug.
 
 - **ID formatting**: district_code zfill(3) — 7-digit state-charter codes
   (7820xxx/7830xxx) pass through unchanged, never truncated; school_code
   zfill(4) reconciles the 2015-2019 unpadded 3/4-char INSTN_NUMBER with the
-  2021-2024 zero-padded form so one physical school keys identically across
-  years. The `"All"` sentinel becomes NULL before padding.
+  2021-2025 zero-padded form so one physical school keys identically across
+  years. The aggregate sentinel (`"All"` / `"ALL"`) becomes NULL before
+  padding.
 
 - **Year** derives from the filename and is cross-checked against the
   file's single SCHOOL_YEAR value (always equal; verified). 2020 is
-  genuinely absent (COVID-19) — no partition is emitted. 2021 is a
-  COVID-impacted partial year (~50% of typical rows; the 9th-grade course
-  has only 84 rows, mostly district/state level).
+  genuinely absent (COVID-19) — no partition is emitted. 2021 has about
+  half a typical year's rows (747) because the 9th-grade course has only
+  84 (56 school, 27 district, 1 state; 767-823 a year in 2015-2019);
+  American Literature coverage is normal (663 rows).
 
 - **Dedup tie-break**: each bronze file is a distinct year with no
   within-file duplicate natural keys (verified per file), so
@@ -106,6 +129,10 @@ all 9 bronze files where noted):
 
 Natural PK: (year, district_code, school_code, subject), with NULL
 geography at aggregate detail levels.
+
+Disambiguation: georgia_milestones_end_of_course_by_grade_level reports
+achievement levels and georgia_milestones_end_of_grade_lexile the
+grade-based EOG Lexile; this topic reads only its own bronze directory.
 """
 
 import logging
@@ -113,6 +140,7 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.utils.metadata import write_data_dictionary
 from src.utils.readers import (
     extract_year_from_filename,
@@ -150,12 +178,11 @@ logger = logging.getLogger(__name__)
 TOPIC = "georgia_milestones_end_of_course_lexile"
 BRONZE_DIR = Path("data/bronze/education/gosa/georgia_milestones_end_of_course_lexile")
 GOLD_DIR = Path("data/gold/education/georgia_milestones_end_of_course_lexile")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
-# Bronze sentinel marking aggregate rows in SCHOOL_DSTRCT_CD / INSTN_NUMBER.
-# This topic uses title-case "All" (NOT the uppercase "ALL" of sibling GOSA
-# topics like the EOC assessment files) — verified in all 9 files.
-BRONZE_ALL_SENTINEL = "All"
+# Bronze sentinel marking aggregate rows in SCHOOL_DSTRCT_CD / INSTN_NUMBER,
+# compared case-insensitively (see _is_all_sentinel): 2015-2024 write
+# title-case "All", the 2025 file the uppercase "ALL" sibling GOSA topics use.
+BRONZE_ALL_SENTINEL = "ALL"
 
 # Bronze DETAIL_LEVEL literals -> gold detail_level values. Gold uses the
 # singular forms deduplicate_by_detail_level filters on; export_to_parquet
@@ -168,9 +195,9 @@ DETAIL_LEVEL_MAP: dict[str, str] = {
 }
 
 # Bronze SUBJECT_CODE -> gold `subject` (§16 canonical snake_case). Only two
-# values appear across all 9 files. The 9th-grade course phases out after
+# values appear across all 10 files. The 9th-grade course phases out after
 # 2021 (a real curriculum change, kept for historical years); American
-# Literature is the sole subject 2022-2024.
+# Literature is the sole subject 2022-2025.
 SUBJECT_MAP: dict[str, str] = {
     "9th Grade Literature and Composition": "9th_grade_literature_and_composition",
     "American Literature and Composition": "american_literature_and_composition",
@@ -179,7 +206,7 @@ SUBJECT_MAP: dict[str, str] = {
 # Single-era column signature — detection by columns (never year ranges) so
 # unexpected schema drift in a future file fails loudly.
 ERA_SIGNATURES: dict[str, list[str]] = {
-    "era_1_2015_2024": [
+    "era_1_2015_2025": [
         "SCHOOL_YEAR",
         "DETAIL_LEVEL",
         "SCHOOL_DSTRCT_CD",
@@ -222,6 +249,15 @@ TARGET_TYPES: dict[str, pl.DataType] = {
     "avg_lexile_score": pl.Float64,
     "detail_level": pl.Utf8,
 }
+
+# Served wording for the 2015-2019 whole-row blanks (evidence in the module
+# docstring), shared by the null_meaning of every metric column.
+PRE_2021_BLANK_ROWS = (
+    "the 77-89 rows a year blank in every metric are consistent with GOSA's "
+    "small-cell suppression: no published count in any column or year is "
+    "below 10, and GaDOE's Georgia Insights EOC results (winter plus "
+    "spring) count 1-9 testers for 304 of the 311 such rows they cover"
+)
 
 METRIC_COLUMNS: list[str] = [
     "num_tested",
@@ -266,7 +302,7 @@ def _assert_school_year_matches(df: pl.DataFrame, year: int, label: str) -> None
     """Cross-check the file's single SCHOOL_YEAR against the filename year.
 
     Every row in every bronze file carries SCHOOL_YEAR equal to the filename
-    year (the ending calendar year of the school year; verified across all 9
+    year (the ending calendar year of the school year; verified across all 10
     files). A mismatch signals bronze drift — fail loudly rather than emit a
     silently mislabeled year of gold data.
     """
@@ -282,17 +318,27 @@ def _assert_school_year_matches(df: pl.DataFrame, year: int, label: str) -> None
         )
 
 
-def _assert_sentinels_match_detail_level(df: pl.DataFrame, label: str) -> None:
-    """Hard-stop if the "All" sentinels disagree with the declared DETAIL_LEVEL.
+def _is_all_sentinel(column: str) -> pl.Expr:
+    """True where a bronze geography cell holds the aggregate sentinel.
 
-    Verified across all 9 bronze files with zero exceptions: State Level rows
+    Case-insensitive: the 2015-2024 files write "All", the 2025 file "ALL".
+    A case-sensitive match would miss the 2025 sentinels and zfill "ALL"
+    into a district/school code.
+    """
+    return pl.col(column).str.to_uppercase() == BRONZE_ALL_SENTINEL
+
+
+def _assert_sentinels_match_detail_level(df: pl.DataFrame, label: str) -> None:
+    """Hard-stop if the "All"/"ALL" sentinels disagree with DETAIL_LEVEL.
+
+    Verified across all 10 bronze files with zero exceptions: State Level rows
     carry the sentinel in both geography columns, District Level rows only in
     INSTN_NUMBER, School Level rows in neither. A disagreement would mean an
     aggregate row is about to be keyed as a real entity (or vice versa), so
     it is bronze drift worth a crash, not a warning.
     """
-    is_all_district = pl.col("SCHOOL_DSTRCT_CD") == BRONZE_ALL_SENTINEL
-    is_all_school = pl.col("INSTN_NUMBER") == BRONZE_ALL_SENTINEL
+    is_all_district = _is_all_sentinel("SCHOOL_DSTRCT_CD")
+    is_all_school = _is_all_sentinel("INSTN_NUMBER")
     bad = df.filter(
         ((pl.col("DETAIL_LEVEL") == "State Level") & ~(is_all_district & is_all_school))
         | (
@@ -307,13 +353,13 @@ def _assert_sentinels_match_detail_level(df: pl.DataFrame, label: str) -> None:
     if bad.height > 0:
         sample = bad.select(["DETAIL_LEVEL", "SCHOOL_DSTRCT_CD", "INSTN_NUMBER"])
         raise ValueError(
-            f"{label}: {bad.height} row(s) where the 'All' sentinels disagree "
+            f"{label}: {bad.height} row(s) where the 'All'/'ALL' sentinels disagree "
             f"with DETAIL_LEVEL. Sample:\n{sample.head(5)}"
         )
 
 
 # =============================================================================
-# Era 1 (2015-2024): single tidy-long EOC Lexile fact
+# Era 1 (2015-2025): single tidy-long EOC Lexile fact
 # =============================================================================
 
 
@@ -324,11 +370,12 @@ def _transform_era1(
 ) -> pl.DataFrame:
     """Transform one bronze file into the gold fact-table shape.
 
-    All 9 files share the same 12-column schema; the only per-year quirks
-    are INSTN_NUMBER zero-padding (handled by zfill) and subject coverage
-    (handled by the value set itself).
+    All 10 files share the same 12-column schema; the only per-year quirks
+    are INSTN_NUMBER zero-padding (handled by zfill), subject coverage
+    (handled by the value set itself) and the sentinel's case (handled by
+    _is_all_sentinel).
     """
-    _require_columns(df, ERA_SIGNATURES["era_1_2015_2024"], f"year {year}")
+    _require_columns(df, ERA_SIGNATURES["era_1_2015_2025"], f"year {year}")
     _assert_school_year_matches(df, year, f"year {year}")
     _assert_sentinels_match_detail_level(df, f"year {year}")
 
@@ -348,17 +395,17 @@ def _transform_era1(
         gold_series=df["detail_level"],
     )
 
-    # Geography keys: the title-case "All" sentinel becomes NULL before
-    # padding so the literal string is never zfilled. zfill(3) passes
-    # 7-digit state-charter codes (7820xxx/7830xxx) through unchanged —
-    # never truncate; zfill(4) reconciles the 2015-2019 unpadded
-    # INSTN_NUMBER (e.g. `103`) with the 2021-2024 zero-padded form (`0103`).
+    # Geography keys: the "All"/"ALL" sentinel (matched case-insensitively)
+    # becomes NULL before padding so the literal string is never zfilled.
+    # zfill(3) passes 7-digit state-charter codes (7820xxx/7830xxx) through
+    # unchanged — never truncate; zfill(4) reconciles the 2015-2019 unpadded
+    # INSTN_NUMBER (e.g. `103`) with the 2021-2025 zero-padded form (`0103`).
     df = df.with_columns(
-        pl.when(pl.col("SCHOOL_DSTRCT_CD") == BRONZE_ALL_SENTINEL)
+        pl.when(_is_all_sentinel("SCHOOL_DSTRCT_CD"))
         .then(None)
         .otherwise(pl.col("SCHOOL_DSTRCT_CD").cast(pl.Utf8).str.zfill(3))
         .alias("district_code"),
-        pl.when(pl.col("INSTN_NUMBER") == BRONZE_ALL_SENTINEL)
+        pl.when(_is_all_sentinel("INSTN_NUMBER"))
         .then(None)
         .otherwise(pl.col("INSTN_NUMBER").cast(pl.Utf8).str.zfill(4))
         .alias("school_code"),
@@ -395,7 +442,7 @@ def _transform_era1(
         .cast(pl.Int64, strict=False)
         .alias("num_with_lexile"),
         # NO_LEXILE_SCORE is GOSA's independently published count, NOT the
-        # complement num_tested - num_with_lexile (45 of 140 numeric rows
+        # complement num_tested - num_with_lexile (48 of 143 numeric rows
         # disagree, by up to 99 students) — retained, never derived.
         pl.col("NO_LEXILE_SCORE")
         .cast(pl.Int64, strict=False)
@@ -418,7 +465,7 @@ def _transform_era1(
 
 def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame | None:
     """Read one bronze file, detect its era, and route to the era handler."""
-    # infer_schema_length=0 forces all-Utf8 (§4.3b) so zero-padded 2021-2024
+    # infer_schema_length=0 forces all-Utf8 (§4.3b) so zero-padded 2021-2025
     # school codes keep their leading zeros and every metric is cast
     # explicitly downstream with strict=False.
     df, loss = read_bronze_file(path, infer_schema_length=0, return_loss=True)
@@ -456,7 +503,7 @@ def main() -> None:
     manifest = TransformManifest(topic=TOPIC, bronze_dir=BRONZE_DIR, gold_dir=GOLD_DIR)
 
     # 1. Read + transform each bronze file (read-loss accounted per file).
-    # 9 files: 2015-2019 and 2021-2024 (2020 absent — COVID-19).
+    # 10 files: 2015-2019 and 2021-2025 (2020 absent — COVID-19).
     all_dfs: list[pl.DataFrame] = []
     for path in list_bronze_files(BRONZE_DIR):
         result = transform_file(path, manifest)
@@ -497,7 +544,7 @@ def main() -> None:
         geography_rules=EDUCATION_DOMAIN_CONFIG["detail_level_geography_rules"],
     )
 
-    # Pre-export sanity. num_without_lexile is ~94-99% NULL in every year
+    # Pre-export sanity. num_without_lexile is 97-99.9% NULL in every year
     # (GOSA suppresses it almost everywhere) — uniform, so no spike expected;
     # 2021 metric NULL rates run higher (COVID-impacted partial coverage)
     # but stay under the 20pp spike threshold.
@@ -537,10 +584,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     schema check) follow it.
     """
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
-            "Governor's Office of Student Achievement (GOSA) Georgia "
+            "Governor's Office of Education and Workforce Strategy (GOEWS, "
+            "formerly GOSA) Georgia "
             "Milestones End-of-Course (EOC) Lexile assessment dataset. "
             "Reports Lexile reading-measure distributions derived from "
             "Georgia's two English Language Arts EOC courses (9th Grade "
@@ -550,7 +599,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "Lexile measure, students without a Lexile score, students with "
             "Lexile at or above the grade-level midpoint (the 'on-track "
             "reader' threshold), and the average Lexile measure. Coverage "
-            "is school years 2014-15 through 2023-24 (2019-20 absent — EOC "
+            "is school years 2014-15 through 2024-25 (2019-20 absent — EOC "
             "testing suspended due to COVID-19) at state, district, and "
             "school detail levels. No demographic breakdown — every row is "
             "implicitly 'All Students'."
@@ -558,7 +607,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         title="Georgia Milestones EOC Lexile Reading Scores",
         summary=(
             "Lexile reading-measure distributions from Georgia's two ELA "
-            "End-of-Course exams by school, district, and state, 2015-2024."
+            "End-of-Course exams by school, district, and state, 2015-2025."
         ),
         columns=[
             {
@@ -607,7 +656,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "ELA EOC course this row measures, snake_case canonical. "
                     "9th_grade_literature_and_composition is present "
-                    "2015-2021 (only 84 rows in 2021) and retired after 2021 "
+                    "2015-2021 (only 84 rows in 2021: 56 school, 27 "
+                    "district and 1 state row, against 767-823 a year in "
+                    "2015-2019, while American Literature coverage that "
+                    "year is normal) and retired after 2021 "
                     "— a real curriculum change (GOSA moved 9th-grade ELA "
                     "off the EOC program), not a relabeling. "
                     "american_literature_and_composition is present every "
@@ -620,15 +672,17 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "count",
                 "example": 287,
                 "null_meaning": (
-                    "2015-2019: genuinely blank source cell; 2021-2024: "
-                    "GOSA TFS ('Too Few Students') suppression."
+                    "2015-2019: blank in the source file (this column "
+                    "carries no TFS in those files); "
+                    + PRE_2021_BLANK_ROWS
+                    + ". 2021-2025: GOSA TFS ('Too Few Students') suppression."
                 ),
                 "description": (
                     "Count of students who took the subject's EOC. Bronze "
                     "TOTAL_STUDENTS_TESTED. NULL when the source cell is "
-                    "blank (2015-2019 — those files contain no TFS) or "
-                    "TFS-suppressed (2021-2024); 4-18%% of rows depending "
-                    "on year."
+                    "blank (2015-2019 only — this column has no TFS in those "
+                    "files, blank cells only) or TFS-suppressed (2021-2025); "
+                    "4-18%% of rows depending on year."
                 ),
             },
             {
@@ -638,8 +692,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "metric_component": "denominator",
                 "example": 287,
                 "null_meaning": (
-                    "2015-2019: genuinely blank source cell; 2021-2024: "
-                    "GOSA TFS suppression."
+                    "2015-2019: blank in the source file (this column "
+                    "carries no TFS in those files); "
+                    + PRE_2021_BLANK_ROWS
+                    + ", and on 2 more rows num_tested is 10 and "
+                    "num_without_lexile is TFS. 2021-2025: GOSA TFS "
+                    "suppression."
                 ),
                 "description": (
                     "Count of tested students whose EOC produced a usable "
@@ -647,7 +705,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "never above it (enforced). Reported exactly when "
                     "avg_lexile_score is reported (enforced biconditional). "
                     "Bronze STUDENTS_WITH_LEXILE; NULL when blank "
-                    "(2015-2019) or TFS-suppressed (2021-2024). In "
+                    "(2015-2019) or TFS-suppressed (2021-2025). In "
                     "all years only 2 rows have num_tested reported with "
                     "this column missing (2015 Polk County school 0207; "
                     "2016 Bleckley County school 0115 — blank cells, not "
@@ -660,21 +718,24 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "count",
                 "example": 30,
                 "null_meaning": (
-                    "Blank source cell (2015-2019) or GOSA TFS suppression "
-                    "(2021-2024) — ~94-99%% of rows in every year; only "
-                    "1-37 rows per year carry a numeric value."
+                    "GOSA TFS suppression in all years (this column carried "
+                    "TFS markers in 2015-2019 too: ~1,300-1,400 rows per "
+                    "year) — 97.4-99.9% of rows in every year; only 1-37 "
+                    "rows per year carry a numeric value. In 2015-2019 it is "
+                    "also blank on the 77-89 rows a year blank in every "
+                    "metric (small-cell blanks; see num_tested)."
                 ),
                 "description": (
                     "Count of tested students who did NOT receive a usable "
                     "Lexile measure, as published by GOSA (bronze "
                     "NO_LEXILE_SCORE). This is an independently reported "
                     "source count, NOT the arithmetic complement num_tested "
-                    "- num_with_lexile: of the 140 rows (all years) where "
-                    "all three counts are numeric, 45 disagree with that "
+                    "- num_with_lexile: of the 143 rows (all years) where "
+                    "all three counts are numeric, 48 disagree with that "
                     "derivation (by up to 99 students), so the published "
                     "column is retained rather than derived and no "
                     "with+without=tested check is enforced. Heavily "
-                    "suppressed (~94-99%% NULL)."
+                    "suppressed (97.4-99.9%% NULL in every year)."
                 ),
             },
             {
@@ -683,21 +744,32 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "count",
                 "example": 65,
                 "null_meaning": (
-                    "Blank source cell (2015-2019) or GOSA TFS suppression "
-                    "(2021-2024) — the most-missing count after "
-                    "num_without_lexile (~10-29%% of rows by year)."
+                    "GOSA TFS suppression (all years — 67-97 TFS rows per "
+                    "year in 2015-2019) or, in 2015-2019 only, a blank cell "
+                    "(78-89 rows a year: the small-cell blank rows described "
+                    "under num_tested and the 2 rows noted under "
+                    "num_with_lexile) — the most-missing count after "
+                    "num_without_lexile (~9-29% of rows by year)."
                 ),
                 "description": (
                     "Count of students whose Lexile measure was at or above "
-                    "the midpoint of the course's Lexile range (GOSA's "
-                    "'on-track reader' / grade-level threshold: 1050L for "
-                    "9th Grade Literature, 1185L for American Literature). "
+                    "the midpoint of Georgia's grade-level Lexile stretch "
+                    "band for the course (about 1155L for 9th Grade "
+                    "Literature, band 1050L-1260L, and about 1285L for "
+                    "American Literature, band 1185L-1385L; GOSA does not "
+                    "publish the exact cut in this file). "
                     "A raw COUNT, not a percentage (2024 state row: 69,660 "
                     "of 132,835 students with a Lexile = 52.4%%) — derive a "
                     "share by dividing by num_with_lexile (the population "
                     "with a valid Lexile), not num_tested. Never exceeds "
-                    "num_with_lexile (enforced). Bronze "
-                    "LEXILE_ON_OR_ABOVE_MIDPOINT; NULL when suppressed."
+                    "num_with_lexile (enforced). District and state rows "
+                    "are published by the source, not summed from school "
+                    "rows: in 15 district rows (2015-2025) the district "
+                    "count is 1-3 students below the sum of its school "
+                    "rows (num_tested and num_with_lexile never are), so do "
+                    "not expect district counts to reconcile exactly. "
+                    "Bronze LEXILE_ON_OR_ABOVE_MIDPOINT; NULL when "
+                    "suppressed."
                 ),
             },
             {
@@ -713,8 +785,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "scale, not a percentage) among students who received one."
                 ),
                 "null_meaning": (
-                    "Blank source cell (2015-2019) or GOSA TFS suppression "
-                    "(2021-2024) — exactly when num_with_lexile is missing."
+                    "Blank source cell (2015-2019 — this column carries no "
+                    "TFS in those files; small-cell blanks, see "
+                    "num_with_lexile) or GOSA TFS suppression (2021-2025) "
+                    "— exactly when num_with_lexile is missing."
                 ),
                 "description": (
                     "Average Lexile reading measure among students who "
@@ -731,97 +805,19 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
             },
         ],
-        source="Governor's Office of Student Achievement (GOSA)",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Single bronze era (2015-2024): every file shares the same "
-                "12-column tidy-long schema. The only cross-year quirks are "
-                "(a) INSTN_NUMBER zero-padding (unpadded 3/4-char in "
-                "2015-2019, 4-char zero-padded in 2021-2024 — normalized to "
-                "zfill(4) in gold) and (b) subject coverage (the 9th-grade "
-                "course drops out after 2021)."
-            ),
-            (
-                "Missing year: 2020 (school year 2019-20) — EOC testing was "
-                "suspended statewide due to COVID-19 closures. Gold simply "
-                "has no rows for 2020."
-            ),
-            (
-                "2021 is a COVID-impacted partial year: ~50% of a typical "
-                "year's rows (747 vs ~1,480), and the 9th-grade course has "
-                "only 84 rows (vs 663 for American Literature) — mostly "
-                "district/state level with sparse school coverage."
-            ),
-            (
-                "Missing-value regimes differ by era: 2015-2019 files "
-                "contain ZERO TFS strings — missingness is genuinely blank "
-                "metric cells (419 all-blank metric rows: 82/77/84/87/89 by "
-                "year); 2021-2024 use the literal TFS (Too Few Students) "
-                "marker. Both become NULL in gold. num_without_lexile is "
-                "~94-99% NULL in every year — a real characteristic of the "
-                "source (few students fail to receive a Lexile), not a "
-                "defect."
-            ),
-            (
-                "Retained source count: num_without_lexile (bronze "
-                "NO_LEXILE_SCORE) is GOSA's independently published count "
-                "and does NOT equal num_tested - num_with_lexile for 45 of "
-                "the 140 fully-numeric rows (differences up to 99 "
-                "students). It cannot be reconstructed from the other "
-                "measures, so it is carried to gold — and no "
-                "with+without=tested partition check is authored, because "
-                "the source demonstrably violates it."
-            ),
-            (
-                "num_at_or_above_lexile_midpoint is a COUNT, not a "
-                "percentage. To derive the share at or above the midpoint, "
-                "divide by num_with_lexile (the population with a valid "
-                "Lexile), not num_tested."
-            ),
-            (
-                "avg_lexile_score is the Lexile measure itself (observed "
-                "707.0-1679.3) — not a percentage; never rescaled."
-            ),
-            (
-                "No demographic breakdown and no grade_level: every bronze "
-                "row is implicitly 'All Students' and reporting is by EOC "
-                "course (not grade), so the gold fact table carries "
-                "`subject` as its only categorical. The EOG Lexile sibling "
-                "topic is grade-based and does carry grade_level."
-            ),
-            (
-                "ID formatting: district_code zfill(3) with 7-digit "
-                "state-charter codes (7820xxx/7830xxx) passed through "
-                "unchanged; school_code zfill(4) reconciles the 2015-2019 "
-                "unpadded INSTN_NUMBER (e.g. 103) with the 2021-2024 "
-                "zero-padded form (0103) so one physical school keys "
-                "identically across years."
-            ),
-            (
-                "Files are partitioned by year and split by detail level: "
-                "schools.parquet, districts.parquet, states.parquet."
-            ),
-            (
-                "Disambiguation: the sibling topics georgia_milestones_"
-                "end_of_course_by_grade_level (achievement levels) "
-                "and georgia_milestones_end_of_grade_lexile "
-                "(EOG/grade-based Lexile) measure different things. Gold "
-                "for this topic is built only from the "
-                "georgia_milestones_end_of_course_lexile/ "
-                "bronze directory."
-            ),
-        ],
+        tags=SOURCE_TAGS,
         quality_checks=[
             {
                 "name": "lexile_population_within_tested",
                 "description": (
                     "num_with_lexile counts a subset of tested students, so "
                     "it must not exceed num_tested where both are present "
-                    "(verified in bronze 2015-2024 with zero violations)."
+                    "(verified in bronze 2015-2025 with zero violations)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -837,8 +833,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "num_without_lexile counts a subset of tested students, "
                     "so it must not exceed num_tested where both are "
-                    "present (verified in bronze 2015-2024: zero violations "
-                    "across all 140 fully-observable rows). Completes the "
+                    "present (verified in bronze 2015-2025: zero violations "
+                    "across all 143 fully-observable rows). Completes the "
                     "subset-check family alongside num_with_lexile and the "
                     "midpoint count."
                 ),
@@ -857,7 +853,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "num_at_or_above_lexile_midpoint counts a subset of the "
                     "students with a Lexile measure, so it must not exceed "
                     "num_with_lexile where both are present (verified in "
-                    "bronze 2015-2024 with zero violations)."
+                    "bronze 2015-2025 with zero violations)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -874,7 +870,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "avg_lexile_score and num_with_lexile are statistics of "
                     "the same population (students who received a Lexile) "
                     "and are suppressed together: each is NULL exactly when "
-                    "the other is (verified in bronze 2015-2024 with zero "
+                    "the other is (verified in bronze 2015-2025 with zero "
                     "violations in either direction)."
                 ),
                 "dimension": "consistency",
@@ -889,7 +885,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "A reported num_at_or_above_lexile_midpoint implies its "
                     "denominator population num_with_lexile is reported "
-                    "(verified in bronze 2015-2024 with zero violations; "
+                    "(verified in bronze 2015-2025 with zero violations; "
                     "the converse does not hold — the midpoint count is "
                     "suppressed more often)."
                 ),
@@ -905,7 +901,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "lexile_population_reported_implies_tested_reported",
                 "description": (
                     "A reported num_with_lexile implies num_tested is "
-                    "reported (verified in bronze 2015-2024 with zero "
+                    "reported (verified in bronze 2015-2025 with zero "
                     "violations; the converse has exactly 2 source "
                     "exceptions — 2015 Polk County school 0207 and 2016 "
                     "Bleckley County school 0115 — so only this direction "
@@ -925,7 +921,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "The 9th Grade Literature and Composition EOC was "
                     "retired after 2021 (GOSA moved 9th-grade ELA off the "
                     "EOC program) — it must never appear in later years "
-                    "(verified: 2022-2024 bronze contains only American "
+                    "(verified: 2022-2025 bronze contains only American "
                     "Literature rows)."
                 ),
                 "dimension": "consistency",
@@ -937,6 +933,28 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "lexile score",
+                "lexile measure",
+                "reading level",
+                "high school reading",
+                "reading ability",
+                "on-track readers",
+                "reading at grade level",
+                "ela reading",
+            ],
+            "es": [
+                "nivel de lectura",
+                "puntaje lexile",
+                "capacidad lectora",
+                "lectores al nivel",
+                "lectura en secundaria",
+                "medida lexile",
+                "comprensión lectora",
+                "nivel lexile",
+            ],
+        },
     )
 
 

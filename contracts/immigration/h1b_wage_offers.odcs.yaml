@@ -1,0 +1,504 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.h1b_wage_offers
+name: h1b_wage_offers
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: 'The median annual wage employers offered on the specialty-occupation positions (H-1B, H-1B1
+    Chile/Singapore and E-3 Australia) whose labor condition applications DOL''s Office of Foreign Labor
+    Certification certified for Georgia worksites, by federal fiscal year, weighted by positions certified:
+    statewide by occupation group and by the county of the LCA''s first worksite, with the positions and
+    LCAs behind each median. The same LCAs as h1b_lca_positions, which counts the positions. From OFLC''s
+    LCA program disclosure data, FY2020 through the third quarter of FY2026.'
+  usage: 'Star-schema fact table. State rows (county_fips NULL) carry one row per occupation_group plus
+    ''all''; county rows are totals (''all'') on a complete 159-county grid. median_annual_wage_offer
+    is a median: never sum or average it across rows. `year` is the federal fiscal year; the last year
+    is partial. Read directly with DuckDB over Parquet.'
+  limitations: 'Federal fiscal years (October 1 - September 30), not calendar years: `year` is the fiscal
+    year of DOL''s final determination on the labor condition application (LCA). FY2026 is PARTIAL: decisions
+    through June 30, 2026 only (DOL''s cumulative Q3 file), and it holds the April-June cap-season filing
+    wave; do not compare it with complete years. Measured on the complete years FY2020-FY2025, the median
+    over decisions from October through the same end date ran $123 to $1,203 below the full-year median
+    every year, so FY2026''s partial figure likely reads low by about that much. What the wage is: the
+    annual wage the employer attested it will pay on a certified H-1B, H-1B1 or E-3 LCA (WAGE_RATE_OF_PAY_FROM
+    - the bottom of the range where the LCA gives a range), which must be at least the higher of the employer''s
+    actual wage and the prevailing wage for the occupation and area (20 CFR 655.731). It is an offer on
+    an application, not a worker''s pay: an LCA is not a visa, many certified positions are never filled,
+    and one worker can appear on several LCAs. The median is weighted by positions certified - each LCA''s
+    offer counts once per certified position - over the positions h1b_lca_positions counts as certified.
+    Georgia medians: FY2020 $87,194; FY2021 $90,000; FY2022 $94,203; FY2023 $100,000; FY2024 $103,000;
+    FY2025 $106,000; FY2026 $112,000. Annual offers only: LCAs paid per hour, month, week or two weeks
+    (7%-9% of certified positions a year) are excluded, not converted - the LCA does not state the hours,
+    and part-time positions exist; positions in the median plus positions excluded equal h1b_lca_positions''
+    Georgia positions certified in every year. An annual offer below $15,080 (the federal minimum wage
+    for a full-time year) or below the LCA''s own annual prevailing wage is impossible for a certified
+    LCA (20 CFR 655.731) and is excluded: 1 LCA (FY2021: $240,000 on 1 position) - internally inconsistent,
+    whichever field is wrong. Very large offers are kept as filed: 152 certified Georgia LCAs offer $500,000
+    a year or more (up to $1,713,000), 15 of them about ten times their prevailing wage (plausibly a typed
+    extra digit, but not provably wrong); dropping those 15 would change 5 published medians (FY2020 Georgia
+    $87,194 -> $87,185.50; FY2025 county 13027 $53,790 -> $53,053; FY2025 education_health $74,240 ->
+    $73,886; FY2026 county 13021 $67,500 -> $67,268.78; FY2026 county 13089 $109,231.54 -> $109,180.08).
+    Geography is the LCA''s FIRST worksite, placed exactly as in h1b_lca_positions (DOL''s county, corrected
+    from the geocoded street address where certain or from county tax-parcel records at addresses the
+    geocoder cannot match or places wrongly - for a few landmark sites a parcel found by owner name or
+    map location and confirmed by an independent source - then by the certain-only ZIP rule; blank counties
+    - most of the FY2025 fourth quarter - from the address or the ZIP''s population-dominant county) -
+    see that topic''s limitations for the counts and risks. LCAs with no placeable county count in the
+    state rows only (FY2025: 7 positions on 7 LCAs), so county positions sum to fewer than the state''s
+    in those years. `occupation_group` uses h1b_lca_positions'' groups (software developers, other computer
+    and mathematical, architecture and engineering, management and business, education and health, other);
+    county rows are totals (''all''). A county median may rest on one or two LCAs - read it with num_applications_with_wage.
+    No suppression: rows are applications, not people, and DOL publishes each offer with the employer''s
+    name. A median is NULL only where no certified annual-wage position exists.'
+tags:
+- immigration
+- 'u.s. department of labor, employment and training administration, office of foreign labor certification:
+  lca program'
+- h1b_wage_offers
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/h1b_wage_offers/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/h1b_wage_offers/**/*.parquet
+  format: parquet
+schema:
+- name: h1b_wage_offers
+  logicalType: object
+  physicalType: parquet
+  physicalName: h1b_wage_offers
+  description: h1b_wage_offers fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, occupation_group (geography columns are NULL
+    at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: dol_oflc
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - occupation_group
+  - property: key_metric
+    value: median_annual_wage_offer
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/h1b_wage_offers/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM h1b_wage_offers WHERE year = 2026 LIMIT 100
+    - description: Filter by occupation_group = all
+      query: SELECT * FROM h1b_wage_offers WHERE occupation_group = 'all' AND year = 2026 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - H-1B salaries
+      - H-1B pay
+      - software developer salaries
+      - tech worker pay
+      - work visa wages
+      - immigrant worker pay
+      - migrant worker pay
+      - immigration wage offers
+      - foreign worker pay
+      - salary offers
+      es:
+      - salarios H-1B
+      - sueldos de programadores
+      - salarios de trabajadores extranjeros
+      - pago de visas laborales
+      - salarios de inmigrantes
+      - salarios de migrantes
+      - inmigración laboral
+      - ofertas salariales
+      - sueldos de tecnología
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Federal fiscal year (October 1 - September 30) of DOL's final determination on the LCA,
+      NOT the calendar year. FY2020-FY2026; FY2026 is partial (decisions through June 30, 2026).
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit FIPS of the county of the LCA''s first worksite. NULL on statewide rows. County
+      placement follows h1b_lca_positions; the counts in the next sentences are that topic''s, over all
+      of its Georgia LCAs of every case status. Where the worksite street address geocodes with certainty
+      to another county and a second sign agrees (DOL''s county holds under 5% of the worksite ZIP''s
+      residents, or the address lies at least 500 m from DOL''s county in a county holding some of the
+      ZIP''s residents), the address''s county replaces DOL''s (7,554 LCAs); it also fills 2,639 counties
+      DOL left blank. At addresses the geocoder cannot match (or matches in a county the records contradict),
+      the county''s own tax-parcel records set the county (7,701 LCAs: 2,050 moved from DOL''s county,
+      199 filled where DOL left it blank; at 370 of them, landmark sites, a parcel found by owner name
+      or map location and confirmed by an independent source). Where DOL''s stated county is impossible
+      for the worksite ZIP code (none of the ZIP''s 2020 population lives there), it is replaced by the
+      ZIP''s county only when certain - at least 99% of the ZIP in that county and the city confirming
+      the ZIP (88 LCAs); 387 LCAs that fail the test keep DOL''s county (see h1b_lca_positions'' limitations).
+      Of the LCAs in this table, the address replaced DOL''s county on 8,416 LCAs and the ZIP rule on
+      76 LCAs; 326 LCAs failing the ZIP test keep DOL''s county. A county DOL left blank is filled from
+      the address or, failing that, the ZIP''s population-dominant county; one neither can place counts
+      in the statewide rows only.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: occupation_group
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Occupation group of the LCA, from its SOC code, as in h1b_lca_positions: ''software_developers''
+      (SOC 15-1252 and its 2010 predecessors 15-1132/15-1133), ''other_computer_mathematical'' (the rest
+      of SOC major group 15), ''architecture_engineering'' (17), ''management_business_finance'' (11 and
+      13), ''education_health'' (25, 29 and 31), ''other'' (every other group); ''all'' = every occupation.
+      Statewide rows only; county rows are ''all''.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'software_developers'
+    - value: 'other_computer_mathematical'
+    - value: 'architecture_engineering'
+    - value: 'management_business_finance'
+    - value: 'education_health'
+    - value: 'other'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Occupation Group
+    - property: short_description
+      value: Occupation group of the position (from its SOC code), or all.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2026
+        rows: 641
+      - value: 'software_developers'
+        first_year: 2020
+        last_year: 2026
+        rows: 7
+      - value: 'other_computer_mathematical'
+        first_year: 2020
+        last_year: 2026
+        rows: 7
+      - value: 'architecture_engineering'
+        first_year: 2020
+        last_year: 2026
+        rows: 7
+      - value: 'management_business_finance'
+        first_year: 2020
+        last_year: 2026
+        rows: 7
+      - value: 'education_health'
+        first_year: 2020
+        last_year: 2026
+        rows: 7
+      - value: 'other'
+        first_year: 2020
+        last_year: 2026
+        rows: 7
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: median_annual_wage_offer
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Median annual wage (US dollars) offered on the LCA positions DOL certified in the fiscal
+      year (WAGE_RATE_OF_PAY_FROM where WAGE_UNIT_OF_PAY = 'Year'; the bottom of an offered range), excluding
+      offers impossible for a certified LCA (below $15,080 or below the LCA's own annual prevailing wage;
+      see limitations), weighted by positions certified and rounded to the cent. At least the prevailing
+      wage by rule; an offer on an application, not a worker's pay. Never sum or average medians across
+      rows.
+    examples:
+    - 109283.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Median Annual Wage Offer (H-1B)
+    - property: short_description
+      value: Median annual wage offered on certified H-1B/H-1B1/E-3 LCA positions, in dollars.
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: No certified LCA position in the cell has a valid annual wage offer - an annual offer not
+        excluded as impossible (num_positions_with_wage is 0).
+    - property: key_metric
+      value: true
+  - name: num_positions_with_wage
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of LCA positions certified in the fiscal year with a valid annual wage offer
+      - the N the median is taken over. Equals h1b_lca_positions'' num_positions_certified minus the positions
+      on LCAs paid per hour, month, week or two weeks, and minus the 1 position whose annual offer is
+      impossible for a certified LCA - below $15,080 or below the LCA''s own annual prevailing wage (FY2021:
+      1).'
+    examples:
+    - 24500
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Positions in the Median
+    - property: short_description
+      value: Certified LCA positions with an annual wage - the median's N.
+    - property: unit
+      value: count
+    - property: metric_component
+      value: denominator
+  - name: num_applications_with_wage
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of distinct LCAs behind the median: those with at least one certified position
+      and a valid annual wage offer (not excluded as impossible; see limitations). A small number means
+      the median reflects few employers.'
+    examples:
+    - 19000
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: LCAs in the Median
+    - property: short_description
+      value: Certified LCAs with an annual wage behind the median.
+    - property: unit
+      value: count
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: occupation_group_in_allowed_values
+    description: occupation_group is one of the 7 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE occupation_group IS NOT NULL AND occupation_group NOT IN
+      ('all', 'software_developers', 'other_computer_mathematical', 'architecture_engineering', 'management_business_finance',
+      'education_health', 'other')
+    mustBe: 0
+  - type: sql
+    name: num_positions_with_wage_non_negative
+    description: num_positions_with_wage is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_with_wage IS NOT NULL AND num_positions_with_wage
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_applications_with_wage_non_negative
+    description: num_applications_with_wage is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_applications_with_wage IS NOT NULL AND num_applications_with_wage
+      < 0
+    mustBe: 0
+  - type: sql
+    name: grids_complete_every_year
+    description: 'Structural: every year carries 7 state rows (each occupation_group value and ''all'')
+      and 159 county rows, one per Georgia county; a missing row would read as ''not reported''.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(CASE WHEN county_fips IS NULL THEN 1 END) AS s, COUNT(county_fips)
+      AS c, COUNT(DISTINCT county_fips) AS dc FROM {object} GROUP BY year) WHERE s <> 7 OR c <> 159 OR
+      dc <> 159
+    mustBe: 0
+  - type: sql
+    name: county_rows_categorical_all
+    description: 'County rows are totals: occupation_group is ''all'' on every county row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND occupation_group <> 'all'
+    mustBe: 0
+  - type: sql
+    name: no_year_gaps
+    description: 'Structural: the covered fiscal years are contiguous.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT COUNT(DISTINCT year) AS n, MIN(year) AS lo, MAX(year) AS hi FROM
+      {object}) WHERE n <> hi - lo + 1
+    mustBe: 0
+  - type: sql
+    name: counts_never_null
+    description: num_positions_with_wage and num_applications_with_wage are published on every row; an
+      empty cell is a real zero.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_with_wage IS NULL OR num_applications_with_wage
+      IS NULL
+    mustBe: 0
+  - type: sql
+    name: wage_null_exactly_when_no_positions
+    description: median_annual_wage_offer is NULL exactly where num_positions_with_wage is 0 (no certified
+      position in the cell has an annual wage offer in dollars), and a cell with positions has at least
+      one application and no more applications than positions.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (median_annual_wage_offer IS NULL) <> (num_positions_with_wage
+      = 0) OR (num_positions_with_wage = 0) <> (num_applications_with_wage = 0) OR num_applications_with_wage
+      > num_positions_with_wage
+    mustBe: 0
+  - type: sql
+    name: wage_within_plausible_range
+    description: 'Every published median_annual_wage_offer lies in [15,080.00, 2,000,000.00] (an annual
+      wage offer in dollars): below the floor is impossible for a certified job (the source values below
+      it are excluded before the statistic), and above the ceiling no Georgia cell has ever been.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE median_annual_wage_offer < 15080.0 OR median_annual_wage_offer
+      > 2000000.0
+    mustBe: 0
+  - type: sql
+    name: occupation_group_counts_sum_to_all
+    description: 'State rows: for every year the occupation_group = ''all'' row''s num_positions_with_wage
+      and num_applications_with_wage equal the sums of its 6 parts (each application has exactly one value).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN occupation_group = 'all' THEN num_positions_with_wage
+      END) AS tn, SUM(CASE WHEN occupation_group <> 'all' THEN num_positions_with_wage END) AS pn, MAX(CASE
+      WHEN occupation_group = 'all' THEN num_applications_with_wage END) AS ta, SUM(CASE WHEN occupation_group
+      <> 'all' THEN num_applications_with_wage END) AS pa, COUNT(CASE WHEN occupation_group <> 'all' THEN
+      1 END) AS k FROM {object} WHERE county_fips IS NULL GROUP BY year) WHERE k <> 6 OR tn <> pn OR ta
+      <> pa
+    mustBe: 0
+  - type: sql
+    name: occupation_group_wage_consistent_with_parts
+    description: 'State rows: for every year with positions, the ''all'' median lies between the smallest
+      and largest median of its parts (a median of pooled groups cannot fall outside them).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN c = 'all' THEN w END) AS t_w, MAX(CASE WHEN
+      c = 'all' THEN n END) AS t_n, SUM(CASE WHEN c <> 'all' THEN w * n END) AS pwn, SUM(CASE WHEN c <>
+      'all' THEN n END) AS pn, MIN(CASE WHEN c <> 'all' AND n > 0 THEN w END) AS pmin, MAX(CASE WHEN c
+      <> 'all' AND n > 0 THEN w END) AS pmax FROM (SELECT year, occupation_group AS c, median_annual_wage_offer
+      AS w, num_positions_with_wage AS n FROM {object} WHERE county_fips IS NULL) GROUP BY year) WHERE
+      t_n > 0 AND (t_w < pmin - 0.005 OR t_w > pmax + 0.005)
+    mustBe: 0
+  - type: sql
+    name: county_positions_reconcile_to_state
+    description: Per year, the state num_positions_with_wage and num_applications_with_wage minus the
+      sums over the 159 county rows equal the certified positions and applications no county could be
+      assigned to (state grain only). Each application is placed once, at its first worksite.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN county_fips IS NULL THEN num_positions_with_wage
+      END) - SUM(CASE WHEN county_fips IS NOT NULL THEN num_positions_with_wage END) AS dn, MAX(CASE WHEN
+      county_fips IS NULL THEN num_applications_with_wage END) - SUM(CASE WHEN county_fips IS NOT NULL
+      THEN num_applications_with_wage END) AS da FROM {object} WHERE occupation_group = 'all' GROUP BY
+      year) AS t JOIN (VALUES (2020, 0, 0), (2021, 0, 0), (2022, 0, 0), (2023, 0, 0), (2024, 0, 0), (2025,
+      7, 7), (2026, 0, 0)) AS e(year, n, a) ON t.year = e.year WHERE dn <> e.n OR da <> e.a
+    mustBe: 0
+  - type: sql
+    name: county_wage_consistent_with_state
+    description: 'In every year in which every certified position has a county (none at state grain only),
+      the Georgia median lies between the smallest and largest county median: the county rows and the
+      Georgia row are computed separately, and this ties them. Years with unplaced positions are skipped
+      - those positions are in the Georgia figure only.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN county_fips IS NULL THEN w END) AS s_w, SUM(CASE
+      WHEN county_fips IS NOT NULL THEN w * n END) AS cwn, SUM(CASE WHEN county_fips IS NOT NULL THEN
+      n END) AS cn, MIN(CASE WHEN county_fips IS NOT NULL AND n > 0 THEN w END) AS cmin, MAX(CASE WHEN
+      county_fips IS NOT NULL AND n > 0 THEN w END) AS cmax FROM (SELECT year, county_fips, median_annual_wage_offer
+      AS w, num_positions_with_wage AS n FROM {object} WHERE occupation_group = 'all') GROUP BY year)
+      AS t JOIN (VALUES (2020, 0, 0), (2021, 0, 0), (2022, 0, 0), (2023, 0, 0), (2024, 0, 0), (2025, 7,
+      7), (2026, 0, 0)) AS e(year, n, a) ON t.year = e.year WHERE e.n = 0 AND cn > 0 AND (s_w < cmin -
+      0.005 OR s_w > cmax + 0.005)
+    mustBe: 0
+  - type: sql
+    name: state_totals_pinned
+    description: 'The Georgia row (state, occupation_group ''all'') of every year equals the pinned median_annual_wage_offer
+      (to the cent), num_positions_with_wage and num_applications_with_wage, with no other year: FY2020
+      87,194.00 over 23,125 positions / 18,044 applications; FY2021 90,000.00 over 24,853 positions /
+      16,724 applications; FY2022 94,203.00 over 28,818 positions / 20,910 applications; FY2023 100,000.00
+      over 23,552 positions / 18,973 applications; FY2024 103,000.00 over 23,529 positions / 20,127 applications;
+      FY2025 106,000.00 over 23,981 positions / 19,826 applications; FY2026 112,000.00 over 15,803 positions
+      / 13,516 applications.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.w IS NULL AS missing, ABS(g.w - e.w)
+      > 0.005 OR g.n <> e.n OR g.a <> e.a AS differs FROM (VALUES (2020, 87194.0, 23125, 18044), (2021,
+      90000.0, 24853, 16724), (2022, 94203.0, 28818, 20910), (2023, 100000.0, 23552, 18973), (2024, 103000.0,
+      23529, 20127), (2025, 106000.0, 23981, 19826), (2026, 112000.0, 15803, 13516)) AS e(year, w, n,
+      a) FULL OUTER JOIN (SELECT year, median_annual_wage_offer AS w, num_positions_with_wage AS n, num_applications_with_wage
+      AS a FROM {object} WHERE county_fips IS NULL AND occupation_group = 'all') AS g ON e.year = g.year)
+      WHERE extra OR missing OR differs
+    mustBe: 0
+customProperties:
+- property: title
+  value: H-1B Wage Offers
+- property: summary
+  value: Median annual wage offered on the H-1B, H-1B1 and E-3 positions the Labor Department certified
+    for Georgia worksites each fiscal year, by county and occupation group.
+- property: source
+  value: 'U.S. Department of Labor, Employment and Training Administration, Office of Foreign Labor Certification:
+    LCA program (H-1B, H-1B1, E-3) disclosure data (Performance Data), FY2020-FY2026 Q3'
+- property: source_url
+  value: https://www.dol.gov/agencies/eta/foreign-labor/performance
+- property: update_frequency
+  value: quarterly
+- property: year_range
+  value: 2020-2026
+- property: schema_hash
+  value: 381e247ee62c271e32f9c062fff0d104a21752501190dc656bbe7d5374844c65
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

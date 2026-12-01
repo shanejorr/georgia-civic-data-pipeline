@@ -1,0 +1,616 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.health_center_sites
+name: health_center_sites
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How many federally qualified health center sites each Georgia county and the state had on
+    one date a year: the sites of Health Center Program awardees (FQHCs funded by HRSA''s Section 330
+    grant) and of FQHC Look-Alikes, the safety-net clinics that serve patients regardless of ability to
+    pay, on a sliding fee. The headline is the number of sites that deliver services to patients; also
+    served are every site in HRSA''s list (administrative-only offices included) and the counted sites''
+    total weekly operating hours. Broken down by program (awardee or Look-Alike), location type (permanent,
+    mobile van, seasonal) and setting (school-based or other), each with an all total. From HRSA''s list
+    of every Health Center Program site, which shows only the current state, so each year is one snapshot
+    of the list (2026: built October 23, 2026, retrieved October 24, 2026).'
+  usage: 'Star-schema fact table at state and county grain, one list date per year. Join the counties
+    dimension on county_fips (NULL on the Georgia row, which is the sum of the 159 counties); tract_geoid
+    is always NULL. program, location_type and setting each have an all total that their values add up
+    to: pin all on every one you are not breaking down, and add values within one column only, never the
+    all row to its values. Every county has every combination, 0 where there is none. Counts and hours
+    add across counties, never across years (each year is the list on one date). num_service_delivery_sites
+    is a subset of num_sites; their difference is the administrative-only offices. For average weekly
+    hours per site, divide SUM(site_hours_per_week) by SUM(num_service_delivery_sites). Read directly
+    with DuckDB over Parquet.'
+  limitations: 'A count on one date: each year''s figures are the sites in HRSA''s list on that year''s
+    snapshot date (2026: October 23, 2026), not sites open during the year, and the series starts with
+    the first snapshot (2026) because HRSA publishes no history. Every Georgia county has a row and a
+    0 is a real zero: the list is complete (22 counties had no site on October 23, 2026). The headline,
+    num_service_delivery_sites, counts sites that deliver services (HRSA site types Service Delivery and
+    Administrative/Service Delivery: 443 statewide); num_sites adds administrative-only offices, which
+    offer no direct patient care (19). A site is a place, not a measure of capacity: a mobile van, a seasonal
+    school clinic and a full-time clinic each count as one, so read site_hours_per_week beside it. site_hours_per_week
+    sums the weekly operating hours HRSA lists for the counted service delivery sites, the hours each
+    is typically scheduled to be open for patient care; a seasonal site''s hours apply only in its season,
+    so the sum overstates year-round availability. A site is counted in the county HRSA gives for it (one
+    county even for a mobile van that may travel), which need not be where its patients live. Settings
+    with no Georgia site (hospital, nursing home, domestic violence, correctional facility, transitional
+    care in carceral setting, tribal) have no rows: their count is 0. A site HRSA lists under both programs
+    (a Look-Alike organization newly awarded a Health Center Program grant keeps its Look-Alike records
+    in the list for a time) is counted once, as awardee (5 Look-Alike records on October 23, 2026). Health
+    center sites are one part of the safety net: rural health clinics, free clinics and most county health
+    department clinics are not in HRSA''s list (a few health department clinics that operate as health
+    center sites are). Counts are a stock on one date, so never add them across years: a site listed in
+    two years is the same site. HRSA suppresses nothing; site_hours_per_week is NULL only where a counted
+    site has no listed hours (none on October 23, 2026). tract_geoid is always NULL.'
+tags:
+- health
+- health resources and services administration
+- health_center_sites
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/health_center_sites/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/health_center_sites/**/*.parquet
+  format: parquet
+schema:
+- name: health_center_sites
+  logicalType: object
+  physicalType: parquet
+  physicalName: health_center_sites
+  description: health_center_sites fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, program, location_type, setting
+    (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: hrsa
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - program
+    - location_type
+    - setting
+  - property: key_metric
+    value: num_service_delivery_sites
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/health_center_sites/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), counties detail
+      query: SELECT * FROM health_center_sites WHERE year = 2026 LIMIT 100
+    - description: Filter by program = all
+      query: SELECT * FROM health_center_sites WHERE program = 'all' AND year = 2026 LIMIT 100
+  - property: year_meaning
+    value: 'year is the year of the HRSA site list the figures come from: each year counts the sites listed
+      in scope on one date, the build date of the latest snapshot taken that year (2026: built October
+      23, 2026, retrieved October 24, 2026). It is not a count of sites open at any time during the year:
+      a site that opened after that date, or closed before it, is not reflected. HRSA publishes only its
+      current list, so there is no year before the first snapshot (2026).'
+  - property: search_aliases
+    value:
+      en:
+      - FQHC locations
+      - community clinics
+      - safety net clinics
+      - sliding fee clinics
+      - mobile clinics
+      - school-based health centers
+      - low-cost clinics
+      - FQHC look-alikes
+      - clinic hours
+      - medical clinics
+      es:
+      - ubicaciones de FQHC
+      - clínicas comunitarias
+      - clínicas de bajo costo
+      - clínicas móviles
+      - clínicas escolares
+      - centros de salud comunitarios
+      - tarifa según ingresos
+      - horarios de clínicas
+      - centro médico comunitario
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Year of the HRSA site list: the build date of the latest snapshot taken that year (2026:
+      built October 23, 2026, retrieved October 24, 2026). The figures are the sites listed on that date,
+      not during the year. See year_meaning.'
+    examples:
+    - 2026
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS code of the county HRSA gives for the site (its State and County FIPS code).
+      NULL on the Georgia (state) row. All 159 counties have rows, 0 where the county had no site.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: sites are counted by county. Kept for the health domain''s standard key
+      shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: program
+    logicalType: string
+    physicalType: string
+    required: true
+    description: HRSA's health center type. awardee = a site of a Health Center Program awardee, a Federally
+      Qualified Health Center (FQHC) funded by HRSA's Health Center Program grant (Section 330 of the
+      Public Health Service Act); look_alike = a site of an FQHC Look-Alike, which meets the program's
+      requirements and is certified as an FQHC by HRSA but gets no Health Center Program grant; all =
+      both, every FQHC site. Both serve patients regardless of ability to pay, on a sliding fee. A site
+      HRSA lists under both programs (a Look-Alike organization newly awarded a Health Center Program
+      grant keeps its Look-Alike records in the list for a time) is counted once, as awardee (5 Look-Alike
+      records on October 23, 2026). Both values are always served, so a Look-Alike count of 0 is a real
+      0.
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'awardee'
+    - value: 'look_alike'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Program
+    - property: short_description
+      value: Health Center Program awardee or FQHC Look-Alike site.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2026
+        last_year: 2026
+        rows: 2560
+      - value: 'awardee'
+        first_year: 2026
+        last_year: 2026
+        rows: 2560
+      - value: 'look_alike'
+        first_year: 2026
+        last_year: 2026
+        rows: 2560
+    - property: total_row_years
+      value:
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: location_type
+    logicalType: string
+    physicalType: string
+    required: true
+    description: HRSA's site location type (the scope of operations of the site). permanent = a fixed
+      site; mobile_van = a mobile medical van; seasonal = a site that operates only part of the year;
+      all = every location type. HRSA no longer lists intermittent or migrant voucher screening sites
+      (since 2016).
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'permanent'
+    - value: 'mobile_van'
+    - value: 'seasonal'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Location Type
+    - property: short_description
+      value: Permanent site, mobile van or seasonal site.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2026
+        last_year: 2026
+        rows: 1920
+      - value: 'permanent'
+        first_year: 2026
+        last_year: 2026
+        rows: 1920
+      - value: 'mobile_van'
+        first_year: 2026
+        last_year: 2026
+        rows: 1920
+      - value: 'seasonal'
+        first_year: 2026
+        last_year: 2026
+        rows: 1920
+    - property: total_row_years
+      value:
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: setting
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'HRSA''s site setting, the kind of institution the site may be affiliated with. school
+      = a school-based site; other_clinic = HRSA''s All Other Clinic Types, a site in no special setting;
+      unknown = HRSA lists no setting (on October 23, 2026 all 9 were administrative-only offices); all
+      = every setting. HRSA''s other settings have no Georgia site in any snapshot used (hospital, nursing_home,
+      domestic_violence, correctional_facility, transitional_care_in_carceral_setting, tribal), so they
+      have no rows: their count is 0.'
+    examples:
+    - 'school'
+    enum:
+    - value: 'all'
+    - value: 'other_clinic'
+    - value: 'school'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Setting
+    - property: short_description
+      value: School-based site or other clinic.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2026
+        last_year: 2026
+        rows: 1920
+      - value: 'other_clinic'
+        first_year: 2026
+        last_year: 2026
+        rows: 1920
+      - value: 'school'
+        first_year: 2026
+        last_year: 2026
+        rows: 1920
+      - value: 'unknown'
+        first_year: 2026
+        last_year: 2026
+        rows: 1920
+    - property: total_row_years
+      value:
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: num_service_delivery_sites
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Health center sites that deliver services to patients: our count of the sites in HRSA''s
+      list whose site type is Service Delivery Site or Administrative/Service Delivery Site (direct patient
+      care, alone or with administration), on the year''s list date (443 in Georgia on October 23, 2026).
+      Each site counts once whatever its size or hours: a mobile van and a full-time clinic are one site
+      each. The state row is the sum of the counties.'
+    examples:
+    - 3
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Health Center Sites Delivering Services
+    - property: short_description
+      value: Federally qualified health center sites where patients get care, on the year's list date.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: HRSA''s list is complete and suppresses nothing, so a county or combination
+        with no such site is 0.'
+    - property: key_metric
+      value: true
+  - name: num_sites
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Every site in HRSA''s list: the sites that deliver services (num_service_delivery_sites)
+      plus administrative-only offices (site type Administrative, which offer no direct patient care)
+      (462 sites in Georgia on October 23, 2026, 19 of them administrative-only). num_sites - num_service_delivery_sites
+      is the administrative-only offices.'
+    examples:
+    - 3
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: All Health Center Sites
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: HRSA''s list is complete and suppresses nothing, so a county or combination
+        with no such site is 0.'
+  - name: site_hours_per_week
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Total weekly operating hours of the sites counted in num_service_delivery_sites: our
+      sum of HRSA''s Operating Hours per Week (the hours a week the site is typically scheduled to be
+      open for patient care; 0.75 to 88 for one Georgia site on October 23, 2026, fractional hours included).
+      Administrative-only offices are not included. 0 where there is no service delivery site. A seasonal
+      site''s hours apply only in its season, and hours say when a site is open, not how many clinicians
+      it has. For average hours per site, divide by num_service_delivery_sites.'
+    examples:
+    - 120.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Weekly Operating Hours of Sites Delivering Services
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL where a counted service delivery site has no operating hours in HRSA's list, so the
+        sum would be partial; 0 such sites on October 23, 2026. A cell with no service delivery site is
+        0.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: program_in_allowed_values
+    description: program is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE program IS NOT NULL AND program NOT IN ('all', 'awardee',
+      'look_alike')
+    mustBe: 0
+  - type: sql
+    name: location_type_in_allowed_values
+    description: location_type is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE location_type IS NOT NULL AND location_type NOT IN ('all',
+      'permanent', 'mobile_van', 'seasonal')
+    mustBe: 0
+  - type: sql
+    name: setting_in_allowed_values
+    description: setting is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE setting IS NOT NULL AND setting NOT IN ('all', 'other_clinic',
+      'school', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: num_service_delivery_sites_non_negative
+    description: num_service_delivery_sites is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_service_delivery_sites IS NOT NULL AND num_service_delivery_sites
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_sites_non_negative
+    description: num_sites is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_sites IS NOT NULL AND num_sites < 0
+    mustBe: 0
+  - type: sql
+    name: site_hours_per_week_non_negative
+    description: site_hours_per_week is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE site_hours_per_week IS NOT NULL AND site_hours_per_week
+      < 0
+    mustBe: 0
+  - type: sql
+    name: program_values_sum_to_all
+    description: 'For every year, place and value of the other breakdowns, the program values sum to the
+      program = ''all'' row: exactly for num_service_delivery_sites and num_sites, within 1e-06 for site_hours_per_week,
+      whose all row is NULL exactly when a value row is (a site''s values are one each, so the values
+      partition all).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, location_type, setting, MAX(CASE WHEN program
+      = 'all' THEN num_service_delivery_sites END) AS t_sd, SUM(CASE WHEN program <> 'all' THEN num_service_delivery_sites
+      END) AS p_sd, MAX(CASE WHEN program = 'all' THEN num_sites END) AS t_n, SUM(CASE WHEN program <>
+      'all' THEN num_sites END) AS p_n, MAX(CASE WHEN program = 'all' THEN site_hours_per_week END) AS
+      t_h, SUM(CASE WHEN program <> 'all' THEN site_hours_per_week END) AS p_h, COUNT(CASE WHEN program
+      <> 'all' AND site_hours_per_week IS NULL THEN 1 END) AS p_h_null FROM {object} GROUP BY year, county_fips,
+      location_type, setting) WHERE t_sd IS DISTINCT FROM p_sd OR t_n IS DISTINCT FROM p_n OR (p_h_null
+      = 0 AND (t_h IS NULL OR ABS(t_h - p_h) > 1e-06)) OR (p_h_null > 0 AND t_h IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: location_type_values_sum_to_all
+    description: 'For every year, place and value of the other breakdowns, the location_type values sum
+      to the location_type = ''all'' row: exactly for num_service_delivery_sites and num_sites, within
+      1e-06 for site_hours_per_week, whose all row is NULL exactly when a value row is (a site''s values
+      are one each, so the values partition all).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, program, setting, MAX(CASE WHEN location_type
+      = 'all' THEN num_service_delivery_sites END) AS t_sd, SUM(CASE WHEN location_type <> 'all' THEN
+      num_service_delivery_sites END) AS p_sd, MAX(CASE WHEN location_type = 'all' THEN num_sites END)
+      AS t_n, SUM(CASE WHEN location_type <> 'all' THEN num_sites END) AS p_n, MAX(CASE WHEN location_type
+      = 'all' THEN site_hours_per_week END) AS t_h, SUM(CASE WHEN location_type <> 'all' THEN site_hours_per_week
+      END) AS p_h, COUNT(CASE WHEN location_type <> 'all' AND site_hours_per_week IS NULL THEN 1 END)
+      AS p_h_null FROM {object} GROUP BY year, county_fips, program, setting) WHERE t_sd IS DISTINCT FROM
+      p_sd OR t_n IS DISTINCT FROM p_n OR (p_h_null = 0 AND (t_h IS NULL OR ABS(t_h - p_h) > 1e-06)) OR
+      (p_h_null > 0 AND t_h IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: setting_values_sum_to_all
+    description: 'For every year, place and value of the other breakdowns, the setting values sum to the
+      setting = ''all'' row: exactly for num_service_delivery_sites and num_sites, within 1e-06 for site_hours_per_week,
+      whose all row is NULL exactly when a value row is (a site''s values are one each, so the values
+      partition all).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, program, location_type, MAX(CASE WHEN setting
+      = 'all' THEN num_service_delivery_sites END) AS t_sd, SUM(CASE WHEN setting <> 'all' THEN num_service_delivery_sites
+      END) AS p_sd, MAX(CASE WHEN setting = 'all' THEN num_sites END) AS t_n, SUM(CASE WHEN setting <>
+      'all' THEN num_sites END) AS p_n, MAX(CASE WHEN setting = 'all' THEN site_hours_per_week END) AS
+      t_h, SUM(CASE WHEN setting <> 'all' THEN site_hours_per_week END) AS p_h, COUNT(CASE WHEN setting
+      <> 'all' AND site_hours_per_week IS NULL THEN 1 END) AS p_h_null FROM {object} GROUP BY year, county_fips,
+      program, location_type) WHERE t_sd IS DISTINCT FROM p_sd OR t_n IS DISTINCT FROM p_n OR (p_h_null
+      = 0 AND (t_h IS NULL OR ABS(t_h - p_h) > 1e-06)) OR (p_h_null > 0 AND t_h IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: counties_sum_to_state_row
+    description: 'For every year and breakdown cell, the 159 county rows sum to the state row: exactly
+      for num_service_delivery_sites and num_sites, within 1e-06 for site_hours_per_week (NULL on the
+      state row exactly when a county row is). Every site carries a Georgia county FIPS, so the state
+      row is a true total.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, program, location_type, setting, SUM(CASE WHEN county_fips
+      IS NOT NULL THEN num_service_delivery_sites END) AS c_sd, MAX(CASE WHEN county_fips IS NULL THEN
+      num_service_delivery_sites END) AS s_sd, SUM(CASE WHEN county_fips IS NOT NULL THEN num_sites END)
+      AS c_n, MAX(CASE WHEN county_fips IS NULL THEN num_sites END) AS s_n, SUM(CASE WHEN county_fips
+      IS NOT NULL THEN site_hours_per_week END) AS c_h, MAX(CASE WHEN county_fips IS NULL THEN site_hours_per_week
+      END) AS s_h, COUNT(CASE WHEN county_fips IS NOT NULL AND site_hours_per_week IS NULL THEN 1 END)
+      AS c_h_null FROM {object} GROUP BY year, program, location_type, setting) WHERE c_sd IS DISTINCT
+      FROM s_sd OR c_n IS DISTINCT FROM s_n OR (c_h_null = 0 AND (s_h IS NULL OR ABS(s_h - c_h) > 1e-06))
+      OR (c_h_null > 0 AND s_h IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: complete_cube_every_place
+    description: 'Every year has every combination of the program, location_type and setting values (all
+      included), and each combination has exactly one state row and one row for each of Georgia''s 159
+      counties: the list is complete, so a county with no such site has a 0 row, never a missing one.'
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM (SELECT year, program, location_type, setting, COUNT(*) FILTER
+      (WHERE county_fips IS NULL) AS n_state, COUNT(DISTINCT county_fips) AS n_counties, COUNT(*) FILTER
+      (WHERE county_fips IS NOT NULL) AS n_county_rows FROM {object} GROUP BY year, program, location_type,
+      setting) WHERE n_state <> 1 OR n_counties <> 159 OR n_county_rows <> 159) + (SELECT COUNT(*) FROM
+      (SELECT year, COUNT(DISTINCT program || '|' || location_type || '|' || setting) AS n_cells, COUNT(DISTINCT
+      program) * COUNT(DISTINCT location_type) * COUNT(DISTINCT setting) AS n_full FROM {object} GROUP
+      BY year) WHERE n_cells <> n_full)
+    mustBe: 0
+  - type: sql
+    name: service_delivery_sites_within_all_sites
+    description: 'num_service_delivery_sites is at most num_sites: the sites that deliver services are
+      a subset of all sites (the rest are administrative-only offices).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_service_delivery_sites > num_sites
+    mustBe: 0
+  - type: sql
+    name: hours_zero_without_service_delivery_sites
+    description: 'site_hours_per_week is 0 (not NULL) wherever num_service_delivery_sites is 0: it sums
+      the counted service delivery sites only, so an empty cell sums to 0.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_service_delivery_sites = 0 AND (site_hours_per_week
+      IS NULL OR site_hours_per_week <> 0)
+    mustBe: 0
+  - type: sql
+    name: hours_at_most_a_week_per_site
+    description: 'site_hours_per_week is at most 168 hours (one week) times num_service_delivery_sites:
+      no site is open more hours than a week has.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE site_hours_per_week IS NOT NULL AND site_hours_per_week
+      > 168 * num_service_delivery_sites + 1e-06
+    mustBe: 0
+  - type: sql
+    name: counts_never_null
+    description: HRSA's list is complete and suppresses nothing, so the site counts are never NULL (a
+      cell with no site is 0).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_service_delivery_sites IS NULL OR num_sites IS NULL
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: sites are counted by county, so every row is a county row or the state
+      row and tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_not_before_first_snapshot
+    description: HRSA publishes only its current list, so no year precedes the first snapshot (2026).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2026
+    mustBe: 0
+customProperties:
+- property: title
+  value: Health Center Sites (FQHC)
+- property: summary
+  value: Federally qualified health center sites delivering care in each Georgia county, by setting, location
+    type and program.
+- property: source
+  value: 'Health Resources and Services Administration (HRSA), Bureau of Primary Health Care: Health Center
+    Service Delivery and Look-Alike Sites (Health_Center_Service_Delivery_and_LookAlike_Sites.csv), data.hrsa.gov
+    Data Downloads, latest snapshot built 2026-10-23 and retrieved 2026-10-24. Health Resources and Services
+    Administration, data.hrsa.gov Data Downloads.'
+- property: source_url
+  value: https://data.hrsa.gov/DataDownload/DD_Files/Health_Center_Service_Delivery_and_LookAlike_Sites.csv;
+    https://data.hrsa.gov/data/download
+- property: update_frequency
+  value: snapshot (HRSA rebuilds the list daily; the latest snapshot of each year is served)
+- property: year_range
+  value: 2026-2026
+- property: schema_hash
+  value: 7a209515a9efa1e13c19c5a58386ac2a7536ec1a5983d9e6579fd82867faeedc
+- property: available_years
+  value:
+  - 2026
+- property: year_gaps
+  value: []

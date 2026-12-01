@@ -1,0 +1,694 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.state_charter_academic_comparison
+name: state_charter_academic_comparison
+version: 1.0.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'State Charter Schools Commission of Georgia (SCSC) academic comparison for each state charter
+    school, from SCSC''s Comprehensive Performance Framework (CPF) results. Each row gives the charter''s
+    score on one academic measure in one grade band (elementary, middle, high, or the whole school) beside
+    two comparison-zone scores, and the charter''s margin over each. The school comparison score is the
+    CCRPI score of the local schools the charter''s students are zoned to attend, weighted by the share
+    of the charter''s students zoned to each; the district comparison score is the same weighting at district
+    level. SCSC computes both from student addresses in GaDOE''s Student Record, so they cannot be rebuilt
+    from public data. A positive margin means the charter scored above its comparison zone. Every score
+    is on the 0-100 CCRPI point scale. School years 2020-21 to 2024-25 (gold years 2021-2025); 2019-20
+    has no academic data because Georgia Milestones were not given (COVID). The measures change by year:
+    2021 used three stopgap measures (CCRPI was waived) and only a school comparison; 2022 has content
+    mastery and progress, where progress is SCSC''s own Student Growth Percentile replication of CCRPI
+    Progress (calculated by Georgia Southern University), not GaDOE''s CCRPI Progress; 2023-2025 have
+    CCRPI content mastery, progress and the grade band score. Whole-school rows exist for 2022-2024 only.
+    Each state charter school is its own single-school charter district, so rows are keyed by that district''s
+    7-digit district_code with school_code NULL. SCSC''s Value-Add measure, a statistical effect size
+    on a different scale, is not included.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
+    on district_code + school_code. Read directly with DuckDB over Parquet.
+  limitations: 'Suppressed cells are NULL (not zero). District rows have NULL school_code. Scores and
+    margins never add up: not across measures, grade bands, schools or years. The whole-school (grade_cluster
+    all) row is an enrollment-weighted average of the band rows, with weights SCSC does not publish, and
+    an average across schools is unweighted. Whole-school values that cannot be that weighted average
+    are NULL here (17 cells: charter scores that count a band with no charter score as 0, and Georgia
+    Fugees Academy 2022 content mastery; see grade_cluster), although SCSC''s schoolwide designations
+    used them. The measures change by year (2021 stopgap measures; 2022 progress is SCSC''s own growth
+    replication, not CCRPI Progress), so a trend in one measure is only meaningful within the years it
+    covers. The comparison scores are SCSC''s own and cannot be rebuilt from public data. SCSC''s per-row
+    determination letters are not carried: they could not be confirmed as one consistent designation across
+    years. SCSC''s Value-Add measure is not included.'
+tags:
+- education
+- state charter schools commission of georgia
+- state_charter_academic_comparison
+- scsc
+- cpf
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/state_charter_academic_comparison/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/state_charter_academic_comparison/**/*.parquet
+  format: parquet
+schema:
+- name: state_charter_academic_comparison
+  logicalType: object
+  physicalType: parquet
+  physicalName: state_charter_academic_comparison
+  description: state_charter_academic_comparison fact table, year-partitioned Parquet (split by detail
+    level where present).
+  dataGranularityDescription: One row per year, district_code, school_code, grade_cluster, measure.
+  customProperties:
+  - property: sub_topic
+    value: scsc
+  - property: detail_levels
+    value:
+    - districts
+  - property: default_detail
+    value: districts
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - grade_cluster
+    - measure
+  - property: key_metric
+    value: margin_over_school_comparison
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/state_charter_academic_comparison/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+  - property: example_queries
+    value:
+    - description: Latest year (2025), districts detail
+      query: SELECT * FROM state_charter_academic_comparison WHERE year = 2025 LIMIT 100
+    - description: District 7830623 in 2025
+      query: SELECT * FROM state_charter_academic_comparison WHERE district_code = '7830623' AND year
+        = 2025 LIMIT 100
+    - description: Filter by grade_cluster = elementary
+      query: SELECT * FROM state_charter_academic_comparison WHERE grade_cluster = 'elementary' AND year
+        = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - charter vs traditional
+      - charter school performance
+      - charter versus local
+      - comparison zone
+      - charter academic results
+      - CPF scores
+      - do charters outperform
+      - SCSC
+      es:
+      - escuelas chárter
+      - chárter frente a tradicionales
+      - desempeño de chárter
+      - comparación académica
+      - resultados de chárter
+      - zona de comparación
+      - escuelas autónomas
+      - rendimiento académico
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Ending calendar year of the school year (2025 = 2024-25), from the bronze school_year.
+      Years 2021-2025; 2020 (2019-20) has no rows because testing was cancelled (COVID).
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '7-digit GOSA code of the state charter school''s single-school charter district (FK
+      to the districts dimension): 782xxxx for a state charter school, 783xxxx for a commission charter
+      school. Each district has exactly one school, so the code identifies the school.'
+    examples:
+    - '7830623'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: rows are keyed by the charter''s single-school district code, and the column
+      is kept for the shared education key shape (year, district_code, school_code).'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: grade_cluster
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Grade band the scores describe: elementary, middle, high (SCSC''s E/M/H), or all, SCSC''s
+      Whole School Score, which SCSC''s framework defines as an enrollment-weighted average of the school''s
+      band scores (for example 60% elementary plus 40% middle), compared with the same weighting of the
+      comparison-zone scores. It is never a sum, and cannot be rebuilt from the band rows because SCSC
+      does not publish the weights. Whole-school rows exist for 2022 (content mastery only) through 2024;
+      SCSC dropped them for 2025. Two kinds of whole-school value in SCSC''s file cannot be that weighted
+      average and are set to NULL here (17 cells), so their margins are NULL too. (1) When a band has
+      no charter score (too few students, or not available), SCSC''s whole-school charter score counts
+      that band''s enrollment share as 0, while the whole-school comparison scores still include that
+      band''s zone, which understates the charter. The whole-school charter score is NULL on those 15
+      rows (2022: 2, 2023: 11, 2024: 2); their comparison scores are kept. For example Atlanta Unbound
+      Academy (7830632) 2024 progress was published as 27 against 82 (margin -55), while its only scored
+      band, middle, is 79 against 80. (2) Georgia Fugees Academy (7830634) 2022 whole-school content mastery
+      was published as charter 40.14 and school comparison 47.74, outside the range of its band values
+      (charter 16.7-22.1, comparison 39.2-42.6) and consistent with a column shift in SCSC''s file; both
+      are NULL here. SCSC''s own schoolwide designations used the published values (see the state_charter_accountability_designations
+      topic).'
+    examples:
+    - 'elementary'
+    enum:
+    - value: 'all'
+    - value: 'elementary'
+    - value: 'high'
+    - value: 'middle'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Grade Cluster
+    - property: short_description
+      value: 'Grade band: elementary, middle, high, or all (SCSC''s enrollment-weighted whole-school score,
+        2022-2024 only).'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2024
+        rows: 276
+      - value: 'elementary'
+        first_year: 2021
+        last_year: 2025
+        rows: 484
+      - value: 'high'
+        first_year: 2021
+        last_year: 2025
+        rows: 167
+      - value: 'middle'
+        first_year: 2021
+        last_year: 2025
+        rows: 445
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: measure
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'SCSC academic measure. content_mastery: CCRPI Content Mastery (2022-2025). progress:
+      CCRPI Progress (2023-2025); in 2022 it is SCSC''s own Student Growth Percentile replication of CCRPI
+      Progress (calculated by Georgia Southern University), because GaDOE published no CCRPI Progress
+      that year. grade_band_score: SCSC''s combination of the CCRPI components with the 2019 CCRPI Calculation
+      Guide weights (2023-2025). 2021 only, when CCRPI was waived and SCSC built stopgap measures from
+      Georgia Milestones files: content_mastery_adjusted (SCSC-calculated content mastery adjusted for
+      participation), content_mastery_non_adjusted (the same without the participation adjustment) and
+      gadoe_achievement (GaDOE achievement scores for full-academic-year students). Measures are different
+      scales of achievement and are never combined.'
+    examples:
+    - 'content_mastery'
+    enum:
+    - value: 'content_mastery'
+    - value: 'content_mastery_adjusted'
+    - value: 'content_mastery_non_adjusted'
+    - value: 'gadoe_achievement'
+    - value: 'grade_band_score'
+    - value: 'progress'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Measure
+    - property: short_description
+      value: 'Academic measure compared: content mastery, progress or grade band score (2022 on), or one
+        of three 2021 stopgap measures.'
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'content_mastery'
+        first_year: 2022
+        last_year: 2025
+        rows: 459
+      - value: 'content_mastery_adjusted'
+        first_year: 2021
+        last_year: 2021
+        rows: 51
+      - value: 'content_mastery_non_adjusted'
+        first_year: 2021
+        last_year: 2021
+        rows: 51
+      - value: 'gadoe_achievement'
+        first_year: 2021
+        last_year: 2021
+        rows: 65
+      - value: 'grade_band_score'
+        first_year: 2023
+        last_year: 2025
+        rows: 337
+      - value: 'progress'
+        first_year: 2022
+        last_year: 2025
+        rows: 409
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: charter_score
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'The charter school''s own score on the measure, as SCSC reports it. On the 0-100 CCRPI
+      point scale, as SCSC published it (never rounded here): full decimals through 2023, whole numbers
+      from 2024, when SCSC began calculating every score to the nearest whole number. A value within 1e-9
+      outside 0-100 (floating-point noise in SCSC''s file) is set to the bound. It is the school''s CCRPI
+      score: content mastery matches the ccrpi_scoring_by_component topic within 0.5 points on 337 of
+      339 comparable rows (2022-2025), and progress on all 256 comparable rows (2023-2025). The two exceptions
+      are International Charter School of Atlanta (7820614) 2022 elementary (84.7 here, 89.7 there) and
+      middle (78.7 vs 94.2): SCSC''s figures, published as given. One value is set to its bound: Yi Hwang
+      Academy of Language Excellence (7830625) 2023 whole-school (all) progress, published as 100.00000000000007,
+      is 100 here. The school has only elementary rows and its elementary progress is exactly 100, so
+      the excess is floating-point noise in SCSC''s weighted average. Apart from the 16 whole-school values
+      set to NULL (see null_meaning), every other value is published as given.'
+    examples:
+    - 93.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Charter Score
+    - property: short_description
+      value: The charter school's own score on the measure and grade band (0-100 CCRPI points).
+    - property: unit
+      value: score
+    - property: value_min
+      value: 0
+    - property: value_max
+      value: 100
+    - property: null_meaning
+      value: 'SCSC published no score: TFS (too few students), NA (not available) or an empty cell. Some
+        school-years have no score for any measure (e.g. DeKalb Brilliance Academy 2023, Sankofa Montessori
+        2024); their rows are kept. On 16 whole-school (all) rows SCSC''s published score is set to NULL
+        here because it cannot be SCSC''s weighted average of the bands: 15 that count a band with no
+        charter score as 0, and Georgia Fugees Academy 2022 content mastery (see grade_cluster).'
+  - name: school_comparison_score
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'SCSC''s school comparison zone score: the scores of the traditional public schools the
+      charter''s students are zoned to attend, weighted by the share of the charter''s students zoned
+      to each (zoning from student addresses in GaDOE''s Student Record; not reproducible from public
+      data). It is the comparison SCSC published for every year and grade band (the only one in 2021;
+      the district comparison covers only part of 2022). In 2022-2024 SCSC credited a charter for outperforming
+      either this or the district comparison. On the 0-100 CCRPI point scale, as SCSC published it (never
+      rounded here): full decimals through 2023, whole numbers from 2024, when SCSC began calculating
+      every score to the nearest whole number. A value within 1e-9 outside 0-100 (floating-point noise
+      in SCSC''s file) is set to the bound.'
+    examples:
+    - 75.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: School Comparison Score
+    - property: short_description
+      value: Score of the local schools the charter's students are zoned to, weighted by where they are
+        zoned (0-100).
+    - property: unit
+      value: score
+    - property: value_min
+      value: 0
+    - property: value_max
+      value: 100
+    - property: null_meaning
+      value: 'SCSC published no comparison score (an empty cell); through 2024 this happens only on rows
+        where the charter itself has no score. One published value is set to NULL: Georgia Fugees Academy
+        (7830634) 2022 whole-school content mastery, 47.74, outside its band values'' range (see grade_cluster).'
+  - name: district_comparison_score
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'SCSC''s district comparison zone score: the same weighting as the school comparison,
+      at district level. On the 0-100 CCRPI point scale, as SCSC published it (never rounded here): full
+      decimals through 2023, whole numbers from 2024, when SCSC began calculating every score to the nearest
+      whole number. A value within 1e-9 outside 0-100 (floating-point noise in SCSC''s file) is set to
+      the bound. In 2022-2024 SCSC credited a charter for outperforming either the school or the district
+      comparison, in every grade band. The 2024-25 framework (gold 2025) uses the district comparison
+      only for the middle and high grade bands, so the 2025 elementary district comparison scores in SCSC''s
+      file were not used in its 2025 designations; they are published as given.'
+    examples:
+    - 77.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: District Comparison Score
+    - property: short_description
+      value: Score of the districts the charter's students are zoned to, weighted by where they are zoned
+        (0-100).
+    - property: unit
+      value: score
+    - property: value_min
+      value: 0
+    - property: value_max
+      value: 100
+    - property: null_meaning
+      value: 'SCSC published no district comparison: none at all in 2021, none for 115 of 189 rows in
+        2022 (progress and part of content mastery), and otherwise an empty cell on rows where the charter
+        has no score.'
+  - name: margin_over_school_comparison
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'charter_score minus school_comparison_score, derived here and never rounded: how many
+      0-100 CCRPI points the charter scored above (positive) or below (negative) the schools its students
+      would otherwise attend. The key metric because the school comparison is the one SCSC published for
+      every year and grade band; in 2022-2024 SCSC also credited a charter for beating the district comparison
+      (see margin_over_district_comparison). See grade_cluster for the whole-school values set to NULL.'
+    examples:
+    - 18.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Margin Over School Comparison
+    - property: short_description
+      value: Charter score minus its school comparison score, in CCRPI points; positive means the charter
+        scored higher.
+    - property: unit
+      value: score
+    - property: value_min
+      value: -100
+    - property: value_max
+      value: 100
+    - property: null_meaning
+      value: NULL when charter_score or school_comparison_score is NULL.
+    - property: key_metric
+      value: true
+  - name: margin_over_district_comparison
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'charter_score minus district_comparison_score, derived here and never rounded: the charter''s
+      margin in 0-100 CCRPI points over the districts its students are zoned to. See district_comparison_score
+      for its coverage.'
+    examples:
+    - 16.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Margin Over District Comparison
+    - property: unit
+      value: score
+    - property: value_min
+      value: -100
+    - property: value_max
+      value: 100
+    - property: null_meaning
+      value: NULL when charter_score or district_comparison_score is NULL (always in 2021).
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: grade_cluster_in_allowed_values
+    description: grade_cluster is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE grade_cluster IS NOT NULL AND grade_cluster NOT IN ('all',
+      'elementary', 'high', 'middle')
+    mustBe: 0
+  - type: sql
+    name: measure_in_allowed_values
+    description: measure is one of the 6 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE measure IS NOT NULL AND measure NOT IN ('content_mastery',
+      'content_mastery_adjusted', 'content_mastery_non_adjusted', 'gadoe_achievement', 'grade_band_score',
+      'progress')
+    mustBe: 0
+  - type: sql
+    name: charter_score_within_range
+    description: charter_score is within its declared [0, 100] range.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE charter_score IS NOT NULL AND (charter_score < 0 OR charter_score
+      > 100)
+    mustBe: 0
+  - type: sql
+    name: school_comparison_score_within_range
+    description: school_comparison_score is within its declared [0, 100] range.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE school_comparison_score IS NOT NULL AND (school_comparison_score
+      < 0 OR school_comparison_score > 100)
+    mustBe: 0
+  - type: sql
+    name: district_comparison_score_within_range
+    description: district_comparison_score is within its declared [0, 100] range.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE district_comparison_score IS NOT NULL AND (district_comparison_score
+      < 0 OR district_comparison_score > 100)
+    mustBe: 0
+  - type: sql
+    name: margin_over_school_comparison_within_range
+    description: margin_over_school_comparison is within its declared [-100, 100] range.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE margin_over_school_comparison IS NOT NULL AND (margin_over_school_comparison
+      < -100 OR margin_over_school_comparison > 100)
+    mustBe: 0
+  - type: sql
+    name: margin_over_district_comparison_within_range
+    description: margin_over_district_comparison is within its declared [-100, 100] range.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE margin_over_district_comparison IS NOT NULL AND (margin_over_district_comparison
+      < -100 OR margin_over_district_comparison > 100)
+    mustBe: 0
+  - type: sql
+    name: school_code_always_null
+    description: 'Structural fact: rows are keyed by the charter''s single-school district code, so school_code
+      (kept for the shared education key shape) is NULL on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE school_code IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: margin_over_school_comparison_equals_difference
+    description: 'margin_over_school_comparison equals charter_score - school_comparison_score (within
+      1e-9) wherever all three are present: the margin is derived, never published separately.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE margin_over_school_comparison IS NOT NULL AND charter_score
+      IS NOT NULL AND school_comparison_score IS NOT NULL AND ABS(margin_over_school_comparison - (charter_score
+      - school_comparison_score)) > 1e-9
+    mustBe: 0
+  - type: sql
+    name: margin_over_school_comparison_null_iff_term_null
+    description: margin_over_school_comparison is NULL exactly when charter_score or school_comparison_score
+      is NULL.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (margin_over_school_comparison IS NULL) <> (charter_score
+      IS NULL OR school_comparison_score IS NULL)
+    mustBe: 0
+  - type: sql
+    name: margin_over_district_comparison_equals_difference
+    description: 'margin_over_district_comparison equals charter_score - district_comparison_score (within
+      1e-9) wherever all three are present: the margin is derived, never published separately.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE margin_over_district_comparison IS NOT NULL AND charter_score
+      IS NOT NULL AND district_comparison_score IS NOT NULL AND ABS(margin_over_district_comparison -
+      (charter_score - district_comparison_score)) > 1e-9
+    mustBe: 0
+  - type: sql
+    name: margin_over_district_comparison_null_iff_term_null
+    description: margin_over_district_comparison is NULL exactly when charter_score or district_comparison_score
+      is NULL.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (margin_over_district_comparison IS NULL) <> (charter_score
+      IS NULL OR district_comparison_score IS NULL)
+    mustBe: 0
+  - type: sql
+    name: no_district_comparison_in_2021
+    description: '2021 (school year 2020-21) had only a school comparison: no row carries a district comparison
+      score.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year = 2021 AND district_comparison_score IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: stopgap_measures_exactly_2021
+    description: The three 2021 stopgap measures (content mastery adjusted and non-adjusted, GaDOE achievement)
+      appear only in 2021, and 2021 has no other measure.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (year = 2021) <> (measure IN ('content_mastery_adjusted',
+      'content_mastery_non_adjusted', 'gadoe_achievement'))
+    mustBe: 0
+  - type: sql
+    name: whole_school_rows_2022_to_2024
+    description: 'The whole-school (grade_cluster = ''all'') rows exist only for 2022-2024: SCSC introduced
+      the Whole School Score rows in 2021-22 and removed them for 2024-25.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE grade_cluster = 'all' AND year NOT BETWEEN 2022 AND 2024
+    mustBe: 0
+  - type: sql
+    name: scores_whole_numbers_from_2024
+    description: 'From 2024 (school year 2023-24) SCSC calculates every score to the nearest whole number:
+      charter, school comparison and district comparison scores are whole numbers when present.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE year >= 2024 AND (charter_score <> ROUND(charter_score)
+      OR school_comparison_score <> ROUND(school_comparison_score) OR district_comparison_score <> ROUND(district_comparison_score))
+    mustBe: 0
+  - type: sql
+    name: grade_band_score_from_2023
+    description: The CCRPI grade band score measure begins in 2023 (school year 2022-23).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE measure = 'grade_band_score' AND year < 2023
+    mustBe: 0
+  - type: sql
+    name: whole_school_2022_content_mastery_only
+    description: In 2022 (school year 2021-22) SCSC published whole-school rows for content mastery only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year = 2022 AND grade_cluster = 'all' AND measure <> 'content_mastery'
+    mustBe: 0
+  - type: sql
+    name: school_comparison_null_only_without_charter_score
+    description: Through 2024 a NULL school comparison score occurs only on rows where the charter itself
+      has no score (the school_comparison_score null_meaning).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year <= 2024 AND school_comparison_score IS NULL AND charter_score
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: whole_school_charter_score_null_with_missing_band
+    description: 'No whole-school (all) row has a charter_score while a band row of the same school, year
+      and measure has none: SCSC counts that band as 0, so such whole-school charter scores are masked
+      to NULL (see grade_cluster).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, measure, COUNT(CASE WHEN grade_cluster =
+      'all' AND charter_score IS NOT NULL THEN 1 END) AS whole_scored, COUNT(CASE WHEN grade_cluster <>
+      'all' AND charter_score IS NULL THEN 1 END) AS band_nulls FROM {object} GROUP BY year, district_code,
+      measure) WHERE whole_scored > 0 AND band_nulls > 0
+    mustBe: 0
+  - type: sql
+    name: whole_school_charter_score_within_band_range
+    description: Where every band row of a school, year and measure has a charter_score, the whole-school
+      (all) charter_score lies within the band values' range (tolerance 1e-6, 1.0 from 2024 when scores
+      are whole numbers); values outside it are masked to NULL (see grade_cluster).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, measure, MAX(CASE WHEN grade_cluster = 'all'
+      THEN charter_score END) AS whole, MIN(CASE WHEN grade_cluster <> 'all' THEN charter_score END) AS
+      lo, MAX(CASE WHEN grade_cluster <> 'all' THEN charter_score END) AS hi, COUNT(CASE WHEN grade_cluster
+      <> 'all' AND charter_score IS NULL THEN 1 END) AS band_nulls FROM {object} GROUP BY year, district_code,
+      measure) WHERE whole IS NOT NULL AND band_nulls = 0 AND (whole < lo - CASE WHEN year >= 2024 THEN
+      1.0 ELSE 1e-06 END OR whole > hi + CASE WHEN year >= 2024 THEN 1.0 ELSE 1e-06 END)
+    mustBe: 0
+  - type: sql
+    name: whole_school_school_comparison_score_within_band_range
+    description: Where every band row of a school, year and measure has a school_comparison_score, the
+      whole-school (all) school_comparison_score lies within the band values' range (tolerance 1e-6, 1.0
+      from 2024 when scores are whole numbers); values outside it are masked to NULL (see grade_cluster).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, measure, MAX(CASE WHEN grade_cluster = 'all'
+      THEN school_comparison_score END) AS whole, MIN(CASE WHEN grade_cluster <> 'all' THEN school_comparison_score
+      END) AS lo, MAX(CASE WHEN grade_cluster <> 'all' THEN school_comparison_score END) AS hi, COUNT(CASE
+      WHEN grade_cluster <> 'all' AND school_comparison_score IS NULL THEN 1 END) AS band_nulls FROM {object}
+      GROUP BY year, district_code, measure) WHERE whole IS NOT NULL AND band_nulls = 0 AND (whole < lo
+      - CASE WHEN year >= 2024 THEN 1.0 ELSE 1e-06 END OR whole > hi + CASE WHEN year >= 2024 THEN 1.0
+      ELSE 1e-06 END)
+    mustBe: 0
+  - type: sql
+    name: whole_school_district_comparison_score_within_band_range
+    description: Where every band row of a school, year and measure has a district_comparison_score, the
+      whole-school (all) district_comparison_score lies within the band values' range (tolerance 1e-6,
+      1.0 from 2024 when scores are whole numbers); values outside it are masked to NULL (see grade_cluster).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, measure, MAX(CASE WHEN grade_cluster = 'all'
+      THEN district_comparison_score END) AS whole, MIN(CASE WHEN grade_cluster <> 'all' THEN district_comparison_score
+      END) AS lo, MAX(CASE WHEN grade_cluster <> 'all' THEN district_comparison_score END) AS hi, COUNT(CASE
+      WHEN grade_cluster <> 'all' AND district_comparison_score IS NULL THEN 1 END) AS band_nulls FROM
+      {object} GROUP BY year, district_code, measure) WHERE whole IS NOT NULL AND band_nulls = 0 AND (whole
+      < lo - CASE WHEN year >= 2024 THEN 1.0 ELSE 1e-06 END OR whole > hi + CASE WHEN year >= 2024 THEN
+      1.0 ELSE 1e-06 END)
+    mustBe: 0
+customProperties:
+- property: title
+  value: State Charter Academic Comparison
+- property: summary
+  value: How each Georgia state charter school scored against the local schools its students would otherwise
+    attend, by measure and grade band, 2021-2025 (SCSC).
+- property: source
+  value: State Charter Schools Commission of Georgia (SCSC), via the Georgia Data Analytics Center
+- property: source_url
+  value: https://scsc.georgia.gov/state-charter-school-accountability-renewal/scsc-comprehensive-performance-framework
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2021-2025
+- property: schema_hash
+  value: ed84b41638ed60888b432b9bed3761f78126c9d7e7d6493cbe27c9edeae5086f
+- property: available_years
+  value:
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

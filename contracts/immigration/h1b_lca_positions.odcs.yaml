@@ -1,0 +1,784 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.h1b_lca_positions
+name: h1b_lca_positions
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: 'Positions certified by the U.S. Department of Labor on labor condition applications (LCAs)
+    for H-1B specialty-occupation workers - and the H-1B1 (Chile, Singapore) and E-3 (Australia) programs
+    that file the same form - at Georgia worksites, by federal fiscal year: the job slots DOL''s Office
+    of Foreign Labor Certification (OFLC) certified, with the positions requested and the number of applications
+    decided. Statewide by case outcome, occupation group and visa program, and by the county of the LCA''s
+    first worksite. From OFLC''s LCA program disclosure data, FY2020 through the third quarter of FY2026.
+    An LCA precedes the H-1B petition and the cap lottery: certified positions are not visas issued or
+    workers hired.'
+  usage: Star-schema fact table. State rows (county_fips NULL) carry the full case_status x occupation_group
+    x visa_class cross product with 'all' totals - filter all three to 'all' for Georgia's total, and
+    sum a breakdown's non-'all' values only with the other two fixed. County rows are totals (every categorical
+    'all') on a complete 159-county grid with real zeros. `year` is the federal fiscal year; the last
+    year is partial. Read directly with DuckDB over Parquet.
+  limitations: 'Federal fiscal years (October 1 - September 30), not calendar years: `year` is the fiscal
+    year in which DOL''s Office of Foreign Labor Certification issued its determination on the labor condition
+    application (LCA) - its decision date - the basis DOL itself reports on. DOL publishes each year as
+    quarterly disclosure files, some of them cumulative year-to-date extracts that repeat earlier quarters
+    and some carrying a case re-determined within the year twice, so each year here is the union of its
+    quarter files with one row per case number, the latest determination kept (FY2021 826,305 rows ->
+    528,902 cases; FY2023 644,607 rows -> 543,580 cases; FY2025 596,552 rows -> 594,821 cases). Counting
+    follows DOL''s rule: positions certified are the positions on LCAs certified in the year, including
+    LCAs certified and then withdrawn by the employer within the same year; positions requested are the
+    positions on every LCA decided in the year except those certified in an EARLIER year and withdrawn
+    in this one, whose positions DOL counted in the year they were certified. With that rule Georgia''s
+    statewide positions certified equal DOL''s published LCA Selected Statistics (''positions certified''
+    by state of employment) exactly in every year DOL lists Georgia (FY2020 24,849, FY2021 26,770, FY2022
+    31,395, FY2023 25,259, FY2024 25,706, FY2025 26,301); the FY2026 statistics list only the top 10 states
+    and Georgia is not among them. Nationally the same rows and rule reproduce DOL''s applications processed
+    (certified, denied, withdrawn) and positions requested and certified exactly in every year except
+    two - FY2023 has 7 more certified applications and 7 more positions certified and requested than DOL''s
+    508,096 / 925,187; FY2025 has 2 more certified applications and 2 more positions certified and requested
+    than DOL''s 561,505 / 910,968 - a few re-determined cases that the quarter files carry twice and that
+    DOL''s own tabulation resolves differently from the one-row-per-case rule. The difference is national
+    only: Georgia''s figures match DOL exactly. FY2026 is PARTIAL: it holds decisions from October 1,
+    2025 through June 30, 2026 only (DOL''s cumulative year-to-date Q3 file) and will be replaced when
+    DOL posts the full year; do not compare it with complete years. October 2025 holds only 1,459 determinations
+    nationally (55 in Georgia) against 34,444-80,448 in each later month - the October 1 - November 12,
+    2025 federal government shutdown. An LCA is not a visa. Certified positions are employer attestations
+    about wages and working conditions that DOL approves BEFORE the employer petitions USCIS (where cap-subject
+    H-1B petitions go through the annual lottery) and before any worker is admitted, so they overstate
+    H-1B employment: employers certify more positions than they fill, a petition can lose the lottery
+    or be denied, and one worker can generate several LCAs (a new job, a change of employer, an amendment
+    or an extension each needs one). DOL counts a ''Certified - Withdrawn'' LCA as certified in the fiscal
+    year of its original certification, and a case re-determined in a later fiscal year - typically certified
+    in one year and withdrawn in the next - counts in both years: as a certification in the first and
+    as an application with no positions in the second (3,608 Georgia cases appear in two years). Geography
+    is the LCA''s FIRST worksite (worksite state ''GA'', county and ZIP), DOL''s own state-of-employment
+    basis. An LCA may list up to ten worksites; the others (in DOL''s separate worksite files, not used
+    here) may lie in other counties or states, so each LCA is counted once, at its first worksite, and
+    an LCA whose first worksite is outside Georgia is not counted even if it lists a Georgia site (DOL''s
+    worksite files show about 3,400 such LCAs a year). Employer, agent, attorney and preparer addresses
+    are never used. Worksite counties are checked against the worksite street address. The Census Bureau''s
+    geocoder located the Georgia worksite addresses in 2020 Census geography and matched 105,122 LCAs
+    (74%) to the same street address (house number and street, or intersection) in the same ZIP code.
+    For 94,366 of them the address lies in DOL''s county. For 7,554 LCAs (11,055 positions certified;
+    FY2020 1,003, FY2021 888, FY2022 1,334, FY2023 1,263, FY2024 1,415, FY2025 971, FY2026 680) it lies
+    in another county and a second sign agrees DOL''s county is wrong - DOL''s county holds under 5% of
+    the worksite ZIP''s residents, or the address lies at least 500 m from DOL''s county, too far for
+    a small placement error to explain, in a county where some of the ZIP''s residents live, or property
+    records confirm the address''s county (880 LCAs) - so the address''s county is used (for 12 LCAs whose
+    street quadrant differs from DOL''s, only on the ZIP test). It also gives a county to 2,639 LCAs DOL
+    left blank (3,063 positions certified). For 575 LCAs (593 positions certified) the address points
+    to another county but lies within 500 m of DOL''s county, where a geocoder can err, and DOL''s county
+    holds at least 5% of the ZIP''s residents, so DOL''s county is kept; some are DOL errors and some
+    geocoder errors, and the geocoder alone cannot tell which. 6 LCAs (5 positions certified) at addresses
+    where county tax or property records contradict the geocoder are set aside, so DOL''s county stands.
+    7,701 LCAs (9,525 positions certified) are at addresses the geocoder cannot match (or matches in a
+    county the records contradict) whose county the county''s own tax-parcel and address-point records
+    settle (370 at landmark sites whose county parcel is filed under another address and was found by
+    owner name or map location, each confirmed by an independent source), and take that county: 2,050
+    (2,945 positions) move from the county DOL gave, 199 fill a county DOL left blank, and 5,452 confirm
+    DOL''s county. Where the address could not settle it, DOL''s own worksite county is sometimes impossible
+    for the worksite ZIP code - none of the ZIP''s 2020 population lives in it (such as Fulton for a Cumming
+    worksite in Forsyth County, or Decatur County for the city of Decatur in DeKalb). Such a county is
+    replaced only when the right one is certain: at least 99% of the ZIP''s population lives in one other
+    county, and the worksite city is the ZIP''s postal name or a Census place in that county, and not
+    also a place or postal name in the stated county. 88 Georgia LCAs (95 positions certified) were moved
+    to the ZIP''s county this way (FY2020 15, FY2021 8, FY2022 11, FY2023 14, FY2024 14, FY2025 12, FY2026
+    14); they sit in 30 ZIP codes, 25 wholly inside the new county and 5 at least 99% inside it. Another
+    387 LCAs (443 positions certified) keep a stated county that is impossible for their ZIP, because
+    the evidence falls short of certain: in 79 the ZIP straddles a county line, in 137 the city does not
+    match the ZIP (the ZIP itself may be mistyped) and in 171 the city lies on both sides of the county
+    line. Their county may be wrong. DOL left the worksite county blank on most LCAs decided July 1 -
+    September 30, 2025 (the FY2025 Q4 file): 3,673 of that quarter''s 4,341 Georgia LCAs (FY2025 has 22,251
+    in all), holding 4,282 positions certified; the quarter''s other Georgia LCAs keep DOL''s county.
+    Of the 3,676 Georgia LCAs with no usable county across all years, 2,838 are placed by their street
+    address (above) and 823 of the rest in the county holding most of the population of their worksite
+    ZIP code (2020 Census ZIP-county crosswalk); 305 of those sit in ZIPs that straddle a county line.
+    Where the street address (geocoded, or placed by property records) locates an LCA with certainty,
+    the ZIP''s dominant county is the address''s county on 91.6% of the FY2025 LCAs DOL left blank (90.1%
+    of FY2025 Q3 LCAs, 91.2% over all years), so roughly 8% of the ZIP-recovered FY2025 counties may be
+    a neighboring county. 15 FY2025 LCAs could not be placed (worksite ZIP 08648, 1716, 28217, 30006,
+    30099, 30158, 30320, 31412, 33613: not a Georgia ZIP in the crosswalk) and count in the statewide
+    rows only, so FY2025''s county rows sum to 15 applications, 78 positions requested and 78 positions
+    certified fewer than the state row. The worksite county spelled ''FORSYTHE'' (43 FY2020 LCAs) is Forsyth,
+    and ''GEORGIA'' given as a county is treated as blank. `case_status` is DOL''s determination with
+    DOL''s rule made explicit: ''certified'' and ''certified_withdrawn'' (certified this fiscal year,
+    then withdrawn by the employer in the same year) together are DOL''s certified applications; ''withdrawn''
+    and ''certified_withdrawn_earlier_year'' (certified in an earlier fiscal year, withdrawn in this one;
+    no positions) together are DOL''s withdrawn applications; ''denied'' is DOL''s denied. `occupation_group`
+    groups the SOC code: DOL''s files switch from the 2010 to the 2018 SOC during FY2022, so ''software_developers''
+    joins 2010 15-1132 and 15-1133 to 2018 15-1252 (BLS crosswalk), and the other groups are SOC major
+    groups, stable across the two vintages. `visa_class` is the program: H-1B, H-1B1 (Chile, Singapore)
+    or E-3 (Australia) - all file the same LCA; filter it to ''h1b'' for H-1B alone. County rows are totals
+    only (every categorical ''all''); the breakdowns are statewide. No suppression: rows are applications
+    (job slots), not people, so the domain''s county small-cell rule does not apply, small county counts
+    are published, and every zero is a real zero. Wages, employer identity, industry and the H-1B-dependent
+    flag are not published here.'
+tags:
+- immigration
+- 'u.s. department of labor, employment and training administration, office of foreign labor certification:
+  lca'
+- h1b_lca_positions
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/h1b_lca_positions/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/h1b_lca_positions/**/*.parquet
+  format: parquet
+schema:
+- name: h1b_lca_positions
+  logicalType: object
+  physicalType: parquet
+  physicalName: h1b_lca_positions
+  description: h1b_lca_positions fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, case_status, occupation_group, visa_class
+    (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: dol_oflc
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - case_status
+    - occupation_group
+    - visa_class
+  - property: key_metric
+    value: num_positions_certified
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/h1b_lca_positions/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM h1b_lca_positions WHERE year = 2026 LIMIT 100
+    - description: Filter by case_status = all
+      query: SELECT * FROM h1b_lca_positions WHERE case_status = 'all' AND year = 2026 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - H-1B visas
+      - work visas
+      - visa sponsorship
+      - skilled immigrants
+      - migrant tech workers
+      - high-skilled immigration
+      - foreign workers
+      - specialty occupation jobs
+      - tech worker visas
+      - LCA filings
+      es:
+      - visas H-1B
+      - visas de trabajo
+      - patrocinio de visa
+      - trabajadores extranjeros
+      - inmigrantes calificados
+      - migrantes calificados
+      - inmigración laboral
+      - empleos especializados
+      - trabajadores de tecnología
+      - solicitudes LCA
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Federal fiscal year (October 1 - September 30; FY2025 = October 1, 2024 - September
+      30, 2025) of DOL''s determination on the LCA (its decision date), NOT the calendar year. FY2020-FY2026.
+      FY2026 is partial: decisions through June 30, 2026 only, with October 2025 nearly empty (the October
+      1 - November 12, 2025 federal shutdown); it will be replaced by the full-year files.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit FIPS of the county of the LCA''s first worksite. NULL on statewide rows. Where
+      the worksite street address geocodes with certainty to another county and a second sign agrees (DOL''s
+      county holds under 5% of the worksite ZIP''s residents, or the address lies at least 500 m from
+      DOL''s county in a county holding some of the ZIP''s residents), the address''s county replaces
+      DOL''s (7,554 LCAs); it also fills 2,639 counties DOL left blank. At addresses the geocoder cannot
+      match (or matches in a county the records contradict), the county''s own tax-parcel records set
+      the county (7,701 LCAs: 2,050 moved from DOL''s county, 199 filled where DOL left it blank; at 370
+      of them, landmark sites, a parcel found by owner name or map location and confirmed by an independent
+      source). Where DOL''s stated county is impossible for the worksite ZIP code (none of the ZIP''s
+      2020 population lives there), it is replaced by the ZIP''s county only when certain - at least 99%
+      of the ZIP in that county and the city confirming the ZIP (88 LCAs); 387 LCAs that fail the test
+      keep DOL''s county (see limitations). Where DOL left the worksite county blank (most LCAs decided
+      July 1 - September 30, 2025, plus 3 FY2020 LCAs) the county comes from the street address or, failing
+      that, the worksite ZIP code''s population-dominant county; LCAs with no placeable county count in
+      statewide rows only.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: case_status
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'OFLC''s determination, with DOL''s counting rule for ''Certified - Withdrawn'' cases
+      applied: ''certified''; ''certified_withdrawn'' (certified in this fiscal year and withdrawn by
+      the employer in the same year - DOL counts it certified); ''certified_withdrawn_earlier_year'' (certified
+      in an earlier fiscal year and withdrawn in this one - DOL counts it as a withdrawn application and
+      its positions in neither total, so its positions are 0 here); ''withdrawn'' (withdrawn by the employer
+      before a determination); ''denied''; ''all'' = every application. DOL''s certified applications
+      = ''certified'' + ''certified_withdrawn''; DOL''s withdrawn = ''withdrawn'' + ''certified_withdrawn_earlier_year''.
+      Statewide rows only; county rows are ''all''.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'certified'
+    - value: 'certified_withdrawn'
+    - value: 'certified_withdrawn_earlier_year'
+    - value: 'withdrawn'
+    - value: 'denied'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Case Status
+    - property: short_description
+      value: 'DOL''s decision: certified, certified then withdrawn, withdrawn, denied, or all.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2026
+        rows: 1358
+      - value: 'certified'
+        first_year: 2020
+        last_year: 2026
+        rows: 245
+      - value: 'certified_withdrawn'
+        first_year: 2020
+        last_year: 2026
+        rows: 245
+      - value: 'certified_withdrawn_earlier_year'
+        first_year: 2020
+        last_year: 2026
+        rows: 245
+      - value: 'withdrawn'
+        first_year: 2020
+        last_year: 2026
+        rows: 245
+      - value: 'denied'
+        first_year: 2020
+        last_year: 2026
+        rows: 245
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: occupation_group
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Occupation group of the job, from its Standard Occupational Classification (SOC) code:
+      ''software_developers'' (2018 SOC 15-1252 Software Developers, and its 2010 predecessors 15-1132
+      Software Developers, Applications and 15-1133 Software Developers, Systems Software); ''other_computer_mathematical''
+      (every other SOC 15 Computer and Mathematical occupation: systems analysts, QA testers, IT project
+      managers, data scientists, ...); ''architecture_engineering'' (SOC 17); ''management_business_finance''
+      (SOC 11 Management and 13 Business and Financial Operations, incl. computer and information systems
+      managers); ''education_health'' (SOC 25 Educational Instruction, 29 Healthcare Practitioners, 31
+      Healthcare Support); ''other'' (every other occupation: scientists, pilots, designers, ...); ''all''.
+      DOL''s files use the 2010 SOC through FY2022 and the 2018 SOC from FY2022; the groups are stable
+      across the switch. Statewide rows only; county rows are ''all''.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'software_developers'
+    - value: 'other_computer_mathematical'
+    - value: 'architecture_engineering'
+    - value: 'management_business_finance'
+    - value: 'education_health'
+    - value: 'other'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Occupation Group
+    - property: short_description
+      value: 'Occupation group of the job (SOC): software developers, other computer/math, engineering,
+        management/business, education/health, other, all.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2026
+        rows: 1323
+      - value: 'software_developers'
+        first_year: 2020
+        last_year: 2026
+        rows: 210
+      - value: 'other_computer_mathematical'
+        first_year: 2020
+        last_year: 2026
+        rows: 210
+      - value: 'architecture_engineering'
+        first_year: 2020
+        last_year: 2026
+        rows: 210
+      - value: 'management_business_finance'
+        first_year: 2020
+        last_year: 2026
+        rows: 210
+      - value: 'education_health'
+        first_year: 2020
+        last_year: 2026
+        rows: 210
+      - value: 'other'
+        first_year: 2020
+        last_year: 2026
+        rows: 210
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: visa_class
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The program the LCA supports: ''h1b'' (H-1B specialty occupation, about 97% of LCAs),
+      ''h1b1_chile'' / ''h1b1_singapore'' (H-1B1 free-trade-agreement visas), ''e3_australia'' (E-3 for
+      Australian nationals); ''all'' = every program. Filter to ''h1b'' for H-1B alone. Statewide rows
+      only; county rows are ''all''.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'h1b'
+    - value: 'h1b1_chile'
+    - value: 'h1b1_singapore'
+    - value: 'e3_australia'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Visa Program
+    - property: short_description
+      value: 'LCA program: H-1B, H-1B1 Chile, H-1B1 Singapore, E-3, all.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2026
+        rows: 1407
+      - value: 'h1b'
+        first_year: 2020
+        last_year: 2026
+        rows: 294
+      - value: 'h1b1_chile'
+        first_year: 2020
+        last_year: 2026
+        rows: 294
+      - value: 'h1b1_singapore'
+        first_year: 2020
+        last_year: 2026
+        rows: 294
+      - value: 'e3_australia'
+        first_year: 2020
+        last_year: 2026
+        rows: 294
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: num_positions_certified
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Worker positions on the LCAs OFLC certified in the fiscal year (sum of TOTAL_WORKER_POSITIONS
+      over 'certified' and 'certified_withdrawn' LCAs; 0 for every other status). An LCA is certified
+      whole, never in part. Job slots attested by employers and approved by DOL before any USCIS petition
+      or cap lottery - not visas issued or workers hired. Georgia's statewide total equals DOL's published
+      'positions certified' for Georgia exactly in FY2020-FY2025.
+    examples:
+    - 26301
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: LCA Positions Certified
+    - property: short_description
+      value: H-1B (and H-1B1/E-3) worker positions DOL certified on LCAs in the fiscal year.
+    - property: unit
+      value: count
+    - property: key_metric
+      value: true
+  - name: num_positions_requested
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Worker positions on every LCA decided in the fiscal year (sum of TOTAL_WORKER_POSITIONS),
+      except LCAs certified in an earlier fiscal year and withdrawn in this one (DOL's rule; 0 on 'certified_withdrawn_earlier_year'
+      rows). Positions certified divided by positions requested is the share certified.
+    examples:
+    - 26831
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: LCA Positions Requested
+    - property: short_description
+      value: Worker positions the employers' LCAs requested.
+    - property: unit
+      value: count
+  - name: num_applications
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Number of labor condition applications (Form ETA-9035/9035E) on which OFLC issued a determination
+      in the fiscal year - certified, withdrawn or denied, one per case number (DOL's 'applications processed').
+      Includes the earlier-year certifications withdrawn this year, which carry no positions.
+    examples:
+    - 22251
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Applications
+    - property: short_description
+      value: LCAs DOL decided in the fiscal year.
+    - property: unit
+      value: count
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: case_status_in_allowed_values
+    description: case_status is one of the 6 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE case_status IS NOT NULL AND case_status NOT IN ('all',
+      'certified', 'certified_withdrawn', 'certified_withdrawn_earlier_year', 'withdrawn', 'denied')
+    mustBe: 0
+  - type: sql
+    name: occupation_group_in_allowed_values
+    description: occupation_group is one of the 7 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE occupation_group IS NOT NULL AND occupation_group NOT IN
+      ('all', 'software_developers', 'other_computer_mathematical', 'architecture_engineering', 'management_business_finance',
+      'education_health', 'other')
+    mustBe: 0
+  - type: sql
+    name: visa_class_in_allowed_values
+    description: visa_class is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE visa_class IS NOT NULL AND visa_class NOT IN ('all', 'h1b',
+      'h1b1_chile', 'h1b1_singapore', 'e3_australia')
+    mustBe: 0
+  - type: sql
+    name: num_positions_certified_non_negative
+    description: num_positions_certified is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_certified IS NOT NULL AND num_positions_certified
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_positions_requested_non_negative
+    description: num_positions_requested is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_requested IS NOT NULL AND num_positions_requested
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_applications_non_negative
+    description: num_applications is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_applications IS NOT NULL AND num_applications < 0
+    mustBe: 0
+  - type: sql
+    name: state_totals_match_dol_and_bronze
+    description: The Georgia total (state row, every categorical 'all') equals, for positions certified
+      / positions requested / applications, FY2020 24,849 / 25,390 / 19,614; FY2021 26,770 / 27,251 /
+      18,349; FY2022 31,395 / 32,073 / 23,441; FY2023 25,259 / 25,853 / 21,223; FY2024 25,706 / 26,282
+      / 22,646; FY2025 26,301 / 26,831 / 22,251; FY2026 17,316 / 17,713 / 15,406, with no other year.
+      Positions certified equal DOL's published 'positions certified' for Georgia (FY2020 24,849, FY2021
+      26,770, FY2022 31,395, FY2023 25,259, FY2024 25,706, FY2025 26,301; FY2026 is unpublished - Georgia
+      is outside DOL's top 10); positions requested and applications are the same DOL counting rule applied
+      to the deduplicated disclosure rows.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.c IS NULL AS missing, g.c <> e.c OR
+      g.r <> e.r OR g.a <> e.a AS differs FROM (VALUES (2020, 24849, 25390, 19614), (2021, 26770, 27251,
+      18349), (2022, 31395, 32073, 23441), (2023, 25259, 25853, 21223), (2024, 25706, 26282, 22646), (2025,
+      26301, 26831, 22251), (2026, 17316, 17713, 15406)) AS e(year, c, r, a) FULL OUTER JOIN (SELECT year,
+      num_positions_certified AS c, num_positions_requested AS r, num_applications AS a FROM {object}
+      WHERE county_fips IS NULL AND case_status = 'all' AND occupation_group = 'all' AND visa_class =
+      'all') AS g ON e.year = g.year) WHERE extra OR missing OR differs
+    mustBe: 0
+  - type: sql
+    name: case_status_matches_raw_status_counts
+    description: 'Georgia state rows (occupation_group and visa_class ''all''): per year, ''certified''
+      applications = DOL''s raw ''Certified'' count; ''certified_withdrawn'' + ''certified_withdrawn_earlier_year''
+      = the raw ''Certified - Withdrawn'' count; ''withdrawn'' and ''denied'' = their raw counts; positions
+      certified on ''certified'' rows = the raw ''Certified'' position sum; and ''certified'' + ''certified_withdrawn''
+      positions = DOL''s positions certified - pinned from the bronze.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN case_status = 'certified' THEN num_applications
+      END) AS c, SUM(CASE WHEN case_status IN ('certified_withdrawn', 'certified_withdrawn_earlier_year')
+      THEN num_applications END) AS cw, SUM(CASE WHEN case_status = 'withdrawn' THEN num_applications
+      END) AS w, SUM(CASE WHEN case_status = 'denied' THEN num_applications END) AS d, SUM(CASE WHEN case_status
+      = 'certified' THEN num_positions_certified END) AS pc, SUM(CASE WHEN case_status IN ('certified',
+      'certified_withdrawn') THEN num_positions_certified END) AS pr FROM {object} WHERE county_fips IS
+      NULL AND occupation_group = 'all' AND visa_class = 'all' GROUP BY year) AS g FULL OUTER JOIN (VALUES
+      (2020, 18626, 531, 352, 105, 24334, 24849), (2021, 17299, 651, 328, 71, 26046, 26770), (2022, 21781,
+      1079, 452, 129, 30916, 31395), (2023, 19580, 1107, 434, 102, 24881, 25259), (2024, 20925, 1178,
+      392, 151, 25305, 25706), (2025, 20797, 997, 360, 97, 25262, 26301), (2026, 14246, 806, 285, 69,
+      17082, 17316)) AS e(year, c, cw, w, d, pc, pr) ON g.year = e.year WHERE g.year IS NULL OR e.year
+      IS NULL OR g.c <> e.c OR g.cw <> e.cw OR g.w <> e.w OR g.d <> e.d OR g.pc <> e.pc OR g.pr <> e.pr
+    mustBe: 0
+  - type: sql
+    name: county_rows_reconcile_to_state_rows
+    description: 'Per year and metric, the state total minus the sum of the 159 county rows equals the
+      applications no county could be assigned to (state grain only) - FY2025: 78 certified, 78 requested,
+      15 application(s) - and 0 in every other year. Each application is placed once, at its first worksite.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT g.year, MAX(CASE WHEN g.county_fips IS NULL THEN g.num_positions_certified
+      END) - SUM(CASE WHEN g.county_fips IS NOT NULL THEN g.num_positions_certified END) AS d_num_positions_certified,
+      MAX(CASE WHEN g.county_fips IS NULL THEN g.num_positions_requested END) - SUM(CASE WHEN g.county_fips
+      IS NOT NULL THEN g.num_positions_requested END) AS d_num_positions_requested, MAX(CASE WHEN g.county_fips
+      IS NULL THEN g.num_applications END) - SUM(CASE WHEN g.county_fips IS NOT NULL THEN g.num_applications
+      END) AS d_num_applications FROM {object} g WHERE g.case_status = 'all' AND g.occupation_group =
+      'all' AND g.visa_class = 'all' GROUP BY g.year) AS t JOIN (VALUES (2020, 0, 0, 0), (2021, 0, 0,
+      0), (2022, 0, 0, 0), (2023, 0, 0, 0), (2024, 0, 0, 0), (2025, 78, 78, 15), (2026, 0, 0, 0)) AS e(year,
+      c, r, a) ON t.year = e.year WHERE d_num_positions_certified <> e.c OR d_num_positions_requested
+      <> e.r OR d_num_applications <> e.a OR d_num_positions_certified IS NULL
+    mustBe: 0
+  - type: sql
+    name: grids_complete_every_year
+    description: 'Structural: every year carries 210 state rows (the full case_status x occupation_group
+      x visa_class cross product) and 159 county rows, one per Georgia county; a missing row would read
+      as ''not reported'', not zero.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(CASE WHEN county_fips IS NULL THEN 1 END) AS s, COUNT(county_fips)
+      AS c, COUNT(DISTINCT county_fips) AS dc FROM {object} GROUP BY year) WHERE s <> 210 OR c <> 159
+      OR dc <> 159
+    mustBe: 0
+  - type: sql
+    name: county_rows_categoricals_all
+    description: 'County rows are annual totals: case_status, occupation_group and visa_class are all
+      ''all'' on every county row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND NOT (case_status = 'all' AND
+      occupation_group = 'all' AND visa_class = 'all')
+    mustBe: 0
+  - type: sql
+    name: no_year_gaps
+    description: 'Structural: the covered fiscal years are contiguous.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT COUNT(DISTINCT year) AS n, MIN(year) AS lo, MAX(year) AS hi FROM
+      {object}) WHERE n <> hi - lo + 1
+    mustBe: 0
+  - type: sql
+    name: metrics_never_null
+    description: 'No suppression and no missing cells: every metric is published on every row, and an
+      empty cell is a real zero.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_certified IS NULL OR num_positions_requested
+      IS NULL OR num_applications IS NULL
+    mustBe: 0
+  - type: sql
+    name: case_status_parts_sum_to_all
+    description: 'State rows: for every year and every (occupation_group, visa_class) cell, the case_status
+      = ''all'' row equals the sum of its 5 parts exactly, for all three metrics (each application has
+      exactly one value). Conditional-aggregation pivot, one scan.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, occupation_group, visa_class, MAX(CASE WHEN case_status
+      = 'all' THEN num_positions_certified END) AS t_num_positions_certified, SUM(CASE WHEN case_status
+      <> 'all' THEN num_positions_certified END) AS p_num_positions_certified, MAX(CASE WHEN case_status
+      = 'all' THEN num_positions_requested END) AS t_num_positions_requested, SUM(CASE WHEN case_status
+      <> 'all' THEN num_positions_requested END) AS p_num_positions_requested, MAX(CASE WHEN case_status
+      = 'all' THEN num_applications END) AS t_num_applications, SUM(CASE WHEN case_status <> 'all' THEN
+      num_applications END) AS p_num_applications, COUNT(CASE WHEN case_status <> 'all' THEN 1 END) AS
+      n_parts FROM {object} WHERE county_fips IS NULL GROUP BY year, occupation_group, visa_class) WHERE
+      n_parts <> 5 OR t_num_positions_certified IS NULL OR p_num_positions_certified IS NULL OR t_num_positions_certified
+      <> p_num_positions_certified OR t_num_positions_requested IS NULL OR p_num_positions_requested IS
+      NULL OR t_num_positions_requested <> p_num_positions_requested OR t_num_applications IS NULL OR
+      p_num_applications IS NULL OR t_num_applications <> p_num_applications
+    mustBe: 0
+  - type: sql
+    name: occupation_group_parts_sum_to_all
+    description: 'State rows: for every year and every (case_status, visa_class) cell, the occupation_group
+      = ''all'' row equals the sum of its 6 parts exactly, for all three metrics (each application has
+      exactly one value). Conditional-aggregation pivot, one scan.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, case_status, visa_class, MAX(CASE WHEN occupation_group
+      = 'all' THEN num_positions_certified END) AS t_num_positions_certified, SUM(CASE WHEN occupation_group
+      <> 'all' THEN num_positions_certified END) AS p_num_positions_certified, MAX(CASE WHEN occupation_group
+      = 'all' THEN num_positions_requested END) AS t_num_positions_requested, SUM(CASE WHEN occupation_group
+      <> 'all' THEN num_positions_requested END) AS p_num_positions_requested, MAX(CASE WHEN occupation_group
+      = 'all' THEN num_applications END) AS t_num_applications, SUM(CASE WHEN occupation_group <> 'all'
+      THEN num_applications END) AS p_num_applications, COUNT(CASE WHEN occupation_group <> 'all' THEN
+      1 END) AS n_parts FROM {object} WHERE county_fips IS NULL GROUP BY year, case_status, visa_class)
+      WHERE n_parts <> 6 OR t_num_positions_certified IS NULL OR p_num_positions_certified IS NULL OR
+      t_num_positions_certified <> p_num_positions_certified OR t_num_positions_requested IS NULL OR p_num_positions_requested
+      IS NULL OR t_num_positions_requested <> p_num_positions_requested OR t_num_applications IS NULL
+      OR p_num_applications IS NULL OR t_num_applications <> p_num_applications
+    mustBe: 0
+  - type: sql
+    name: visa_class_parts_sum_to_all
+    description: 'State rows: for every year and every (case_status, occupation_group) cell, the visa_class
+      = ''all'' row equals the sum of its 4 parts exactly, for all three metrics (each application has
+      exactly one value). Conditional-aggregation pivot, one scan.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, case_status, occupation_group, MAX(CASE WHEN visa_class
+      = 'all' THEN num_positions_certified END) AS t_num_positions_certified, SUM(CASE WHEN visa_class
+      <> 'all' THEN num_positions_certified END) AS p_num_positions_certified, MAX(CASE WHEN visa_class
+      = 'all' THEN num_positions_requested END) AS t_num_positions_requested, SUM(CASE WHEN visa_class
+      <> 'all' THEN num_positions_requested END) AS p_num_positions_requested, MAX(CASE WHEN visa_class
+      = 'all' THEN num_applications END) AS t_num_applications, SUM(CASE WHEN visa_class <> 'all' THEN
+      num_applications END) AS p_num_applications, COUNT(CASE WHEN visa_class <> 'all' THEN 1 END) AS
+      n_parts FROM {object} WHERE county_fips IS NULL GROUP BY year, case_status, occupation_group) WHERE
+      n_parts <> 4 OR t_num_positions_certified IS NULL OR p_num_positions_certified IS NULL OR t_num_positions_certified
+      <> p_num_positions_certified OR t_num_positions_requested IS NULL OR p_num_positions_requested IS
+      NULL OR t_num_positions_requested <> p_num_positions_requested OR t_num_applications IS NULL OR
+      p_num_applications IS NULL OR t_num_applications <> p_num_applications
+    mustBe: 0
+  - type: sql
+    name: certified_lcas_certify_every_position
+    description: 'An LCA is certified whole or not at all (no partial certification): in ''certified''
+      and ''certified_withdrawn'' cells positions certified = positions requested, and each LCA covers
+      at least one position (certified >= applications).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE case_status IN ('certified', 'certified_withdrawn') AND
+      (num_positions_certified <> num_positions_requested OR num_positions_certified < num_applications)
+    mustBe: 0
+  - type: sql
+    name: non_certifications_certify_no_positions
+    description: Withdrawn and denied applications, and LCAs certified in an earlier fiscal year and withdrawn
+      in this one, count no positions certified (DOL's rule).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE case_status IN ('certified_withdrawn_earlier_year', 'withdrawn',
+      'denied') AND num_positions_certified <> 0
+    mustBe: 0
+  - type: sql
+    name: earlier_year_withdrawals_request_no_positions
+    description: 'LCAs certified in an earlier fiscal year and withdrawn in this one count no positions
+      requested: DOL counted them in the year of certification.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE case_status = 'certified_withdrawn_earlier_year' AND num_positions_requested
+      <> 0
+    mustBe: 0
+  - type: sql
+    name: requested_at_least_applications
+    description: Every LCA whose positions count as requested covers at least one position (TOTAL_WORKER_POSITIONS
+      >= 1), so num_positions_requested >= num_applications in 'certified', 'certified_withdrawn', 'withdrawn'
+      and 'denied' cells ('all' cells include the earlier-year withdrawals, which request none). A cell
+      with no applications has no positions, everywhere; and no cell certifies more positions than it
+      requests.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (case_status IN ('certified', 'certified_withdrawn', 'withdrawn',
+      'denied') AND num_positions_requested < num_applications) OR (num_applications = 0 AND (num_positions_requested
+      <> 0 OR num_positions_certified <> 0)) OR num_positions_certified > num_positions_requested
+    mustBe: 0
+customProperties:
+- property: title
+  value: H-1B Labor Condition Application Positions
+- property: summary
+  value: H-1B (and H-1B1/E-3) worker positions the Labor Department certified for Georgia worksites each
+    fiscal year, by county, occupation, visa program and outcome.
+- property: source
+  value: 'U.S. Department of Labor, Employment and Training Administration, Office of Foreign Labor Certification:
+    LCA (H-1B, H-1B1, E-3) program disclosure data (Performance Data), FY2020-FY2026 Q3'
+- property: source_url
+  value: https://www.dol.gov/agencies/eta/foreign-labor/performance
+- property: update_frequency
+  value: quarterly
+- property: year_range
+  value: 2020-2026
+- property: schema_hash
+  value: 6341ee75503f52d3c05c2818ecbb4ceb4000dcb82cf205853bc30bae173b4128
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

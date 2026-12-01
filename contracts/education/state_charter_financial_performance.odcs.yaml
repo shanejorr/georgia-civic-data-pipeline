@@ -1,0 +1,587 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.state_charter_financial_performance
+name: state_charter_financial_performance
+version: 1.0.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'State Charter Schools Commission of Georgia (SCSC) financial performance results for each
+    state charter school, from the financial section of SCSC''s Comprehensive Performance Framework (CPF).
+    Each row gives the CPF points a school earned on one financial measure in one school year (points_earned),
+    beside the most the measure could earn under that year''s framework (points_possible); measure ''all''
+    is the indicator''s total, derived here as the sum of its measures'' points. SCSC scores each measure
+    from the school''s independent audit and its own monitoring against fixed thresholds (a current ratio
+    above 1.0 earns all 15 points, 0.9-1.0 earns 10, otherwise 0). The data has the points only, not the
+    underlying ratios or values (the current ratio itself, days of cash, the debt-to-income percentage),
+    which appear only in SCSC''s per-school CPF reports. School years 2019-20 to 2024-25 (gold years 2020-2025).
+    Through 2022-23 the financial section was one 100-point score over seven measures (the frameworks''
+    Near-Term Measures, 70 points, and Sustainability Measures, 30 points, rated together), carried here
+    as indicator fiscal_viability and rated 80-100 Meets, 70-79 Approaches, 0-69 Does Not Meet. From 2023-24
+    there are two separate 100-point indicators: fiscal_viability (six audit-ratio measures) and fiscal_management_and_oversight
+    (six compliance measures, including enrollment variance, moved from the near-term measures). Each
+    is rated against the same cutoffs; a school Meets financial standards with 80 or more points on both,
+    Does Not Meet with under 70 on both, and Approaches otherwise. The two indicators are never added
+    together. The measures and their points changed in 2023-24 and again in 2024-25, so fiscal viability
+    scores compare only within 2020-2023, and 2024 and 2025 each stand alone. 2024-25 (gold 2025): SCSC
+    scored fiscal viability under both the 2024-25 framework (the New Method) and the 2023-24 framework
+    (the Old Method) and gave each school the higher score. These rows carry the New Method points for
+    every school; for the 17 of 48 schools whose Old Method score was higher, SCSC''s published fiscal
+    viability score is exactly 5 points above the total here (for example Georgia Cyber Academy, 7820120:
+    95 here, 100 published), because the Old Method gives 20 points rather than 15 for a debt to asset
+    ratio under 95%. For the other 31 schools SCSC''s published score is the total here. The New Method
+    also adds 5 debt to income points for building-related debt and takes days cash from the audit firm''s
+    calculation, which can change a school''s days-cash band: 6 schools score 5 points and 2 score 15
+    points higher under the New Method. The Old Method''s measure points are not in SCSC''s data download;
+    applying the rating rule to these totals still gives SCSC''s published financial designation for all
+    48 schools. 2023-24 (gold 2024): for Zest Preparatory Academy (7830645) and RISE Preparatory Charter
+    School (7830647) SCSC published three different results. These rows give 30/35 and 35/15 (fiscal viability
+    / fiscal management and oversight), as SCSC''s data download has them. SCSC''s 2023-24 report says
+    no financial scores are available because each school had not submitted its independent audit for
+    fiscal year 2024, leaves the points blank on each school''s financial pages and prints ''No Score
+    Available'', yet its summary table shows 65/55 and 65/35. For RISE the report also says the school
+    received all 20 adherence to GAAP standards points, where the download gives 0; with them its fiscal
+    management and oversight total would be 35, the summary table''s figure. Every version rates both
+    schools Does Not Meet. 2020-21 (gold 2021): SCSC granted every school the full 15 enrollment variance
+    points because of COVID enrollment swings. 2019-20 (gold 2020): SCSC still calculated financial scores,
+    but they counted toward charter renewal only if they improved a school''s renewal status. Each state
+    charter school is its own single-school charter district, so rows are keyed by that district''s 7-digit
+    district_code with school_code NULL.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
+    on district_code + school_code. Read directly with DuckDB over Parquet.
+  limitations: 'This source has no suppression; a 0 is a real reported value. District rows have NULL
+    school_code. Points never add across the two indicators: fiscal viability and fiscal management and
+    oversight are separate 100-point scores. Adding a school''s measure rows to its all row counts the
+    indicator twice. The framework changed the measures and their points in 2024 and 2025, so a fiscal
+    viability trend is only meaningful within 2020-2023. 2025 fiscal viability points follow the 2024-25
+    method; SCSC''s published score, the higher of two methods, is exactly 5 points higher for 17 of 48
+    schools. In 2024 two schools (7830645, 7830647) differ from SCSC''s report, which prints no financial
+    score on their own pages and other totals in its summary table. The data has points only, not the
+    financial ratios they score. Before 2024 the compliance measures of fiscal management and oversight
+    were scored in the CPF operations section and are not included.'
+tags:
+- education
+- state charter schools commission of georgia
+- state_charter_financial_performance
+- scsc
+- cpf
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/state_charter_financial_performance/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/state_charter_financial_performance/**/*.parquet
+  format: parquet
+schema:
+- name: state_charter_financial_performance
+  logicalType: object
+  physicalType: parquet
+  physicalName: state_charter_financial_performance
+  description: state_charter_financial_performance fact table, year-partitioned Parquet (split by detail
+    level where present).
+  dataGranularityDescription: One row per year, district_code, school_code, indicator, measure.
+  customProperties:
+  - property: sub_topic
+    value: scsc
+  - property: detail_levels
+    value:
+    - districts
+  - property: default_detail
+    value: districts
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - indicator
+    - measure
+  - property: key_metric
+    value: points_earned
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/state_charter_financial_performance/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+  - property: example_queries
+    value:
+    - description: Latest year (2025), districts detail
+      query: SELECT * FROM state_charter_financial_performance WHERE year = 2025 LIMIT 100
+    - description: District 7830623 in 2025
+      query: SELECT * FROM state_charter_financial_performance WHERE district_code = '7830623' AND year
+        = 2025 LIMIT 100
+    - description: Filter by indicator = fiscal_viability
+      query: SELECT * FROM state_charter_financial_performance WHERE indicator = 'fiscal_viability' AND
+        year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: indicator
+      reason: Fiscal viability and fiscal management and oversight are separate 100-point scores, each
+        rated against the 80/70 cutoffs; SCSC never adds them.
+      metrics:
+      - points_earned
+      - points_possible
+  - property: series_breaks
+    value:
+    - year: 2024
+      reason: The 2023-24 CPF split the financial section into two 100-point indicators, moved Enrollment
+        Variance to the new fiscal management and oversight indicator and re-weighted the fiscal viability
+        measures (days cash, debt to income and debt to asset ratio rose from 15 to 20 points, with stricter
+        days-cash thresholds), so fiscal viability scores from 2024 on are not comparable with earlier
+        years.
+      metrics:
+      - points_earned
+    - year: 2025
+      reason: The 2024-25 CPF re-weighted fiscal viability again (debt to income 25 points including 5
+        for building-related debt, debt to asset ratio 15), took days cash from the audit firm's calculation,
+        and scored the 2023-24 method too, rating each school on whichever was higher; these points follow
+        the 2024-25 method.
+      metrics:
+      - points_earned
+  - property: search_aliases
+    value:
+      en:
+      - charter finances
+      - fiscal health
+      - financial viability
+      - audit results
+      - current ratio
+      - debt-to-asset ratio
+      - financial management
+      - financial compliance
+      - SCSC financial
+      es:
+      - finanzas de chárter
+      - salud financiera
+      - viabilidad financiera
+      - resultados de auditoría
+      - razón corriente
+      - gestión financiera
+      - cumplimiento financiero
+      - presupuesto de chárter
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Ending calendar year of the school year (2025 = 2024-25), from the bronze school_year.
+      Years 2020-2025. In 2020 (2019-20) SCSC calculated financial scores but counted them toward charter
+      renewal only if they improved a school's renewal status.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '7-digit GOSA code of the state charter school''s single-school charter district (FK
+      to the districts dimension): 782xxxx for a state charter school, 783xxxx for a commission charter
+      school. Each district has exactly one school, so the code identifies the school.'
+    examples:
+    - '7830623'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: rows are keyed by the charter''s single-school district code, and the column
+      is kept for the shared education key shape (year, district_code, school_code).'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: indicator
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'CPF financial indicator. fiscal_viability: the audit-ratio measures (current ratio,
+      unrestricted days cash, annual debt to income, default, efficiency margin, debt to asset ratio).
+      From 2024 (school year 2023-24) it is the framework''s Indicator 1: Fiscal Viability. Through 2023
+      the frameworks split the same measures, plus enrollment variance, into Indicator 1: Near-Term Measures
+      (70 points) and Indicator 2: Sustainability Measures (30 points) and rated their combined 100 points
+      as the financial score; that combined score is carried here under the 2023-24 name. fiscal_management_and_oversight
+      (2024 on): the framework''s Indicator 2: Fiscal Management & Oversight (adherence to GAAP, to federal
+      financial requirements, to the Local Units of Administration manual and to the school''s own financial
+      policies, enrollment variance, timely audit submission). Before 2024 those compliance measures,
+      other than enrollment variance, were scored in the CPF operations section, which this dataset does
+      not include. Each indicator is out of 100 points and rated on its own (80-100 Meets, 70-79 Approaches,
+      0-69 Does Not Meet); adding the two gives no SCSC figure.'
+    examples:
+    - 'fiscal_viability'
+    enum:
+    - value: 'fiscal_management_and_oversight'
+    - value: 'fiscal_viability'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Indicator
+    - property: short_description
+      value: 'CPF financial indicator: fiscal viability (every year) or fiscal management and oversight
+        (2024 on). Separate 100-point scores, never added together.'
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'fiscal_management_and_oversight'
+        first_year: 2024
+        last_year: 2025
+        rows: 679
+      - value: 'fiscal_viability'
+        first_year: 2020
+        last_year: 2025
+        rows: 1823
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: measure
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'CPF financial measure, with its points available (points_possible gives each row''s).
+      all: the indicator''s total, the sum of its measures'' points (derived here; SCSC rates this total),
+      so adding a school''s measure rows to its all row counts the indicator twice. Fiscal viability measures:
+      current_ratio (current assets / current liabilities; 15 every year), unrestricted_days_cash (15
+      through 2023, 20 from 2024), annual_debt_to_income (15 through 2023, 20 in 2024, 25 in 2025 including
+      5 for acquiring building-related debt), default (10), efficiency_margin (15) and debt_to_asset_ratio
+      (15 through 2023, 20 in 2024, 15 in 2025). enrollment_variance is a fiscal viability measure worth
+      15 through 2023 and a fiscal management and oversight measure worth 10 from 2024. Fiscal management
+      and oversight measures from 2024: adherence_to_gaap_standards (20), adherence_to_federal_financial_requirements
+      (15), adherence_to_the_local_units_of_administration_manual (15), adherence_to_the_schools_own_financial_policies_and_procedures
+      (20), enrollment_variance (10) and timely_audit_submission (20).'
+    examples:
+    - 'current_ratio'
+    enum:
+    - value: 'adherence_to_federal_financial_requirements'
+    - value: 'adherence_to_gaap_standards'
+    - value: 'adherence_to_the_local_units_of_administration_manual'
+    - value: 'adherence_to_the_schools_own_financial_policies_and_procedures'
+    - value: 'all'
+    - value: 'annual_debt_to_income'
+    - value: 'current_ratio'
+    - value: 'debt_to_asset_ratio'
+    - value: 'default'
+    - value: 'efficiency_margin'
+    - value: 'enrollment_variance'
+    - value: 'timely_audit_submission'
+    - value: 'unrestricted_days_cash'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Measure
+    - property: short_description
+      value: 'Financial measure scored, or all: the indicator''s total points out of 100.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'adherence_to_federal_financial_requirements'
+        first_year: 2024
+        last_year: 2025
+        rows: 97
+      - value: 'adherence_to_gaap_standards'
+        first_year: 2024
+        last_year: 2025
+        rows: 97
+      - value: 'adherence_to_the_local_units_of_administration_manual'
+        first_year: 2024
+        last_year: 2025
+        rows: 97
+      - value: 'adherence_to_the_schools_own_financial_policies_and_procedures'
+        first_year: 2024
+        last_year: 2025
+        rows: 97
+      - value: 'all'
+        first_year: 2020
+        last_year: 2025
+        rows: 337
+      - value: 'annual_debt_to_income'
+        first_year: 2020
+        last_year: 2025
+        rows: 240
+      - value: 'current_ratio'
+        first_year: 2020
+        last_year: 2025
+        rows: 240
+      - value: 'debt_to_asset_ratio'
+        first_year: 2020
+        last_year: 2025
+        rows: 240
+      - value: 'default'
+        first_year: 2020
+        last_year: 2025
+        rows: 240
+      - value: 'efficiency_margin'
+        first_year: 2020
+        last_year: 2025
+        rows: 240
+      - value: 'enrollment_variance'
+        first_year: 2020
+        last_year: 2025
+        rows: 240
+      - value: 'timely_audit_submission'
+        first_year: 2024
+        last_year: 2025
+        rows: 97
+      - value: 'unrestricted_days_cash'
+        first_year: 2020
+        last_year: 2025
+        rows: 240
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: points_earned
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: 'CPF points the school earned, as SCSC published them (whole numbers). On a measure row:
+      the points awarded for that measure under the year''s framework, from 0 up to points_possible. On
+      a measure ''all'' row: the indicator''s total, the sum of its measure rows, out of 100, which SCSC
+      rates 80-100 Meets, 70-79 Approaches, 0-69 Does Not Meet. Points only: the underlying ratios and
+      values are in SCSC''s per-school CPF reports, not here. 2021 (school year 2020-21): SCSC granted
+      every school the full 15 enrollment variance points because of COVID enrollment swings. 2025 (2024-25):
+      fiscal viability points follow the 2024-25 method; SCSC''s published fiscal viability score is exactly
+      5 points higher for the 17 of 48 schools that scored better under the 2023-24 method (for the other
+      31 the published score is the total here). 2024: Zest Preparatory Academy (7830645) and RISE Preparatory
+      Charter School (7830647) differ from SCSC''s 2023-24 report, which prints no financial score on
+      their own pages and other totals in its summary table (see the table description). The framework
+      changed the measures and points in 2024 and 2025, so fiscal viability points compare only within
+      2020-2023.'
+    examples:
+    - 15
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Points Earned
+    - property: short_description
+      value: CPF points the school earned on the measure; on measure all, the indicator's total out of
+        100.
+    - property: unit
+      value: score
+    - property: value_min
+      value: 0
+    - property: value_max
+      value: 100
+    - property: key_metric
+      value: true
+  - name: points_possible
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: 'Maximum points available for the measure under the CPF framework that governed the year,
+      taken from SCSC''s framework documents (not the data download) by year and measure: 2020-2023 from
+      the 2019-20 to 2022-23 frameworks, 2024 from the 2023-24 framework, 2025 from the 2024-25 framework.
+      Each indicator''s measures add to 100, so the all rows carry 100. points_earned / points_possible
+      is the share of the measure''s points the school earned.'
+    examples:
+    - 15
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Points Possible
+    - property: short_description
+      value: Most points the measure could earn under that year's framework; 100 on an indicator total
+        (all).
+    - property: unit
+      value: score
+    - property: value_min
+      value: 0
+    - property: value_max
+      value: 100
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: indicator_in_allowed_values
+    description: indicator is one of the 2 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE indicator IS NOT NULL AND indicator NOT IN ('fiscal_management_and_oversight',
+      'fiscal_viability')
+    mustBe: 0
+  - type: sql
+    name: measure_in_allowed_values
+    description: measure is one of the 13 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE measure IS NOT NULL AND measure NOT IN ('adherence_to_federal_financial_requirements',
+      'adherence_to_gaap_standards', 'adherence_to_the_local_units_of_administration_manual', 'adherence_to_the_schools_own_financial_policies_and_procedures',
+      'all', 'annual_debt_to_income', 'current_ratio', 'debt_to_asset_ratio', 'default', 'efficiency_margin',
+      'enrollment_variance', 'timely_audit_submission', 'unrestricted_days_cash')
+    mustBe: 0
+  - type: sql
+    name: points_earned_within_range
+    description: points_earned is within its declared [0, 100] range.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE points_earned IS NOT NULL AND (points_earned < 0 OR points_earned
+      > 100)
+    mustBe: 0
+  - type: sql
+    name: points_possible_within_range
+    description: points_possible is within its declared [0, 100] range.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE points_possible IS NOT NULL AND (points_possible < 0 OR
+      points_possible > 100)
+    mustBe: 0
+  - type: sql
+    name: school_code_always_null
+    description: 'Structural fact: rows are keyed by the charter''s single-school district code, so school_code
+      (kept for the shared education key shape) is NULL on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE school_code IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: indicator_total_points_earned_equals_sum_of_measures
+    description: Per school, year and indicator there is exactly one measure 'all' row, and its points_earned
+      equals the sum of the indicator's other measure rows (the total is derived, never published separately).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, indicator, COUNT(CASE WHEN measure = 'all'
+      THEN 1 END) AS n_total, MAX(CASE WHEN measure = 'all' THEN points_earned END) AS total, SUM(CASE
+      WHEN measure <> 'all' THEN points_earned END) AS parts FROM {object} GROUP BY year, district_code,
+      indicator) WHERE n_total <> 1 OR total IS DISTINCT FROM parts
+    mustBe: 0
+  - type: sql
+    name: indicator_total_points_possible_equals_sum_of_measures
+    description: Per school, year and indicator there is exactly one measure 'all' row, and its points_possible
+      equals the sum of the indicator's other measure rows (the total is derived, never published separately).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, indicator, COUNT(CASE WHEN measure = 'all'
+      THEN 1 END) AS n_total, MAX(CASE WHEN measure = 'all' THEN points_possible END) AS total, SUM(CASE
+      WHEN measure <> 'all' THEN points_possible END) AS parts FROM {object} GROUP BY year, district_code,
+      indicator) WHERE n_total <> 1 OR total IS DISTINCT FROM parts
+    mustBe: 0
+  - type: sql
+    name: indicator_total_points_possible_is_100
+    description: 'Every indicator total (measure ''all'') is out of 100 points: each CPF financial indicator''s
+      measures add to 100.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE measure = 'all' AND points_possible IS DISTINCT FROM 100
+    mustBe: 0
+  - type: sql
+    name: points_earned_at_most_points_possible
+    description: No row earns more points than the framework makes available.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE points_earned > points_possible
+    mustBe: 0
+  - type: sql
+    name: points_possible_one_value_per_year_and_measure
+    description: points_possible is the framework maximum, so it is the same for every school in a year,
+      indicator and measure.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, indicator, measure FROM {object} GROUP BY year, indicator,
+      measure HAVING COUNT(DISTINCT points_possible) <> 1)
+    mustBe: 0
+  - type: sql
+    name: fiscal_management_and_oversight_only_from_2024
+    description: The fiscal management and oversight indicator begins with the 2023-24 framework (gold
+      2024).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE indicator = 'fiscal_management_and_oversight' AND year
+      < 2024
+    mustBe: 0
+  - type: sql
+    name: enrollment_variance_indicator_by_era
+    description: Enrollment variance is a fiscal_viability measure through 2023 and a fiscal_management_and_oversight
+      measure from 2024.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE measure = 'enrollment_variance' AND indicator <> CASE WHEN
+      year < 2024 THEN 'fiscal_viability' ELSE 'fiscal_management_and_oversight' END
+    mustBe: 0
+  - type: sql
+    name: complete_measure_sets_per_school_year
+    description: 'Every school-year carries its framework''s full measure set besides the totals: 7 fiscal_viability
+      measures through 2023; 6 fiscal_viability and 6 fiscal_management_and_oversight measures from 2024.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, COUNT(CASE WHEN indicator = 'fiscal_viability'
+      AND measure <> 'all' THEN 1 END) AS fv, COUNT(CASE WHEN indicator = 'fiscal_management_and_oversight'
+      AND measure <> 'all' THEN 1 END) AS fmo FROM {object} GROUP BY year, district_code) WHERE fv <>
+      CASE WHEN year < 2024 THEN 7 ELSE 6 END OR fmo <> CASE WHEN year < 2024 THEN 0 ELSE 6 END
+    mustBe: 0
+customProperties:
+- property: title
+  value: State Charter Financial Performance
+- property: summary
+  value: Financial accountability points each Georgia state charter school earned, by indicator and measure,
+    2020-2025 (SCSC).
+- property: source
+  value: State Charter Schools Commission of Georgia (SCSC), via the Georgia Data Analytics Center
+- property: source_url
+  value: https://scsc.georgia.gov/state-charter-school-accountability-renewal/scsc-comprehensive-performance-framework
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2025
+- property: schema_hash
+  value: ea6346bea5592cb67e4b7ba3598f306506c5ba6c82c9dab2fa7c9708e688f98b
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

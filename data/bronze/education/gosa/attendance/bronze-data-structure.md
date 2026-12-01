@@ -4,25 +4,33 @@
 
 - Topic: attendance
 - Source: gosa
-- Files: 21 files spanning 2004–2024
+- Files: 22 files spanning 2004–2025
 - Unreadable files: none (but `attendance_2005.csv` and `attendance_2006.csv` are XLS binary files mislabeled with the `.csv` extension — magic bytes `d0cf11e0a1b1...` confirm OLE compound format. Must be read with `pl.read_excel(path, engine='calamine')` or `xlrd.open_workbook(path)`)
-- Year representation: Eras 1–4 (2004–2010) have **no** year column (year derived from filename only); Eras 5–8 (2011–2024) have `LONG_SCHOOL_YEAR` column formatted as `"YYYY-YY"` (e.g., `"2023-24"`)
-- Filename-to-data year offset: filename year = ending calendar year of the school year. For tidy-era files, `attendance_2024.csv` contains `LONG_SCHOOL_YEAR = "2023-24"`. The same convention applies to wide-era files (filename `attendance_2010.xls` covers school year 2009-10 ending spring 2010); confirmed by Appling County High School student counts changing year over year (972 in 2010 file → 991 in 2011 file).
+- Year representation: Eras 1–4 (2004–2010) have **no** year column (year derived from filename only); Eras 5–8 (2011–2025) have `LONG_SCHOOL_YEAR` column formatted as `"YYYY-YY"` (e.g., `"2024-25"`)
+- Filename-to-data year offset: filename year = ending calendar year of the school year. For tidy-era files, `attendance_2024.csv` contains `LONG_SCHOOL_YEAR = "2023-24"` and `attendance_2025.csv` contains `"2024-25"`. The same convention applies to wide-era files (filename `attendance_2010.xls` covers school year 2009-10 ending spring 2010); confirmed by Appling County High School student counts changing year over year (972 in 2010 file → 991 in 2011 file).
 - Detail levels: state, district, school
   - Eras 1–4 (2004–2010): encoded in `SysSchoolID` / `sysschoolid` / `SchoolID`. `"ALL:ALL"` = state, `"{district}:ALL"` = district, else school
-  - Eras 5–8 (2011–2024): explicit `DETAIL_LVL_DESC` column with values `"State"`, `"District"`, `"School"`
+  - Eras 5–8 (2011–2025): explicit `DETAIL_LVL_DESC` column with values `"State"`, `"District"`, `"School"`
 - Percentage scale: 0–100 for all `5 or Fewer Days Absent ...`, `6 to 15 Days Absent ...`, `More than 15 Days Absent ...`, and `FIVE_OR_FEWER_PERCENT_*` / `SIX_TO_FIFTEEN_PERCENT_*` / `OVER_15_PERCENT_*` / `CHRONIC_ABSENT_PERC_*` columns. `Number of Students ...` and `STUDENT_COUNT_*` are integer counts, not percentages.
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-24
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+Publisher: the Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly the Governor's Office of Student Achievement, GOSA).
+
+- **Source URL**: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data (GOEWS Downloadable Data page; `gosa.georgia.gov` redirects there). Files are served from `https://download.gosa.ga.gov/<year>/<file>`.
+- **Retrieved**:
+  - `attendance_2004` – `attendance_2024`: unknown — predate provenance tracking.
+  - `attendance_2025.csv` (school year 2024-25): retrieved 2026-10-24 from `https://download.gosa.ga.gov/2025/Attendance_2024-25_2026-02-19_00_32_26.csv`, renamed to the dir's `attendance_<ending year>.csv` pattern.
+  - `attendance_2024.csv`: re-checked 2026-10-24 against the publisher's current 2023-24 file (re-issued by GOEWS on 2025-06-17). The bytes match the copy already held (SHA-256 unchanged below), so no revision.
+- **Method**:
+  - `attendance_2004` – `attendance_2024`: manual download (assumed; not recorded at acquisition time).
+  - `attendance_2025.csv`: scripted fetch (curl) of the publisher's download link, read from the download page on 2026-10-24.
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-24
 
 | File | SHA-256 |
 |------|---------|
@@ -47,10 +55,11 @@ Generated: 2026-05-22
 | attendance_2022.csv | 7a180754d9b2814962bfa522f8da4cc2959846aeebfd118269315aa285f1539a |
 | attendance_2023.csv | 6ffcd3e0b224b1cf3b606d48cd3a20e6b017f4fb9219e38d7f89295e68ff672f |
 | attendance_2024.csv | 9992b4188180343c80a4d04d84bc13c01951f4699cc5c911487f4b9ed359667e |
+| attendance_2025.csv | 22340ad8324c4737bfd90ad2e61d2d2f499923837621d4a1f3bb28f2a6e27f18 |
 
 ## Excel Sheet Structure
 
-The Excel/XLS files (and the two XLS-mislabeled-as-CSV files) all carry data in a single sheet — the transform never needs to concatenate sheets. CSV files (2004, 2011, 2013–2024) are single-table and do not have the sheet concept.
+The Excel/XLS files (and the two XLS-mislabeled-as-CSV files) all carry data in a single sheet — the transform never needs to concatenate sheets. CSV files (2004, 2011, 2013–2025) are single-table and do not have the sheet concept.
 
 | File(s) | Sheets | Notes |
 |---------|--------|-------|
@@ -70,9 +79,24 @@ Georgia's attendance distribution data — counts and percentages of students by
 Two additional measures are present in some eras:
 
 - **Number of Students / STUDENT_COUNT** — integer count of students in the denominator (always present across all eras)
-- **CHRONIC_ABSENT_PERC** — percentage of students chronically absent (10% or more of enrolled days). Present in Era 5 (2011, but mostly null), absent in Era 6 (2012–2017), present and populated in Eras 7–8 (2018–2024)
+- **CHRONIC_ABSENT_PERC** — percentage of students chronically absent (10% or more of enrolled days). Present in Era 5 (2011, but mostly null), absent in Era 6 (2012–2017), present and populated in Eras 7–8 (2018–2025)
 
 Demographic breakdowns include race/ethnicity (Asian, Black, Hispanic, White, Multiracial, Native American/Alaskan), gender (Male, Female), special populations (Students with Disabilities / without, Limited English Proficient, Migrant), and economic status (Economically Disadvantaged / Not).
+
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (unchanged by the 2025 file, which carries the same 83 columns as 2023–2024)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | A student's days absent over the school year, among the students enrolled in the subgroup | `STUDENT_COUNT_*` / `Number of Students *`, `FIVE_OR_FEWER_PERCENT_*`, `SIX_TO_FIFTEEN_PERCENT_*`, `OVER_15_PERCENT_*`, `CHRONIC_ABSENT_PERC_*` (and the wide-era equivalents) | `chronically_absent_rate` (the existing approved key metric) | — (`attendance`, unchanged) |
+
+Membership (§2a): the chronic-absence rate is the key metric; the student count
+is its denominator (`metric_component: denominator`); the three absentee tiers
+are same-event variants (bands of the same per-student days-absent count over
+the same enrolled population). All five measure one event, absence over one
+school year, for one population.
 
 ## Eras
 
@@ -445,11 +469,13 @@ In the 2018–2020 sub-era, every metric is numeric — no `TFS`, no nulls. The 
 
 ---
 
-### Era 8: 2023–2024 (tidy long format with `#RPT_NAME` prefix, `TFS` + `null` mixed)
+### Era 8: 2023–2025 (tidy long format with `#RPT_NAME` prefix, `TFS` + `null` mixed)
 
-Files: `attendance_2023.csv`, `attendance_2024.csv`
+Files: `attendance_2023.csv`, `attendance_2024.csv`, `attendance_2025.csv`
 
-**83 columns** — same as Era 7 plus a leading `#RPT_NAME` column always equal to `"Attendance"`. Suppression uses both `"TFS"` (mostly count metrics) and `null` (mostly percentage metrics).
+**83 columns** — same as Era 7 plus a leading `#RPT_NAME` column always equal to `"Attendance"`. Suppression uses both `"TFS"` (mostly count metrics) and `null` (mostly percentage metrics). (The meaning of each code is corrected in "Corrections (2026-09-05 fix-from-reviews)" below; the 2025 file is verified against those rules in "2024-25 file (added 2026-10-24)".)
+
+**2025 column check:** `attendance_2025.csv` has exactly the 2024 header, in the same order (83 columns, no added or removed names), so it extends Era 8 rather than starting a new era.
 
 | Column | Description |
 |--------|-------------|
@@ -474,6 +500,50 @@ shape: (2535, 83) — first 8 columns shown
 |------|-----------:|------:|---------:|-------:|
 | 2023 | 2,518 | 1 | 226 | 2,291 |
 | 2024 | 2,535 | 1 | 234 | 2,300 |
+| 2025 | 2,533 | 1 | 231 | 2,301 |
+
+2025 entity changes vs 2024: no new code on a `District` row, but **three new
+7-digit charter codes appear on `School` rows only** (no `District` row for
+them anywhere in the file; see ETL Consideration 24): `7820620` (State
+Specialty Schools I- Discovery Regional High School, school 0620, 230
+students), `7830648` (State Specialty Schools II- Excelsior Village Academies,
+0648, 96) and `7830649` (State Specialty Schools II- Rocky Creek Charter
+Academy, 0649, 53). 3 state-charter districts dropped out (`7820121` State
+Charter Schools- Utopian Academy for the Arts Charter School, `7820212` State
+Charter Schools- Cherokee Charter Academy, `7830310` State Charter Schools II-
+Fulton Leadership Academy); 22 school keys new and 21 gone. Every 2025
+district code (on any row) and `(district, school)` key is present in the
+rebuilt districts / schools dimensions (0 missing; the three new codes are
+`state_charter` / `commission_charter` there).
+
+#### Sample Data (2025)
+
+```
+shape: (2533, 83) — first 12 columns shown
+#RPT_NAME  | LONG_SCHOOL_YEAR | DETAIL_LVL_DESC | SCHOOL_DSTRCT_CD | SCHOOL_DSTRCT_NM                                   | INSTN_NUMBER | INSTN_NAME                            | GRADES_SERVED_DESC                        | STUDENT_COUNT_ALL | FIVE_OR_FEWER_PERCENT_ALL | SIX_TO_FIFTEEN_PERCENT_ALL | OVER_15_PERCENT_ALL
+Attendance | 2024-25          | District        | 741              | Troup County                                       | ALL          | All Column Values                     | PK,KK,01,02,03,04,05,06,07,08,09,10,11,12 | 12948             | 43.1                      | 41                         | 15.9
+Attendance | 2024-25          | School          | 623              | Catoosa County                                     | 1050         | Boynton Elementary School             | PK,KK,01,02,03,04,05                      | 589               | 33.3                      | 52.8                       | 13.9
+Attendance | 2024-25          | School          | 706              | Muscogee County                                    | 2054         | Clubview Elementary School            | PK,KK,01,02,03,04,05                      | 553               | 48.6                      | 37.6                       | 13.7
+Attendance | 2024-25          | School          | 651              | Effingham County                                   | 0297         | South Effingham Middle School         | 06,07,08                                  | 1224              | 42.4                      | 48.1                       | 9.5
+Attendance | 2024-25          | School          | 7820412          | State Charter Schools- Georgia Connections Academy | 0412         | Georgia Connections Academy (Virtual) | KK,01,02,03,04,05,06,07,08,09,10,11,12    | 7903              | 84.8                      | 6.4                        | 8.8
+```
+
+#### Statistics (2025, `_ALL` columns cast to Float64)
+
+| statistic | STUDENT_COUNT_ALL | FIVE_OR_FEWER_PERCENT_ALL | SIX_TO_FIFTEEN_PERCENT_ALL | OVER_15_PERCENT_ALL | CHRONIC_ABSENT_PERC_ALL |
+|-----------|------------------:|--------------------------:|---------------------------:|--------------------:|------------------------:|
+| count | 2,531 | 2,533 | 2,515 | 2,513 | 2,515 |
+| null (TFS) | 2 | 0 | 18 | 20 | 18 |
+| mean | 2,193.1 | 39.0 | 42.6 | 18.8 | 19.6 |
+| min | 11 | 2.9 | 1.2 | 0.5 | 0.4 |
+| median | 687 | 37.8 | 43.4 | 17.3 | 17.7 |
+| max | 1,850,404 (state) | 100.0 | 59.6 | 88.1 | 98.3 |
+
+State row 2025: `STUDENT_COUNT_ALL` 1,850,404; tiers 38.8 / 41.5 / 19.7
+(sum 100.0); chronic 20.4. Across all 15 suffixes: counts are integers 0 –
+1,850,404 (the only literal `0` counts are the 4 impossible FEMALE rows below;
+the school-level minimum non-zero count is 10); every published rate lies in
+0.2 – 100.0 (no explicit 0, no value above 100).
 
 #### Null Counts (2024 — non-zero only, columns with the same null count are grouped)
 
@@ -496,6 +566,36 @@ shape: (2535, 83) — first 8 columns shown
 
 (Quartet here means the 5 columns: STUDENT_COUNT, FIVE_OR_FEWER_PERCENT, SIX_TO_FIFTEEN_PERCENT, OVER_15_PERCENT, CHRONIC_ABSENT_PERC for that demographic.)
 
+**Null (empty) cells per quintet, 2023–2025** (each count is the number of
+empty cells across the five columns; empty cells always fill all five, so
+divide by 5 for rows). Read with `infer_schema_length=0, null_values=None`.
+
+| Suffix | 2023 | 2024 | 2025 |
+|--------|-----:|-----:|-----:|
+| ALL | 0 | 0 | 0 |
+| INDIAN | 4,175 | 4,090 | 4,040 |
+| ASIAN | 1,255 | 1,245 | 1,175 |
+| BLACK | 30 | 20 | 30 |
+| WHITE | 205 | 200 | 175 |
+| HISPANI | 45 | 95 | 65 |
+| MULTI | 115 | 90 | 100 |
+| FEMALE | 65 | 65 | 55 |
+| MALE | 35 | 35 | 40 |
+| SWD | 5 | 5 | 5 |
+| NOT_SWD | 40 | 30 | 30 |
+| ED | 85 | 100 | 125 |
+| NOT_ED | 4,995 | 5,065 | **7,215** |
+| LEP | 475 | 475 | 365 |
+| MIGRANT | 8,560 | 8,720 | 8,635 |
+| **Empty count cells** | 4,017 | 4,047 | 4,411 |
+
+The 2025 rise is almost all `NOT_ED`: 1,443 rows with an empty
+`STUDENT_COUNT_NOT_ED` (146 district, 1,297 school) vs 1,013 in 2024 (96 /
+917). On every one `STUDENT_COUNT_ED = STUDENT_COUNT_ALL`, so these are
+entities where every student is classed economically disadvantaged. This
+tracks the state ED share, which keeps rising (63.3% 2023, 69.6% 2024, 72.8%
+2025). It is a change in the source's population, not in its encoding.
+
 #### Categorical Columns
 
 | Column | Distinct Values (2024) |
@@ -507,6 +607,17 @@ shape: (2535, 83) — first 8 columns shown
 | INSTN_NAME | School names + `"All Column Values"` |
 | GRADES_SERVED_DESC | Many distinct combinations |
 
+2025: `#RPT_NAME` = `Attendance` (2,533, constant); `LONG_SCHOOL_YEAR` =
+`2024-25` (1 value); `DETAIL_LVL_DESC` = `District` (231), `School` (2,301),
+`State` (1); `GRADES_SERVED_DESC` 68 distinct combinations (most common:
+`PK,KK,01,02,03,04,05` 975, `06,07,08` 444, `09,10,11,12` 397). **No value
+new to 2025** in any categorical column the transform maps (`#RPT_NAME`,
+`DETAIL_LVL_DESC`); the 15 demographic suffixes are the column names, which
+are unchanged. District codes: 3-digit (2,431 rows, plus the state row's 3-character
+`ALL` sentinel) and 7-digit state-charter codes (101 rows, e.g. `7820108`
+State Charter Schools- Mountain Education Center School); `INSTN_NUMBER` is 4-digit on every school row and `ALL` on
+district/state rows.
+
 #### Suppression Markers (2024)
 
 | Column | Non-Numeric Values |
@@ -517,6 +628,15 @@ shape: (2535, 83) — first 8 columns shown
 | FIVE_OR_FEWER_PERCENT_*, SIX_TO_FIFTEEN_PERCENT_*, OVER_15_PERCENT_*, CHRONIC_ABSENT_PERC_* | `TFS` mixed with `null` — both must be treated as suppressed |
 
 Both 2023 and 2024 use this `TFS` + `null` hybrid pattern. 2023 has slightly different null counts but the same conceptual suppression scheme.
+
+2025 uses the same two codes and no other non-numeric token (the only
+non-numeric string in any metric cell is `TFS`; `#RPT_NAME` constant).
+`TFS` cells in 2025: 4,445 in the 15 count columns (e.g. `STUDENT_COUNT_INDIAN`
+1,624, `STUDENT_COUNT_ASIAN` 1,058, `STUDENT_COUNT_MIGRANT` 583,
+`STUDENT_COUNT_LEP` 395; `STUDENT_COUNT_ALL` 2 — Good Sheperd Therapeutic
+Center 699/0207 and GA Baptist Children's Home - Meansville Campus 714/0111,
+both with `FIVE_OR_FEWER_PERCENT_ALL = 100`) and, in the rate columns, 1,265
+(`FIVE`), 1,561 (`SIX`), 3,333 (`OVER_15`), 3,079 (`CHRONIC`).
 
 ---
 
@@ -565,7 +685,7 @@ Both 2023 and 2024 use this `TFS` + `null` hybrid pattern. 2023 has slightly dif
    - **Era 6 (2012–2017)** — no nulls, no string markers. Chronic-absence columns are absent (not null — the columns themselves don't exist).
    - **Era 7 (2018–2020)** — no nulls, no string markers. All metrics populated.
    - **Era 7 (2021–2022)** — `"TFS"` introduced as suppression marker. Zero nulls; every suppressed cell carries the literal string `"TFS"`. `read_bronze_file()` from `src/utils/transformers.py` handles `TFS` as a known marker; Polars `cast(Float64, strict=False)` then converts to null.
-   - **Era 8 (2023–2024)** — both `"TFS"` and `null` used. Both must be treated as suppressed.
+   - **Era 8 (2023–2025)** — both `"TFS"` and `null` used. Both must be treated as suppressed. (Superseded: the two codes mean different things — see "Corrections (2026-09-05 fix-from-reviews)" and, for 2025, "2024-25 file (added 2026-10-24)".)
 
 7. **`STUDENT_COUNT_INDIAN` and `CHRONIC_ABSENT_PERC_INDIAN` quirks (Era 7)** — in 2022, only ~91 of 2,512 rows have a numeric value for `STUDENT_COUNT_INDIAN`; the rest are `TFS`. The `[CATEGORICAL]` classification in Step-4 output (44 distinct values) is misleading — these are tiny integer counts surfacing because `numeric_pct < 0.5`. They are still the same metric column; cast with `strict=False` and the `TFS` markers will become null.
 
@@ -577,7 +697,7 @@ Both 2023 and 2024 use this `TFS` + `null` hybrid pattern. 2023 has slightly dif
 
 10. **State/district sentinel values (Eras 5–8)** — state rows carry `SCHOOL_DSTRCT_CD = "ALL"`, `INSTN_NUMBER = "ALL"`, `SCHOOL_DSTRCT_NM = "All Column Values"`, `INSTN_NAME = "All Column Values"`. District rows carry `INSTN_NUMBER = "ALL"`, `INSTN_NAME = "All Column Values"`. Use `null_aggregate_geography()` from `src/utils/transformers.py` with the education domain rules to null these out properly.
 
-11. **District code format (Eras 5–8)** — primarily 3-digit codes (e.g., `601`); 7-digit charter codes appear in Era 8 (e.g., `7820108` for "State Charter Schools- Mountain Education High School"). Read with `infer_schema_length=0` to preserve leading zeros; only zero-pad codes that are <3 chars (none observed). Leave 7-digit charter codes unchanged.
+11. **District code format (Eras 5–8)** — primarily 3-digit codes (e.g., `601`); 7-digit charter codes appear in Era 8 (e.g., `7820108` for "State Charter Schools- Mountain Education High School"; the 2025 file names it "State Charter Schools- Mountain Education Center School" — names live in the dimension, the code is unchanged). Read with `infer_schema_length=0` to preserve leading zeros; only zero-pad codes that are <3 chars (none observed). Leave 7-digit charter codes unchanged.
 
 12. **School code format (Eras 5–8)** — `INSTN_NUMBER` values are always 4 digits in 2024 (e.g., `0103`, `1050`, `5050`). Read with `infer_schema_length=0` to preserve leading zeros. In Eras 1–4 the school codes after the colon split are 3 or 4 chars without leading zeros (e.g., `103` not `0103`); apply `.str.zfill(4)` to align with Eras 5–8.
 
@@ -596,6 +716,14 @@ Both 2023 and 2024 use this `TFS` + `null` hybrid pattern. 2023 has slightly dif
 19. **Three absentee tiers + chronic absence are not redundant** — `5 or Fewer + 6 to 15 + More than 15` should sum to ~100% per row (it's a partition of the student population by absence count). `CHRONIC_ABSENT_PERC` is a separate measure (the federal "10% or more of enrolled days" definition) and is **not** equal to `OVER_15_PERCENT` — they overlap but use different cutoffs. Keep all four metrics.
 
 20. **`HISPANI` is a literal column-name suffix, not a typo** — Eras 5–8 use `STUDENT_COUNT_HISPANI`, `FIVE_OR_FEWER_PERCENT_HISPANI`, etc. The bronze files genuinely truncate `HISPANIC` to `HISPANI`. Treat this as a data quirk and add `HISPANI` to demographic aliases.
+
+21. **2025 (added 2026-10-24) needs no new decode logic, only year bounds.** The 2025 file has the 2023–2024 header and the same cell encoding (verified rule by rule in "2024-25 file (added 2026-10-24)" below), so the existing Era 8 path (column-signature detection, raw re-read, per-cell decode, residue and whole-row guards) applies unchanged. What must change in the transform is anything bounded to the years 2023–2024: the `era8_published_count_rows_carry_all_rates` quality check (`year BETWEEN 2023 AND 2024`) must cover 2025, and the prose that quotes Era 8 years and evidence counts (impossible FEMALE = 0 rows 5 + 6 → 5 + 6 + 4; decode evidence per year) should name 2025.
+
+22. **Impossible FEMALE = 0 counts recur in 2025 (4 rows).** Baker County Learning Academy (604/0183; ALL 11, MALE `TFS`, female tiers `TFS` / `TFS` / 100, chronic 100), Price Academy (611/0307; ALL 21, MALE 16, female 100 / `TFS` / `TFS`), Dooly County Prep Academy (646/0205; ALL 12, MALE `TFS`, female 85.7 / 14.3 / `TFS`) and Georgia Baptist Children's Home and Family Ministries (660/0307; ALL 17, MALE `TFS`, female 100 / `TFS` / `TFS`). Each publishes `STUDENT_COUNT_FEMALE = 0` beside a non-zero female rate, so the existing §4b mask (count 0 with any rate > 0 → count NULL, rates kept) catches all four. They are also the only three `TFS`-count cells whose complementary arithmetic falls outside 1–9 (MALE implied 11 / 12 / 17 because the FEMALE sibling reads an impossible 0).
+
+23. **Three state-charter districts are absent from 2025** (`7820121`, `7820212`, `7830310`). Their earlier-year rows are unaffected; nothing to do in the transform.
+
+24. **2025 district rows no longer sum to the state total (gap 379 students).** In 2023 and 2024 every code on a `School` row also has a `District` row, and the `District` rows' `STUDENT_COUNT_ALL` sums exactly to the state row. In 2025 three new charter codes (`7820620`, `7830648`, `7830649`; 230 + 96 + 53 = 379 students; the source names them with a new "State Specialty Schools I- / II-" prefix) have a `School` row and no `District` row, so the district sum is 1,850,025 against a state total of 1,850,404. This is a gap in the source's rollups, not a parsing issue, and it is not new: first-year state-charter schools had school rows with no district row in 2018 (6 codes: 7820618, 7830615-7830619; gap 2,897) and 2019 (2 codes: 7830620, 7830621; gap 249). (2022's two codes 7830627 / 7830636 look the same in a raw scan, but their aggregates exist, mislabeled `School` with `INSTN_NUMBER = ALL`, and the transform reclassifies them. 2015's state-minus-districts gap of 671 has no orphan school row and a different cause.) The transform must not synthesize the missing district rows (§ no derived aggregates); the school rows stay, and the state row is the published total. Consumers summing district rows for 2025 fall short by 379; worth a contract note.
 
 ## Gold Schema Classification
 
@@ -618,7 +746,7 @@ CHRONIC_ABSENT_PERC is **not available** in Eras 1–4 — emit null in gold for
 
 | Bronze Column | Gold Role | Gold Name | Notes |
 |---------------|-----------|-----------|-------|
-| #RPT_NAME | not_in_gold | — | Constant `"Attendance"` (Era 8 only); drop |
+| #RPT_NAME | not_in_gold | — | Constant `"Attendance"` (Era 8 only, 2023–2025); drop |
 | LONG_SCHOOL_YEAR | fact_key | year | Int32; parse `"YYYY-YY"` → ending calendar year |
 | DETAIL_LVL_DESC | not_in_gold | — | Implicit in output partition (states / districts / schools parquet files) |
 | SCHOOL_DSTRCT_CD | fact_key | district_code | Utf8; preserve leading zeros via `infer_schema_length=0`; `"ALL"` → null; FK to districts dimension |
@@ -632,3 +760,100 @@ CHRONIC_ABSENT_PERC is **not available** in Eras 1–4 — emit null in gold for
 | OVER_15_PERCENT_{DEMO} | fact_metric | over_15_days_absent_pct | 0–100; `"TFS"`/null → null; convert to 0–1 in gold |
 | CHRONIC_ABSENT_PERC_{DEMO} | fact_metric | chronic_absent_pct | 0–100; `"TFS"`/null → null; convert to 0–1 in gold; **absent in Era 6 (2012–2017)** — emit null. Era 5 (2011) has the column but it is ~99% null — emit null for 2011 too. |
 | (DEMO suffix in metric column name) | fact_key | demographic | Normalize via `normalize_demographic_column()`; `HISPANI` → `hispanic`, `INDIAN` → `native_american`, etc. |
+
+## Corrections (2026-09-05 fix-from-reviews)
+
+Claims above that the 2026-09-05 data review refuted against the raw files
+(`pl.read_csv(path, infer_schema_length=0, null_values=None)`, so `TFS` and an
+empty cell stay distinct). Each item states the evidence; the body of this
+document above is preserved as originally written. The checksum table is
+unchanged — the files did not change, their reading did.
+
+1. **Era 8 (2023-2024) uses two distinct codes, not two spellings of one
+   suppression marker.** The Era 8 section ("Suppression uses both `TFS` ...
+   and `null`"; the Suppression Markers table's "`TFS` mixed with `null` — both
+   must be treated as suppressed"), ETL Consideration 6's Era 8 line ("Both
+   must be treated as suppressed"), and the Eras 5-8 Gold Schema
+   Classification rows ("`TFS`/null → null") are wrong for 2023-2024 (they
+   remain correct for 2021-2022, which has zero empty cells and `TFS` on all
+   five cells of a suppressed row).
+   - **An empty count cell is a zero-student subgroup (real 0).** 2023 has
+     4,017 empty `STUDENT_COUNT_*` cells and 2024 has 4,047 (the 2024 "Null
+     Counts" table above is exactly this profile — its 14 rows sum to 4,047).
+     Every one sits on a row whose four rate cells are also empty (0
+     exceptions), and no empty rate cell exists on any row with a numeric or
+     `TFS` count (0 exceptions). On the complementary subgroups
+     (`NOT_ED`/`ED`, `FEMALE`/`MALE`, `NOT_SWD`/`SWD`) `ALL − sibling = 0` on
+     **1,045 / 1,045** testable empty cells in 2023 and **1,058 / 1,058** in
+     2024 (e.g. `NOT_ED` empty on 999 rows where `STUDENT_COUNT_ED =
+     STUDENT_COUNT_ALL`); rows with an empty race bucket and no `TFS` race
+     bucket close the race partition exactly on **262 / 262** and **244 /
+     244**.
+   - **`TFS` in a count cell is the suppressed 1-9 count.** `ALL − sibling`
+     implies 1-9 on 35 / 36 testable `TFS` counts in 2023 and 40 / 41 in
+     2024; the two exceptions are `MALE = TFS` on the impossible
+     `FEMALE = '0'` rows already documented by the transform's §4b mask. The
+     only literal `0` counts in Era 8 are those 5 + 6 impossible rows.
+   - **`TFS` in a rate cell is the source's zero encoding (0.0), not
+     suppression.** 2023 and 2024 contain **no** explicit `0` in any of the
+     60 rate columns, whereas 2021 / 2022 print 25 / 35 (`FIVE`), 303 / 156
+     (`SIX`), 1,067 / 475 (`OVER_15`) and 859 / 437 (`CHRONIC`) explicit
+     zeros. On every row with one or two `TFS` tiers the published tiers
+     already sum to 100 (±0.15): **497 / 497** published-count rows and
+     **3,473 / 3,473** `TFS`-count rows in 2023; **580 / 580** and **3,483 /
+     3,483** in 2024. Quoted cells: Hambrick ES (644/3057) `ALL` reads
+     `'558','99.5','.5',TFS,'.2'` (99.5 + 0.5 = 100, so `OVER_15` is 0; the
+     `.2` chronic is one student of 558, proving 1-student numerators are
+     printed rather than suppressed); District 7830103 `ALL` reads
+     `'205','99.5','.5',TFS,TFS`. `TFS` rate cells per column: 2023 — 1,528
+     (`FIVE`), 1,525 (`SIX`), 2,881 (`OVER_15`), 2,773 (`CHRONIC`); 2024 —
+     1,388 / 1,540 / 3,066 / 2,854; none on an empty-count row.
+   - **Transform consequence.** The Era 8 files are re-read raw (the shared
+     reader's `SUPPRESSION_VALUES` would collapse `TFS` and empty into one
+     NULL) and decoded per cell — empty count → 0, `TFS` count → NULL, `TFS`
+     rate → 0.0, empty rate → NULL — with the decode ledgered in
+     `_transform_manifest.json` (`reclassified` entries
+     `era8_empty_count_decoded_as_zero` and
+     `era8_tfs_rate_decoded_as_zero:<column>`). 2021-2022 keep `TFS` → NULL.
+   - **Related correction to ETL Consideration 6, Era 1 (2004).** The
+     blanked rate cells belong to subgroups with **fewer than 10** students,
+     not only zero-student subgroups (on the 2,220 intact rows after the
+     trailing corrupt block is dropped): count 0 → all tiers blank on 3,695 of
+     3,695 cells, count 1-9 → all tiers blank on 4,701 of 4,702, count ≥ 10 →
+     never all-blank (0 of 24,783). The 2004 count itself is published down
+     to 1.
+
+## 2024-25 file (added 2026-10-24)
+
+`attendance_2025.csv` (school year 2024-25, 2,533 rows) checked against every
+Era 8 rule in the Corrections section above, read raw
+(`pl.read_csv(path, infer_schema_length=0, null_values=None)`). Each rule holds,
+so the 2023–2024 decode applies to 2025 unchanged.
+
+| Rule | 2023 | 2024 | 2025 |
+|------|-----:|-----:|-----:|
+| Header identical to 2024 (83 columns, same order) | yes | — | yes |
+| Empty count cell with a non-empty rate cell (must be 0) | 0 | 0 | 0 |
+| Empty rate cell on a row with a numeric or `TFS` count (must be 0) | 0 | 0 | 0 |
+| Empty count: `ALL − sibling = 0` on testable complementary cells | 1,045 / 1,045 | 1,058 / 1,058 | **1,490 / 1,490** |
+| Empty race bucket, no `TFS` race bucket: race partition closes exactly | 262 / 262 | 244 / 244 | **239 / 239** |
+| `TFS` count: `ALL − sibling` implies 1–9 | 35 / 36 | 40 / 41 | **37 / 40** |
+| Explicit `0` in any of the 60 rate columns (must be 0) | 0 | 0 | 0 |
+| Rows with 1–2 `TFS` tiers whose published tiers sum to 100 ± 0.15, published count | 497 / 497 | 580 / 580 | **648 / 648** |
+| Same, `TFS` count | 3,473 / 3,473 | 3,483 / 3,483 | **3,560 / 3,560** |
+| `TFS` rate cell on an empty-count row (must be 0) | 0 | 0 | 0 |
+| Literal `0` count cells (all FEMALE, impossible) | 5 | 6 | **4** |
+| Empty count cells (decoded to real 0) | 4,017 | 4,047 | **4,411** |
+| `TFS` rate cells decoded to 0.0 (FIVE / SIX / OVER_15 / CHRONIC) | 1,528 / 1,525 / 2,881 / 2,773 | 1,388 / 1,540 / 3,066 / 2,854 | **1,265 / 1,561 / 3,333 / 3,079** |
+
+- The three 2025 `TFS`-count exceptions (implied 11 / 12 / 17) are MALE on
+  the impossible FEMALE = 0 rows at Baker County Learning Academy, Dooly County
+  Prep Academy and Georgia Baptist Children's Home (ETL Consideration 22), the
+  same pattern as the one exception in each of 2023 and 2024.
+- Fully published tier triples sum to 100 within 0.1 in 2025, as in 2023–2024.
+- State-level partitions close exactly in 2025: the six race buckets sum to
+  `ALL` (1,850,404), and so do MALE + FEMALE, ED + NOT_ED and SWD + NOT_SWD.
+  This keeps the combined Asian/Pacific Islander reading (§5b): there is still
+  no Pacific Islander bucket, and the bare `ASIAN` label is the combined one.
+- No suppression marker other than `TFS` and the empty cell, and no new
+  categorical value, appears in 2025.

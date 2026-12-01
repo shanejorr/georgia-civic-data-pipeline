@@ -5,7 +5,12 @@ October Cycle 1 (``-1``) FTE headcount of Georgia public school students
 receiving special-education services, broken out by the 17 GaDOE/IDEA
 disability categories at the **district level only**, fiscal years
 2014-2026. Despite "by Grade" in the filename, the files carry no per-grade
-breakdown — only district x disability category.
+breakdown — only district x disability category. The CSVs are the
+"Download *.csv" export of GaDOE's "Student Enrollment by Disability" report
+(``https://oraapp.doe.k12.ga.us/ows-bin/owa/fte_pack_swd_enroll_pub.entry_form``;
+the all-systems view is ``...display_allsystem?p_fiscal_year=YYYY1``), whose
+LEGEND names the 17 code columns (``BL = Blind``, ``HH = Hard of Hearing``,
+``VI = Visual Impairment``, ...) — the CSVs themselves carry no legend.
 
 Design decisions (every invariant re-verified against THIS topic's 13
 bronze CSVs during authoring — see bronze-data-structure.md):
@@ -36,16 +41,21 @@ bronze CSVs during authoring — see bronze-data-structure.md):
 - **``*`` is the only suppression marker.** Re-verified cell-by-cell: every
   disability cell in all 13 files is either an unpadded integer or ``*``
   (no empty strings, no whitespace padding, no other markers). ``*`` means
-  the true count is non-zero but below 10 (GaDOE small-cell rule): every
-  non-suppressed value is >= 10, and each file's overall minimum is exactly
-  10 (re-verified; per-COLUMN minimums range 10-15, and the structure doc's
-  stronger "exactly 10 in every column" claim is corrected there), so gold
-  enforces ``num_students IS NULL OR >= 10`` via the
-  ``num_students_respects_suppression_floor`` contract check. The ``DB``
-  (deaf_blind) column is 100%% suppressed in all 13 years — deaf_blind
-  rows exist but num_students is always NULL. Suppressed cells become
-  NULL (rows preserved) — standard section 8 handling, not a section 4b
-  mask, so no ``record_masked`` entry.
+  the true count is **below 10 — it may be zero** (GaDOE small-cell rule).
+  The source never publishes a literal ``0``: across all 13 files there are
+  zero ``"0"`` cells while 61% of cells are ``*``, and every district's
+  ``DB`` cell is ``*`` in every year, so ``*`` necessarily covers both zero
+  and 1-9 (it cannot be read as "non-zero"). Every non-suppressed value is
+  >= 10, and each file's overall minimum is exactly 10 (re-verified;
+  per-COLUMN minimums range 10-15, and the structure doc's stronger
+  "exactly 10 in every column" claim is corrected there), so gold enforces
+  ``num_students IS NULL OR >= 10`` via the
+  ``num_students_respects_suppression_floor`` contract check. The contract
+  keeps ``zero_is_real: true``: no zero is ever published, so a 0, if one
+  ever appeared, would be a real count. The ``DB`` (deaf_blind) column is
+  100% suppressed in all 13 years — deaf_blind rows exist but num_students
+  is always NULL. Suppressed cells become NULL (rows preserved) — standard
+  section 8 handling, not a section 4b mask, so no ``record_masked`` entry.
 
 - **No published total column / no 'all' category.** Bronze publishes only
   the 17 per-category counts — no row-wise total, no state row, no school
@@ -63,6 +73,17 @@ bronze CSVs during authoring — see bronze-data-structure.md):
   ``DISABILITY_CATEGORY_MAP`` (17 in -> 17 out, no collisions), recorded in
   the manifest with zero unmapped values. There is no ``all`` row — this
   topic publishes only the 17 disability categories, at the district level.
+  Bronze code ``HH`` is **Hard of Hearing / Hearing Impairment** (GaDOE FTE
+  program code ``W``), the sibling of ``D`` = Deaf (code ``X``) — NOT
+  Hospital/Homebound, which GaDOE abbreviates ``HHB`` and treats as a
+  placement (LRE environment code), never a primary area of exceptionality.
+  Contract v1.x published it as ``hospital_homebound``; v2.0.0 (2026-09-05)
+  renamed the served value to ``hard_of_hearing``. Bronze code ``BL`` is
+  **Blind** (GaDOE FTE primary-area code ``1``; the report LEGEND reads
+  ``BL = Blind``) — low-vision students are the separate ``VI`` = Visual
+  Impairment bucket (code ``Z``), so the bucket must not be labelled
+  "Blind/Low Vision". Contract v2.x published it as ``blind_low_vision``;
+  v3.0.0 (2026-09-05) renamed the served value to ``blind``.
 
 - **Blank ``System Name`` for IDs 7991893/7991894/7991895 (2014-2019).**
   The three state schools (Atlanta Area School for the Deaf, GA Academy
@@ -138,11 +159,15 @@ PREAMBLE_LINES = 4
 # fixed order across all 13 files (verified). 1:1 map — no collisions.
 DISABILITY_CATEGORY_MAP: dict[str, str] = {
     "AUT": "autism",
-    "BL": "blind_low_vision",
+    # Blind (GaDOE primary-area code 1; report legend "BL = Blind"). Low
+    # vision is NOT included here — it is VI = Visual Impairment (code Z).
+    "BL": "blind",
     "D": "deaf",
     "DB": "deaf_blind",
     "EBD": "emotional_behavioral_disorder",
-    "HH": "hospital_homebound",
+    # Hard of Hearing / Hearing Impairment (GaDOE program code W); the sibling
+    # of D = Deaf (code X). NOT Hospital/Homebound (GaDOE `HHB`, a placement).
+    "HH": "hard_of_hearing",
     "MID": "mild_intellectual_disability",
     "MoID": "moderate_intellectual_disability",
     "OHI": "other_health_impairment",
@@ -323,8 +348,9 @@ def _transform_file_frame(
         # No school-level data exists; uniform NULL keeps the shared
         # education key-column shape (education CLAUDE.md).
         pl.lit(None).cast(pl.Utf8).alias("school_code"),
-        # `*` (suppressed: true count 1-9) -> NULL via strict=False; the
-        # conformance guard above proves nothing else can be coerced.
+        # `*` (suppressed: true count below 10, possibly zero) -> NULL via
+        # strict=False; the conformance guard above proves nothing else can
+        # be coerced.
         *[pl.col(c).cast(pl.Int64, strict=False).alias(c) for c in DISABILITY_COLUMNS],
     )
 
@@ -436,7 +462,7 @@ def main() -> None:
     )
 
     # Pre-export sanity. num_students is NOT required non-null — `*`
-    # suppression (counts 1-9) legitimately NULLs it.
+    # suppression (counts below 10, zero included) legitimately NULLs it.
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike_result.status == "warning":
         logger.warning("NULL-rate spikes: %s", spike_result.details)
@@ -516,8 +542,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": "601",
                 "description": (
                     "3-digit GOSA district code (zero-padded) for standard "
-                    "districts; 7-digit code for state charters and "
-                    "specialty schools, including the 2014-2019 "
+                    "districts; 7-digit code for single-school charters (782xxxx state "
+                    "charters, 783xxxx State Charter Schools Commission "
+                    "charters) and the 799xxxx state schools, including "
+                    "the 2014-2019 "
                     "pseudo-districts 7991893/7991894/7991895 for the "
                     "three state schools (published with blank names by "
                     "the source; named in the districts dimension). Never "
@@ -551,7 +579,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "'disability' demographic_category). One of 17 "
                     "snake_case values mapped 1:1 from the bronze code "
                     "columns (AUT -> autism, SLD -> "
-                    "specific_learning_disability, ...). Every row's "
+                    "specific_learning_disability, HH -> hard_of_hearing, "
+                    "...). HH is Hard of Hearing / Hearing Impairment (GaDOE "
+                    "FTE program code W), the sibling of D -> deaf (code X) "
+                    "— not Hospital/Homebound, which is a placement, not a "
+                    "disability category. BL -> blind is GaDOE's Blind "
+                    "primary area (FTE code 1; the report legend reads 'BL = "
+                    "Blind'); students with low vision / visual impairment "
+                    "are the separate visual_impairment bucket (VI, code Z), "
+                    "so blind excludes them. Every row's "
                     "population is students receiving special-education "
                     "services, split by their single primary disability. "
                     "This topic publishes only the 17 disability categories "
@@ -567,18 +603,22 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 247,
                 "null_meaning": (
                     "Suppressed by the source's small-cell rule: the true "
-                    "count is non-zero but below 10."
+                    "count is below 10 (it may be zero)."
                 ),
                 "short_description": (
                     "Count of special-education students in the disability "
-                    "category; NULL means suppressed (count 1-9), not zero."
+                    "category; NULL means suppressed by the source's "
+                    "small-cell rule (true count below 10, possibly zero) — "
+                    "the source never publishes a 0."
                 ),
                 "description": (
                     "FTE headcount of students served in the disability "
                     "category for the (year, district) cell. Raw count, "
                     "not scaled. NULL means the source suppressed the "
-                    "cell ('*': true count 1-9); every published value is "
-                    ">= 10 (verified in every column of every year)."
+                    "cell ('*'): the true count is below 10 and may be "
+                    "zero — GaDOE publishes no literal 0 in any year, so "
+                    "'*' covers both zero and 1-9. Every published value "
+                    "is >= 10 (verified in every column of every year)."
                 ),
             },
         ],
@@ -587,39 +627,44 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "District-only topic: the source publishes no state "
-                "aggregate row and no school-level file. school_code is "
-                "always NULL; summing district rows is the only way to "
-                "approximate a state figure, and it undercounts because "
-                "suppressed cells (counts 1-9) are NULL."
-            ),
-            (
-                "Small-cell suppression: '*' (the only marker, verified "
-                "across all 13 files) means the true count is 1-9; every "
-                "published value is >= 10 and each year's overall minimum "
-                "is exactly 10. Suppressed cells are NULL in gold; rows "
-                "are preserved."
-            ),
-            (
-                "deaf_blind is 100% suppressed in every year (no Georgia "
-                "district ever reports 10+ deaf-blind FTE students), so "
-                "its num_students is always NULL — the rows are kept to "
-                "preserve the complete 17-category block."
-            ),
-            (
-                "Despite 'by Grade Disability' in the bronze filenames, "
-                "the files contain no per-grade breakdown — only district "
-                "x disability category."
-            ),
-            (
-                "IDs 7991893/7991894/7991895 (the three state schools) "
-                "appear 2014-2019 with blank names in bronze, then drop "
-                "out of this report from 2020. Their rows are kept; names "
-                "resolve via the districts dimension."
-            ),
-        ],
+        # 2.0.0 (2026-09-05): BREAKING — the served `demographic` enum value
+        # `hospital_homebound` was renamed to `hard_of_hearing` (bronze `HH`
+        # had been mislabeled; it is Hard of Hearing, GaDOE program code W).
+        # Filters on demographic='hospital_homebound' no longer match.
+        # 3.0.0 (2026-09-05): BREAKING — the served `demographic` enum value
+        # `blind_low_vision` was renamed to `blind` (bronze `BL` is GaDOE's
+        # "Blind" primary area, code 1; low vision belongs to VI ->
+        # visual_impairment). Filters on demographic='blind_low_vision' no
+        # longer match. Also reworded the suppression semantics (NULL = below
+        # 10, possibly zero) and moved the caveats into the served
+        # `limitations` (the old `notes=` list was never emitted).
+        version="3.0.0",
+        # Served verbatim by the emitter. Opens with the derived prose
+        # (suppression + district-row school_code) so nothing auto-derived
+        # is lost, then the topic-specific caveats.
+        limitations=(
+            "Suppressed cells are NULL, never 0: the source's small-cell "
+            "rule withholds every count below 10, so a NULL means 'fewer "
+            "than 10, possibly zero' — GaDOE publishes no literal 0 in any "
+            "year ('*' is the only marker), so zero_is_real stays true (a 0, "
+            "if one were ever published, would be a real count) and every "
+            "published value is >= 10. District rows have NULL school_code. "
+            "District-only topic: the source publishes no state-aggregate "
+            "row and no school-level file, so summing district rows is the "
+            "only way to approximate a state figure — and that sum "
+            "undercounts, because every suppressed cell (below 10) "
+            "contributes nothing. deaf_blind is 100% suppressed in every "
+            "year (no Georgia district ever reports 10+ deaf-blind FTE "
+            "students), so its num_students is always NULL — the rows are "
+            "kept to preserve the complete 17-category block. Despite 'by "
+            "Grade Disability' in the source filenames, the files contain "
+            "no per-grade breakdown — only district x disability category. "
+            "The three state schools (district codes 7991893, 7991894, "
+            "7991895; blank names in bronze, named in the districts "
+            "dimension) appear only in 2014-2019 and drop out of the report "
+            "from 2020, so a district-sum series that includes them shifts "
+            "at 2020."
+        ),
         quality_checks=[
             {
                 "name": "school_code_always_null",
@@ -666,6 +711,31 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "special needs students",
+                "special needs enrollment",
+                "SPED",
+                "IEP students",
+                "IDEA categories",
+                "autism",
+                "learning disabilities",
+                "speech impairment",
+                "intellectual disability",
+                "emotional disorders",
+            ],
+            "es": [
+                "educación especial",
+                "estudiantes con necesidades especiales",
+                "discapacidades de aprendizaje",
+                "autismo",
+                "discapacidad intelectual",
+                "trastornos del habla",
+                "categorías IDEA",
+                "estudiantes con IEP",
+                "matrícula de educación especial",
+            ],
+        },
     )
 
 

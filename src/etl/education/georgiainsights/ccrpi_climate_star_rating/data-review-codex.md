@@ -5,123 +5,131 @@
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: Bronze, transform, contract, validator, manifest, and gold output reconcile; no required transform fixes were found.
+Summary: Every 2025 school key and rating matches the new workbook, including quarter stars and exempt `NA` rows; the only row reduction across all years is one identical 2015 duplicate.
 
 ## Summary
 
-- Review date: 2026-06-12
+- Review date: 2026-10-25
 - Review mode: Contract-and-manifest-first
-- Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH - transform mtime `2026-06-12T15:45:29.694704+00:00`, manifest `generated_at` `2026-06-12T15:45:54.085388+00:00`, validation timestamp `2026-06-12T15:45:54.120619+00:00`, validation passed.
+- Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review, prioritizing 2025
+- Artifact freshness: FRESH — all eight bronze checksums match the structure report; the manifest covers all files and the passing validation follows it. The older approval hash needs renewal after this refresh (see Needs Follow-up).
 
 ## Files Reviewed
 
 - Transform: `src/etl/education/georgiainsights/ccrpi_climate_star_rating/transform.py`
 - Contract: `contracts/education/ccrpi_climate_star_rating.odcs.yaml`
-- Bronze files: 7 Excel files, 2014-2019 and 2024: `CCRPI Score and School Climate Star Rating 04.14.15.xlsx`, `2015 School Climate Star Ratings and CCRPI scores.xlsx`, `2016 Star Rating_CCRP 1.26.17I.xlsx`, `2017 CCRPI School Climate Star Rating 11.2.17.xlsx`, `2018 CCRPI School Climate Star Rating_10_29_18.xlsx`, `2019 School Climate Star Rating_11_26_19.xls`, `2024 School Climate Star Rating.xlsx`
-- Gold files: 7 school-level parquet files under `data/gold/education/ccrpi_climate_star_rating/year={2014,2015,2016,2017,2018,2019,2024}/schools.parquet`
+- Bronze files: all eight `.xlsx`/`.xls` files in `data/bronze/education/georgiainsights/ccrpi_climate_star_rating/`, covering 2014–2019 and 2024–2025; raw cells read independently with openpyxl/xlrd
+- Gold files: all eight `data/gold/education/ccrpi_climate_star_rating/year=*/schools.parquet` files
 - Manifest: `data/gold/education/ccrpi_climate_star_rating/_transform_manifest.json`
 - Validation report: `data/gold/education/ccrpi_climate_star_rating/_validation.json`
-- Supporting docs: `docs/contract-creation.md`, `docs/codex-review-contract.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `.claude/skills/bronze-data-structure/SKILL.md`, `.claude/skills/transform-topic/SKILL.md`, `.claude/skills/data-review-claude/SKILL.md`, `.claude/skills/fix-from-reviews/SKILL.md`, `.claude/skills/full-pipeline/SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `src/etl/education/CLAUDE.md`, `data/bronze/education/georgiainsights/ccrpi_climate_star_rating/bronze-data-structure.md`
+- Supporting docs: the topic's `bronze-data-structure.md`, `docs/codex-review-contract.md`, `docs/contract-creation.md`, education ETL conventions, and data-cleaning standards. The official [GaDOE School Climate page](https://ccrpireportspublic.gadoe.org/ccrpireportspublicweb/Views/Home/schoolClimate.html) confirms the 2024–25 Hold Harmless/noncomparison warning and `NA` exempt meaning.
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS - contract properties and parquet columns are exactly `year`, `district_code`, `school_code`, `ccrpi_single_score`, `school_climate_star_rating`.
-- Column roles and grain: PASS - roles are `year`, `fk_district`, `fk_school`, metric, metric; grain is one row per `year`, `district_code`, `school_code`.
-- Metric units and derived quality checks: PASS - `ccrpi_single_score` is `unit: score` with no false 0-100 cap because bonus-point-era values exceed 100; `school_climate_star_rating` is `unit: rating` with `value_min: 1`, `value_max: 5`.
-- Categorical enums: N/A - no demographic or topic-specific categorical columns.
-- Detail levels and layout metadata: PASS - contract detail levels are `schools` only, matching all gold output; path template and partition columns are coherent.
-- Foreign-key descriptors: PASS - `district_code` targets districts and `school_code` targets the composite schools key `(district_code, school_code)`.
-- Schema hash/version consistency: PASS - contract `version: 1.0.0`, schema hash present, available years are 2014-2019 and 2024 with gaps 2020-2023.
+- Schema/parquet column match: PASS — all parquet files contain `year` Int32, `district_code` String, `school_code` String, `school_climate_star_rating` Float64, in contract order.
+- Column roles and grain: PASS — year, district FK, composite school FK, one metric; `(year, district_code, school_code)` is unique in gold.
+- Metric units and derived quality checks: PASS — rating unit and [1, 5] bounds; authored whole-star check through 2024 and quarter-star check from 2025 match source values.
+- Categorical enums: N/A — no gold categorical or demographic. The 2025 source `Comparison Group` is explicitly omitted.
+- Detail levels and layout metadata: PASS — only school files, year partitioning, correct path template, and exactly the eight source years.
+- Foreign-key descriptors: PASS — district key and composite `(district_code, school_code)` school key match dimension contracts.
+- Schema hash/version consistency: PASS — transform and contract both specify `2.0.0`. The schema hash `6688f79cce941b9180fa824ee3d2cccc4fba2c44eeb61e785b8dbd3549d5879` is unchanged from the pre-refresh contract because no gold schema field changed; available years and year range now include 2025.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS - timestamp is later than the manifest and `"passed": true`.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS - 18 pass, 0 fail; schema, grain uniqueness, quality SQL, FKs, vocabulary, and geography nulling all pass.
-- Validator warnings explained: PASS - one null-rate warning for `ccrpi_single_score` in 2024 is expected because the 2024 bronze release dropped that column.
-- §15b quality-check coverage (cross-column invariants authored): PASS - authored checks cover whole-star ratings, 2024 CCRPI score absence, and the school-only structural fact.
+- `_validation.json` fresh + passing: PASS — manifest generated `2026-10-25T15:48:27Z`; validation ran `2026-10-25T15:49:26Z` with `passed: true`.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — all 20 checks pass, including five contract SQL checks and composite school FK resolution.
+- Validator warnings explained: N/A — no warning-status checks. The 89 null 2025 ratings exactly match source `NA`/`Exempt` rows.
+- §15b quality-check coverage (cross-column invariants authored): PASS — range, year-specific rating steps, and school-only key population are checked; no component formula or partition total exists.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS - all 7 current bronze files appear in `files_processed`; current SHA-256 checksums match `bronze-data-structure.md`.
-- Categorical and recode coverage: N/A - `categorical_mappings` is empty because no categorical recodes exist.
-- Row-count reconciliation: PASS - 15,893 bronze rows to 15,892 gold rows; the single filtered row is the documented byte-identical 2015 duplicate.
-- Metric stats sanity: PASS - CCRPI score ranges match bronze, including preserved 2016 max 110.3; star ratings are whole values in 1-5 with expected null counts.
+- Files processed coverage: PASS — all eight source files occur once, with correct in-file years, eras, row counts, and columns. The 2025 sheet has 2,302 data rows, seven columns, and no formula cells.
+- Categorical and recode coverage: PASS — empty `categorical_mappings` is appropriate without a gold categorical. The 2025 renamed IDs are key renames; all seven observed comparison-group labels are intentionally outside the gold schema.
+- Row-count reconciliation: PASS — manifest totals 18,195 bronze and 18,194 gold, with one explicit 2015 duplicate filter. Independent raw-workbook versus parquet multiset comparison finds no other loss or fabrication.
+- Metric stats sanity: PASS — independent gold scans reproduce per-year counts, nulls, min/max, and means. For 2025: 2,213 numeric ratings, 89 nulls, min 1, max 5, mean 3.9808.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS - 2014-2019 and 2024 processed; no 2020-2023 bronze files exist and no synthetic years were created.
-- Filter accounting: PASS - one 2015 duplicate `(705, 1052)` filtered after collision guard; direct bronze check found two identical rows and one gold row.
-- Join accounting: N/A - transform performs no joins. FK validation against dimensions passed with 0 unmatched districts and 0 unmatched schools.
-- Deduplication accounting: PASS - direct per-year key counts show distinct bronze keys equal gold rows for every year after the one 2015 duplicate is accounted for.
-- Aggregation/unpivot accounting: N/A - no aggregation or unpivot occurs; this is a one-source-row to one-gold-row transform except the duplicate removal.
+| Year | Bronze | Gold | Disposition |
+| --- | ---: | ---: | --- |
+| 2014 | 2,261 | 2,261 | All preserved; in-file 2014 overrides publication-date filename |
+| 2015 | 2,271 | 2,270 | One byte-identical duplicate removed |
+| 2016 | 2,269 | 2,269 | All preserved |
+| 2017 | 2,235 | 2,235 | All preserved |
+| 2018 | 2,278 | 2,278 | All preserved |
+| 2019 | 2,279 | 2,279 | All preserved; `.xls` era |
+| 2024 | 2,300 | 2,300 | All preserved; numeric school IDs padded |
+| 2025 | 2,302 | 2,302 | All preserved; renamed IDs and quarter stars |
+
+- Bronze file/year disposition: PASS — all files are single-sheet school data; 2020–2023 have no source or gold file. Name fields are dimension attributes; old CCRPI scores live in another topic; the 2025 comparison-group label is deliberately omitted.
+- Filter accounting: PASS — transform lines 435–455 remove one source row. The 2015 workbook rows 1560–1561 are identical on every field: Murray County `705`, Spring Place Elementary `1052`, CCRPI 68.6, rating 5; gold has one such school row. No 2025 row is filtered.
+- Join accounting: PASS — no join occurs in the transform. Independently joining 2025 gold to dimension keys finds zero unmatched district or composite school keys and zero duplicate right-side keys. The validator covers all years.
+- Deduplication accounting: PASS — the 2015 pair is the sole duplicate natural key in all eight source files; 2025 has 2,302 distinct school keys. The retained 2015 rating matches both source copies.
+- Aggregation/unpivot accounting: N/A — one source row becomes one gold row apart from the identical duplicate. There is no multirow metric formula to recompute; both inputs to the duplicate collapse and its single gold output were checked.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS - required runtime artifacts exist, validation passed, and validation timestamp is not older than manifest generation.
-- Contract freshness: PASS - contract was emitted from the current transform/gold path and there is no `_metadata.json` dependency.
-- Year coverage: PASS - gold years are exactly 2014, 2015, 2016, 2017, 2018, 2019, and 2024.
-- Row preservation: PASS - per-year gold rows equal distinct bronze `(System ID, School ID)` keys: 2014 2261, 2015 2270, 2016 2269, 2017 2235, 2018 2278, 2019 2279, 2024 2300.
-- Column coverage: PASS - fact keys and metrics map from `Year`/`School Year`, `System ID`, `School ID`, `CCRPI Single Score`, and `School Climate Star Rating`; name columns are correctly excluded as dimension attributes.
-- Recode accuracy: PASS - only deterministic casts/padding occur; sampled IDs preserve 3-digit district codes, 7-digit district codes, and 4-digit school codes.
-- Asian-family demographic recodes (§5b): N/A - no demographic column or race buckets.
-- Demographic mutual exclusivity (§5a - no rollup row alongside split source rows in the same category): N/A - no demographic axis.
-- Demographic collision aggregation before dedup (§5): N/A - no demographic axis.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, §1): PASS - actual parquet order is `year`, `district_code`, `school_code`, `ccrpi_single_score`, `school_climate_star_rating`.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS - parquet contains no forbidden fact-table columns; `detail_level` is encoded by `schools.parquet`.
-- Canonical column vocabulary (§16 - `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS - CCRPI/FESR-style names use canonical `ccrpi_single_score` and `school_climate_star_rating`.
-- Shared categorical utilities applied (§10a - `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): N/A - no grade or subject columns.
-- Tidy long format (§9 - no demographics/years/components as column names): PASS - no year-keyed, demographic-keyed, or component-keyed metric columns.
-- FK keys present in dimension tables (§13 - `district_code`, `school_code`, `demographic`): PASS - direct anti-joins found 0 unmatched districts and 0 unmatched composite school keys.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS - row grain and FK joins are derivable from the contract; no filterable categoricals exist.
-- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS - IDs are strings, metrics are Float64, score/rating scales are not incorrectly converted to 0-1, suppression becomes NULL, and no gold files are empty.
+- Artifact freshness: PASS — current source SHA-256 values match all eight checksums in the bronze structure report; the manifest and validation postdate the 2025 file.
+- Contract freshness: PASS — 2025 coverage, quarter-step check, and null meaning match current transform and gold; no `_metadata.json` dependency.
+- Year coverage: PASS — source, manifest, contract available years, and gold contain 2014–2019, 2024, and 2025 only.
+- Row preservation: PASS — exhaustive tuple reconciliation finds only the documented second copy of the 2015 Spring Place row removed.
+- Column coverage: PASS — `Year`/`School Year` supplies `year`; old/new ID fields supply the FKs; source star rating supplies the metric. Every excluded source field has an explicit disposition.
+- Recode accuracy: PASS — 2025 district IDs remain three or seven digits, school IDs remain four digits, and all 89 source `NA` ratings become null. The `Exempt` label marks exactly those 89 source rows.
+- Asian-family demographic recodes (§5b): N/A — no demographics.
+- Demographic mutual exclusivity (§5a — no rollup row alongside split source rows in the same category): N/A — no demographics.
+- Demographic collision aggregation before dedup (§5): N/A — no demographics.
+- Fact-table column order (year → geo → demographic → categoricals → metrics, §1): PASS — year, district, school, rating.
+- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS — only the four contract columns appear in gold.
+- Canonical column vocabulary (§16): PASS — rating field name and 1–5 scale are appropriate.
+- Shared categorical utilities applied (§10a): N/A — no grade-level or academic-subject column.
+- Tidy long format (§9): PASS — no wide categorical, demographic, or year columns.
+- FK keys present in dimension tables (§13): PASS — all 2025 keys resolve; right-side dimension keys are unique. Validator reports all-years FK resolution for 245 district and 2,501 school keys.
+- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS — school-level grain and composite FK are coherent; no categorical filter is declared.
+- Standards compliance (§1–§16): PASS — IDs, types, metric scale, geography, null treatment, measure family, manifest, and export layout agree with actual source and gold.
 
 ## Spot Checks
 
-### Check 1
+### Check 1: 2025 quarter star
 
-- Bronze: `CCRPI Score and School Climate Star Rating 04.14.15.xlsx`, Appling County High School (`Year=2014`, `System ID=601`, `School ID=0103`) has `CCRPI Single Score=69.1`, `School Climate Star Rating=4`.
-- Transform path: `transform_file()` resolves in-file year at `transform.py:287-296`; `_transform_one_file()` renames/casts metrics and formats IDs at `transform.py:200-246`.
-- Gold: `year=2014`, `district_code=601`, `school_code=0103`, `ccrpi_single_score=69.1`, `school_climate_star_rating=4.0`.
-- Result: MATCH
+- Bronze: `2025 School Climate Star Ratings.xlsx`, row 129: Barrow County `607`, County Line Elementary School `0105`, group `Elem`, rating 4.75.
+- Transform path: era-4 signature/rename map (lines 130–188), Float64 cast (lines 282–298).
+- Gold: `(2025, 607, 0105, 4.75)`.
+- Result: MATCH — quarter star preserved exactly.
 
-### Check 2
+### Check 2: 2025 exemption
 
-- Bronze: `2019 School Climate Star Rating_11_26_19.xls`, Appling County High School (`School Year=2019`, `System ID=601`, `School ID=0103`) has string `CCRPI Single Score=76.2`, `School Climate Star Rating=4`.
-- Transform path: era 2 routes through `detect_era_by_columns()` at `transform.py:278`, then casts the string score with `strict=False` at `transform.py:226-246`.
-- Gold: `year=2019`, `district_code=601`, `school_code=0103`, `ccrpi_single_score=76.2`, `school_climate_star_rating=4.0`.
-- Result: MATCH
+- Bronze: same workbook, row 47: Atlanta Public Schools `761`, Hank Aaron New Beginnings Academy `0403`, group `Exempt`, literal rating `NA`.
+- Transform path: reader converts `NA` to null; `_check_exempt_matches_null_rating` checks all 2025 rows (lines 310–337).
+- Gold: `(2025, 761, 0403, NULL)`.
+- Result: MATCH — all 89 exempt labels match the 89 gold nulls by key.
 
-### Check 3
+### Check 3: 2025 charter key
 
-- Bronze: `2019 School Climate Star Rating_11_26_19.xls`, Price Academy (`School Year=2019`, `System ID=611`, `School ID=0307`) has suppressed/null `CCRPI Single Score` and null `School Climate Star Rating`.
-- Transform path: `read_bronze_file()` handles suppression before `transform_file()` records the file; metric casts preserve nulls at `transform.py:226-246`.
-- Gold: `year=2019`, `district_code=611`, `school_code=0307`, both metrics NULL.
-- Result: MATCH
+- Bronze: same workbook, row 2: Academy For Classical Education, district `7830623`, school `0623`, rating 4.75.
+- Transform path: era-4 IDs cast to strings and padded only to minimum width (lines 282–298).
+- Gold: `(2025, 7830623, 0623, 4.75)`; school composite key resolves.
+- Result: MATCH.
 
-### Check 4
+### Check 4: 2024 numeric school ID
 
-- Bronze: `2024 School Climate Star Rating.xlsx`, Telfair County High School (`School Year=2024`, `System ID=734`, bare `School ID=201`) has `School Climate Star Rating=4` and no CCRPI Single Score column.
-- Transform path: school code padding at `transform.py:217-224`; missing 2024 CCRPI score is explicitly NULL-filled at `transform.py:236-245`.
-- Gold: `year=2024`, `district_code=734`, `school_code=0201`, `ccrpi_single_score=NULL`, `school_climate_star_rating=4.0`.
-- Result: MATCH
+- Bronze: `2024 School Climate Star Rating.xlsx`, row 17: Baldwin County system `605`, Oak Hill MS school ID numeric 100, rating 3.
+- Transform path: prior-era rename and `zfill(4)` (lines 165–188, 282–298).
+- Gold: `(2024, 605, 0100, 3.0)`.
+- Result: MATCH.
 
-### Check 5
+### Check 5: 2014 year and 2015 duplicate
 
-- Bronze: `2015 School Climate Star Ratings and CCRPI scores.xlsx`, Murray County / Spring Place Elementary School (`System ID=705`, `School ID=1052`) appears twice with identical metrics `68.6` and `5`.
-- Transform path: collision guard and dedup at `transform.py:346-364`; filtered duplicate is recorded at `transform.py:365-378`.
-- Gold: exactly one row for `year=2015`, `district_code=705`, `school_code=1052`, `ccrpi_single_score=68.6`, `school_climate_star_rating=5.0`.
-- Result: MATCH
+- Bronze: `CCRPI Score and School Climate Star Rating 04.14.15.xlsx`, row 2: in-file 2014, Appling County `601`, Appling County High School `0103`, rating 4; gold `(2014, 601, 0103, 4.0)`. The two 2015 Spring Place rows 1560–1561 are identical on all source fields.
+- Transform path: in-file year wins (lines 364–389); collision guard and deduplication run at lines 423–455.
+- Gold: one 2015 Spring Place row, rating 5.0.
+- Result: MATCH — 2014 is correctly dated and the duplicate removal is valid.
 
-### Check 6
+## Needs Follow-up
 
-- Bronze: `2016 Star Rating_CCRP 1.26.17I.xlsx`, Gwinnett School of Mathematics, Science and Technology (`System ID=667`, `School ID=1019`) has `CCRPI Single Score=110.3`, `School Climate Star Rating=5`.
-- Transform path: `ccrpi_single_score` is cast but not capped or scaled at `transform.py:226-246`; the contract description documents bonus-point-era values at `transform.py:496-510`.
-- Gold: `year=2016`, `district_code=667`, `school_code=1019`, `ccrpi_single_score=110.3`, `school_climate_star_rating=5.0`.
-- Result: MATCH
+- `topic-status.yaml` still records this topic's 2026-06-23 approved hash `a80a23278947b9432752a95e477bf1840a1250b62674ba3cb9c6381da8643489`. Current gold hashes to `713b39ef6f899a1dcead0968984fe04f4307b4840ec6d7126a01b6f1957f9b12`. This expected refresh drift needs the normal approval step to capture a new baseline.
+- The 2025-only `Comparison Group` grade-band label is intentionally omitted. Ratings remain accurate, but users cannot filter by the publisher's 2025 group. A later product decision could add it as a categorical schema change.
 
 ## Notes
 
-- No must-fix findings were identified.
-- No prior `data-review-claude.md` or existing `data-review-codex.md` was read before writing this report.
-- The only validator warning is the expected 2024 `ccrpi_single_score` null-rate spike caused by the source dropping the column.
+- This audit changed no transform, bronze, gold, contract, validator, or approval file. No prior review report informed the findings.
+- GaDOE says 2025 ratings should not be compared with prior years; the contract states this limitation.

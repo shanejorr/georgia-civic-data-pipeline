@@ -4,29 +4,42 @@
 
 - Topic: georgia_milestones_end_of_course
 - Source: georgiainsights
-- Files: 72 files spanning Winter 2014 through Full-Year 2024-2025 (10 administrations worth of xls/xlsx/zip)
+- Files: 75 files spanning Winter 2014 through Full-Year 2025-2026 (school years 2014-15 through 2025-26 — gold years 2015-2026; 2019-20 has only its Winter 2019 administration; xls/xlsx/zip)
 - Unreadable files: none (every .xls, .xlsx, and .zip opens with the xlrd / openpyxl / zipfile toolchain)
 - Year representation: The administration and school year are encoded **only in the filename** (and repeated in each sheet's title row). There is no `year` column inside the tables. Naming patterns:
-  - `Winter YYYY …` / `Winter-YYYY-…` / `Winter_YYYY_…` — mid-year winter administration, **data year = YYYY+1** (e.g., `Winter 2014 EOC State.xls` publishes results for school year 2014-2015).
+  - `Winter YYYY …` / `Winter-YYYY-…` / `Winter_YYYY_…` — Winter Main administration (late Nov-early Jan), **data year = YYYY+1** (e.g., `Winter 2014 EOC State.xls` publishes results for school year 2014-2015).
   - `Spring YYYY …` / `Spring-YYYY-…` / `Spring_YYYY_…` — end-of-year spring administration, **data year = YYYY** (e.g., `Spring_2019_EOC-State_Level.xlsx` covers school year 2018-2019's spring results).
-  - `Full Year YYYY …` / `Full_Year_YYYY-YYYY …` / `Full-Year-YYYY-YYYY-…` — combined Fall+Winter+Spring administration aggregated over a full school year. The YYYY in `Full_Year_2021_EOC-…` is the spring year (school year 2020-2021, sheet titles spell it out as "Full Year 2020-2021 (Fall, Winter, Spring)"). `Full_Year_2021-2022_EOC-…` and `Full-Year-2024-2025-EOC-…` use the explicit two-year range.
-- Filename-to-data year offset: no year column exists in the tables, so parsing must be driven entirely by filename pattern. `Full-Year-YYYY1-YYYY2` → data year is the spring year YYYY2. `Winter YYYY` → data year = YYYY + 1 (school-year end). `Spring YYYY` → data year = YYYY. Three pre-2017 files (`Full_Year_2021_EOC-…`) embed the full range in the sheet title (`Full Year 2020-2021 (Fall, Winter, Spring) 2021`), i.e., spring year 2021.
+  - `Full Year YYYY …` / `Full_Year_YYYY-YYYY …` / `Full-Year-YYYY-YYYY-…` — combined administration over a full school year, titled "Fall, Winter, Spring"; its Number Tested equals the Winter + Spring files' exactly on every 2022-2025 row (11,912 rows), and no Fall file is published (checked 2026-10-26). The YYYY in `Full_Year_2021_EOC-…` is the spring year (school year 2020-2021, sheet titles spell it out as "Full Year 2020-2021 (Fall, Winter, Spring)"). `Full_Year_2021-2022_EOC-…` and `Full-Year-2024-2025-EOC-…` use the explicit two-year range.
+  - **`YYYY1-YYYY2-EOC-<Level>-Level.xlsx` (new, 2025-2026 only)** — the filename carries **no administration token**. GaDOE published only this one set for 2025-26 (no `Winter-2025-…` or `Spring-2026-…` files exist). The workbook contents identify it as the **Full-Year** administration: every sheet's title row reads `Full Year 2025-2026 (Fall, Winter, Spring) Georgia Milestones End-of-Course Assessment - <course> - <Level> Level - August 6, 2026`, and the tested counts are full-year sized (state Number Tested: Algebra CC 141,765 / Biology 132,987 / US History 94,080, vs. Full-Year 2024-2025's 143,619 / 137,860 / 100,192 and Spring 2025's 121,904 / 102,604 / 72,682). → `administration = full_year`, data year = YYYY2 = 2026.
+- Filename-to-data year offset: no year column exists in the tables, so parsing must be driven entirely by filename pattern (plus, for the token-less 2025-2026 files, the title row). `Full-Year-YYYY1-YYYY2` and the bare `YYYY1-YYYY2-EOC-…` → data year is the spring year YYYY2. `Winter YYYY` → data year = YYYY + 1 (school-year end). `Spring YYYY` → data year = YYYY. The three `Full_Year_2021_EOC-…` files embed the full range in the sheet title (`Full Year 2020-2021 (Fall, Winter, Spring) 2021`), i.e., spring year 2021.
 - Detail levels: state (one row per content area in one file), system/district (one row per district per content area), school (one row per school per content area). Files are named accordingly (`…State_Level`, `…System_Level`, `…School_Level`).
-- Percentage scale: 0–100 across every era for every percentage column (e.g., `% Beginning Learner = 25.789` for 25.8%). Also applies to the `Reading Status` Lexile split (`% Below Grade Level`, `% Grade Level or Above`) and to every `% SGP *` column. `Mean Scale Score` and `SGP Median` are absolute score values (roughly 400–650 and 1–99 respectively).
-- Checksums generated: 2026-05-22
+- Percentage scale: 0–100 across every era for every percentage column (e.g., `% Beginning Learner = 25.789` for 25.8%). Also applies to the `Reading Status` Lexile split (`% Below Grade Level`, `% Grade Level or Above`) and to every `% SGP *` column. `Mean Scale Score` and `SGP Median` are absolute score values (roughly 400–710 and 1–99 respectively). Re-verified on the 2025-2026 files: every percentage column is 0–100.
+- Checksums generated: 2026-10-24
 
 ## Source Provenance
 
-- **Source URL**: Georgia Insights (GaDOE) public data downloads — exact page URL not recorded at acquisition time
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+- **Files through Full-Year 2024-2025 (72 files)**
+  - **Source URL**: Georgia Insights (GaDOE) public data downloads — exact page URL not recorded at acquisition time
+  - **Retrieved**: unknown — predates provenance tracking
+  - **Method**: manual download (assumed; not recorded at acquisition time)
+  - **2026-10-24 re-check**: the held 2024-25 files (`Full-Year-2024-2025-*`, `Spring-2025-*`, `Winter-2024-*`) match the copies GaDOE currently publishes (no revisions); their checksums are unchanged.
+- **Full-Year 2025-2026 (3 files, added 2026-10-24)**
+  - **Source URL**: download page `https://georgiainsights.gadoe.org/data-downloads/`; files fetched from
+    - `https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Course/2025-2026-EOC-School-Level.xlsx`
+    - `https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Course/2025-2026-EOC-State-Level.xlsx`
+    - `https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Course/2025-2026-EOC-System-Level.xlsx`
+  - **Retrieved**: 2026-10-24
+  - **Method**: scripted fetch (curl) of the publisher's download links, read from the download page that day; file names unchanged from the publisher's.
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-24
 
 | File | SHA-256 |
 |------|---------|
+| 2025-2026-EOC-School-Level.xlsx | 7f31a1be250dd72ec9214342bf98fef11d1421c2a1236fb6826edabca45b93bb |
+| 2025-2026-EOC-State-Level.xlsx | 3ef1c8183cfd92ca22c81f19afe90634013c8d20de6045c2c680836189097f88 |
+| 2025-2026-EOC-System-Level.xlsx | 57363926fef64e83dac46e86eff156e82278b2f2adb8c9f0fc56d6ca33d4a091 |
 | Full-Year-2023-2024-EOC-School-Level.xlsx | 9e7629bb2393682754fb45b098319b2c1f1fe3fb8e1dc47b24c485234dcc859b |
 | Full-Year-2023-2024-EOC-State-Level.xlsx | d54aa695fadc6241d5a01782d82168e38adf0b083c7622fe3d4144a89e62989f |
 | Full-Year-2023-2024-EOC-System-Level.xlsx | 9402233fe831d8e0594723d957ca0b26ca80158e2e6aa67da84aba58f9624630 |
@@ -112,12 +125,13 @@ Layout varies dramatically across administrations — the transform has to detec
 | **2015 Winter / 2016 Winter + 2016 Spring (xls/xlsx in zip)** | `Winter_2015_EOC_School.zip`, `Winter_2015_EOC_System.zip`, `Winter_2016_EOC_School.zip`, `Winter_2016_EOC_System.zip`, `Spring_2016_EOC-School_Level.zip`, `Spring_2016_EOC-System_Level.zip` (6 total) | One workbook per content area inside the zip | Mix of `.xls` (2015/2016 Winter) and `.xlsx` (2016 Spring). **Winter 2016 Schools and 2016 Spring School files have a blank row 2** so data starts at row 3. 2016 Spring School files use a single `Key` column that concatenates system_code (3 digits) + school_code (4 digits zero-padded) into a 7-digit int (e.g., `6010103`). |
 | **2017 Spring (xlsx in zip)** | `Spring_2017_EOC-SchoolLevel.zip`, `Spring_2017_EOC-System_Level.zip` (2 total) | One `.xlsx` per content area inside the zip, each with ONE sheet | Single-row header (no sub-header). School Code is a **bare integer** (e.g., `103`), not the zero-padded `"0103"` used from Winter 2017 onward. A trailing unnamed `None` column may appear at index 12 — strip it. |
 | **2017 Spring state-only (xlsx direct)** | `Spring_2017_EOC-State_Level-All_Content_Areas.xlsx` (1 total) | Single sheet `State - All Content Areas` | Same 9-column single-row-header layout as Spring 2016 state. |
-| **2017 Winter — 2020 Spring (xlsx direct)** | `Winter_2017_…`, `Winter_2018_…`, `Spring_2018_…`, `Winter_2019_…`, `Spring_2019_…` (State/System/School × 5 winter/spring = 15 total; **plus** `Spring_2018_EOC_School.zip` and `Spring_2018_EOC_System.zip` which wrap the xlsx) | Ten per-content-area sheets (`State - 9th Grade Literature`, `State - American Literature`, … `State - Economics`) | **Two-row header layout begins here.** Row 0 = title, row 1 = main header, row 2 = sub-header for Reading Status (literature sheets only), data from row 3. Reading Status appears in both Lit sheets (9th Grade & American), giving them 2 extra columns (`% Below Grade Level (Lexile < 1050L)` and `% Grade Level or Above (Lexile ≥ 1050L)`). 9th Grade Lit uses Lexile **1050L**; American Lit uses Lexile **1050L** too in 2018-2019 (it moves to 1185L starting 2021). Non-literature sheets keep the simpler single-row header shape. |
-| **2021 Winter (xlsx direct)** | `Winter_2021_…-School/System/State_Level.xlsx` (3 total) | Five sheets only: American Literature, Coordinate Algebra, Algebra I, Biology, US History | 9th Grade Literature, Analytic Geometry, Geometry, Physical Science, Economics all **disappear** here. Same two-row-header layout as Era 4, but only American Lit has Reading Status (at Lexile 1185L threshold for the first time — the college/career Lexile cutoff bumped up). |
+| **2017 Winter — 2020 Spring (xlsx direct)** | `Winter_2017_…`, `Winter_2018_…`, `Spring_2018_…`, `Winter_2019_…`, `Spring_2019_…` (State/System/School × 5 winter/spring = 15 total; **plus** `Spring_2018_EOC_School.zip` and `Spring_2018_EOC_System.zip` which wrap the xlsx) | Ten per-content-area sheets (`State - 9th Grade Literature`, `State - American Literature`, … `State - Economics`) | **Two-row header layout begins here.** Row 0 = title, row 1 = main header, row 2 = sub-header for Reading Status (literature sheets only), data from row 3. Reading Status appears in both Lit sheets (9th Grade & American), giving them 2 extra columns (`% Below Grade Level (Lexile < …)` and `% Grade Level or Above (Lexile ≥ …)`). The threshold is per course, not per year: 9th Grade Lit uses Lexile **1050L**; American Lit uses Lexile **1185L** in every year it is reported, from Winter 2017 onward (see Corrections, 2026-09-05). Non-literature sheets keep the simpler single-row header shape. |
+| **2021 Winter (xlsx direct)** | `Winter_2021_…-School/System/State_Level.xlsx` (3 total) | Five sheets only: American Literature, Coordinate Algebra, Algebra I, Biology, US History | 9th Grade Literature, Analytic Geometry, Geometry, Physical Science, Economics all **disappear** here. Same two-row-header layout as Era 4, but only American Lit has Reading Status (at its usual Lexile 1185L threshold; the 1050L labels disappear with 9th Grade Lit). |
 | **Full Year 2020-2021 (xlsx direct)** | `Full_Year_2021_EOC-School/System/State_Level.xlsx` (3 total) | Six sheets: American Literature, Coordinate Algebra, Algebra I, Biology, **Phys Science Gr8** (school/system) / **Physical Science Gr8** (state), US History | Adds a new column `Percent of Enrolled Students Tested` (filenames use inconsistent sheet names for Phys Science — `Phys Science Gr8` vs `Physical Science Gr8`; handle both). |
 | **Spring 2022 — Winter 2023 (xlsx direct)** | `Spring_2022_…`, `Winter-2022-…`, `Spring_2023_…`, `Winter-2023-…`, `Full_Year_2021-2022_…`, `Full-Year_2023_…` (18 total) | Five sheets (American Lit, Coordinate Algebra, Algebra I, Biology, US History). Winter-2023 only has **three** sheets (drops Coordinate Algebra and Algebra I). | Two-row header layout. American Lit has Reading Status at Lexile 1185L. No SGP columns yet. No `Percent of Enrolled Students Tested` column. |
 | **Spring 2024 / Winter 2024 / Full-Year 2023-2024 (xlsx direct)** | `Spring-2024-…`, `Winter-2024-…`, `Full-Year-2023-2024-…` (9 total) | Four sheets: American Literature, **Algebra CC**, Biology, US History | `Algebra CC` (Coordinate Algebra / "Algebra: Concepts & Connections") **replaces** both Coordinate Algebra and Algebra I. Adds a `Standard Deviation` column on all sheets and **SGP columns** (`Number Received SGP`, `SGP Median`, `% SGP Low Growth`, `% SGP Typical Growth`, `% SGP High Growth`) on `Algebra CC` only. |
 | **Spring 2025 / Full-Year 2024-2025 (xlsx direct)** | `Spring-2025-…`, `Full-Year-2024-2025-…` (6 total) | Same four sheets (American Lit, Algebra CC, Biology, US History) | Adds SGP columns on the **American Literature** sheet too (alongside the existing Reading Status split). Algebra CC continues to have SGP. Biology and US History still have no SGP. |
+| **Full-Year 2025-2026 (xlsx direct)** | `2025-2026-EOC-School-Level.xlsx`, `2025-2026-EOC-System-Level.xlsx`, `2025-2026-EOC-State-Level.xlsx` (3 total) | Four sheets: **`Lit & Comp II`**, Algebra CC, Biology, US History (`School - …` / `System - …` / `State - …` prefixes) | **Same column set per sheet as Era 9** (the `Lit & Comp II` sheet has exactly the American Literature sheet's 21/19/17 columns incl. Reading Status at 1185L and the SGP block). Differences: (1) filename has no administration token — title row says Full Year (see Overview); (2) `Lit & Comp II` ("Literature and Composition II") **replaces** `American Literature`, and **every cell of it is `'--'`**, including `Number Tested`, at all three levels; (3) only the full-year set exists for 2025-26. |
 
 Transform dispatch notes:
 
@@ -129,14 +143,23 @@ Transform dispatch notes:
 
 ## Summary
 
-Georgia Milestones End-of-Course (EOC) assessments are state-mandated high-school-level tests. For each administration (Winter mid-year retests, Spring end-of-year primary, and Full-Year aggregations combining Fall + Winter + Spring), the Georgia Insights portal publishes three detail levels (state, district/system, school) and for each, counts and percentages of students at four achievement levels — **Beginning, Developing, Proficient, Distinguished Learner** — along with aggregate `% Developing Learner & Above` and `% Proficient Learner & Above`. Additional topic-specific metrics:
+Georgia Milestones End-of-Course (EOC) assessments are state-mandated high-school-level tests. For each administration (Winter Main administration (late Nov-early Jan), Spring Main administration (late Apr-late May), and Full-Year files titled "Fall, Winter, Spring" whose counts equal Winter + Spring exactly), the Georgia Insights portal publishes three detail levels (state, district/system, school) and for each, counts and percentages of students at four achievement levels — **Beginning, Developing, Proficient, Distinguished Learner** — along with aggregate `% Developing Learner & Above` and `% Proficient Learner & Above`. Additional topic-specific metrics:
 
 - **Mean Scale Score** (approx. 400–650 absolute score) and, from 2023-2024 onwards, **Standard Deviation** of the scale score
-- **Reading Status** on Literature sheets: `% Below Grade Level (Lexile < 1050L)` / `% Grade Level or Above (Lexile ≥ 1050L)` in 2018-2019, thresholds move to **1185L** from Full-Year 2020-2021 onward
-- **Student Growth Percentile (SGP)** bundle on Algebra CC from 2023-2024 and on American Literature from 2024-2025: `Number Received SGP`, `SGP Median` (1–99), plus `% SGP Low Growth` / `% SGP Typical Growth` / `% SGP High Growth`
+- **Reading Status** on Literature sheets: `% Below Grade Level (Lexile < …)` / `% Grade Level or Above (Lexile ≥ …)`, with a per-course threshold — **1050L** on 9th Grade Literature (2018-2020, then discontinued) and **1185L** on American Literature in every year it is reported (Winter 2017 onward)
+- **Student Growth Percentile (SGP)** bundle on Algebra CC from 2023-2024 and on American Literature from 2024-2025 (and in the 2025-2026 Literature & Composition II layout, where every value is suppressed): `Number Received SGP`, `SGP Median` (1–99), plus `% SGP Low Growth` / `% SGP Typical Growth` / `% SGP High Growth`
 - **Percent of Enrolled Students Tested** (only on Full_Year 2020-2021 files — reflecting the COVID year when participation dropped below the usual ~100%)
 
-Content areas tested have evolved considerably: 2014 and early 2015 had 8–10 subjects (including Coordinate Algebra, Analytic Geometry, Algebra I, Geometry, Physical Science, Economics). By Winter 2021 this narrows to 5 (American Lit, Coordinate Algebra, Algebra I, Biology, US History). Winter 2023 drops to 3 (removes both algebras). Spring 2024 introduces **Algebra: Concepts & Connections** (`Algebra CC`) — Georgia's new combined algebra course that replaced Coordinate Algebra and Algebra I — leaving a stable 4-subject slate of American Literature, Algebra CC, Biology, US History from 2023-2024 onward.
+Content areas tested have evolved considerably: 2014 and early 2015 had 8–10 subjects (including Coordinate Algebra, Analytic Geometry, Algebra I, Geometry, Physical Science, Economics). By Winter 2021 this narrows to 5 (American Lit, Coordinate Algebra, Algebra I, Biology, US History). Winter 2023 drops to 3 (removes both algebras). Spring 2024 introduces **Algebra: Concepts & Connections** (`Algebra CC`) — Georgia's new combined algebra course that replaced Coordinate Algebra and Algebra I — leaving a stable 4-subject slate of American Literature, Algebra CC, Biology, US History from 2023-2024 through 2024-2025. In **2025-2026** the literature test is **Literature and Composition II** (sheet `Lit & Comp II`) instead of American Literature & Composition; GaDOE published its rows with every value suppressed (`'--'`, including the tested count), so 2025-26 carries usable results only for Algebra CC (with SGP), Biology and US History. Why the course is fully suppressed is not stated in the workbook. GaDOE's 2025-26 EOC Score Interpretation Guide lists Literature and Composition II as the ELA EOC and says the new ELA tests, aligned to the new K-12 ELA standards and first given in 2025-26, need technical work including setting cut scores before student scores are released in November 2026 (checked 2026-10-26), which matches the suppressed release.
+
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (unchanged by the 2025-2026 files, which add no new metric column)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | A student's sitting of a Georgia Milestones EOC test in one administration | Number Tested (denominator), Mean Scale Score, Standard Deviation (same-event statistic), the four achievement-level shares and the two cumulative shares (subset hierarchy of the tested students), Reading Status split (same-event variant: the Lexile band of the same test sitting), SGP count / median / three growth bands (same-event variant: growth computed from the same score), Percent of Enrolled Students Tested (participation in the same administration) | Mean Scale Score (`avg_scale_score`, as in the approved contract) | — (single topic) |
 
 ## Eras
 
@@ -265,7 +288,7 @@ Mixed across Era 2 files:
 **Two-row-header layout begins here.** For every sheet:
 - Row 0 = title
 - Row 1 = main header (e.g., `System Code, School Code, System Name, School Name, Number Tested, Reading Status*, None, Mean Scale Score, % Beginning Learner, …`)
-- Row 2 = sub-header, only used by **Literature sheets** to split Reading Status into `% Below Grade Level (Lexile < 1050L)` and `% Grade Level or Above (Lexile ≥ 1050L)`
+- Row 2 = sub-header, only used by **Literature sheets** to split Reading Status into `% Below Grade Level (Lexile < 1050L)` and `% Grade Level or Above (Lexile ≥ 1050L)` on 9th Grade Literature, `< 1185L` / `≥ 1185L` on American Literature
 - Row 3 = first data row
 
 **Literature sheet columns (15, School):** `System Code, School Code, System Name, School Name, Number Tested, % Below Grade Level (Lexile < 1050L), % Grade Level or Above (Lexile ≥ 1050L), Mean Scale Score, % Beginning Learner, % Developing Learner, % Proficient Learner, % Distinguished Learner, % Developing Learner & Above, % Proficient Learner & Above, RESA`. System-level drops the 2 school columns (13). State-level drops geography and RESA (11).
@@ -284,13 +307,13 @@ Row 5:  System Code=603   School Code='0202'  BACON COUNTY    BACON COUNTY MIDDL
 
 #### Suppression Markers
 
-From Era 4 onward the universal marker is `'--'` (two hyphens), applied to every metric column when suppressed. The `Number Tested` column is always numeric and never suppressed. `Reading Status` and every `% Learner` and `Mean Scale Score` column can contain `'--'`.
+From Era 4 onward the universal marker is `'--'` (two hyphens), applied to every metric column when suppressed. The `Number Tested` column is always numeric and never suppressed (through Full-Year 2024-2025; the 2025-2026 `Lit & Comp II` sheets suppress it too — see Era 9, "Full-Year 2025-2026"). `Reading Status` and every `% Learner` and `Mean Scale Score` column can contain `'--'`.
 
 ### Era 5: Winter 2021 — xlsx direct, 5 sheets (COVID-trimmed)
 
 **Files:** `Winter_2021_EOC-State/System/School_Level.xlsx` (3 files).
 
-**Sheets (5):** American Literature, Coordinate Algebra, Algebra I, Biology, US History. 9th Grade Lit, Analytic Geometry, Geometry, Physical Science, and Economics are all gone. Reading Status now appears **only on American Literature**, and the Lexile threshold moves from 1050L to **1185L**.
+**Sheets (5):** American Literature, Coordinate Algebra, Algebra I, Biology, US History. 9th Grade Lit, Analytic Geometry, Geometry, Physical Science, and Economics are all gone. Reading Status now appears **only on American Literature**, at its usual **1185L** threshold (the 1050L labels belonged to the discontinued 9th Grade Literature sheets).
 
 **American Literature columns (15, School):** `System Code, School Code, System Name, School Name, Number Tested, % Below Grade Level (Lexile < 1185L), % Grade Level or Above (Lexile ≥ 1185L), Mean Scale Score, % Beginning Learner, % Developing Learner, % Proficient Learner, % Distinguished Learner, % Developing Learner & Above, % Proficient Learner & Above, RESA`.
 
@@ -322,7 +345,7 @@ Row 5:  System Code=603  BACON COUNTY     Number Tested=101  PctEnrolled=90.99  
 
 **Sheets:**
 - Full Year 2021-2022, Spring 2022, Winter 2022, Spring 2023, Full-Year 2023: five sheets (American Lit, Coordinate Algebra, Algebra I, Biology, US History).
-- **Winter-2023** has only **three** sheets (American Literature, Biology, US History) — drops both algebras for the Winter retest.
+- **Winter-2023** has only **three** sheets (American Literature, Biology, US History) — drops both algebras in the Winter administration.
 
 American Literature continues to use Reading Status at Lexile **1185L**. No `Percent of Enrolled Students Tested` and no SGP columns. `Standard Deviation` is present (appears between `Mean Scale Score` and the `% Learner` block on every sheet).
 
@@ -349,9 +372,9 @@ American Literature continues to use Reading Status at Lexile **1185L**. No `Per
 
 (System-level drops the 2 school columns; state-level drops 4 geography + RESA columns.)
 
-### Era 9: Spring 2025 / Full-Year 2024-2025 — SGP now on American Literature too
+### Era 9: Spring 2025 / Full-Year 2024-2025 / Full-Year 2025-2026 — SGP now on American Literature too
 
-**Files:** `Spring-2025-…`, `Full-Year-2024-2025-…` (6 files).
+**Files:** `Spring-2025-…`, `Full-Year-2024-2025-…` (6 files), plus `2025-2026-EOC-…` (3 files; same per-sheet column names, see "Full-Year 2025-2026" below).
 
 **Sheets (4):** American Literature, Algebra CC, Biology, US History.
 
@@ -400,16 +423,61 @@ School identifier columns (System Code, School Code, System Name, School Name) a
 | Reading Status (% Below / % Above), Mean Scale Score, Standard Deviation, every `% Learner`, SGP block | `'--'` |
 | RESA | (`null` for state charters) |
 
+#### Full-Year 2025-2026 (`2025-2026-EOC-<Level>-Level.xlsx`, added 2026-10-24)
+
+Same per-sheet column names as the Era 9 files (header rows 1-2 compared sheet by sheet; trailing header whitespace `'SGP '` / `'RESA '` unchanged), so the files extend Era 9 rather than open a new era. What is new:
+
+- **Administration**: title row `Full Year 2025-2026 (Fall, Winter, Spring) … - August 6, 2026` on every sheet; the filename has no `Full-Year` token. No other 2025-26 administration (Winter 2025, Spring 2026) is published, so these are the only gold year=2026 rows and they are `full_year`; nothing can double-count.
+- **Sheets**: `<Level> - Lit & Comp II` (title: "Literature & Composition II"; State `Content Area` value `Literature and Composition II`), `<Level> - Algebra CC`, `<Level> - Biology`, `<Level> - US History`. The `American Literature` sheet is gone. `Lit & Comp II` is a different course label from `American Literature & Composition` and must not be folded into it.
+- **`Lit & Comp II` is fully suppressed**: every metric cell, **including `Number Tested`**, is `'--'` on all 512 school rows, all 198 system rows and the single state row. This is the first file in the topic where `Number Tested` is suppressed. After suppression nulling these rows carry no metric at all.
+- **Row counts** (data rows with a numeric System Code): School — Lit & Comp II 512, Algebra CC 913, Biology 534, US History 506; System — 198, 209, 196, 198; State — one row per sheet. System `Number Tested` sums equal the state row exactly for Algebra CC (141,765), Biology (132,987) and US History (94,080).
+- **SGP**: populated on Algebra CC at every level (school: 902 of 913 rows carry `Number Received SGP`, 813 carry the median/bands; 159 half-point medians such as 45.5). Biology and US History have no SGP columns. `Number Received SGP` is `'--'` on 11 Algebra CC school rows (Era 9 had the same pattern: 11 on Full-Year 2024-2025 Algebra CC).
+- **Footnotes**: `^To achieve a reading status designation …` row at the bottom of the `Lit & Comp II` sheet at all three levels; a trailing spacer row with `System Name = ' '` at the bottom of `System - Lit & Comp II`. No other footer text.
+- **Charter codes**: charter campuses appear under their 7-digit campus codes (`782xxxx` State Charter, `783xxxx` Commission Charter, e.g. `7830644` The Anchor School, school `0644`); no bare `782`/`783` system codes. Every 2025-26 district code (school and system files) and every `(district_code, school_code)` pair is present in the rebuilt districts / schools dimensions (checked 2026-10-24: 0 missing). The 2026 System Names carry no "State Specialty Schools I-/II-" prefix (names never enter gold anyway).
+- **Values**: unrounded doubles (13-14 decimals), as in Era 9.
+
+##### Sample Data (Full-Year 2025-2026 School - Algebra CC)
+
+```text
+Row 3:   System Code=601     School Code='0103'  APPLING COUNTY  APPLING COUNTY HIGH SCHOOL
+         Number Tested=230  Mean=525.75  StdDev=60.00  %Beg=21.30  %Dev=28.26  %Prof=31.74  %Dist=18.70
+         %DevAbove=78.70  %ProfAbove=50.43  #SGP=115  SGP_Median=39  %Low=46.09  %Typical=30.43  %High=23.48  RESA=FIRST DISTRICT
+Row 915: System Code=7830644 School Code='0644'  THE ANCHOR SCHOOL  THE ANCHOR SCHOOL
+         Number Tested=24   Mean=511.13  StdDev=32.70  %Beg=8.33   %Dev=58.33  %Prof=29.17  %Dist=4.17
+         %DevAbove=91.67  %ProfAbove=33.33  #SGP=22   SGP_Median=25.5  %Low=54.55  %Typical=22.73  %High=22.73  RESA=(null)
+School - Lit & Comp II, Row 3: System Code=601 School Code='0103' APPLING COUNTY HIGH SCHOOL — every metric '--' (Number Tested included)
+```
+
+##### Statistics (Full-Year 2025-2026 School - Algebra CC, 913 rows, after casting)
+
+| statistic | Number Tested | Mean Scale | StdDev | %Beg | %Prof & Above | #SGP | SGP Median | %SGP High |
+|-----------|---------------|-----------|--------|------|----------------|------|------------|-----------|
+| count | 913 | 841 | 841 | 841 | 841 | 902 | 813 | 813 |
+| null_count (`'--'`) | 0 | 72 | 72 | 72 | 72 | 11 | 100 | 100 |
+| mean | 155.3 | 546.0 | 52.0 | 20.0 | 58.8 | 130.7 | 48.0 | 32.4 |
+| min | 1 | 427.9 | 15.5 | 0.0 | 0.0 | 1 | 5.0 | 0.0 |
+| 50% | 91 | 535.8 | 52.5 | 12.4 | 57.2 | 78 | 47.5 | 30.4 |
+| max | 1,167 | 710.1 | 91.7 | 100.0 | 100.0 | 932 | 89.5 | 91.1 |
+
+Biology school sheet (534 rows): Mean Scale 416.8-672.5, 63 suppressed rows; US History school sheet (506 rows): 57 suppressed rows. All percentage columns lie in 0-100.
+
+##### Categorical Columns / Suppression Markers (2025-2026)
+
+- `RESA`: the same 16 upper-case values as Era 8/9 (`CENTRAL SAVANNAH RIV`, `CHATTAHOOCHEE-FLINT`, `COASTAL PLAINS`, `FIRST DISTRICT`, `GRIFFIN`, `HEART OF GEORGIA`, `METRO`, `MIDDLE GEORGIA`, `NORTH GEORGIA`, `NORTHEAST GEORGIA`, `NORTHWEST GEORGIA`, `OCONEE`, `OKEFENOKEE`, `PIONEER`, `SOUTHWEST GEORGIA`, `WEST GEORGIA`); null for charter campuses and state schools (29 rows on School - Algebra CC). No new value.
+- Suppression marker: only `'--'` (no new marker). New *placement*: `Number Tested` on `Lit & Comp II`.
+- Subject labels new to this file: sheet names `School - Lit & Comp II` / `System - Lit & Comp II` / `State - Lit & Comp II`; State `Content Area` value `Literature and Composition II`. `Algebra CC`, `Biology`, `US History` sheet names and the `Algebra: Concepts and Connections` / `Biology` / `United States History` Content Area values are unchanged.
+
 ## ETL Considerations
 
 1. **No year column inside any sheet.** The transform must parse the year from the filename using regex-based dispatch, mapping each pattern to a (data_year, administration) tuple:
-   - `Winter YYYY` → `data_year = YYYY + 1`, `administration = 'winter'` (mid-year retest of prior spring)
+   - `Winter YYYY` → `data_year = YYYY + 1`, `administration = 'winter'` (Winter Main administration, late Nov-early Jan, of the school year ending the next spring)
    - `Spring YYYY` / `Spring_YYYY` / `Spring-YYYY` → `data_year = YYYY`, `administration = 'spring'`
    - `Full_Year_YYYY` → `data_year = YYYY`, `administration = 'full_year'` (e.g., Full_Year_2021 = school year 2020-2021)
    - `Full_Year_YYYY1-YYYY2` / `Full-Year-YYYY1-YYYY2` → `data_year = YYYY2`, `administration = 'full_year'`
+   - **`YYYY1-YYYY2-EOC-<Level>-Level.xlsx` (2025-2026, no season token)** → `data_year = YYYY2`, `administration = 'full_year'`, **but only after confirming the title row** (row 0 of every sheet) starts with `Full Year YYYY1-YYYY2`. A filename-only rule would silently mislabel a future token-less Winter or Spring file; the title row is the authoritative administration label here, so a mismatch should raise.
    The administration dimension is a new gold categorical column — users will want to filter by winter/spring/full-year.
 
-2. **Three coexisting administrations for most years.** From Winter 2017 onward, each school year produces up to three files per detail level (Winter, Spring, Full-Year). Gold should retain all three as separate rows keyed by `(year, administration, detail, content_area, ...)` — they are NOT duplicates of each other (winter is a retest cohort, spring is primary, full-year is the aggregated combination).
+2. **Three coexisting administrations for most years.** From Winter 2017 onward, each school year produces up to three files per detail level (Winter, Spring, Full-Year). Gold should retain all three as separate rows keyed by `(year, administration, detail, content_area, ...)`, but they **overlap**: a Full-Year row is that school year's Winter and Spring rows combined (verified 2026-10-24: Full-Year `Number Tested` = Winter + Spring on every one of the 11,912 full-year gold rows of 2022-2025 that have a seasonal row; e.g. 2024-25 state Algebra CC 143,619 = 21,715 + 121,904). Counts must never be summed across administrations. Coverage by gold year: 2015-2019 winter + spring; 2020 winter only; 2021 full_year only; 2022-2025 all three; 2026 full_year only.
 
 3. **Zip unpacking.** 14 `.zip` files wrap either individual-content-area xlsx/xls workbooks (Winter 2014 / Spring 2015 / Winter 2015 / Winter 2016 / Spring 2016 / Spring 2017) or a single all-subjects xlsx (Spring 2018). The transform must stream-open with `zipfile.ZipFile` rather than requiring extraction. `Winter_2016_EOC_School.zip` has an extra subdirectory in its paths (`Winter_2016_EOC_School/…`).
 
@@ -445,11 +513,11 @@ School identifier columns (System Code, School Code, System Name, School Name) a
     - `American Literature & Composition` vs `American Literature` — same test.
     - Normalize to a canonical set of content-area strings in the gold file (e.g., `american_literature`, `algebra_cc`, `coordinate_algebra`, `algebra_i`, `analytic_geometry`, `geometry`, `ninth_grade_literature`, `biology`, `physical_science`, `physical_science_gr8`, `economics`, `us_history`).
 
-13. **Suppression of school-level metrics preserves row but nulls numeric columns.** Rows with very low `Number Tested` (typically < 10) have every metric column replaced by the suppression marker but keep their geography columns populated. The transform should KEEP these rows (they're informative about "we attempted to test, but count was too low") and emit nulls for the numeric metrics.
+13. **Suppression of school-level metrics preserves row but nulls numeric columns.** Rows with very low `Number Tested` (typically < 10) have every metric column replaced by the suppression marker but keep their geography columns populated. The transform should KEEP these rows (they're informative about "we attempted to test, but count was too low") and emit nulls for the numeric metrics. **Exception (2025-2026 `Lit & Comp II`)**: there `Number Tested` is suppressed too, so a row has no metric left at all (see note 22).
 
 14. **`Percent of Enrolled Students Tested` is unique to Full Year 2020-2021.** Do NOT carry this column into gold if the user wants schema parity across years — or emit it as a nullable column that's only populated for year=2021 rows with administration=full_year. Its presence is a COVID artifact reflecting that participation dropped from the usual ~99-100% to ~50-90%.
 
-15. **Reading Status Lexile threshold changed.** 1050L in 2018-2019 Literature sheets (both 9th Grade Lit and American Lit); 1185L from 2021 Winter onward (American Lit only since 9th Grade Lit was discontinued). If the gold table flattens these into `% Below Grade Level` and `% Grade Level Or Above`, include the Lexile threshold as metadata so downstream users can compare apples-to-apples.
+15. **Reading Status Lexile threshold is per course, not per year.** 9th Grade Literature sheets use 1050L (2018-2020, discontinued after); American Literature sheets use 1185L in every year they are reported (Winter 2017 onward). An earlier draft of this note claimed American Lit used 1050L in 2018-2019 and moved to 1185L in 2021 — refuted by the raw sub-headers (see Corrections, 2026-09-05). If the gold table flattens these into `% Below Grade Level` and `% Grade Level Or Above`, include the Lexile threshold as metadata so downstream users can compare apples-to-apples.
 
 16. **SGP block presence varies.** Algebra CC has SGP from Spring 2024 onward. American Literature has SGP from Spring 2025 onward. Biology and US History never have SGP. Gold should either emit SGP metrics as nullable columns (nulls where unavailable) or as a separate SGP-detail fact table keyed by `(year, administration, detail, geography_fk, content_area)`.
 
@@ -461,13 +529,21 @@ School identifier columns (System Code, School Code, System Name, School Name) a
 
 20. **Header trailing whitespace.** Column headers like `'SGP '` (trailing space) and `'RESA '` appear in the raw files. Strip whitespace and collapse inner double spaces (`'% Grade Level  or Above'` → `'% Grade Level or Above'`) when normalizing.
 
+21. **2025-2026 filename breaks the naming scheme (added 2026-10-24).** `2025-2026-EOC-<Level>-Level.xlsx` matches none of the Winter / Spring / Full-Year patterns, so a filename-only parser either raises or must gain a new rule. The contents settle the mapping: title row `Full Year 2025-2026 (Fall, Winter, Spring)` and full-year-sized counts → `administration = full_year`, `year = 2026`. Verify the title row in code (note 1). For 2025-26 GaDOE published no separate Winter or Spring files, so year=2026 has `full_year` rows only; comparisons of `spring` or `winter` across years stop at 2025.
+
+22. **`Literature and Composition II` (2025-2026) is a new subject label and is fully suppressed.** It replaces American Literature & Composition in the 2025-26 slate. Map it to its own canonical value (e.g. `literature_and_composition_ii`), never to `american_literature_and_composition` (curriculum-era courses stay distinct, as with the algebra courses). Every cell is `'--'`, `Number Tested` included, at every level, so after suppression nulling each row has no metric. A transform that drops rows with no metric (template residue rule) emits no Lit & Comp II rows for 2026; a transform that keeps them would publish metric-less rows and break any "tested count is never null" invariant. If GaDOE later re-issues the file with results, the subject will carry data (and Reading Status + SGP columns, which the sheet already has).
+
+23. **No American Literature in 2025-26.** `american_literature_and_composition` has no rows after 2025; together with note 22 the topic has no literature results for 2026.
+
+24. **Charter codes are FK-clean in 2025-26.** 7-digit campus codes only (no bare `782`/`783`), all present in the rebuilt districts and schools dimensions; the shared charter promotion is a no-op on these rows.
+
 ## Gold Schema Classification
 
 The following classifies every bronze column encountered across all eras, with notes on era-specific handling. Columns that appear under different spellings in different eras are grouped under the canonical bronze name used in the newest era.
 
 | Bronze Column | Gold Role | Gold Name | Notes |
 |---------------|-----------|-----------|-------|
-| (filename year / administration) | fact_key | `year`, `administration` | Parsed from filename (see ETL note 1). `administration ∈ {'winter', 'spring', 'full_year'}`. |
+| (filename year / administration) | fact_key | `year`, `administration` | Parsed from filename (see ETL note 1); for the token-less 2025-2026 files the title row confirms `full_year` (ETL note 21). `administration ∈ {'winter', 'spring', 'full_year'}`. |
 | (sheet name OR `Content Area`) | fact_categorical | `content_area` | Normalized snake_case canonical label (see ETL note 12). For multi-sheet files, derive from sheet name; for 2016/2017 single-sheet state files, read from the `Content Area` column; for 2014-2015 zipped-xls files, derive from the inner filename. |
 | System Code / `Key` (left 3 digits) | fact_key | `district_code` | 3-digit zero-padded GOSA district code (FK to `districts` dimension in `education/_dimensions/`). Float in 2014-2016 xls → cast to int → zero-pad. |
 | School Code / `Key` (right 4 digits) | fact_key | `school_code` | 4-digit zero-padded GOSA school code (FK to `schools` dimension). Bare int in 2017 Spring → zero-pad. NULL on state/district-level rows. |
@@ -475,9 +551,9 @@ The following classifies every bronze column encountered across all eras, with n
 | School Name | dimension_attribute | — | Goes in `schools` dimension. 2014-2015 values are truncated; take latest uppercase canonical form. NOT kept in fact table. |
 | RESA | dimension_attribute | — | Goes in `districts` dimension as `resa_name`. Upper case. NOT kept in fact table. |
 | (detail derived from filename) | fact_categorical | `detail` | `'state'` / `'district'` / `'school'` — distinguishes the three parallel detail-level fact rows. |
-| N / Number Tested | fact_metric | `num_tested` | Int64. Never suppressed. Universal across all eras. |
+| N / Number Tested | fact_metric | `num_tested` | Int64. Never suppressed through Full-Year 2024-2025; suppressed (`'--'`) on every 2025-2026 `Lit & Comp II` row (ETL note 22). Universal across all eras. |
 | Mean Scale Score | fact_metric | `mean_scale_score` | Float64 absolute score (typically 400-650). Suppressed cells → null. |
-| Standard Deviation | fact_metric | `scale_score_std_dev` | Float64. Era 8+ only; null for earlier years. |
+| Standard Deviation | fact_metric | `scale_score_std_dev` | Float64. Present on Spring 2015 System files, Winter 2021 files, and every file from Spring 2022 onward (see Corrections, 2026-06-12); null elsewhere. |
 | % Beginning Learner | fact_metric | `pct_beginning_learner` | Float64 0-100 scale. Suppressed → null. |
 | % Developing Learner | fact_metric | `pct_developing_learner` | 0-100. |
 | % Proficient Learner | fact_metric | `pct_proficient_learner` | 0-100. |
@@ -487,7 +563,7 @@ The following classifies every bronze column encountered across all eras, with n
 | % Below Grade Level (Lexile < 1050L / 1185L) | fact_metric | `pct_below_grade_level_lexile` | 0-100. Null outside Literature sheets. See ETL note 15 about threshold change; consider storing `reading_lexile_threshold ∈ {1050, 1185}` in metadata or as a separate dimension column. |
 | % Grade Level or Above (Lexile ≥ 1050L / 1185L) | fact_metric | `pct_grade_level_or_above_lexile` | 0-100. Null outside Literature sheets. |
 | Number Received SGP | fact_metric | `number_received_sgp` | Int64. Null for sheets/years without SGP (all of Eras 1-7; Algebra CC from Era 8; American Lit from Era 9). |
-| SGP Median | fact_metric | `sgp_median` | Int64 1-99. Null where no SGP reported. |
+| SGP Median | fact_metric | `sgp_median` | Float64 1-99 (half-point medians such as 61.5 occur from 2025). Null where no SGP reported. |
 | % SGP Low Growth | fact_metric | `pct_sgp_low_growth` | 0-100. Null where no SGP reported. |
 | % SGP Typical Growth | fact_metric | `pct_sgp_typical_growth` | 0-100. |
 | % SGP High Growth | fact_metric | `pct_sgp_high_growth` | 0-100. |
@@ -504,3 +580,4 @@ The following classifies every bronze column encountered across all eras, with n
   - **Spring-2024 and Full-Year-2023-2024 Algebra CC sheets are EMPTY templates** (previously undocumented). School/System sheets are header-only (3 raw rows: title, header, sub-header; zero data rows); State sheets have exactly one row whose `Content Area` is "Algebra: Concepts and Connections" with every metric cell blank. Consequence: gold year=2024 has no `algebra_concepts_and_connections` rows; the first populated Algebra CC data is Winter-2024 (gold year=2025, no SGP) and Spring/Full-Year 2025 (with SGP). GaDOE published combined Winter+Spring 2024 Algebra CC results elsewhere; ingesting them requires re-harvesting the bronze workbooks.
   - **The "blank row 2" in 2016 School workbooks does not exist.** Era 2 / ETL note 5 claim Winter 2016 School and Spring 2016 School workbooks have a blank row 2 before data. Raw reads show data starting immediately at row 2 in both (`Winter_2016_EOC_School.zip :: …/School - Biology.xls` row 2 = `6010103, APPLING COUNTY, …`; `Spring_2016_EOC-School_Level.zip :: Biology_School.xlsx` row 2 = `6010103, …`). Only `Winter_2016_EOC_State-All_Content_Areas.xls` has the blank row 2 (that part of the claim is correct). Harmless either way — the transform filters fully-null rows era-agnostically.
   - **Footnote inventory (§7) is incomplete.** Footnote/footer rows are not limited to Era 9 state sheets and Full Year 2020-2021 state sheets. A full-file scan finds 150 such rows: `^To achieve a reading status…` on Era 8/9 American Literature sheets at ALL detail levels; `*To achieve a reading status…` on Era 4-7 literature sheets at all detail levels; the four Full-Year 2020-2021 footers (`Note: …`, `For more information…`, `The EOG analysis…`, `https://…`) plus `*Only spring 8th grade Physical Science test takers…` on School and System files as well as State; and `Results for all students tested at this school/in this district are not available at this time.` placeholder rows in the Spring 2015 School/System zips (Coordinate Algebra, Analytic Geometry, 9th Grade Literature members). The transform filters on the full observed prefix set and ledgers the drops as `footnote_row`.
+- **2026-09-05 (data review)** — **American Literature is labelled 1185L in every year, not 1050L in 2018-2020.** The Era 4 row, ETL note 15, and the Summary bullet said American Lit used Lexile 1050L in 2018-2019 and moved to 1185L from 2021. Raw row-2 sub-headers (`header=None`, `dtype=str`) refute this: `Winter_2017_EOC-School_Level.xlsx :: School - American Literature` row 2 = `['% Below Grade Level\n(Lexile < 1185L)', '% Grade Level or Above\n(Lexile ≥ 1185L)']`; `Spring_2018_EOC-State_Level.xlsx :: State - American Literature` row 2 = `['% Below Grade Level\n(Lexile < 1185L)', '% Grade Level \nor Above\n(Lexile ≥ 1185L)']`; `Winter_2019_EOC-School_Level.xlsx` and `Spring_2019_EOC-School_Level.xlsx :: School - American Literature` carry the same `1185L` labels. Every 2018-2020 workbook carries BOTH label sets because the `1050L` labels belong to the `9th Grade Literature` sheets (e.g. `Spring_2019_EOC-School_Level.xlsx :: School - 9th Grade Literature` row 2: `'% Below Grade Level\n(Lexile < 1050L)'`). The threshold is per course, not per year: 9th Grade Literature 1050L (2018-2020, then discontinued); American Literature 1185L in every year it is reported. The three passages are corrected in place.

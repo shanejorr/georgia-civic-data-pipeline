@@ -1,0 +1,833 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.nonemployer_owners_by_nativity
+name: nonemployer_owners_by_nativity
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: Owners of nonemployer businesses - firms with no paid employees, such as sole proprietors,
+    gig workers, and independent contractors - in Georgia and each of its 159 counties, by whether the
+    owner was born in the United States and whether the owner is a U.S. citizen, from the U.S. Census
+    Bureau's Nonemployer Statistics by Demographics (NES-D), reference years 2022-2023. Each row carries
+    the number of owners the Census can identify, which excludes C-corporation owners ('total reporting'),
+    the U.S.-born / not-U.S.-born split, the citizen / not-a-citizen split, and the published shares not
+    U.S.-born (the headline metric) and not citizens. State rows are also broken out by 18 two-digit NAICS
+    industry sectors; county rows cover all sectors combined.
+  usage: Star-schema fact table at state and county grain. Join the counties dimension on county_fips
+    (NULL on state rows); district_code and tract_geoid are always NULL. Pin sector = 'all' for county-level
+    or cross-geography comparisons - county rows carry only 'all', and the 18 NAICS sectors exist on the
+    state rows only. Read directly with DuckDB over Parquet.
+  limitations: 'Counts are owners of BUSINESSES, not people or jobs: nonemployer firms have no paid employees
+    - sole proprietors, gig workers, independent contractors, and other self-employed owners, many of
+    them part-time or supplementing a wage job - and one person can own several such businesses. The two
+    questions OVERLAP and must never be added or combined: a naturalized owner is in num_owners_not_us_born
+    AND num_owners_citizen, and non-citizens are a subset of the not-U.S.-born, so pct_not_citizen is
+    at most pct_not_us_born. Small answer counts are not published: the Census omits the answer row, so
+    num_owners_not_us_born is NULL for 22 counties in 2022 and 15 in 2023, and num_owners_not_citizen
+    for 39 counties in 2022 and 35 in 2023, all with at most 1,800 owners reporting; never fill those
+    counts from the total minus the complement (the counts are rounded). The shares are still served for
+    those rows: each is 100 minus the published percent of the opposite answer, exact at the published
+    one-decimal precision because the two percents sum to exactly 100.0 wherever both are published. num_owners_reporting
+    is ''Total reporting'': the owners of nonemployer businesses other than C-corporations (about 2% of
+    nonemployers, whose owners the Census cannot identify), so it is not every nonemployer owner. Place
+    of birth and citizenship come from administrative records (primarily the Census Numident, with decennial
+    census and ACS responses as secondary sources) for at least 95% of those owners, and the Census imputes
+    the rest. Both questions share this total in every cell. Counts are rounded by the Census on a magnitude-banded
+    scale (observed: under 100 to the nearest 10, 100-999 to 50, 1,000-9,999 to 100, 10,000-99,999 to
+    500, 100,000 and over to 1,000), so answers, sectors, and counties sum to their totals only within
+    rounding; the shares are published by the Census from unrounded counts and are the canonical figures
+    - prefer them to dividing the rounded counts. year is the calendar reference year of the administrative
+    records (2022-2023), each an independent annual release; the statistics are tabulated from administrative
+    records, not a survey, so there are no margins of error. Industry sectors (sector values other than
+    ''all'') are published at STATE level only; county rows carry the all-sectors total (''all'') only.
+    Nonemployer Statistics exclude crop and animal production (NAICS 111-112), so farms are in neither
+    ''all'' nor naics_11. Geography is Georgia and its 159 counties; district_code and tract_geoid are
+    always NULL. For the foreign-born share of all residents rather than business owners, see the ACS
+    foreign_born_population topic.'
+tags:
+- census
+- u.s. census bureau, nonemployer statistics by demographics
+- nonemployer_owners_by_nativity
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/nonemployer_owners_by_nativity/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/nonemployer_owners_by_nativity/**/*.parquet
+  format: parquet
+schema:
+- name: nonemployer_owners_by_nativity
+  logicalType: object
+  physicalType: parquet
+  physicalName: nonemployer_owners_by_nativity
+  description: nonemployer_owners_by_nativity fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid, sector (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: nesd
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+    - sector
+  - property: key_metric
+    value: pct_not_us_born
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/nonemployer_owners_by_nativity/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2023), counties detail
+      query: SELECT * FROM nonemployer_owners_by_nativity WHERE year = 2023 LIMIT 100
+    - description: Filter by sector = all
+      query: SELECT * FROM nonemployer_owners_by_nativity WHERE sector = 'all' AND year = 2023 LIMIT 100
+  - property: non_additive
+    value:
+    - column: num_owners_not_us_born
+      reason: 'Place of birth and citizenship are two questions about the same owners: a naturalized owner
+        is both not U.S.-born and a citizen, and every non-citizen owner is also not U.S.-born, so these
+        counts overlap.'
+      with:
+      - num_owners_citizen
+      - num_owners_not_citizen
+    - column: num_owners_us_born
+      reason: Everyone born in the U.S. is a citizen, so every U.S.-born owner is also counted among the
+        citizen owners.
+      with:
+      - num_owners_citizen
+    - column: pct_not_us_born
+      reason: Non-citizen owners are a subset of the not-U.S.-born owners of the same total, so the two
+        shares overlap.
+      with:
+      - pct_not_citizen
+  - property: search_aliases
+    value:
+      en:
+      - self-employed
+      - sole proprietors
+      - small business owners
+      - immigrant business owners
+      - immigrant entrepreneurs
+      - entrepreneurs
+      - gig workers
+      - independent contractors
+      - freelancers
+      - immigrants
+      es:
+      - trabajadores independientes
+      - autónomos
+      - por cuenta propia
+      - dueños de negocios
+      - empresarios inmigrantes
+      - emprendedores
+      - negocios sin empleados
+      - propietarios inmigrantes
+      - inmigrantes
+      - inmigrante
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Reference year: the calendar year of the administrative records the statistics are tabulated
+      from (2023 = calendar 2023). Each year is an independent annual release.'
+    examples:
+    - 2023
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county rows; NULL on
+      state rows.
+    examples:
+    - '13135'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: NES-D publishes no school-district geography. Kept for the census domain''s
+      standard key shape.'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: NES-D publishes no census-tract geography. Kept for the census domain''s
+      standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: sector
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Industry sector of the owners'' nonemployer businesses (2022 NAICS sector; each business
+      is classified in one sector). ''all'' (NAICS 00) is the all-sectors total and the ONLY value on
+      county rows - the Census publishes the 18 sectors at STATE level only, so pin sector = ''all'' for
+      any county or cross-geography comparison. The other values are the NAICS 2022 sector code prefixed
+      naics_, with the range dash as an underscore: naics_11 = Agriculture, forestry, fishing and hunting;
+      naics_21 = Mining, quarrying, and oil and gas extraction; naics_22 = Utilities; naics_23 = Construction;
+      naics_31_33 = Manufacturing; naics_42 = Wholesale trade; naics_44_45 = Retail trade; naics_48_49
+      = Transportation and warehousing; naics_51 = Information; naics_52 = Finance and insurance; naics_53
+      = Real estate and rental and leasing; naics_54 = Professional, scientific, and technical services;
+      naics_56 = Administrative and support and waste management and remediation services; naics_61 =
+      Educational services; naics_62 = Health care and social assistance; naics_71 = Arts, entertainment,
+      and recreation; naics_72 = Accommodation and food services; naics_81 = Other services (except public
+      administration). Sectors 55 (management of companies) and 92 (public administration) are not published
+      for nonemployers, and crop and animal production (NAICS 111-112) is excluded from every value: naics_11
+      is forestry, fishing, hunting and agricultural support only, and ''all'' leaves out farms. The 18
+      sector rows sum to the ''all'' row only within rounding.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'naics_11'
+    - value: 'naics_21'
+    - value: 'naics_22'
+    - value: 'naics_23'
+    - value: 'naics_31_33'
+    - value: 'naics_42'
+    - value: 'naics_44_45'
+    - value: 'naics_48_49'
+    - value: 'naics_51'
+    - value: 'naics_52'
+    - value: 'naics_53'
+    - value: 'naics_54'
+    - value: 'naics_56'
+    - value: 'naics_61'
+    - value: 'naics_62'
+    - value: 'naics_71'
+    - value: 'naics_72'
+    - value: 'naics_81'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Sector
+    - property: short_description
+      value: Industry of the owners' businesses; 'all' is the all-sectors total and the only value for
+        counties.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2023
+        rows: 320
+      - value: 'naics_11'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_21'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_22'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_23'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_31_33'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_42'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_44_45'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_48_49'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_51'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_52'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_53'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_54'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_56'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_61'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_62'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_71'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_72'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'naics_81'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: num_owners_reporting
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: '''Total reporting'': the number of owners of nonemployer businesses other than C-corporations
+      (whose owners the Census cannot identify; about 2% of nonemployers), with place of birth and citizenship
+      from administrative records or imputed by the Census - the denominator of both shares. The two questions''
+      totals (O11 ''born in the U.S.'' and O12 ''U.S. citizen'') are identical in every cell (2022-2023;
+      asserted by the transform), so one column serves both. Counts owners of businesses, not distinct
+      people or jobs. Rounded by the Census on a magnitude-banded scale (see limitations), so it matches
+      sums of other counts only within rounding.'
+    examples:
+    - 154000
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Owners Reporting
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: both questions'' ''Total reporting'' rows are published for every geography
+        and sector.'
+    - property: metric_component
+      value: denominator
+  - name: num_owners_us_born
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Owners reporting who were born in the United States (question O11, answer 'Owner was
+      born in the U.S.'). Can equal num_owners_reporting in a small county whose not-U.S.-born count is
+      withheld. Rounded by the Census on a magnitude-banded scale (see limitations), so it matches sums
+      of other counts only within rounding.
+    examples:
+    - 72000
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Owners Born in the U.S.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Published for every geography and sector in 2022-2023; a NULL in a future release would mean
+        the Census withheld the 'Owner was born in the U.S.' row (disclosure review), not zero.
+  - name: num_owners_not_us_born
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Owners reporting who were NOT born in the United States (question O11, answer 'Owner
+      was not born in the U.S.') - the numerator of pct_not_us_born. Includes naturalized citizens, so
+      it overlaps num_owners_citizen and must never be added to num_owners_not_citizen. Rounded by the
+      Census on a magnitude-banded scale (see limitations), so it matches sums of other counts only within
+      rounding.
+    examples:
+    - 82000
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Owners Not Born in the U.S.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not published: the Census omits the ''Owner was not born in the U.S.'' row when its count
+        is small (22 counties in 2022 and 15 in 2023, each with at most 800 owners reporting). NOT zero,
+        and not derivable as num_owners_reporting minus the complement (the counts are rounded). pct_not_us_born
+        is still served on these rows: it is filled as 100 minus the published percent of the opposite
+        answer, exact at the published one-decimal precision.'
+    - property: metric_component
+      value: numerator
+  - name: pct_not_us_born
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Share of owners reporting who were NOT born in the United States, as published by the
+      Census (the one-decimal percent for the ''Owner was not born in the U.S.'' row, divided by 100).
+      The Census computes it from UNROUNDED counts, so it is the canonical figure and can differ slightly
+      from num_owners_not_us_born / num_owners_reporting (Gwinnett 2023: 0.533 published vs 82,000 / 154,000
+      = 0.532). Place of birth is assigned from administrative records (primarily the Census Numident),
+      so there is no margin of error. Never smaller than pct_not_citizen (naturalized owners are not U.S.-born
+      but are citizens); the two shares must never be added. Where the Census omits the ''not born in
+      the U.S.'' row, this share is 100 minus the published ''born in the U.S.'' percent divided by 100
+      - exact at the published precision, because the two percents sum to exactly 100.0 wherever both
+      are published.'
+    examples:
+    - 0.533
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Owners Not Born in the U.S.
+    - property: short_description
+      value: Share of nonemployer business owners who were born outside the U.S.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: Never NULL in 2022-2023. Where the Census omits the 'Owner was not born in the U.S.' row
+        (a small count; see num_owners_not_us_born), the share is filled as 100 minus the published 'born
+        in the U.S.' percent. A NULL would mean both answers were omitted.
+    - property: key_metric
+      value: true
+  - name: num_owners_citizen
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Owners reporting who are U.S. citizens (question O12, answer 'Owner is a citizen of the
+      U.S.'), whether by birth or naturalization - so it overlaps num_owners_not_us_born. Rounded by the
+      Census on a magnitude-banded scale (see limitations), so it matches sums of other counts only within
+      rounding.
+    examples:
+    - 99500
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Owners Who Are U.S. Citizens
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Published for every geography and sector in 2022-2023; a NULL in a future release would mean
+        the Census withheld the 'Owner is a citizen of the U.S.' row (disclosure review), not zero.
+  - name: num_owners_not_citizen
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Owners reporting who are NOT U.S. citizens (question O12, answer 'Owner is not a citizen
+      of the U.S.') - a subset of num_owners_not_us_born, never to be added to it. Citizenship comes from
+      administrative records and does not distinguish legal status. Rounded by the Census on a magnitude-banded
+      scale (see limitations), so it matches sums of other counts only within rounding.
+    examples:
+    - 54500
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Owners Who Are Not U.S. Citizens
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not published: the Census omits the ''Owner is not a citizen of the U.S.'' row when its
+        count is small (39 counties in 2022 and 35 in 2023, each with at most 1,800 owners reporting).
+        NOT zero, and not derivable as num_owners_reporting minus the complement (the counts are rounded).
+        pct_not_citizen is still served on these rows: it is filled as 100 minus the published percent
+        of the opposite answer, exact at the published one-decimal precision.'
+  - name: pct_not_citizen
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Share of owners reporting who are NOT U.S. citizens, as published by the Census (one-decimal
+      percent divided by 100, computed from unrounded counts). Same-family companion of pct_not_us_born
+      over the same total: never larger than it, and never to be added to it. Where the Census omits the
+      ''not a citizen'' row, this share is 100 minus the published ''citizen'' percent divided by 100.'
+    examples:
+    - 0.353
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Owners Not U.S. Citizens
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: Never NULL in 2022-2023. Where the Census omits the 'Owner is not a citizen of the U.S.'
+        row (a small count; see num_owners_not_citizen), the share is filled as 100 minus the published
+        'citizen' percent. A NULL would mean both answers were omitted.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: sector_in_allowed_values
+    description: sector is one of the 19 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE sector IS NOT NULL AND sector NOT IN ('all', 'naics_11',
+      'naics_21', 'naics_22', 'naics_23', 'naics_31_33', 'naics_42', 'naics_44_45', 'naics_48_49', 'naics_51',
+      'naics_52', 'naics_53', 'naics_54', 'naics_56', 'naics_61', 'naics_62', 'naics_71', 'naics_72',
+      'naics_81')
+    mustBe: 0
+  - type: sql
+    name: num_owners_reporting_non_negative
+    description: num_owners_reporting is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_owners_reporting IS NOT NULL AND num_owners_reporting
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_owners_us_born_non_negative
+    description: num_owners_us_born is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_owners_us_born IS NOT NULL AND num_owners_us_born <
+      0
+    mustBe: 0
+  - type: sql
+    name: num_owners_not_us_born_non_negative
+    description: num_owners_not_us_born is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_owners_not_us_born IS NOT NULL AND num_owners_not_us_born
+      < 0
+    mustBe: 0
+  - type: sql
+    name: pct_not_us_born_within_unit_interval
+    description: pct_not_us_born is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_not_us_born IS NOT NULL AND (pct_not_us_born < 0 OR
+      pct_not_us_born > 1)
+    mustBe: 0
+  - type: sql
+    name: num_owners_citizen_non_negative
+    description: num_owners_citizen is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_owners_citizen IS NOT NULL AND num_owners_citizen <
+      0
+    mustBe: 0
+  - type: sql
+    name: num_owners_not_citizen_non_negative
+    description: num_owners_not_citizen is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_owners_not_citizen IS NOT NULL AND num_owners_not_citizen
+      < 0
+    mustBe: 0
+  - type: sql
+    name: pct_not_citizen_within_unit_interval
+    description: pct_not_citizen is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_not_citizen IS NOT NULL AND (pct_not_citizen < 0 OR
+      pct_not_citizen > 1)
+    mustBe: 0
+  - type: sql
+    name: sector_is_all_on_county_rows
+    description: 'Structural fact: NES-D publishes the 18 NAICS sectors at STATE level only; county rows
+      carry the all-sectors total, so every county row (county_fips IS NOT NULL) has sector = ''all''.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND sector <> 'all'
+    mustBe: 0
+  - type: sql
+    name: one_state_row_per_sector_and_159_county_rows_per_year
+    description: 'Shape the sum checks assume: every reference year carries exactly 19 state rows (county_fips
+      IS NULL), one per sector value (''all'' + 18 NAICS sectors), and exactly 159 county rows, so a missing
+      or duplicated geography or sector fails instead of silently thinning a sum.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year,    COUNT(CASE WHEN county_fips IS NULL THEN 1 END) AS
+      n_state,    COUNT(DISTINCT CASE WHEN county_fips IS NULL THEN sector END)      AS n_state_sectors,    COUNT(CASE
+      WHEN county_fips IS NOT NULL THEN 1 END) AS n_county  FROM {object} GROUP BY year) WHERE n_state
+      <> 19 OR n_state_sectors <> 19   OR n_county <> 159
+    mustBe: 0
+  - type: sql
+    name: num_owners_reporting_never_null
+    description: 'Structural fact: both questions'' ''Total reporting'' rows are published for every geography
+      and sector (the transform hard-fails otherwise, and asserts the two totals are equal), so the denominator
+      is never NULL.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_owners_reporting IS NULL
+    mustBe: 0
+  - type: sql
+    name: share_null_only_where_count_null
+    description: 'An omitted answer row leaves its count NULL, and its share is filled from the published
+      complement (100 minus the opposite answer''s percent), so a share can be NULL only where its count
+      is NULL too: pct_not_us_born NULL implies num_owners_not_us_born NULL, and likewise pct_not_citizen
+      and num_owners_not_citizen.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (pct_not_us_born IS NULL AND num_owners_not_us_born IS
+      NOT NULL)    OR (pct_not_citizen IS NULL AND num_owners_not_citizen IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: shares_present_for_every_cell
+    description: 'Both shares are published or filled from the complement in every geography and sector:
+      the complement answer (born in the U.S., citizen) is never omitted in 2022-2023. A NULL share means
+      the Census omitted both answers of a question, which a new release must be inspected for.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE pct_not_us_born IS NULL OR pct_not_citizen IS NULL
+    mustBe: 0
+  - type: sql
+    name: nativity_answers_sum_to_total_within_rounding
+    description: 'Partition within rounding: num_owners_us_born + num_owners_not_us_born equals num_owners_reporting
+      to within the sum of the three values'' half rounding bands (the Census rounds each count on a magnitude-banded
+      scale: < 100 to 10, 100-999 to 50, 1,000-9,999 to 100, 10,000-99,999 to 500, 100,000+ to 1,000).
+      Not an exact check: the answers sum to the total only within rounding. Skipped where an answer is
+      withheld.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_owners_us_born IS NOT NULL AND num_owners_not_us_born
+      IS NOT NULL AND num_owners_reporting IS NOT NULL AND ABS(num_owners_us_born + num_owners_not_us_born
+      - num_owners_reporting) > (CASE WHEN num_owners_us_born IS NULL THEN NULL WHEN num_owners_us_born
+      < 100 THEN 5 WHEN num_owners_us_born < 1000 THEN 25 WHEN num_owners_us_born < 10000 THEN 50 WHEN
+      num_owners_us_born < 100000 THEN 250 ELSE 500 END) + (CASE WHEN num_owners_not_us_born IS NULL THEN
+      NULL WHEN num_owners_not_us_born < 100 THEN 5 WHEN num_owners_not_us_born < 1000 THEN 25 WHEN num_owners_not_us_born
+      < 10000 THEN 50 WHEN num_owners_not_us_born < 100000 THEN 250 ELSE 500 END) + (CASE WHEN num_owners_reporting
+      IS NULL THEN NULL WHEN num_owners_reporting < 100 THEN 5 WHEN num_owners_reporting < 1000 THEN 25
+      WHEN num_owners_reporting < 10000 THEN 50 WHEN num_owners_reporting < 100000 THEN 250 ELSE 500 END)
+    mustBe: 0
+  - type: sql
+    name: citizenship_answers_sum_to_total_within_rounding
+    description: 'Partition within rounding: num_owners_citizen + num_owners_not_citizen equals num_owners_reporting
+      (the O12 total, asserted equal to the O11 total at transform time) to within the sum of the three
+      values'' half rounding bands. Skipped where an answer is withheld.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_owners_citizen IS NOT NULL AND num_owners_not_citizen
+      IS NOT NULL AND num_owners_reporting IS NOT NULL AND ABS(num_owners_citizen + num_owners_not_citizen
+      - num_owners_reporting) > (CASE WHEN num_owners_citizen IS NULL THEN NULL WHEN num_owners_citizen
+      < 100 THEN 5 WHEN num_owners_citizen < 1000 THEN 25 WHEN num_owners_citizen < 10000 THEN 50 WHEN
+      num_owners_citizen < 100000 THEN 250 ELSE 500 END) + (CASE WHEN num_owners_not_citizen IS NULL THEN
+      NULL WHEN num_owners_not_citizen < 100 THEN 5 WHEN num_owners_not_citizen < 1000 THEN 25 WHEN num_owners_not_citizen
+      < 10000 THEN 50 WHEN num_owners_not_citizen < 100000 THEN 250 ELSE 500 END) + (CASE WHEN num_owners_reporting
+      IS NULL THEN NULL WHEN num_owners_reporting < 100 THEN 5 WHEN num_owners_reporting < 1000 THEN 25
+      WHEN num_owners_reporting < 10000 THEN 50 WHEN num_owners_reporting < 100000 THEN 250 ELSE 500 END)
+    mustBe: 0
+  - type: sql
+    name: shares_reconcile_with_counts_within_rounding
+    description: 'Component reconciliation: each published share times num_owners_reporting reproduces
+      its count (pct_not_us_born -> num_owners_not_us_born, pct_not_citizen -> num_owners_not_citizen)
+      to within the rounding of the two counts and of the one-decimal percent - the Census computes the
+      share from unrounded counts. Guards the pairing of each share with its own answer row (a complement
+      or other-question share fails).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE (pct_not_us_born IS NOT NULL AND num_owners_not_us_born
+      IS NOT NULL AND num_owners_reporting IS NOT NULL AND ABS(pct_not_us_born * num_owners_reporting
+      - num_owners_not_us_born) > (CASE WHEN num_owners_not_us_born IS NULL THEN NULL WHEN num_owners_not_us_born
+      < 100 THEN 5 WHEN num_owners_not_us_born < 1000 THEN 25 WHEN num_owners_not_us_born < 10000 THEN
+      50 WHEN num_owners_not_us_born < 100000 THEN 250 ELSE 500 END) + (pct_not_us_born + 0.0015) * (CASE
+      WHEN num_owners_reporting IS NULL THEN NULL WHEN num_owners_reporting < 100 THEN 5 WHEN num_owners_reporting
+      < 1000 THEN 25 WHEN num_owners_reporting < 10000 THEN 50 WHEN num_owners_reporting < 100000 THEN
+      250 ELSE 500 END) + 0.0005 * num_owners_reporting) OR (pct_not_citizen IS NOT NULL AND num_owners_not_citizen
+      IS NOT NULL AND num_owners_reporting IS NOT NULL AND ABS(pct_not_citizen * num_owners_reporting
+      - num_owners_not_citizen) > (CASE WHEN num_owners_not_citizen IS NULL THEN NULL WHEN num_owners_not_citizen
+      < 100 THEN 5 WHEN num_owners_not_citizen < 1000 THEN 25 WHEN num_owners_not_citizen < 10000 THEN
+      50 WHEN num_owners_not_citizen < 100000 THEN 250 ELSE 500 END) + (pct_not_citizen + 0.0015) * (CASE
+      WHEN num_owners_reporting IS NULL THEN NULL WHEN num_owners_reporting < 100 THEN 5 WHEN num_owners_reporting
+      < 1000 THEN 25 WHEN num_owners_reporting < 10000 THEN 50 WHEN num_owners_reporting < 100000 THEN
+      250 ELSE 500 END) + 0.0005 * num_owners_reporting)
+    mustBe: 0
+  - type: sql
+    name: not_citizen_share_at_most_not_us_born_share
+    description: 'Subset bound across the two overlapping questions: people born in the U.S. are citizens
+      by birth, so non-citizen owners are a subset of the not-U.S.-born owners of the same total, and
+      pct_not_citizen never exceeds pct_not_us_born (both are rounded the same way from the same total,
+      so the bound survives rounding). The two shares must never be added.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_not_citizen IS NOT NULL AND pct_not_us_born IS NOT
+      NULL   AND pct_not_citizen > pct_not_us_born + 0.000001
+    mustBe: 0
+  - type: sql
+    name: state_sector_rows_sum_to_all_sector_row_within_rounding
+    description: 'Component reconciliation within rounding, per reference year and count column: the 18
+      NAICS sector state rows sum to the state ''all'' row to within the sum of the 19 values'' half rounding
+      bands (observed discrepancies are a few hundred owners). Pivot-style single scan; a column is skipped
+      for a year when a sector value is withheld.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, 'num_owners_reporting' AS col, MAX(CASE WHEN sector = 'all'
+      THEN num_owners_reporting END) AS total_value, SUM(CASE WHEN sector <> 'all' THEN num_owners_reporting
+      END) AS part_sum, COUNT(CASE WHEN sector <> 'all' AND num_owners_reporting IS NULL THEN 1 END) AS
+      null_parts, SUM((CASE WHEN num_owners_reporting IS NULL THEN NULL WHEN num_owners_reporting < 100
+      THEN 5 WHEN num_owners_reporting < 1000 THEN 25 WHEN num_owners_reporting < 10000 THEN 50 WHEN num_owners_reporting
+      < 100000 THEN 250 ELSE 500 END)) AS tolerance FROM {object} WHERE county_fips IS NULL GROUP BY year
+      UNION ALL SELECT year, 'num_owners_us_born' AS col, MAX(CASE WHEN sector = 'all' THEN num_owners_us_born
+      END) AS total_value, SUM(CASE WHEN sector <> 'all' THEN num_owners_us_born END) AS part_sum, COUNT(CASE
+      WHEN sector <> 'all' AND num_owners_us_born IS NULL THEN 1 END) AS null_parts, SUM((CASE WHEN num_owners_us_born
+      IS NULL THEN NULL WHEN num_owners_us_born < 100 THEN 5 WHEN num_owners_us_born < 1000 THEN 25 WHEN
+      num_owners_us_born < 10000 THEN 50 WHEN num_owners_us_born < 100000 THEN 250 ELSE 500 END)) AS tolerance
+      FROM {object} WHERE county_fips IS NULL GROUP BY year UNION ALL SELECT year, 'num_owners_not_us_born'
+      AS col, MAX(CASE WHEN sector = 'all' THEN num_owners_not_us_born END) AS total_value, SUM(CASE WHEN
+      sector <> 'all' THEN num_owners_not_us_born END) AS part_sum, COUNT(CASE WHEN sector <> 'all' AND
+      num_owners_not_us_born IS NULL THEN 1 END) AS null_parts, SUM((CASE WHEN num_owners_not_us_born
+      IS NULL THEN NULL WHEN num_owners_not_us_born < 100 THEN 5 WHEN num_owners_not_us_born < 1000 THEN
+      25 WHEN num_owners_not_us_born < 10000 THEN 50 WHEN num_owners_not_us_born < 100000 THEN 250 ELSE
+      500 END)) AS tolerance FROM {object} WHERE county_fips IS NULL GROUP BY year UNION ALL SELECT year,
+      'num_owners_citizen' AS col, MAX(CASE WHEN sector = 'all' THEN num_owners_citizen END) AS total_value,
+      SUM(CASE WHEN sector <> 'all' THEN num_owners_citizen END) AS part_sum, COUNT(CASE WHEN sector <>
+      'all' AND num_owners_citizen IS NULL THEN 1 END) AS null_parts, SUM((CASE WHEN num_owners_citizen
+      IS NULL THEN NULL WHEN num_owners_citizen < 100 THEN 5 WHEN num_owners_citizen < 1000 THEN 25 WHEN
+      num_owners_citizen < 10000 THEN 50 WHEN num_owners_citizen < 100000 THEN 250 ELSE 500 END)) AS tolerance
+      FROM {object} WHERE county_fips IS NULL GROUP BY year UNION ALL SELECT year, 'num_owners_not_citizen'
+      AS col, MAX(CASE WHEN sector = 'all' THEN num_owners_not_citizen END) AS total_value, SUM(CASE WHEN
+      sector <> 'all' THEN num_owners_not_citizen END) AS part_sum, COUNT(CASE WHEN sector <> 'all' AND
+      num_owners_not_citizen IS NULL THEN 1 END) AS null_parts, SUM((CASE WHEN num_owners_not_citizen
+      IS NULL THEN NULL WHEN num_owners_not_citizen < 100 THEN 5 WHEN num_owners_not_citizen < 1000 THEN
+      25 WHEN num_owners_not_citizen < 10000 THEN 50 WHEN num_owners_not_citizen < 100000 THEN 250 ELSE
+      500 END)) AS tolerance FROM {object} WHERE county_fips IS NULL GROUP BY year) WHERE total_value
+      IS NOT NULL AND part_sum IS NOT NULL AND null_parts = 0 AND ABS(part_sum - total_value) > tolerance
+    mustBe: 0
+  - type: sql
+    name: county_rows_sum_to_state_row_within_rounding
+    description: 'Geographic reconciliation within rounding, per reference year and count column: the
+      159 county rows sum to the state all-sector row to within the sum of every involved value''s half
+      rounding band. A column is skipped for a year when any county value is withheld (in 2022-2023 that
+      skips num_owners_not_us_born and num_owners_not_citizen).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, 'num_owners_reporting' AS col, MAX(CASE WHEN county_fips
+      IS NULL THEN num_owners_reporting END) AS total_value, SUM(CASE WHEN county_fips IS NOT NULL THEN
+      num_owners_reporting END) AS part_sum, COUNT(CASE WHEN county_fips IS NOT NULL AND num_owners_reporting
+      IS NULL THEN 1 END) AS null_parts, SUM((CASE WHEN num_owners_reporting IS NULL THEN NULL WHEN num_owners_reporting
+      < 100 THEN 5 WHEN num_owners_reporting < 1000 THEN 25 WHEN num_owners_reporting < 10000 THEN 50
+      WHEN num_owners_reporting < 100000 THEN 250 ELSE 500 END)) AS tolerance FROM {object} WHERE sector
+      = 'all' GROUP BY year UNION ALL SELECT year, 'num_owners_us_born' AS col, MAX(CASE WHEN county_fips
+      IS NULL THEN num_owners_us_born END) AS total_value, SUM(CASE WHEN county_fips IS NOT NULL THEN
+      num_owners_us_born END) AS part_sum, COUNT(CASE WHEN county_fips IS NOT NULL AND num_owners_us_born
+      IS NULL THEN 1 END) AS null_parts, SUM((CASE WHEN num_owners_us_born IS NULL THEN NULL WHEN num_owners_us_born
+      < 100 THEN 5 WHEN num_owners_us_born < 1000 THEN 25 WHEN num_owners_us_born < 10000 THEN 50 WHEN
+      num_owners_us_born < 100000 THEN 250 ELSE 500 END)) AS tolerance FROM {object} WHERE sector = 'all'
+      GROUP BY year UNION ALL SELECT year, 'num_owners_not_us_born' AS col, MAX(CASE WHEN county_fips
+      IS NULL THEN num_owners_not_us_born END) AS total_value, SUM(CASE WHEN county_fips IS NOT NULL THEN
+      num_owners_not_us_born END) AS part_sum, COUNT(CASE WHEN county_fips IS NOT NULL AND num_owners_not_us_born
+      IS NULL THEN 1 END) AS null_parts, SUM((CASE WHEN num_owners_not_us_born IS NULL THEN NULL WHEN
+      num_owners_not_us_born < 100 THEN 5 WHEN num_owners_not_us_born < 1000 THEN 25 WHEN num_owners_not_us_born
+      < 10000 THEN 50 WHEN num_owners_not_us_born < 100000 THEN 250 ELSE 500 END)) AS tolerance FROM {object}
+      WHERE sector = 'all' GROUP BY year UNION ALL SELECT year, 'num_owners_citizen' AS col, MAX(CASE
+      WHEN county_fips IS NULL THEN num_owners_citizen END) AS total_value, SUM(CASE WHEN county_fips
+      IS NOT NULL THEN num_owners_citizen END) AS part_sum, COUNT(CASE WHEN county_fips IS NOT NULL AND
+      num_owners_citizen IS NULL THEN 1 END) AS null_parts, SUM((CASE WHEN num_owners_citizen IS NULL
+      THEN NULL WHEN num_owners_citizen < 100 THEN 5 WHEN num_owners_citizen < 1000 THEN 25 WHEN num_owners_citizen
+      < 10000 THEN 50 WHEN num_owners_citizen < 100000 THEN 250 ELSE 500 END)) AS tolerance FROM {object}
+      WHERE sector = 'all' GROUP BY year UNION ALL SELECT year, 'num_owners_not_citizen' AS col, MAX(CASE
+      WHEN county_fips IS NULL THEN num_owners_not_citizen END) AS total_value, SUM(CASE WHEN county_fips
+      IS NOT NULL THEN num_owners_not_citizen END) AS part_sum, COUNT(CASE WHEN county_fips IS NOT NULL
+      AND num_owners_not_citizen IS NULL THEN 1 END) AS null_parts, SUM((CASE WHEN num_owners_not_citizen
+      IS NULL THEN NULL WHEN num_owners_not_citizen < 100 THEN 5 WHEN num_owners_not_citizen < 1000 THEN
+      25 WHEN num_owners_not_citizen < 10000 THEN 50 WHEN num_owners_not_citizen < 100000 THEN 250 ELSE
+      500 END)) AS tolerance FROM {object} WHERE sector = 'all' GROUP BY year) WHERE total_value IS NOT
+      NULL AND part_sum IS NOT NULL AND null_parts = 0 AND ABS(part_sum - total_value) > tolerance
+    mustBe: 0
+  - type: sql
+    name: district_code_always_null
+    description: 'Structural fact: NES-D publishes no school-district geography, so district_code is NULL
+      on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE district_code IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: NES-D publishes no census-tract geography, so tract_geoid is NULL on
+      every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Nonemployer Business Owners by Nativity (Census NES-D)
+- property: summary
+  value: 'Georgia''s self-employed business owners (no paid employees): share born outside the U.S. and
+    share not citizens, by county.'
+- property: source
+  value: 'U.S. Census Bureau, Nonemployer Statistics by Demographics (NES-D): Owner Characteristics of
+    Nonemployer Firms (absnesdo), questions O11 (born in the U.S.) and O12 (U.S. citizen)'
+- property: source_url
+  value: https://www.census.gov/data/developers/data-sets/nesd.html
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2022-2023
+- property: schema_hash
+  value: 4adcdda5848f6f78ac72d46aba2b4e60ae89ef1f6e6012d053bea77b48f18c52
+- property: available_years
+  value:
+  - 2022
+  - 2023
+- property: year_gaps
+  value: []

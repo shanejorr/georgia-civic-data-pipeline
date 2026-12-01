@@ -1,120 +1,122 @@
-# Data Review: georgia_alternate_assessment_gaa
+# Data Review: georgia_alternate_assessment
 
 ## Verdict
 
-**Status**: PASS
-**Must-fix count**: 0
+**Status**: NEEDS FIXES
+**Must-fix count**: 1
 
-Summary: Current bronze, manifest, contract, validation report, and gold parquet reconcile; no must-fix bronze-to-gold accuracy defects found.
+Summary: The 2025 refresh preserves all 63,173 source rows and matches the published fields, but the transform treats systematic Active Duty suppression placeholders as real zero achievement shares in 2022-2025 and real zero band counts in 2022-2023.
 
 ## Summary
 
-- Review date: 2026-06-12
-- Review mode: Contract-and-manifest-first
-- Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH — `scripts/check_bronze_freshness.py education gosa georgia_alternate_assessment_gaa` passed; transform mtime `2026-06-12T03:37:55Z`, manifest `generated_at` `2026-06-12T03:38:12Z`, validation timestamp `2026-06-12T03:38:12Z`, and validation passed.
+- Review date: 2026-10-24 (America/New_York)
+- Review mode: Contract-and-manifest-first; exhaustive 2025 row and metric reconciliation, with checks of the earlier schema eras.
+- Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review.
+- Artifact freshness: FRESH — all 17 bronze checksums match the bronze inventory; all files appear in the manifest. The validation timestamp (2026-10-25 02:53:49 UTC) follows manifest generation (02:50:29 UTC), and validation passed.
 
 ## Files Reviewed
 
-- Transform: `src/etl/education/gosa/georgia_alternate_assessment_gaa/transform.py`
-- Contract: `contracts/education/georgia_alternate_assessment_gaa.odcs.yaml`
-- Bronze files: 16 files, `georgia_alternate_assessment_gaa_2004.csv` through `georgia_alternate_assessment_gaa_2024.csv` for years 2004-2007, 2011-2019, and 2022-2024
-- Gold files: 48 parquet files, three detail files (`schools.parquet`, `districts.parquet`, `states.parquet`) for each of 16 years
-- Manifest: `data/gold/education/georgia_alternate_assessment_gaa/_transform_manifest.json`
-- Validation report: `data/gold/education/georgia_alternate_assessment_gaa/_validation.json`
-- Supporting docs: `docs/contract-creation.md`, `docs/codex-review-contract.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `.claude/skills/bronze-data-structure/SKILL.md`, `.claude/skills/transform-topic/SKILL.md`, `.claude/skills/data-review-claude/SKILL.md`, `.claude/skills/fix-from-reviews/SKILL.md`, `.claude/skills/full-pipeline/SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `src/etl/education/CLAUDE.md`, and relevant shared utilities in `src/utils/`
+- Transform: `src/etl/education/gosa/georgia_alternate_assessment/transform.py`
+- Contract: `contracts/education/georgia_alternate_assessment.odcs.yaml`
+- Bronze: all 17 files inventoried and checksum-verified; actual contents inspected for 2004, 2005, 2006, 2007, 2011, 2019, 2022, 2024, and 2025, with year, key, and category checks across all 13 achievement-era CSVs. The 2025 source is `data/bronze/education/gosa/georgia_alternate_assessment/georgia_alternate_assessment_gaa_2025.csv` (SHA-256 `fc8cd2863bb0ae3fe4c3b1ee15240ebc62d81280438c252e1ff472470e49036b`).
+- Gold: all 39 year/detail Parquet files under `data/gold/education/georgia_alternate_assessment/`; every 2025 row and metric inspected.
+- Manifest: `data/gold/education/georgia_alternate_assessment/_transform_manifest.json`
+- Validation report: `data/gold/education/georgia_alternate_assessment/_validation.json`
+- Supporting docs: `data/bronze/education/gosa/georgia_alternate_assessment/bronze-data-structure.md`, `docs/codex-review-contract.md`, `docs/contract-creation.md`, the data-cleaning standards, and the education ETL conventions. No earlier review report was used.
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS — all 17 parquet columns match contract `schema[0].properties[]` in order.
-- Column roles and grain: PASS — grain is `year`, `district_code`, `school_code`, `demographic`, `subject`; validator reports one row per grain tuple.
-- Metric units and derived quality checks: PASS — count metrics carry `unit: count`, percentage metrics carry `unit: proportion`, and the object declares 29 SQL quality checks including non-negativity, unit interval, row-shape, and formula checks.
-- Categorical enums: PASS — `demographic` enum has the 22 gold demographic values and `subject` enum has the four subject values observed in gold.
-- Detail levels and layout metadata: PASS — detail levels are `schools`, `districts`, `states`; path template is `education/georgia_alternate_assessment_gaa/year={year}/{detail}.parquet`.
-- Foreign-key descriptors: PASS — contract declares FKs for `district_code`, composite `school_code` via `(district_code, school_code)`, and `demographic`.
-- Schema hash/version consistency: PASS — contract version is `1.0.0`; schema hash custom property is `7de73c05cdcc8a440c9ace026d54dec538a2c962e211f9425a616a7bc3205c9e`.
+- Schema/parquet column match: PASS — the 16 property names and order match every gold file; the 2025 types are Int32 year, string keys/categories, Int64 counts, and Float64 shares.
+- Column roles and grain: PASS — year, three dimension FKs, subject, and 11 metrics correspond to the natural grain `(year, district_code, school_code, demographic, subject)`; state/district geography is nulled correctly.
+- Metric units and derived quality checks: PASS for declared ranges — five counts have `unit: count`, six shares have `unit: proportion`, and the contract has the derived SQL ranges. The source-zero interpretation defect below is outside these checks.
+- Categorical enums: PASS — 22 demographic and four subject values agree with the manifest and gold; no unmapped values.
+- Detail levels and layout metadata: PASS — schools, districts, and states files exist for each gold year; `year={year}/{detail}.parquet`, year range `2011-2025`, and latest-year example queries agree.
+- Foreign-key descriptors: PASS — district, composite `(district_code, school_code)` school, and demographic descriptors point to the correct dimensions.
+- Schema hash/version consistency: PASS — contract hash `7bce7bd791672ea827cf6fad9e8ffe67b6fe9265854e2d16fc16823bcadbd619`, version `2.0.0`, and authored column declaration are coherent with the current files.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS — validation timestamp is not older than the manifest and `passed` is `true`.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — validation summary is 20 pass, 0 fail, 1 warning; schema, grain, 29 contract SQL checks, FKs, canonical vocabulary, and geography nulling passed.
-- Validator warnings explained: PASS — null-rate spikes are expected from documented regime changes: 2004-2007 participation-only rows have null achievement metrics; 2011+ lacks `enrollment_ayp_grades`; 2011-2018 lacks distinguished tier; 2024 suppresses most count fields while retaining percentages.
-- §15b quality-check coverage (cross-column invariants authored): PASS — authored checks cover participation-era row shape, achievement-era row shape, absent 3-tier distinguished metrics, count-vs-tested invariants, 2011-2019 partition sums, 2022+ upper-bound sums, cumulative formulas, and 2024 suppressed-count percentage behavior.
+- `_validation.json` fresh + passing: PASS — `passed: true`; 23 pass, zero fail, one warning.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — all five pass, including composite school FK conformance.
+- Validator warnings explained: PASS — 2024-2025 count null-rate spikes match source `TFS` counts: 53,356 of 63,173 2025 `NUM_TESTED_CNT` cells, for example.
+- §15b quality-check coverage (cross-column invariants authored): FAIL — 28 SQL quality rules cover count/share ratios where counts are visible, partition bounds, era structure, and cumulatives, but `pcts_published_when_counts_suppressed_2024_on` incorrectly requires non-null beginning/developing/proficient shares on **every** 2024+ row. It fails to recognize the Active Duty pseudo-zero pattern and would prevent the needed nulling fix unless scoped to real published shares. No authored check guards against the 2022-2023 positive-tested/four-zero-band pattern.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS — manifest lists all 16 current bronze data files; bronze freshness check confirms checksums match and no unanalyzed files exist.
-- Categorical and recode coverage: PASS — `demographic` and `subject` each have `unmapped_count: 0`; manifest values match bronze distinct values and gold distinct values.
-- Row-count reconciliation: PASS — manifest reports 248,479 bronze rows, 248,341 gold rows, and 138 explicitly filtered 2004 rows: 1 null trailing row, 136 exact duplicates, and 1 all-null placeholder twin.
-- Metric stats sanity: PASS — percentage metrics are on 0-1 scale; count metrics are non-negative; expected null profiles match documented source eras.
+- Files processed coverage: PASS — the manifest lists all 17 current bronze files, including 2025 as Era 6. No current file is unaccounted for; no read-loss event requires acknowledgment.
+- Categorical and recode coverage: PASS — the two manifest categories have `unmapped_count: 0`; actual 2025 labels are exactly the 22 demographic and four subject values recorded. Both Era 6 constants are `GAA` and `ALL GRADES` on every 2025 row, so excluding them loses no row-level fact.
+- Row-count reconciliation: PASS — `311,652` bronze = `9,186` explicitly excluded participation-era rows + `302,466` gold. The 2025 source, manifest, and Parquet each have `63,173` rows: 86 state, 9,175 district, 53,912 school. The 2024 comparison is `63,689`: 86, 9,212, and 54,391.
+- Metric stats sanity: FAIL on meaning, PASS on arithmetic — all 11 manifest 2025 metric null/non-null counts match final gold; all 2025 bronze metric values and derived cumulative shares match gold exactly. Active Duty zero shares in 2022-2025 and zero band counts in 2022-2023 are accurately counted but semantically invalid as real measurements (Fix 1).
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS — all current bronze files are processed. Expected gaps are 2008-2010 and 2020-2021, documented as source/COVID gaps.
-- Filter accounting: PASS — the only filters are 2004-specific repairs: one fully null trailing row, 136 duplicate copies, and one all-null placeholder twin for `647:3058`.
-- Join accounting: N/A — transform does not join external lookup tables; FK resolution is validated post-export against dimensions.
-- Deduplication accounting: PASS — collision guard runs before dedup; actual duplicate grain count in gold is 0.
-- Aggregation/unpivot accounting: PASS — no row-collapsing aggregation or wide unpivot is performed; row shape is one output row per source row except documented 2004 repairs.
+- Bronze file/year disposition: PASS — 2004-2007 participation-only files (2,358 + 2,239 + 2,266 + 2,323 rows) are explicitly excluded as a different measure family. Every row of the 13 achievement-era files is represented once in gold. No source files exist for 2008-2010 or 2020-2021.
+- Filter accounting: PASS — the only filter is the documented pre-2011 exclusion, totaling 9,186 rows. No achievement-era row is filtered.
+- Join accounting: N/A in the transform — it performs no merge or lookup. Separately, the 2025 gold has zero unmatched district, composite school, or demographic FK keys; all three dimension key sets are unique.
+- Deduplication accounting: PASS — every 2011-2025 source has zero duplicate raw natural keys, and gold has zero duplicate natural keys. The safety-net deduplication therefore removes zero achievement rows; there is no surviving-row choice to adjudicate.
+- Aggregation/unpivot accounting: N/A — achievement-era files are already tidy and remain one source row to one gold row. The `_or_above` columns are per-row formulas, with null propagation; no bronze rows are collapsed.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS — bronze, manifest, validation, contract, and gold agree.
-- Contract freshness: PASS — contract was emitted from the transform run and gold schema; no `_metadata.json` dependency.
-- Year coverage: PASS — gold years are exactly 2004, 2005, 2006, 2007, 2011-2019, and 2022-2024.
-- Row preservation: PASS — all non-filtered source rows are represented in gold with expected 1:1 row counts per year.
-- Column coverage: PASS — gold columns trace to bronze columns, filename year, documented constants (`demographic='all'` for 2004-2007), or derived cumulative formulas.
-- Recode accuracy: PASS — subject recodes and demographic aliases match actual bronze values.
-- Asian-family demographic recodes (§5b): PASS — bronze publishes separate `Asian` and `Native Hawaiian or Other Pacific Islander` rows in later files; gold emits split `asian` and `pacific_islander`, with no `asian_pacific_islander`.
-- Demographic mutual exclusivity (§5a — no rollup row alongside split source rows in the same category): PASS — no group contains `asian_pacific_islander` alongside `asian` or `pacific_islander`; source-published non-additive military keys are documented.
-- Demographic collision aggregation before dedup (§5): N/A — every observed label maps to a distinct canonical key; collision guard protects future alias changes.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, §1): PASS — parquet order is `year`, `district_code`, `school_code`, `demographic`, `subject`, then metrics.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS — no forbidden columns appear in parquet.
-- Canonical column vocabulary (§16 — `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS — GAA uses canonical `subject`, `num_tested`, proficiency-band count/share names, and `_or_above` cumulative names.
-- Shared categorical utilities applied (§10a — `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): PASS — `apply_subject_normalization` and `normalize_demographic_column` are used; no `grade_level` column applies.
-- Tidy long format (§9 — no demographics/years/components as column names): PASS — achievement rows are long by `(entity x demographic x subject)`.
-- FK keys present in dimension tables (§13 — `district_code`, `school_code`, `demographic`): PASS — direct anti-joins found 0 missing district keys, 0 missing composite school keys, and 0 missing demographic keys.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS — grain, `subject` filter enum, demographic FK, and geography FKs are contract-derived and validation-passing.
-- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS — no accuracy-impacting standards defect found.
+- Artifact freshness: PASS — all 17 current files match the inventory checksums, and manifest source coverage matches the disk. Gold years and the emitted contract match the current transform.
+- Contract freshness: PASS — property order and types match Parquet, with no `_metadata.json` dependency.
+- Year coverage: PASS — `2011-2019` and `2022-2025` only, with `LONG_SCHOOL_YEAR = 2024-25` throughout the new file.
+- Row preservation: PASS — a full null-aware 2025 join on the natural key produced exactly 63,173 matches, with no missing or multiplied key. All five direct counts, four direct shares, and two derived shares had zero value mismatches.
+- Column coverage: PASS — all achievement-era fact keys, subject, and metric fields have explicit lineage. Source names are dimension attributes; Era 6 constants are topic/grade metadata; the empty Era 3 `THUROUGH` tier is correctly null in gold.
+- Recode accuracy: PASS for categorical labels and suppression markers — 2025 `TFS` counts become null at matching frequencies; subject and demographic maps are exhaustive. Fix 1 concerns interpreting published zeros, not a category map.
+- Asian-family demographic recodes (§5b): PASS — the 2025 source has separate `Asian` (1,132 rows) and `Native Hawaiian or Other Pacific Islander` (62) labels, mapping to separate gold values. In 2011, no NHPI row is published, but state ELA race counts are seven below the overall tested count; the small gap supports omitted/suppressed NHPI rather than a combined Asian bucket.
+- Demographic mutual exclusivity (§5a): PASS — no `asian_pacific_islander` rollup appears beside split rows. The overlapping `active_duty`/`military_connected` relationship is declared `non_additive` in the contract.
+- Demographic collision aggregation before dedup (§5): N/A — all 22 observed raw demographic labels map to distinct canonical values; no collision exists.
+- Fact-table column order (§1): PASS — year, district, school, demographic, subject, then metrics.
+- Forbidden columns absent (§11/§12): PASS — no `topic`, `detail_level`, names, or census IDs appear in fact Parquet.
+- Canonical column vocabulary (§16): PASS — `num_tested`, `subject`, learner-band counts/shares, and `_or_above` cumulative names are canonical.
+- Shared categorical utilities (§10a): PASS — the subject passes through the shared normalizer; there is no `grade_level` column.
+- Tidy long format (§9): PASS — subject and demographic are row values, not columns.
+- FK keys present in dimension tables (§13): PASS — zero unmatched 2025 keys and zero duplicate dimension keys, including the composite school key.
+- Contract-driven API semantics: PASS for grain and FK/filter descriptors; FAIL for zero semantics — the contract's `zero_is_real: true` makes the Active Duty source placeholders look like actual 0% results and, in 2022-2023, actual zero students in every band.
+- Standards compliance: FAIL — §4b requires known-bad or suppression-like source values to become null, with the row preserved (Fix 1). Other checked structure, typing, scale, and provenance rules pass.
 
 ## Spot Checks
 
-### Check 1
+### Check 1 — 2025 state All Students, ELA
 
-- Bronze: `georgia_alternate_assessment_gaa_2006.csv`, `SysSchoolID=601:103`, `School Name=Appling County High School`, enrollment `199`, tested `10`.
-- Transform path: `_transform_era12()` parses `district:school`, zfills school code, assigns `demographic='all'`, `subject=NULL`, and casts the two participation metrics.
-- Gold: `year=2006`, `district_code=601`, `school_code=0103`, `demographic=all`, `subject=NULL`, `enrollment_ayp_grades=199`, `num_tested=10`, achievement metrics NULL.
-- Result: MATCH
+- Bronze: `georgia_alternate_assessment_gaa_2025.csv`, `ALL/ALL`, All Students, English Language Arts: tested 12,662; band counts 384/3,782/5,832/2,664; shares 3.0/29.9/46.1/21.0.
+- Transform path: `_transform_era36` maps subject and bands, divides shares by 100, and sums the cumulative shares.
+- Gold: 2025 `states.parquet`, `all`/`english_language_arts`: the same counts, shares 0.030/0.299/0.461/0.210, developing-or-above 0.970, proficient-or-above 0.671. Counts sum to 12,662.
+- Result: MATCH; preserved plus correct per-row formulas.
 
-### Check 2
+### Check 2 — 2025 state Homeless, ELA
 
-- Bronze: `georgia_alternate_assessment_gaa_2015.csv`, `644/0897`, `Not Limited English Proficient`, `English Language Arts`, `NUM_TESTED_CNT=11`, `LIMITED_CNT=0`, `PARTIAL_CNT=4`, `ADEQUATE_CNT=7`, `LIMITED_PERCENT=0`, `PARTIAL_PERCENT=36.4`, `ADEQUATE_PERCENT=63.6`.
-- Transform path: `_transform_era36()` maps subject and demographic, drops absent 3-tier distinguished signal to NULL, divides percentages by 100, and derives 3-tier cumulatives.
-- Gold: `district_code=644`, `school_code=0897`, `demographic=not_english_learners`, `subject=english_language_arts`, `num_tested=11`, counts `0/4/7/NULL`, percentages `0.0/0.364/0.636/NULL`, `pct_developing_learner_or_above=1.0`, `pct_proficient_learner_or_above=0.636`.
-- Result: MATCH
+- Bronze: `ALL/ALL`, Homeless, ELA: tested 844; bands 13/93/180/136 (sum 422); shares 1.5/11.0/21.3/16.1 (sum 49.9).
+- Transform path: direct numeric mapping and `/100`; cumulatives use published shares, with no source repair.
+- Gold: 13/93/180/136 and 0.015/0.110/0.213/0.161; developing-or-above 0.484 and proficient-or-above 0.374.
+- Result: MATCH. The source's half-denominator anomaly is preserved and disclosed; it is not an ETL discrepancy.
 
-### Check 3
+### Check 3 — 2025 state Active Duty, ELA
 
-- Bronze: `georgia_alternate_assessment_gaa_2019.csv`, `601/177`, `All Students`, `English Language Arts`, `NUM_TESTED_CNT=16`, Level counts `2/4/9/1`, Level percents `12.5/25/56.3/6.3`.
-- Transform path: `_transform_era36()` uses Era 4 maps, zfills `INSTN_NUMBER` to `0177`, divides percentages by 100, and derives 4-tier cumulatives.
-- Gold: `district_code=601`, `school_code=0177`, `demographic=all`, `subject=english_language_arts`, counts `2/4/9/1`, percentages `0.125/0.25/0.563/0.063`, `pct_developing_learner_or_above=0.876`, `pct_proficient_learner_or_above=0.626`; formula diffs were 0.0.
-- Result: MATCH
+- Bronze: `ALL/ALL`, Active Duty, ELA: tested 134; all four band counts `TFS`; first three shares `0`, fourth share `TFS`. This exact first-three-zero/fourth-suppressed pattern occurs on all 422 Active Duty rows in 2025, 430 in 2024, 12 in 2023, and 11 in 2022. The 2022-2023 files additionally use `0` for all four band counts on those rows even though tested counts are positive.
+- Transform path: lines 483-489 divide each literal `0` by 100 and store it as 0.0; only `TFS` becomes null. The cumulative shares null-propagate from the fourth share. In 2022-2023, lines 478-482 also cast the four literal count zeros to real counts.
+- Gold: 2025 state ELA tested 134; all four band counts null; first three shares 0.0; fourth and both cumulatives null. The 2022 Camden County ELA row has tested 12, four band counts 0, and the first three shares 0.0 in gold.
+- Result: MISMATCH in **meaning** — the gold presents withheld/unavailable achievement shares as true zero results (Fix 1).
 
-### Check 4
+### Check 4 — earlier schema eras
 
-- Bronze: `georgia_alternate_assessment_gaa_2024.csv`, `601/0103`, `All Students`, `English Language Arts`, `NUM_TESTED_CNT=TFS/null`, level counts null, percents `0/0/100/0`.
-- Transform path: shared reader maps `TFS` to NULL; `_transform_era36()` preserves published percentages, divides by 100, and derives cumulatives even when counts are suppressed.
-- Gold: `num_tested=NULL`, level counts NULL, percentages `0.0/0.0/1.0/0.0`, `pct_developing_learner_or_above=1.0`, `pct_proficient_learner_or_above=1.0`.
-- Result: MATCH
+- Bronze: 2011 state All Students mathematics has tested 8,967, LIMITED/PARTIAL/ADEQUATE counts 745/4,750/3,472 and shares 8.3/53.0/38.7; `THUROUGH_CNT` is 0 and `THUROUGH_PERCENT` blank. 2019 Appling school `601/103` All Students ELA has tested 1 and suppressed band cells. 2022 state Homeless ELA has tested 660 and band shares 2.7/9.4/21.5/16.4.
+- Transform path: Era 3 omits the absent fourth tier; Era 4 pads the school key to `0103`; Era 5 maps `THOROUGH` and preserves the source share anomaly.
+- Gold: 2011 state count values and 0.083/0.530/0.387, fourth tier null, cumulatives 0.917/0.387; 2019 school `601/0103` tested 1 with null bands; 2022 state Homeless shares 0.027/0.094/0.215/0.164 and cumulatives 0.473/0.379.
+- Result: MATCH for these three schema-era traces. The 2004-2007 participation rows are filtered as documented; they have no achievement-level or subject fields and cannot populate this fact grain.
 
-### Check 5
+## Required Fixes
 
-- Bronze: `georgia_alternate_assessment_gaa_2004.csv` has raw 2,358 rows, including 1 null-id trailing row, 136 duplicate copies, and two `647:3058` rows where one is all-null metrics and one has `enrollment=406`, `tested=10`.
-- Transform path: `_transform_era12()` drops the null-id row, de-duplicates exact duplicate rows, and drops only the all-null placeholder twin before the collision guard.
-- Gold: year 2004 has 2,220 rows, matching `2358 - 1 - 136 - 1`; the populated `647/3058` row is retained.
-- Result: MATCH
+### Fix 1: Null Active Duty pseudo-zero achievement results in 2022-2025
+
+- **Severity**: HIGH
+- **Issue**: The transform treats systematic `0` values in the first three Active Duty share fields as actual 0% achievement for 2022-2025. The 2022-2023 files also encode all four Active Duty band counts as `0`, which gold serves as true zero counts even when `num_tested` is positive. The fourth share is `TFS` throughout. These zeros are unavailable/suppressed achievement results, not measured zero performance; serving them misstates the data and contradicts the contract's `zero_is_real` interpretation.
+- **Evidence**: In 2025 bronze, all 422 `Active Duty` rows have `BEGIN_PCT = DEVELOPING_PCT = PROFICIENT_PCT = "0"`, `DISTINGUISHED_PCT = "TFS"`, and all four counts `TFS`; 14 still report `NUM_TESTED_CNT` (10-134). The 2025 state ELA row reports 134 tested, yet gold serves 0.0 for the first three bands. The same pattern affects all 430 Active Duty rows in 2024 (state ELA tested 142). In 2022 and 2023, every Active Duty row (11 and 12) also has the first three shares `0`, the fourth `TFS`, and **all four band counts `0`** despite positive tested counts (up to 126 and 145); for example, the 2022 Camden County ELA row has 12 tested but gold reports four zero band counts and three 0.0 shares. No other 2022-2025 subgroup has this exact zero-share/`TFS` pattern, and every non-Homeless 2025 row with all four shares present partitions near 100%. The Active Duty zeros are therefore suppression placeholders, not usable measurements. `_transform_era36` casts the 2022-2023 zeros to counts at lines 478-482 and all four years' share zeros to 0.0 at lines 483-489; the 2024+ completeness SQL at lines 1287-1304 enforces the latter erroneous interpretation.
+- **Location**: `src/etl/education/gosa/georgia_alternate_assessment/transform.py:478` and `src/etl/education/gosa/georgia_alternate_assessment/transform.py:1287`
+- **Suggested fix**: After demographic mapping and before export, convert the first three share fields to null for `demographic == "active_duty"` in 2022-2025, and convert all four band counts to null for those rows in 2022-2023. Retain every row and any published `num_tested`; keep legitimate zeros for other subgroups. Scope the 2024+ share-completeness SQL to exclude Active Duty, add a contract quality check for the corrected Active Duty null semantics, and correct the emitted column/contract descriptions so these source zeros are documented as withheld. Re-run the transform and generic validation.
 
 ## Notes
 
-- No required fixes were identified.
-- Validation warnings were reviewed and are source/era-shape artifacts rather than transform defects.
-- The contract custom `schema_hash` is top-level `customProperties`, not a schema-object custom property.
+- The interpretation of Active Duty zeros is inferred from the exhaustive source pattern and the assessment's four-tier partition behavior; a publisher codebook explicitly explaining this zero convention was not included in the local artifacts. The source-to-gold numeric transfer itself was exact.
+- No row aggregation occurs, so no collapsed-row recomputation applies. The per-row derived cumulative formulas were recomputed for all 63,173 new-year rows.

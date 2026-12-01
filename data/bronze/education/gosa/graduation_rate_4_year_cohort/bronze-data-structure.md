@@ -4,23 +4,34 @@
 
 - Topic: graduation_rate_4_year_cohort
 - Source: gosa
-- Files: 21 files spanning 2004–2024
+- Files: 22 files spanning 2004–2025 (2025 = school year 2024-25, added 2026-10-24; 2024 = the publisher's revised 2023-24 file, replaced 2026-10-24)
 - Unreadable files: none (but `2004.csv` is malformed — requires `pl.read_csv(..., ignore_errors=True)`; `2005.csv` and `2006.csv` are XLS binary files mislabeled with the `.csv` extension — require `pl.read_excel(..., engine='calamine')`)
-- Year representation: Eras 1–2 (2004–2010) have **no** year column (year from filename only); Eras 3–6 (2011–2024) have `LONG_SCHOOL_YEAR` column formatted as `"YYYY-YY"` (e.g., `"2023-24"`)
-- Filename-to-data year offset: filename year = ending calendar year of the school year (e.g., `graduation_rate_4_year_cohort_2024.csv` contains `LONG_SCHOOL_YEAR = "2023-24"`; the file's year value matches the filename year in every tidy-era file checked)
+- Year representation: Eras 1–2 (2004–2010) have **no** year column (year from filename only); Eras 3–6 (2011–2025) have `LONG_SCHOOL_YEAR` column formatted as `"YYYY-YY"` (e.g., `"2024-25"`)
+- Filename-to-data year offset: filename year = ending calendar year of the school year (e.g., `graduation_rate_4_year_cohort_2025.csv` contains `LONG_SCHOOL_YEAR = "2024-25"`; the file's year value matches the filename year in every tidy-era file checked, including 2025)
 - Detail levels: state, district, school (all eras include all three levels)
 - Percentage scale: 0–100 for graduation rate (`Graduation Rate {demographic}` in Era 1, `GradRate_P{code}` in Era 2, `PROGRAM_PERCENT` in Eras 3–6)
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-24
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+Publisher: the Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly the Governor's Office of Student Achievement, GOSA). Download page:
+https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
+(`gosa.georgia.gov` redirects there); files are served from
+`https://download.gosa.ga.gov/<year>/<file>`.
+
+| File(s) | Source URL | Retrieved | Method |
+|---------|------------|-----------|--------|
+| `graduation_rate_4_year_cohort_2004.csv` … `_2023.csv` (20 files) | https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page; exact file URLs not recorded) | unknown — predates provenance tracking | manual download (assumed; not recorded at acquisition time) |
+| `graduation_rate_4_year_cohort_2024.csv` (**revised**, 2023-24) | https://download.gosa.ga.gov/2024/Graduation_Rate_2023-24_2025-01-14_16_53_10.csv | 2026-10-24 | scripted fetch (curl) of the publisher's download link, read from the download page that day; renamed to this dir's naming pattern. Replaces the copy held since before provenance tracking (old SHA-256 `b77c26d9…afec`). Same 13,256 rows; ignoring `GRADES_SERVED_DESC`, every row is identical to the old copy (compared by the parent session) — only the grade-span strings changed (the previous revision of this doc recorded 33 distinct values for the old copy; the revised copy has 42). `GRADES_SERVED_DESC` is not a gold fact column, so gold for 2024 is unaffected. |
+| `graduation_rate_4_year_cohort_2025.csv` (**new**, 2024-25) | https://download.gosa.ga.gov/2025/Graduation_Rate_2024-25_2026-02-19_00_32_26.csv | 2026-10-24 | scripted fetch (curl) of the publisher's download link, read from the download page that day; renamed to this dir's naming pattern |
+
+GOEWS also publishes a five-year cohort graduation-rate file; it is a different
+topic and is not held in this directory.
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-24
 
 | File | SHA-256 |
 |------|---------|
@@ -44,7 +55,8 @@ Generated: 2026-05-22
 | graduation_rate_4_year_cohort_2021.csv | 5712a9e02f6a7f7e0186ee4cb54ac3680548226593da6a0437170698ac4476ae |
 | graduation_rate_4_year_cohort_2022.csv | e70aec77563c9d879203c5705d96e01716490218b11c14e44a08761a8b58276f |
 | graduation_rate_4_year_cohort_2023.csv | d370015308b086c47d7959784c3e1179fa6016ecb061c08bd4920152821aca8a |
-| graduation_rate_4_year_cohort_2024.csv | b77c26d923421c15a302009b0033520b82599aa147ed13cf927c5360131eafec |
+| graduation_rate_4_year_cohort_2024.csv | 688f5634d4bb55ae4dcaa5e0900022b9a09dabfa418f020fcfa0cc5cee787a26 |
+| graduation_rate_4_year_cohort_2025.csv | a9eeb661d02909dd3070a80e76527c37035aff73cd50b738cd371623e31f9248 |
 
 ## Excel Sheet Structure
 
@@ -56,11 +68,24 @@ Only Era 2 (and the mislabeled 2005/2006 XLS files) are Excel-format. Five of th
 | 2007.xls, 2008.xls, 2010.xls | Sheet1 (Data, 535–576 rows × 47 cols), Sheet2 (empty), Sheet3 (empty) | Standard Excel default sheet layout; data sheet is named `Sheet1` |
 | 2009.xls | GradRate (Data, 561 rows × 47 cols) | Only XLS file with a named data sheet; no empty sibling sheets |
 
-CSV files (2004, 2011–2024) have no sheet structure.
+CSV files (2004, 2011–2025) have no sheet structure.
 
 ## Summary
 
-Annual high school four-year adjusted cohort graduation rate for Georgia public schools, districts, and the state. Each row reports the graduation rate (`PROGRAM_PERCENT` / `GradRate_P*` / `Graduation Rate ...`) with paired denominators: number of graduates (`PROGRAM_TOTAL` / `GradRate_N*` / `Number Taken`) and cohort size (`TOTAL_COUNT` / `GradRate_S*` / `Approximate Class Size`). Metrics are broken out by demographic subgroup — race/ethnicity (Black, White, Hispanic, Asian/Pacific Islander, American Indian/Alaskan, Multi-Racial), gender (Male, Female), and special populations (Students With/Without Disability, Limited English Proficient, Economically Disadvantaged, Not Economically Disadvantaged, Migrant; plus Active Duty, Foster, Homeless added in **2018** onward — measured per file; an earlier revision of this doc claimed 2020).
+Annual high school four-year adjusted cohort graduation rate for Georgia public schools, districts, and the state. Each row reports the graduation rate (`PROGRAM_PERCENT` / `GradRate_P*` / `Graduation Rate ...`) with paired denominators: number of graduates (`PROGRAM_TOTAL` / `GradRate_N*` / `Number Taken`) and cohort size (`TOTAL_COUNT` / `GradRate_S*` / `Approximate Class Size`). Metrics are broken out by demographic subgroup — race/ethnicity (Black, White, Hispanic, Asian/Pacific Islander, American Indian/Alaskan, Multi-Racial), gender (Male, Female), and special populations (Students With/Without Disability, Limited English Proficient, Economically Disadvantaged, Not Economically Disadvantaged, Migrant; plus Active Duty, Foster, Homeless added in **2018** onward — measured per file; an earlier revision of this doc claimed 2020). Limited English Proficient is absent from the 2021 and 2025 files.
+
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (re-checked against the 2025 file 2026-10-24: same three metric columns, same event; the verdict is unchanged)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | Four-year cohort high-school graduation (a cohort's on-time regular-diploma outcome) | rate (`PROGRAM_PERCENT` / `GradRate_P*` / `Graduation Rate *`), graduates (`PROGRAM_TOTAL` / `GradRate_N*` / `Number Taken *`), cohort (`TOTAL_COUNT` / `GradRate_S*` / `Approximate Class Size *`) | graduation rate | — (single topic: `graduation_rate_4_year_cohort`) |
+
+The graduation rate is the key metric; the graduate count is its numerator
+(`metric_component`) and the cohort size its denominator (`metric_component`).
+No column measures a different event.
 
 ## Eras
 
@@ -472,21 +497,21 @@ For 2020.csv (13001 rows × 11 cols): `PROGRAM_TOTAL`, `PROGRAM_PERCENT`, `TOTAL
 
 2020.csv, despite using the expanded 18-demographic label set, still encodes suppression as blank cells (null). The switch to `TFS` string marker happens in the 2021 file.
 
-### Era 6: 2023–2024 (tidy format with leading #RPT_NAME column)
+### Era 6: 2023–2025 (tidy format with leading #RPT_NAME column)
 
-Same 11 data columns as Era 5, plus a new leading **`#RPT_NAME`** column whose sole value is `"Graduation Rate"` (constant — effectively a report-type label). All three numeric columns are string-typed with `TFS` suppression markers.
+Same 11 data columns as Era 5, plus a new leading **`#RPT_NAME`** column whose sole value is `"Graduation Rate"` (constant — effectively a report-type label). All three numeric columns are string-typed with `TFS` suppression markers. The 2025 file (added 2026-10-24) has the **exact same 12 column names** as 2023–2024, so it extends this era (no column diff); its specifics are in "2025 file (2024-25)" below.
 
 | Column | Description |
 |--------|-------------|
 | #RPT_NAME | Report name — constant string `"Graduation Rate"` in every row (no information content) |
-| LONG_SCHOOL_YEAR | `2022-23`, `2023-24` |
+| LONG_SCHOOL_YEAR | `2022-23`, `2023-24`, `2024-25` |
 | DETAIL_LVL_DESC | `State`, `District`, `School` |
 | SCHOOL_DSTRCT_CD | 3-digit district code or `ALL` |
 | SCHOOL_DSTRCT_NM | District name or `All Column Values` |
 | INSTN_NUMBER | 4-digit school number or `ALL` |
 | INSTN_NAME | School name or `All Column Values` |
 | GRADES_SERVED_DESC | Comma-joined grade list |
-| LABEL_LVL_1_DESC | 18 demographic labels (same 18-label set as 2018–2020 and 2022) |
+| LABEL_LVL_1_DESC | 18 demographic labels in 2023–2024 (same 18-label set as 2018–2020 and 2022); **17 in 2025** (`Grad Rate -Limited English Proficient` absent, as in 2021) |
 | PROGRAM_TOTAL | String — integer graduate count or `TFS` |
 | PROGRAM_PERCENT | String — graduation-rate percent (0–100) or `TFS` |
 | TOTAL_COUNT | String — cohort size or `TFS` |
@@ -509,8 +534,9 @@ Graduation Rate  2023-24           District         601               Appling Co
 |------|------|------------------------------|-----|-----|--------------------|
 | 2023.csv | 13075 | — | — | — | `TFS` |
 | 2024.csv | 13256 | 88.31 | 7.13 | 100.0 (n=6526 numeric) | `TFS` (n=6730) |
+| 2025.csv | 12494 | 89.79 | 6.28 | 100.0 (n=6295 numeric) | `TFS` (n=6199) |
 
-Row counts (2023): School=9250, District=3807, State=18. Row counts (2024): School=9285, District=3953, State=18 (18 = one row per demographic in `LABEL_LVL_1_DESC` at state level; an earlier revision of this doc mislabeled the 2023 counts as 2024's).
+Row counts (2023): School=9250, District=3807, State=18. Row counts (2024): School=9285, District=3953, State=18 (18 = one row per demographic in `LABEL_LVL_1_DESC` at state level; an earlier revision of this doc mislabeled the 2023 counts as 2024's). Row counts (2025): School=8758, District=3719, State=17 (17 labels — no Limited English Proficient).
 
 #### Null Counts
 
@@ -537,6 +563,102 @@ All columns have `null_count = 0` in 2024.csv — suppression is encoded with th
 | PROGRAM_TOTAL | `TFS` |
 | PROGRAM_PERCENT | `TFS` |
 | TOTAL_COUNT | `TFS` |
+
+#### 2025 file (2024-25) — analyzed 2026-10-24
+
+Same 12 columns as 2023–2024 (no column diff), so the file extends Era 6.
+Read all-string (`infer_schema_length=0`): 12,494 rows × 12 columns,
+`null_count = 0` in every column (suppression is the literal `TFS`). No
+leading/trailing whitespace in any cell. `#RPT_NAME` is the constant
+`Graduation Rate`; `LONG_SCHOOL_YEAR` is the single value `2024-25` (ending
+year 2025 = filename year).
+
+Sample (5 rows, seed 1):
+
+```
+#RPT_NAME        LONG_SCHOOL_YEAR  DETAIL_LVL_DESC  SCHOOL_DSTRCT_CD  SCHOOL_DSTRCT_NM  INSTN_NUMBER  INSTN_NAME                   GRADES_SERVED_DESC                         LABEL_LVL_1_DESC                        PROGRAM_TOTAL  PROGRAM_PERCENT  TOTAL_COUNT
+Graduation Rate  2024-25           School           721               Richmond County   2056          Hephzibah High School        09,10,11,12                                Grad Rate -Active Duty                  TFS            TFS              TFS
+Graduation Rate  2024-25           School           701               Mitchell County   0282          Mitchell County High School  09,10,11,12                                Grad Rate -Hispanic                     TFS            TFS              TFS
+Graduation Rate  2024-25           District         675               Henry County      ALL           All Column Values            PK,KK,01,02,03,04,05,06,07,08,09,10,11,12  Grad Rate -ALL Students                 3773           89.77            4203
+Graduation Rate  2024-25           School           700               Miller County     0210          Miller County High School    09,10,11,12                                Grad Rate -Students Without Disability  50             89.3             56
+Graduation Rate  2024-25           District         737               Tift County       ALL           All Column Values            PK,KK,01,02,03,04,05,06,07,08,09,10,11,12  Grad Rate -American Indian/Alaskan      TFS            TFS              TFS
+```
+
+Statistics (numeric cells only, after `cast(Float64, strict=False)`):
+
+| Column | Numeric n | Min | Median | Mean | Max | `TFS` cells |
+|--------|-----------|-----|--------|------|-----|-------------|
+| PROGRAM_TOTAL | 6,295 | 10 | 100 | 296.96 | 123,911 (state) | 6,199 |
+| PROGRAM_PERCENT | 6,295 | 6.28 | 92.68 | 89.79 | 100.0 | 6,199 |
+| TOTAL_COUNT | 6,573 | 10 | 104 | 323.39 | 142,070 (state) | 5,921 |
+
+Categorical columns (2025):
+
+| Column | Distinct values (counts) |
+|--------|--------------------------|
+| #RPT_NAME | 1: `Graduation Rate` (12,494) |
+| LONG_SCHOOL_YEAR | 1: `2024-25` (12,494) |
+| DETAIL_LVL_DESC | 3: `District` (3,719), `School` (8,758), `State` (17) |
+| SCHOOL_DSTRCT_NM | 236 |
+| INSTN_NAME | 515 |
+| GRADES_SERVED_DESC | 36 grade-span strings (`09,10,11,12` 6,762; `PK,KK,01,…,12` 3,821; …) |
+| LABEL_LVL_1_DESC | **17** (no value new to this file; one value dropped): `Grad Rate -ALL Students` (758), `-Active Duty` (702), `-American Indian/Alaskan` (758), `-Asian/Pacific Islander` (758), `-Black` (758), `-Economically Disadvantaged` (758), `-Female` (702), `-Foster` (758), `-Hispanic` (758), `-Homeless` (702), `-Male` (702), `-Migrant` (702), `-Multi-Racial` (758), `-Not Economically Disadvantaged` (702), `-Students With Disability` (758), `-Students Without Disability` (702), `-White` (758). **`Grad Rate -Limited English Proficient` is absent** (as in 2021). |
+
+Suppression markers (2025): `SCHOOL_DSTRCT_CD` `ALL` (17, state rows);
+`INSTN_NUMBER` `ALL` (3,736, state + district rows); `PROGRAM_TOTAL` `TFS`
+(6,199); `PROGRAM_PERCENT` `TFS` (6,199); `TOTAL_COUNT` `TFS` (5,921). No new
+marker.
+
+Other 2025 measurements:
+
+- **Grain**: 758 entities (1 state, 234 district, 523 school); zero duplicate
+  `(DETAIL_LVL_DESC, SCHOOL_DSTRCT_CD, INSTN_NUMBER, LABEL_LVL_1_DESC)` keys.
+  702 entities carry all 17 labels; 56 carry only 10 (the 7 labels with 702
+  rows are omitted). Every row of those 56 entities is fully `TFS` (none has
+  a published All Students cohort) — the same pattern as 2023 (53 entities
+  with 11 of 18) and 2024 (58 with 11 of 18).
+- **Co-suppression**: `PROGRAM_TOTAL` and `PROGRAM_PERCENT` are always
+  `TFS` together. 278 rows (213 school / 65 district) publish `TOTAL_COUNT`
+  while both are `TFS` (partial suppression, as in 2023–2024).
+- **Rate reconciliation**: on the 6,295 fully published rows,
+  |`PROGRAM_TOTAL` / `TOTAL_COUNT` × 100 − `PROGRAM_PERCENT`| ≤ 0.05 (1-decimal
+  rounding; ≤ 0.0005 on the 0–1 scale). Zero rows with graduates > cohort.
+  Every published count is ≥ 10. Rates carry 0–2 decimals; counts are integers.
+- **State partitions** (§5b math test): the six race buckets sum exactly to
+  All Students at the state row (graduates 123,911; cohort 142,070), as do
+  male + female, with + without disability, and economically disadvantaged +
+  not. `Asian/Pacific Islander` is again the explicit combined bucket; no
+  separate Pacific Islander label. The state `Foster` row is published in
+  2025 (221 / 441, 50.11%); it was `TFS` in 2024.
+- **Geography codes**: `SCHOOL_DSTRCT_CD` is 3 characters (11,533 rows) or 7
+  (961 rows; state charters `782xxxx` / `783xxxx`, and `7820620`); no
+  3-digit `782`/`783` parent-coded rows — every state charter, including
+  `7820108` (Mountain Education), `7830103` (Statesboro STEAM) and `7830210`
+  (Pataula), is keyed by its own 7-digit code, as in 2024. `INSTN_NUMBER` is
+  4 characters or `ALL`. Every district code and every
+  `(district, school)` pair in the file exists in the rebuilt education
+  dimensions (2026-10-24).
+- **Entity changes vs 2024**: 5 new school entities (`675/0805` Impact
+  Academy High School, `682/0202` Virtual Preparatory Academy of GA @
+  Jenkins, `714/0111` GA Baptist Children's Home - Meansville Campus,
+  `776/0212` Horizon Academy School, `7820620/0620` Discovery Regional High
+  School); 6 school entities from 2024 absent (`676/0116`, `721/0395`,
+  `721/0396`, `729/0396`, `761/2664`, `891/5001`).
+- **School row without a district row**: `7820620`
+  (`SCHOOL_DSTRCT_NM` "State Specialty Schools I- Discovery Regional High
+  School") has school rows only — no District-level aggregate. New relative
+  to 2024 (where every school's district code also had District rows), but
+  not new to the series: the same source pattern occurs in 7 earlier
+  district-years (2013: 7830110; 2014: 630, 7820212, 7830110, 7830210,
+  7830310; 2018: 7820618). 33 district codes have District rows but no School
+  rows (same count as 2024).
+- **Very low but conceivable rates**: three state-charter alternative /
+  dropout-recovery high schools publish ACGR well under 20% at both school
+  and district level — `7820108` Mountain Education (13.5%, 153 / 1,133),
+  `7820613` Foothills Regional (11.43%, 112 / 980), `7820618` Coastal Plains
+  (18.45%, 157 / 851); the minimum rate in the file (6.28%) is Mountain
+  Education's Hispanic row. The same schools were similarly low in 2023
+  (15.61% / 9.45% / 17.25%) and 2024 (15.42% / 9.61% / 16.3%).
 
 ## ETL Considerations
 
@@ -566,7 +688,7 @@ All columns have `null_count = 0` in 2024.csv — suppression is encoded with th
    - 2004–2009 (Era 1 AND the first three Era-2 files): **zero values** — `Number Taken Asian = 0`, `Graduation Rate Asian = 0`. Indistinguishable from real zeros. (Measured: 2007–2009 contain zero `Too few Students` cells and zero blanks; an earlier revision of this doc attributed the marker to all of 2007–2010.)
    - 2010 only: string **`"Too few Students"`** in every metric cell of the suppressed subgroup.
    - Eras 3–4 (2011–2016) and 2017–2020: **blank cells / null** on suppressed subgroups.
-   - Eras 2021–2024: literal string **`"TFS"`** (Too Few Students — abbreviation of Era 2's text) in `PROGRAM_TOTAL`, `PROGRAM_PERCENT`, `TOTAL_COUNT`.
+   - Eras 2021–2025: literal string **`"TFS"`** (Too Few Students — abbreviation of Era 2's text) in `PROGRAM_TOTAL`, `PROGRAM_PERCENT`, `TOTAL_COUNT`.
    - All string markers must be normalized to null via `pl.col(...).cast(pl.Float64, strict=False)`.
 
 9. **Missing `TOTAL_COUNT` in Era 4 (2012–2016).** The cohort denominator (`TOTAL_COUNT`) is not in the source for these years. Either compute as `round(PROGRAM_TOTAL / (PROGRAM_PERCENT / 100.0))` when both are non-null, or leave null — document which choice is made.
@@ -581,15 +703,25 @@ All columns have `null_count = 0` in 2024.csv — suppression is encoded with th
 
 14. **Percentage scale is 0–100 across all eras.** Confirmed by max values (100.0) and mean values (70–90%) in every era sampled. Store as 0–100 percent (per project standards).
 
-15. **Demographic set changes over time.** 2004–2017 have 15 demographic labels; `Active Duty`, `Foster`, `Homeless` are added starting with the **2018** file (not 2020 as an earlier revision claimed), giving 18 labels in 2018–2020 and 2022–2024; **2021 has 17** (`Limited English Proficient` absent that year only, returning in 2022). Any backfill into earlier years must be coded as null (subgroup did not exist in published data), not as zero.
+15. **Demographic set changes over time.** 2004–2017 have 15 demographic labels; `Active Duty`, `Foster`, `Homeless` are added starting with the **2018** file (not 2020 as an earlier revision claimed), giving 18 labels in 2018–2020 and 2022–2024; **2021 and 2025 have 17** (`Limited English Proficient` absent in those two files; it returned in 2022 after 2021). Any year-scoped check or prose that says LEP is absent "in 2021 only" must now cover 2025 too. Any backfill into earlier years must be coded as null (subgroup did not exist in published data), not as zero.
 
 16. **2010 migrant internal inconsistency (3 rows).** The only rate-vs-counts mismatches in any year (max deviation elsewhere: 0.0005, i.e. 1-decimal percent rounding) are the three non-suppressed migrant rows of 2010.xls: the state row `ALL:ALL` (`GradRate_P_mig=65.5`, `N_mig=110`, `S_mig=110`) and Colquitt County `635:ALL` / `635:1554` (`P=69.6`, `N=23`, `S=23`). N equals S yet the rate is not 100%% — the published numerator/denominator do not reconcile with the published rate. Each value is individually possible; preserve as published and document (data-cleaning-standards §4b extreme-but-conceivable).
 
 17. **Wide-era duplicate `SysSchoolID` rows.** 2004.csv carries 50 duplicated SysSchoolIDs (artifact of the same malformed export as the corrupt row) and 2009.xls carries 2 (`768:ALL` Ivy Prep, `770:ALL` Scholars Academy — one twin missing the name). Verified: every twin pair is value-identical on all 45 metric columns after suppression-aware casting (the one pre-cast difference, `751:194`, is empty-string vs null cells only), so dedup can keep either twin without a value judgment.
 
-18. **2023–2024 partial suppression.** 369 rows (2023: 295 School + 74 District) and 339 rows (2024: 271 School + 68 District) publish `TOTAL_COUNT` while `PROGRAM_TOTAL` and `PROGRAM_PERCENT` are `TFS`-suppressed. In every other year the three metrics are suppressed together. `PROGRAM_TOTAL` and `PROGRAM_PERCENT` are always co-suppressed in every year (zero rows anywhere with exactly one of the two missing).
+18. **2023–2025 partial suppression.** 369 rows (2023: 295 School + 74 District), 339 rows (2024: 271 School + 68 District) and 278 rows (2025: 213 School + 65 District) publish `TOTAL_COUNT` while `PROGRAM_TOTAL` and `PROGRAM_PERCENT` are `TFS`-suppressed. In every tidy year before 2023 the three metrics are suppressed together. `PROGRAM_TOTAL` and `PROGRAM_PERCENT` are always co-suppressed in every year (zero rows anywhere with exactly one of the two missing; re-verified for 2025).
 
-19. **2004 covers every school, mostly empty.** 2004.csv enumerates 2,270 valid entities (2,082 school rows) — every Georgia public school including elementary/middle schools with no graduating cohort — but only ~510 entities carry metric values; the rest are blank (≈77%% of rows). 2005 onward enumerate only entities with cohorts (522–576 rows). The blank cells are in-band empties, not read loss (raw line count = parsed rows = 2271). From 2011 onward, every published `PROGRAM_TOTAL`/`TOTAL_COUNT` value is ≥ 10 (GOSA's n=10 reporting threshold, verified per file).
+19. **2004 covers every school, mostly empty.** 2004.csv enumerates 2,270 valid entities (2,082 school rows) — every Georgia public school including elementary/middle schools with no graduating cohort — but only ~510 entities carry metric values; the rest are blank (≈77%% of rows). 2005 onward enumerate only entities with cohorts (522–576 rows). The blank cells are in-band empties, not read loss (raw line count = parsed rows = 2271). From 2011 onward, every published `PROGRAM_TOTAL`/`TOTAL_COUNT` value is ≥ 10 (GOSA's n=10 reporting threshold, verified per file, including 2025).
+
+20. **2025 refresh (2024-25 file, added 2026-10-24).** Same Era 6 columns and markers; the existing tidy path (era signature with `#RPT_NAME`) reads it unchanged. Points the transform must respect:
+    - `Limited English Proficient` is absent (17 labels) — see consideration 15; any hard-coded "absent in 2021 only" quality check or contract prose needs 2025 added.
+    - State charters are keyed by their own 7-digit codes (no 3-digit `782`/`783` parent rows), so no re-keying is needed. `zfill(3)` passes the 7-digit codes through unchanged.
+    - `7820620` Discovery Regional High School has school rows but no District aggregate row — gold will carry its school rows only; do not synthesize a district row.
+    - 56 entities list only 10 of the 17 labels, all fully `TFS`; their missing label rows are simply absent (not zero).
+    - Mountain Education / Foothills Regional / Coastal Plains rates of 6–20% are real alternative-school outcomes, consistent with 2023–2024 — preserve (extreme-but-conceivable, not a §4b mask).
+    - The state `Foster` row is published in 2025 (it was suppressed in 2024), so the state race/gender/disability/economic partition checks all hold exactly.
+
+21. **Revised 2024 file (replaced 2026-10-24).** The publisher's current 2023-24 file (`Graduation_Rate_2023-24_2025-01-14_16_53_10.csv`) has the same 13,256 rows; ignoring `GRADES_SERVED_DESC`, every row matches the copy held before. `GRADES_SERVED_DESC` is a dimension attribute (not a fact column), so 2024 gold must not change.
 
 ## Gold Schema Classification
 
@@ -615,4 +747,4 @@ All columns have `null_count = 0` in 2024.csv — suppression is encoded with th
 | PROGRAM_TOTAL (Eras 3+) | fact_metric | `graduates` | Integer. Cast from String (`"TFS"` → null) in 2021+. |
 | TOTAL_COUNT (Era 3, Era 5, Era 6) | fact_metric | `cohort_size` | Integer. Cast from String (`"TFS"` → null) in 2021+. **Absent in Era 4 (2012–2016)** — compute as `round(graduates / (rate/100))` or leave null. |
 | GRADES_SERVED_DESC (Eras 3+) | dimension_attribute | — | `grades_served` in schools dimension (latest year wins). Not retained in fact table. |
-| #RPT_NAME (Era 6) | not_in_gold | — | Constant `"Graduation Rate"` — no information content. |
+| #RPT_NAME (Era 6, 2023–2025) | not_in_gold | — | Constant `"Graduation Rate"` — no information content. |

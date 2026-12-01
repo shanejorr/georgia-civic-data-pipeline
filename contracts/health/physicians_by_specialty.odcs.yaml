@@ -1,0 +1,535 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.physicians_by_specialty
+name: physicians_by_specialty
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How many actively licensed physicians practice in each Georgia county and statewide, and physicians
+    per 100,000 residents: all physicians, and the core specialties family medicine, internal medicine,
+    pediatrics, obstetrics and gynecology, general surgery, emergency medicine (from 2013) and psychiatry
+    (from 2017), from the Georgia Board of Health Care Workforce''s license-renewal surveys, for 2006,
+    2008, 2013, 2015, 2017, 2020, 2022 and 2024. No county figures are available for the years between.'
+  usage: 'Star-schema fact table at state and county grain. Join the counties dimension on county_fips
+    (NULL on the Georgia row); tract_geoid is always NULL. Pin specialty: all is every physician; each
+    other value is one core specialty, and the core values do not add up to all. To pool several counties
+    or years, compute SUM(num_physicians) * 100000 / SUM(num_population) within one specialty, never an
+    average of county rates; num_population repeats on every specialty row of a place and year, so never
+    add it across specialties. Read directly with DuckDB over Parquet.'
+  limitations: 'Only 2006, 2008, 2013, 2015, 2017, 2020, 2022 and 2024: no county table from the board
+    is available for the years between. Counts come from license-renewal surveys (self-reported). Specialties
+    are the board''s core list, which grew: emergency medicine from 2013, psychiatry from 2017, and no
+    all-physicians total in 2013 or 2015. In 2022 and 2024, 2,195 and 1,860 physicians (7.9% and 6.7%)
+    have no recorded specialty: they count in all but in no specialty, so specialty counts in those years
+    may be low and a drop from 2020 (when every physician had one) can partly reflect missing specialties.
+    A physician counts in one specialty, the primary one reported: subspecialists are not in the core
+    values (child and adolescent psychiatrists are not in psychiatry, pediatric subspecialists not in
+    pediatrics, gynecologic oncologists not in obstetrics_gynecology), and the core specialties add up
+    to about half of all physicians, not to all. Physicians per 100,000 residents is our calculation from
+    the board''s counts and the board''s own population figures (its estimate for the year: the Census
+    Bureau''s county estimates as first published in 2022 and 2024, which use the July 1, 2022 and July
+    1, 2023 estimates, and apparently in 2013 and 2017; 2008 from the Governor''s Office of Planning and
+    Budget), so it can differ from a rate on the latest Census estimates, which later vintages revise.
+    It matches every rate the board printed to the printed 0.1 except two board inconsistencies: Barrow
+    County 2006 family medicine (14 physicians, printed 21.9, computed 23.6) and Union County 2013 pediatrics
+    (1 physician, printed 0.0). Three count cells printed blank in 2013 and 2015 (Murray pediatrics; Jenkins
+    and Jones internal medicine) are read as 0, as their printed 0.0 rates and the 2015 totals show. State
+    rows are the sum of all 159 counties, equal to the totals the board prints. In a small county one
+    or two physicians move the rate a lot, and some county counts jump between editions (Chattahoochee,
+    home of Fort Benning: 0 in 2020 and 2022, 92 in 2024); the source also changed from the board''s county
+    PDF tables (through 2017) to its dashboard file (2020 on), so compare the two eras with care. The
+    board suppresses nothing: there are no NULLs, and a 0 is a real count (9 or 10 counties had no physician
+    at all in 2020-2024). Physician demographics and Medicaid/Medicare acceptance are in the board''s
+    file but not in this table. tract_geoid is always NULL.'
+tags:
+- health
+- georgia board of health care workforce
+- physicians_by_specialty
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/physicians_by_specialty/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/physicians_by_specialty/**/*.parquet
+  format: parquet
+schema:
+- name: physicians_by_specialty
+  logicalType: object
+  physicalType: parquet
+  physicalName: physicians_by_specialty
+  description: physicians_by_specialty fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, specialty (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: workforce
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - specialty
+  - property: key_metric
+    value: physicians_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/physicians_by_specialty/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM physicians_by_specialty WHERE year = 2024 LIMIT 100
+    - description: Filter by specialty = pediatrics
+      query: SELECT * FROM physicians_by_specialty WHERE specialty = 'pediatrics' AND year = 2024 LIMIT
+        100
+  - property: non_additive
+    value:
+    - column: specialty
+      reason: num_population is the place's whole population, repeated on every specialty row as the denominator
+        of that row's rate, so a sum across specialties counts the same residents again.
+      metrics:
+      - num_population
+  - property: year_meaning
+    value: 'year is the year the Georgia Board of Health Care Workforce gives the figures. For 2020, 2022
+      and 2024 it is the end year of a two-year license-renewal survey cycle (2019-2020, 2021-2022, 2023-2024),
+      the board''s own label for a cycle: its 2020 county report reproduces the 2019-2020 cycle''s totals.
+      A cycle''s figures describe physicians as they reported at renewal during the cycle, not on one
+      date. For 2006, 2008, 2013, 2015 and 2017 it is the year printed on the board''s county table. The
+      population beside the counts is the board''s estimate for the year it used: the 2024 rows divide
+      by the July 1, 2023 estimate, as the board''s 2024 county report does. No county figures exist for
+      the years between.'
+  - property: search_aliases
+    value:
+      en:
+      - number of doctors
+      - doctors per capita
+      - doctor supply
+      - family doctors
+      - pediatricians
+      - OB-GYN doctors
+      - psychiatrists
+      - ER doctors
+      - surgeons
+      - medical workforce
+      es:
+      - número de médicos
+      - médicos por habitante
+      - médico de familia
+      - pediatras
+      - ginecólogos obstetras
+      - psiquiatras
+      - médicos de emergencias
+      - cirujanos
+      - personal médico
+      - oferta de médicos
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Year the board gives the figures: the year printed on its county table (2006, 2008,
+      2013, 2015, 2017) or the end year of its two-year license-renewal survey cycle (2020 = 2019-2020,
+      2022 = 2021-2022, 2024 = 2023-2024). See year_meaning.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS code of the county where the physicians practice, matched from the board's
+      county name through the counties dimension. NULL on the Georgia (state) row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: the board reports by county. Kept for the health domain''s standard key
+      shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: specialty
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Physician specialty. all = every practicing physician, whatever the specialty (or none
+      recorded); the other values are the board''s core specialties, each the physician''s primary reported
+      specialty: family_medicine (printed Family Practice in 2006 and 2008), internal_medicine, pediatrics,
+      obstetrics_gynecology (OB/GYN), general_surgery, emergency_medicine (from 2013) and psychiatry (from
+      2017). Subspecialties are not included (child and adolescent psychiatry is not psychiatry; pediatric
+      cardiology is not pediatrics). The core specialties do not overlap but do not add up to all. all
+      is missing in 2013 and 2015, when the board printed no all-physicians count.'
+    examples:
+    - 'pediatrics'
+    enum:
+    - value: 'all'
+    - value: 'family_medicine'
+    - value: 'internal_medicine'
+    - value: 'pediatrics'
+    - value: 'obstetrics_gynecology'
+    - value: 'general_surgery'
+    - value: 'emergency_medicine'
+    - value: 'psychiatry'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Specialty
+    - property: short_description
+      value: 'Physician specialty: all physicians, or one of the board''s core specialties.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2006
+        last_year: 2024
+        rows: 960
+        missing_years:
+        - 2013
+        - 2015
+      - value: 'family_medicine'
+        first_year: 2006
+        last_year: 2024
+        rows: 1280
+      - value: 'internal_medicine'
+        first_year: 2006
+        last_year: 2024
+        rows: 1280
+      - value: 'pediatrics'
+        first_year: 2006
+        last_year: 2024
+        rows: 1280
+      - value: 'obstetrics_gynecology'
+        first_year: 2006
+        last_year: 2024
+        rows: 1280
+      - value: 'general_surgery'
+        first_year: 2006
+        last_year: 2024
+        rows: 1280
+      - value: 'emergency_medicine'
+        first_year: 2013
+        last_year: 2024
+        rows: 960
+      - value: 'psychiatry'
+        first_year: 2017
+        last_year: 2024
+        rows: 640
+    - property: total_row_years
+      value:
+      - 2006
+      - 2008
+      - 2017
+      - 2020
+      - 2022
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: num_physicians
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Actively licensed physicians practicing in the county in the specialty, as the board
+      counts them from license renewals: printed in its county tables (2006-2017; three blank cells in
+      2013 and 2015 read as 0) or summed from its dashboard file (2020-2024; a county with no physician
+      of a core specialty is 0). The state row is the sum of the 159 counties. The numerator of physicians_per_100k.'
+    examples:
+    - 42
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number of Physicians
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: the board publishes every county''s figures with no suppression. A specialty
+        the board did not publish in a year has no row (emergency medicine before 2013, psychiatry before
+        2017, all in 2013 and 2015).'
+    - property: metric_component
+      value: numerator
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'The county''s population as the board gives it beside the counts: its population estimate
+      for the year. For 2022 and 2024 it is the U.S. Census Bureau''s county estimate as first published,
+      for July 1, 2022 and July 1, 2023 (the 2024 rows divide by the 2023 estimate, which the board''s
+      2024 county report labels 2023 Population); the 2013 and 2017 state totals also equal the Census
+      Bureau''s estimates for those years as first published. 2008 is from the Governor''s Office of Planning
+      and Budget; the board names no source for 2006, 2015 or 2020. Later Census vintages revise these
+      estimates. The same on every specialty row of a county and year: never add it across specialties.
+      The state row is the sum of the counties. The denominator of physicians_per_100k.'
+    examples:
+    - 152862
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: the board publishes every county''s figures with no suppression. A specialty
+        the board did not publish in a year has no row (emergency medicine before 2013, psychiatry before
+        2017, all in 2013 and 2015).'
+    - property: metric_component
+      value: denominator
+  - name: physicians_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Physicians per 100,000 residents: our calculation, num_physicians x 100,000 / num_population,
+      unrounded. Matches every rate the board printed (2006-2017) and its dashboard''s all-physicians
+      rate (2020-2024) to the published precision, except two board inconsistencies: Barrow 2006 family
+      medicine (printed 21.9, computed 23.6 from 14 physicians) and Union 2013 pediatrics (printed 0.0
+      for 1 physician). For several counties or years, pool as SUM(num_physicians) x 100,000 / SUM(num_population).
+      In a small county one physician moves the rate a lot.'
+    examples:
+    - 27.5
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Physicians per 100,000 Residents
+    - property: short_description
+      value: Practicing physicians in the specialty per 100,000 county residents.
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'Never NULL: the board publishes every county''s figures with no suppression. A specialty
+        the board did not publish in a year has no row (emergency medicine before 2013, psychiatry before
+        2017, all in 2013 and 2015).'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: specialty_in_allowed_values
+    description: specialty is one of the 8 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE specialty IS NOT NULL AND specialty NOT IN ('all', 'family_medicine',
+      'internal_medicine', 'pediatrics', 'obstetrics_gynecology', 'general_surgery', 'emergency_medicine',
+      'psychiatry')
+    mustBe: 0
+  - type: sql
+    name: num_physicians_non_negative
+    description: num_physicians is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_physicians IS NOT NULL AND num_physicians < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: physicians_per_100k_non_negative
+    description: physicians_per_100k is a population-scaled rate (>= 0; events per N residents, e.g. per
+      100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE physicians_per_100k IS NOT NULL AND physicians_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: key_metric_is_physicians_per_100k_residents
+    description: 'physicians_per_100k equals num_physicians x 100,000 / num_population on every row (within
+      1e-09): our calculation from the board''s published count and population.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_physicians IS NOT NULL AND num_population IS NOT NULL
+      AND physicians_per_100k IS NOT NULL AND ABS(physicians_per_100k - num_physicians * 100000.0 / num_population)
+      > 1e-09
+    mustBe: 0
+  - type: sql
+    name: population_positive
+    description: num_population is at least 1 on every row, so the rate is defined (the smallest county
+      population is 1,387).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 1
+    mustBe: 0
+  - type: sql
+    name: one_population_per_place_year
+    description: 'num_population is the same on every specialty row of a county (or the state) and year:
+      one population divides every specialty, so it never adds across specialties.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips FROM {object} GROUP BY year, county_fips HAVING
+      MIN(num_population) <> MAX(num_population))
+    mustBe: 0
+  - type: sql
+    name: counties_sum_to_state_row
+    description: For every year and specialty, the 159 county rows sum exactly to the state row, for both
+      num_physicians and num_population (the state row is the county sum, equal to every total the board
+      prints).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, specialty, SUM(CASE WHEN county_fips IS NOT NULL THEN num_physicians
+      END) AS cn, MAX(CASE WHEN county_fips IS NULL THEN num_physicians END) AS sn, SUM(CASE WHEN county_fips
+      IS NOT NULL THEN num_population END) AS cp, MAX(CASE WHEN county_fips IS NULL THEN num_population
+      END) AS sp FROM {object} GROUP BY year, specialty) WHERE cn IS DISTINCT FROM sn OR cp IS DISTINCT
+      FROM sp
+    mustBe: 0
+  - type: sql
+    name: specialties_within_all_physicians
+    description: 'Where the all-physicians count exists, the core specialties of a county (or the state)
+      and year sum to no more than it: each physician has one specialty, and the core specialties are
+      a subset of all.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN specialty <> 'all' THEN num_physicians
+      END) AS core, MAX(CASE WHEN specialty = 'all' THEN num_physicians END) AS total FROM {object} GROUP
+      BY year, county_fips) WHERE total IS NOT NULL AND core > total
+    mustBe: 0
+  - type: sql
+    name: state_row_and_159_county_rows_per_year_specialty
+    description: Every year and specialty present has exactly one state row and one row for each of Georgia's
+      159 counties (the board's tables and the zip cover every county; zip cells with no physician of
+      a core specialty are a true 0).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, specialty, COUNT(*) FILTER (WHERE county_fips IS NULL) AS
+      n_state, COUNT(DISTINCT county_fips) AS n_counties, COUNT(*) FILTER (WHERE county_fips IS NOT NULL)
+      AS n_county_rows FROM {object} GROUP BY year, specialty) WHERE n_state <> 1 OR n_counties <> 159
+      OR n_county_rows <> 159
+    mustBe: 0
+  - type: sql
+    name: specialty_coverage_by_edition
+    description: 'Each year carries exactly its edition''s specialties: emergency medicine only from 2013,
+      psychiatry only from 2017, no all-physicians total in 2013 or 2015 (the board printed none), and
+      the five original core specialties every year. A specialty an edition did not publish is absent,
+      never 0.'
+    dimension: consistency
+    query: SELECT (SELECT COUNT(*) FROM {object} WHERE (specialty = 'emergency_medicine' AND year < 2013)
+      OR (specialty = 'psychiatry' AND year < 2017) OR (specialty = 'all' AND year IN (2013, 2015))) +
+      (SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT specialty) AS n FROM {object} GROUP BY year)
+      WHERE n <> CASE WHEN year = 2006 THEN 6 WHEN year = 2008 THEN 6 WHEN year = 2013 THEN 6 WHEN year
+      = 2015 THEN 6 WHEN year = 2017 THEN 8 WHEN year = 2020 THEN 8 WHEN year = 2022 THEN 8 WHEN year
+      = 2024 THEN 8 ELSE -1 END)
+    mustBe: 0
+  - type: sql
+    name: metrics_never_null
+    description: The board prints every county's count and population with no suppression (small counts
+      included), so a NULL metric can only be a transform defect.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE NOT (num_physicians IS NOT NULL AND num_population IS NOT
+      NULL AND physicians_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: year_not_before_2000
+    description: Health topics start in calendar year 2000 (the domain floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: the board reports by county, so every row is a county row or the state
+      row and tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Physicians by Specialty
+- property: summary
+  value: Practicing physicians per 100,000 residents in each Georgia county, all physicians and core specialties,
+    2006-2024.
+- property: source
+  value: 'Georgia Board of Health Care Workforce (formerly the Georgia Board for Physician Workforce):
+    Physicians by Specialty by County tables 2006, 2008, 2013, 2015 and 2017 (PDF), and the Physician
+    Workforce dashboard data download (physician_data.zip, license-renewal cycles 2019-2020, 2021-2022
+    and 2023-2024, files dated 2025-04-28), retrieved 2026-10-24'
+- property: source_url
+  value: https://healthcareworkforce.georgia.gov/main-publications-reports/data-publications/physicians-specialty-county;
+    https://gdac.georgia.gov/health-0 (Physician Workforce dashboard, https://prod.insights.georgia.gov/views/StateofGeorgiaPhysicianWorkforce/PhysicianWorkforceOverview;
+    the zip is the dashboard's data-download link)
+- property: update_frequency
+  value: biennial
+- property: year_range
+  value: 2006-2024
+- property: schema_hash
+  value: a1067a05febc7668ff50c80a0a85b940e756742ea7cdaaf18889d06717e7424b
+- property: available_years
+  value:
+  - 2006
+  - 2008
+  - 2013
+  - 2015
+  - 2017
+  - 2020
+  - 2022
+  - 2024
+- property: year_gaps
+  value:
+  - 2007
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2014
+  - 2016
+  - 2018
+  - 2019
+  - 2021
+  - 2023

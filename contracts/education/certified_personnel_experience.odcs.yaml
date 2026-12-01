@@ -1,0 +1,526 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.certified_personnel_experience
+name: certified_personnel_experience
+version: 1.0.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'Governor''s Office of Education and Workforce Strategy (GOEWS, formerly GOSA) certified-personnel
+    years-of-experience measures, compiled from local school systems'' Certified/Classified Personnel
+    Information (CPI) submissions. For every Georgia public school, for each school district (all but
+    `799` State Schools in 2024-25; see limitations), and for the state as a whole, publishes the experience
+    distribution of the certified-personnel roster for each of three employee groups (Administrators,
+    PK-12 Teachers, Support Personnel): headcounts in five mutually exclusive experience bands (less than
+    1 year, 1-10, 11-20, 21-30, over 30 years) plus the mean years of experience. One row per school,
+    district, or state per year for each employee group it reports staff in: a school or district that
+    employs no certified staff in a group has no row for that group (about one school-year in seven lacks
+    at least one), while the state rows always cover all three. Coverage runs from the 2010-11 school
+    year through 2024-25. This is one of three topics derived from the same GOSA Certified Personnel source:
+    `certified_personnel_composition` carries the staff headcount axes (certificate level, certification
+    status, gender, employment status, race/ethnicity — including the total staff counts), and `certified_personnel_compensation`
+    carries the FTE position counts and salary/contract-day measures.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
+    on district_code + school_code. Read directly with DuckDB over Parquet.
+  limitations: 'This source has no suppression; a 0 is a real reported value. State rows have NULL district_code
+    and school_code. District rows have NULL school_code. District rows are served where the source publishes
+    them. For a single-school state charter (7-digit district code) whose district row the source omits,
+    the district row is a copy of its one school row (6 charters in 2017-18, 2 in 2018-19, 29 in 2024-25);
+    where the source does publish such a charter''s district row, it equals the school row. `799` State
+    Schools has school rows but no district row in 2024-25; its schools and the state rows are still served,
+    and no other district row is built from school rows. A school or district has a row only for the employee
+    groups it reports staff in (no row has zero staff in every band): 5,894 of 40,860 school-years and
+    72 of 3,145 district-years lack at least one of the three groups, so a missing group means no certified
+    staff of that kind were reported there, not a suppressed row.'
+tags:
+- education
+- governor's office of education and workforce strategy
+- certified_personnel_experience
+- goews
+- gosa
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/certified_personnel_experience/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/certified_personnel_experience/**/*.parquet
+  format: parquet
+schema:
+- name: certified_personnel_experience
+  logicalType: object
+  physicalType: parquet
+  physicalName: certified_personnel_experience
+  description: certified_personnel_experience fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, district_code, school_code, employee_type (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: gosa
+  - property: detail_levels
+    value:
+    - schools
+    - districts
+    - states
+  - property: default_detail
+    value: schools
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - employee_type
+  - property: key_metric
+    value: avg_years_experience
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/certified_personnel_experience/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+  - property: example_queries
+    value:
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM certified_personnel_experience WHERE year = 2025 LIMIT 100
+    - description: District 644 in 2025
+      query: SELECT * FROM certified_personnel_experience WHERE district_code = '644' AND year = 2025
+        LIMIT 100
+    - description: Filter by employee_type = pk_12_teachers
+      query: SELECT * FROM certified_personnel_experience WHERE employee_type = 'pk_12_teachers' AND year
+        = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: school_code
+      reason: Staff serving several schools are counted once at each school but once in the district and
+        state rows, so school rows can add up to more than the published district or state figure.
+      metrics:
+      - num_staff_less_than_1_yr
+      - num_staff_1_to_10_yr
+      - num_staff_11_to_20_yr
+      - num_staff_21_to_30_yr
+      - num_staff_over_30_yr
+  - property: search_aliases
+    value:
+      en:
+      - teacher experience
+      - years teaching
+      - veteran teachers
+      - teacher seniority
+      - teacher tenure
+      - experienced educators
+      - administrator experience
+      - first-year teachers
+      es:
+      - experiencia docente
+      - años de experiencia
+      - maestros veteranos
+      - antigüedad docente
+      - años enseñando
+      - experiencia de administradores
+      - docentes con experiencia
+      - maestros nuevos
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Ending calendar year of the school year. Year 2024 = 2023-2024 school year. Derived from
+      the bronze `LONG_SCHOOL_YEAR` column's ending year.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'GOSA district code (FK to the education districts dimension): 3-digit zero-padded for
+      standard districts, 7-digit for state/commission charter schools (present from 2012 onward). NULL
+      for state-level aggregate rows (the bronze sentinel `ALL`).'
+    examples:
+    - '644'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 4-digit zero-padded GOSA school code (FK to the education schools dimension, composite
+      key with district_code). NULL for district-level and state-level aggregate rows (the bronze sentinel
+      `ALL`).
+    examples:
+    - '0189'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: employee_type
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Employee group this row''s experience measures cover. Snake_case recode of bronze EMPLOYEE_TYPE:
+      `administrators`, `pk_12_teachers`, `support_personnel`.'
+    examples:
+    - 'pk_12_teachers'
+    enum:
+    - value: 'administrators'
+    - value: 'pk_12_teachers'
+    - value: 'support_personnel'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Employee Type
+    - property: short_description
+      value: 'Which staff group the measurements cover: administrators, PK-12 teachers, or support personnel.'
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'administrators'
+        first_year: 2011
+        last_year: 2025
+        rows: 42669
+      - value: 'pk_12_teachers'
+        first_year: 2011
+        last_year: 2025
+        rows: 39746
+      - value: 'support_personnel'
+        first_year: 2011
+        last_year: 2025
+        rows: 41726
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: num_staff_less_than_1_yr
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: Whole-person headcount of staff in this employee group with less than 1 year of experience.
+      One of five mutually exclusive experience bands (<1, 1-10, 11-20, 21-30, >30 years). The bands may
+      be summed WITHIN a row to get the staff count reported in experience bands (at state level this
+      can differ slightly from the totals of other staff attributes in the sibling certified_personnel_composition
+      topic, so do not treat them as interchangeable), but school rows must never be summed to rebuild
+      district or state counts (staff serving multiple schools are counted once per school assignment
+      but deduplicated at higher levels). Zero counts are real (no suppression in this source).
+    examples:
+    - 12
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Staff Less Than 1 Yr
+    - property: short_description
+      value: Headcount of staff with less than 1 year of experience.
+    - property: unit
+      value: count
+  - name: num_staff_1_to_10_yr
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: Whole-person headcount of staff in this employee group with 1 to 10 years of experience.
+      One of five mutually exclusive experience bands (<1, 1-10, 11-20, 21-30, >30 years). The bands may
+      be summed WITHIN a row to get the staff count reported in experience bands (at state level this
+      can differ slightly from the totals of other staff attributes in the sibling certified_personnel_composition
+      topic, so do not treat them as interchangeable), but school rows must never be summed to rebuild
+      district or state counts (staff serving multiple schools are counted once per school assignment
+      but deduplicated at higher levels). Zero counts are real (no suppression in this source).
+    examples:
+    - 45
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Staff 1 to 10 Yr
+    - property: short_description
+      value: Headcount of staff with 1-10 years of experience.
+    - property: unit
+      value: count
+  - name: num_staff_11_to_20_yr
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: Whole-person headcount of staff in this employee group with 11 to 20 years of experience.
+      One of five mutually exclusive experience bands (<1, 1-10, 11-20, 21-30, >30 years). The bands may
+      be summed WITHIN a row to get the staff count reported in experience bands (at state level this
+      can differ slightly from the totals of other staff attributes in the sibling certified_personnel_composition
+      topic, so do not treat them as interchangeable), but school rows must never be summed to rebuild
+      district or state counts (staff serving multiple schools are counted once per school assignment
+      but deduplicated at higher levels). Zero counts are real (no suppression in this source).
+    examples:
+    - 30
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Staff 11 to 20 Yr
+    - property: short_description
+      value: Headcount of staff with 11-20 years of experience.
+    - property: unit
+      value: count
+  - name: num_staff_21_to_30_yr
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: Whole-person headcount of staff in this employee group with 21 to 30 years of experience.
+      One of five mutually exclusive experience bands (<1, 1-10, 11-20, 21-30, >30 years). The bands may
+      be summed WITHIN a row to get the staff count reported in experience bands (at state level this
+      can differ slightly from the totals of other staff attributes in the sibling certified_personnel_composition
+      topic, so do not treat them as interchangeable), but school rows must never be summed to rebuild
+      district or state counts (staff serving multiple schools are counted once per school assignment
+      but deduplicated at higher levels). Zero counts are real (no suppression in this source).
+    examples:
+    - 15
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Staff 21 to 30 Yr
+    - property: short_description
+      value: Headcount of staff with 21-30 years of experience.
+    - property: unit
+      value: count
+  - name: num_staff_over_30_yr
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: Whole-person headcount of staff in this employee group with more than 30 years of experience.
+      One of five mutually exclusive experience bands (<1, 1-10, 11-20, 21-30, >30 years). The bands may
+      be summed WITHIN a row to get the staff count reported in experience bands (at state level this
+      can differ slightly from the totals of other staff attributes in the sibling certified_personnel_composition
+      topic, so do not treat them as interchangeable), but school rows must never be summed to rebuild
+      district or state counts (staff serving multiple schools are counted once per school assignment
+      but deduplicated at higher levels). Zero counts are real (no suppression in this source).
+    examples:
+    - 4
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Staff Over 30 Yr
+    - property: short_description
+      value: Headcount of staff with more than 30 years of experience.
+    - property: unit
+      value: count
+  - name: avg_years_experience
+    logicalType: number
+    physicalType: double
+    required: true
+    description: 'Mean years of experience across this entity''s certified-personnel roster for the employee
+      group, in years (0.01 precision; observed range [0, 51] across all 15 source years, enforced to
+      [0, 60] by a quality check). An ENTITY-LEVEL mean: never sum it across entities, and a state mean
+      is not the sum (or simple average) of district means. Carries no `unit` marker — a mean in years
+      fits none of the unit vocabulary values — and no `metric_component` counts: the source publishes
+      no separate N for this mean. The five band columns summed within a row give the count reported in
+      experience bands; source totals across measure families can differ (at state level by up to 0.26%
+      in 2024-25), so do not use a sibling `certified_personnel_composition` total as this mean''s denominator.'
+    examples:
+    - 13.28
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Years Experience
+    - property: short_description
+      value: Mean years of experience across the employee group's certified-personnel roster.
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: employee_type_in_allowed_values
+    description: employee_type is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE employee_type IS NOT NULL AND employee_type NOT IN ('administrators',
+      'pk_12_teachers', 'support_personnel')
+    mustBe: 0
+  - type: sql
+    name: num_staff_less_than_1_yr_non_negative
+    description: num_staff_less_than_1_yr is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_staff_less_than_1_yr IS NOT NULL AND num_staff_less_than_1_yr
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_staff_1_to_10_yr_non_negative
+    description: num_staff_1_to_10_yr is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_staff_1_to_10_yr IS NOT NULL AND num_staff_1_to_10_yr
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_staff_11_to_20_yr_non_negative
+    description: num_staff_11_to_20_yr is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_staff_11_to_20_yr IS NOT NULL AND num_staff_11_to_20_yr
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_staff_21_to_30_yr_non_negative
+    description: num_staff_21_to_30_yr is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_staff_21_to_30_yr IS NOT NULL AND num_staff_21_to_30_yr
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_staff_over_30_yr_non_negative
+    description: num_staff_over_30_yr is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_staff_over_30_yr IS NOT NULL AND num_staff_over_30_yr
+      < 0
+    mustBe: 0
+  - type: sql
+    name: avg_years_experience_within_range
+    description: 'Mean years of experience lies within [0, 60] — a 60-year career is the conceivable extreme.
+      Observed bronze range across all 15 years: [0, 51]. Authored with BOTH bounds because the column
+      carries no `unit` marker (a mean in years fits no unit vocabulary value), so no range check auto-derives.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_years_experience IS NOT NULL AND (avg_years_experience
+      < 0 OR avg_years_experience > 60)
+    mustBe: 0
+  - type: sql
+    name: state_rows_exactly_3_per_year
+    description: 'Structural fact: every year carries exactly 3 state-level rows — one wide row per employee
+      type (administrators, PK-12 teachers, support personnel). Verified in all 15 bronze years.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING SUM(CASE WHEN district_code
+      IS NULL THEN 1 ELSE 0 END) <> 3) AS bad
+    mustBe: 0
+  - type: sql
+    name: experience_measures_never_null
+    description: 'Completeness: GOSA publishes the complete Years Experience measurement grid for every
+      (year, geography, employee_type) cell — all five band headcounts and the mean are always present
+      (zeros are real; nothing is suppressed). Verified: zero NULLs across all 15 bronze years in all
+      six columns.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_staff_less_than_1_yr IS NULL OR num_staff_1_to_10_yr
+      IS NULL OR num_staff_11_to_20_yr IS NULL OR num_staff_21_to_30_yr IS NULL OR num_staff_over_30_yr
+      IS NULL OR avg_years_experience IS NULL
+    mustBe: 0
+  - type: sql
+    name: avg_years_experience_consistent_with_bands
+    description: avg_years_experience is the mean of the roster the five band headcounts partition, so
+      it lies between the band-implied lower bound (band edges 0-1, 1-10, 11-20, 21-30, 31-60, where 60
+      is the contract's career ceiling) and upper bound, with a 0.01 tolerance for the published two-decimal
+      rounding (0 violations on all 124,141 rows across 2011-2025; 1,107 rows sit on the lower edge, 697
+      on the upper; largest overshoot 0.0033).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE (num_staff_less_than_1_yr + num_staff_1_to_10_yr + num_staff_11_to_20_yr
+      + num_staff_21_to_30_yr + num_staff_over_30_yr) > 0 AND (avg_years_experience < (1*num_staff_1_to_10_yr
+      + 11*num_staff_11_to_20_yr + 21*num_staff_21_to_30_yr + 31*num_staff_over_30_yr) / CAST(num_staff_less_than_1_yr
+      + num_staff_1_to_10_yr + num_staff_11_to_20_yr + num_staff_21_to_30_yr + num_staff_over_30_yr AS
+      DOUBLE) - 0.01 OR avg_years_experience > (1*num_staff_less_than_1_yr + 10*num_staff_1_to_10_yr +
+      20*num_staff_11_to_20_yr + 30*num_staff_21_to_30_yr + 60*num_staff_over_30_yr) / CAST(num_staff_less_than_1_yr
+      + num_staff_1_to_10_yr + num_staff_11_to_20_yr + num_staff_21_to_30_yr + num_staff_over_30_yr AS
+      DOUBLE) + 0.01)
+    mustBe: 0
+  - type: sql
+    name: single_school_charter_district_rows_equal_school_rows
+    description: A single-school state charter (7-digit district code starting 782 or 783 whose rows carry
+      one school code that year) has a district row for every school row, on the same employee_type, with
+      the same five band headcounts and avg_years_experience (to 1e-9 times the larger of 1 and the value),
+      and no other district row; checked in every year 2011-2025. It covers the district rows the source
+      publishes (the evidence that copying is exact) and the ones copied from the school row where the
+      source omits them (2018, 2019, 2025).
+    dimension: consistency
+    query: WITH codes AS (SELECT year, district_code FROM {object} WHERE school_code IS NOT NULL AND LENGTH(district_code)
+      = 7 AND SUBSTR(district_code, 1, 3) IN ('782', '783') GROUP BY year, district_code HAVING COUNT(DISTINCT
+      school_code) = 1), d AS (SELECT o.* FROM {object} o JOIN codes c ON o.year = c.year AND o.district_code
+      = c.district_code WHERE o.school_code IS NULL), s AS (SELECT o.* FROM {object} o JOIN codes c ON
+      o.year = c.year AND o.district_code = c.district_code WHERE o.school_code IS NOT NULL) SELECT (SELECT
+      COUNT(*) FROM d LEFT JOIN s ON s.year = d.year AND s.district_code = d.district_code AND s.employee_type
+      IS NOT DISTINCT FROM d.employee_type WHERE s.district_code IS NULL OR (s.district_code IS NOT NULL
+      AND (s.num_staff_less_than_1_yr IS DISTINCT FROM d.num_staff_less_than_1_yr OR s.num_staff_1_to_10_yr
+      IS DISTINCT FROM d.num_staff_1_to_10_yr OR s.num_staff_11_to_20_yr IS DISTINCT FROM d.num_staff_11_to_20_yr
+      OR s.num_staff_21_to_30_yr IS DISTINCT FROM d.num_staff_21_to_30_yr OR s.num_staff_over_30_yr IS
+      DISTINCT FROM d.num_staff_over_30_yr OR ((s.avg_years_experience IS NULL) <> (d.avg_years_experience
+      IS NULL) OR ABS(s.avg_years_experience - d.avg_years_experience) > 1e-9 * GREATEST(1, ABS(d.avg_years_experience))))))
+      + (SELECT COUNT(*) FROM s JOIN (SELECT DISTINCT year, district_code FROM d) dy ON s.year = dy.year
+      AND s.district_code = dy.district_code LEFT JOIN d ON s.year = d.year AND s.district_code = d.district_code
+      AND s.employee_type IS NOT DISTINCT FROM d.employee_type WHERE d.district_code IS NULL)
+    mustBe: 0
+customProperties:
+- property: title
+  value: Certified Personnel Years of Experience
+- property: summary
+  value: Experience distribution of Georgia school staff -- headcounts in five experience bands plus mean
+    years of experience for administrators, PK-12 teachers, and support personnel by school, district,
+    and state, 2011-2025.
+- property: source
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
+- property: source_url
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2011-2025
+- property: schema_hash
+  value: 167aeba533a2e79b1a38b4cd634e78b1061d882e30468b2bbdca88851e14dbae
+- property: available_years
+  value:
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

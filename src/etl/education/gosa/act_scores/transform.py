@@ -1,7 +1,8 @@
 """Transform bronze act_scores files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — ACT Scores,
-2004-2024 (21 bronze files). For every Georgia public school, plus official
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — ACT Scores,
+2004-2025 (22 bronze files). For every Georgia public school, plus official
 district and state rollups, reports the average ACT scaled score (1-36) and
 the number of students tested per ACT section (`test_component`).
 
@@ -18,9 +19,10 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
     * Era 2 (2008-2010, 8 wide cols): same compound-ID split (note the
       lowercase-d ``SysSchoolid``); already "All Students"-only. Same 5x
       unpivot.
-    * Era 3 (2011-2023, 15 long cols) / Era 4 (2024, + ``#ASSMT_CD`` and
+    * Era 3 (2011-2023, 15 long cols) / Era 4 (2024-2025, + ``#ASSMT_CD`` and
       ``HIGHEST_RECENT_IND`` constants, district column renamed to
-      ``SCHOOL_DSTRCT_CD``): already long on test component. Every bronze row
+      ``SCHOOL_DSTRCT_CD``; the 2025 file has exactly the 2024 header):
+      already long on test component. Every bronze row
       is a school row; district and state rows are materialized from the
       side-by-side ``DSTRCT_*`` / ``STATE_*`` context columns (verified
       constant within their groups), NOT re-aggregated from school rows —
@@ -92,6 +94,38 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   from the same bronze file and neither is provably wrong — likely a
   cohort/basis difference, not row-level typos — so the rows are preserved
   and the basis question is documented as a contract caveat.
+- **2012-2013 reporting basis (documented, D-33).** Both years seem to use
+  a different reporting basis from every other year: the state composite
+  count is 58,112 / 62,743 vs 28,789 (2011) and 44,185 (2014), and the mean
+  composite-minus-four-section-mean gap on school and district rows is
+  0.029-0.040 vs 0.114-0.128 in every other year 2004-2024 (legacy ACT
+  rounds each student's composite from four sections, which puts the
+  composite ~0.125 above the section mean). The bronze files carry no
+  methodology field, so the rows are preserved and the caveat is served in
+  the contract limitations. ``num_tested`` also declares ``series_breaks``
+  at 2012 and 2014 (decided 2026-10-27), measured from the data alone: the
+  publisher documents no change.
+- **The enhanced ACT (2025 onward, documented, no code change).** ACT
+  launched the enhanced ACT in spring 2025: its Composite averages English,
+  Mathematics and Reading only (legacy averages all four) and Science is
+  optional. ACT keeps the 1-36 scale, links the scores by equipercentile
+  equating and calls them interchangeable (ACT Research R2515), so values
+  stay on scale — but 2025 composites mix the two bases, and the bronze
+  does not say which students took which version. Science covers only
+  students who took it: statewide Science n is 12,190 vs Composite 12,390,
+  121 schools report fewer Science than Composite testers, and four schools
+  (611/0286, 611/0386, 669/0189, 7820108/0108) have no Science row at all.
+  Absent bronze rows stay absent in gold (no placeholder rows are
+  fabricated). Documented in the contract ``limitations`` and the
+  ``test_component`` / ``num_tested`` / ``avg_score`` descriptions. The
+  basis mix moves the composite only about -0.03 (composite-minus-section
+  gap 0.126 in 2024 vs 0.095 in 2025 on district rows), below the source's
+  0.1 precision, so no ``series_breaks`` entry is declared; re-measure at
+  the next refresh, when school-day testing moves to the enhanced ACT.
+- **"Highest" file only.** Era 4 files carry ``HIGHEST_RECENT_IND`` =
+  ``Highest`` (each student's highest recent ACT attempt; the download page
+  links no "Most Recent" variant). ``_validate_era34_constants`` hard-stops
+  on any other value so a differently-based file cannot be mixed in.
 - **Dedup tie-break.** Each bronze file covers a distinct year and the eras
   do not overlap, so duplicates can only arise within a single file. After
   the placeholder-twin drop, none are expected; ``sort_col="num_tested"``
@@ -104,6 +138,7 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.utils.metadata import write_data_dictionary
 from src.utils.readers import (
     extract_year_from_filename,
@@ -141,7 +176,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "act_scores"
 BRONZE_DIR = Path("data/bronze/education/gosa/act_scores")
 GOLD_DIR = Path("data/gold/education/act_scores")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Single source of truth for the test_component vocabulary across all eras.
 # Era 3/4 carry the bare labels as TEST_CMPNT_TYP_CD values; Era 1/2 carry
@@ -268,7 +302,7 @@ def _to_float_expr(col: str) -> pl.Expr:
     """Cast a bronze metric column to Float64 through a string round-trip.
 
     Bronze sources mix dtypes per year (CSV-inferred floats, xls-as-string
-    "20.8", 2005's ``' '`` placeholders, 2024's trailing-dot "1374791.").
+    "20.8", 2005's ``' '`` placeholders, 2024-2025's trailing-dot "1374791.").
     Casting to Utf8 first, stripping, then a non-strict Float64 cast handles
     all of them; non-numeric residue becomes NULL.
     """
@@ -490,7 +524,7 @@ def _transform_era12(
 
 
 # =============================================================================
-# Era 3 & 4 (2011-2024): long format with side-by-side aggregates
+# Era 3 & 4 (2011-2025): long format with side-by-side aggregates
 # =============================================================================
 
 
@@ -537,7 +571,9 @@ def _validate_era34_constants(df: pl.DataFrame, year: int) -> None:
     SUBGRP_DESC must be 'All Students' (anything else changes the fact grain
     to demographic breakdowns and must be analyzed, not silently collapsed);
     Era 4's #ASSMT_CD must be 'ACT' (anything else means non-ACT rows are
-    mixed into this topic's bronze).
+    mixed into this topic's bronze); Era 4's HIGHEST_RECENT_IND must be
+    'Highest' (each student's highest recent attempt — a "Most Recent" file
+    would change the score basis and must not be mixed in silently).
     """
     subgroups = df["SUBGRP_DESC"].drop_nulls().unique().to_list()
     if subgroups != ["All Students"]:
@@ -549,13 +585,20 @@ def _validate_era34_constants(df: pl.DataFrame, year: int) -> None:
         assessments = df["#ASSMT_CD"].drop_nulls().unique().to_list()
         if assessments != ["ACT"]:
             raise ValueError(f"era_4 {year}: unexpected #ASSMT_CD values {assessments}")
+    if "HIGHEST_RECENT_IND" in df.columns:
+        indicators = df["HIGHEST_RECENT_IND"].drop_nulls().unique().to_list()
+        if indicators != ["Highest"]:
+            raise ValueError(
+                f"era_4 {year}: unexpected HIGHEST_RECENT_IND values {indicators}; "
+                "the transform assumes the 'Highest' score basis"
+            )
 
 
 def _era34_aggregate_rows(base: pl.DataFrame, level: str) -> pl.DataFrame:
     """Materialize official district/state rows from Era 3/4 context columns.
 
     The DSTRCT_* / STATE_* values are constant within their group (verified
-    for every year 2011-2024), so selecting group keys + metrics and calling
+    for every year 2011-2025), so selecting group keys + metrics and calling
     ``unique()`` yields exactly one row per group — any divergence would
     surface as duplicate keys and trip the collision guard in ``main()``.
     """
@@ -867,13 +910,18 @@ def main() -> None:
     # bronze-real cause — Georgia ACT participation fell sharply from 2021
     # (COVID + test-optional admissions), so far more schools fall under the
     # n<10 suppression threshold: bronze school-row suppression is ~37% in
-    # 2021, ~28% in 2022, ~37% in 2024 vs ~10% in 2015.
+    # 2021, ~28% in 2022, ~37% in 2024 and 2025 vs ~10% in 2015.
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike_result.status == "warning":
         logger.warning("NULL-rate spikes: %s", spike_result.details)
     validate_output(
         combined, required_non_null=["year", "detail_level", "test_component"]
     )
+
+    # Every GOSA era publishes avg_score at one-decimal precision; the 2006
+    # BIFF file surfaces 15-significant-digit float artifacts (17.8999999999999
+    # for the published 17.9), so pin the column to the source precision.
+    combined = combined.with_columns(pl.col("avg_score").round(1))
 
     # 5. Manifest stats on the FINAL DataFrame, then export.
     manifest.record_gold_from_dataframe(combined)
@@ -907,19 +955,21 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     the contract's properties (and the validator's schema check) follow it.
     """
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
             "Average ACT scaled scores (1-36) and number of students tested "
             "for Georgia public schools, with official district and state "
             "rollups, by ACT test component. Covers graduating-class ACT "
-            "results published by GOSA from 2004 through 2024."
+            "results published by GOEWS (formerly GOSA) from 2004 through "
+            "2025."
         ),
         title="ACT College Readiness Test Scores",
         summary=(
             "Average ACT college-admissions test scores and number of "
             "students tested, by Georgia school, district, and ACT section, "
-            "2004-2024."
+            "2004-2025."
         ),
         columns=[
             {
@@ -928,7 +978,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "nullable": False,
                 "example": 2024,
                 "description": (
-                    "Reporting year. For 2011-2024 this is the spring (ending) "
+                    "Reporting year. For 2011-2025 this is the spring (ending) "
                     "calendar year of the school year in the source's "
                     "LONG_SCHOOL_YEAR; for 2004-2010 the source carries no "
                     "year column and the filename publication year is used."
@@ -970,7 +1020,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "science as 'Science Reasoning'); writing_subscore appears "
                     "from 2011 onward; combined_english_writing only in "
                     "2011-2015 (students who took both English and the "
-                    "optional Writing section)."
+                    "optional Writing section). From 2025 some scores come "
+                    "from the enhanced ACT, on which science is optional: a "
+                    "school can lack a science row although its other "
+                    "sections are reported."
                 ),
             },
             {
@@ -981,16 +1034,23 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 24,
                 "null_meaning": (
                     "Suppressed by GOSA (too few students to report; "
-                    "TFS marker in 2011-2024 sources)."
+                    "TFS marker in 2011-2025 sources)."
                 ),
                 "description": (
                     "Number of students tested. 2004-2010 sources publish one "
                     "count per school/district/state entity, which is repeated "
                     "on each of that entity's five test_component rows; "
-                    "2011-2024 sources publish true per-component counts. In "
+                    "2011-2025 sources publish true per-component counts. In "
                     "either case, summing num_tested across test_component "
                     "double-counts students — filter to one component "
-                    "(typically composite) for headcounts."
+                    "(typically composite) for headcounts. From 2025 science "
+                    "is optional on the enhanced ACT, so the science count "
+                    "covers only students who took science and can be below "
+                    "the composite count. 2012 and 2013 counts are far above "
+                    "the neighbouring years' (statewide composite 58,112 and "
+                    "62,743 vs 28,789 in 2011 and 44,185 in 2014) and seem "
+                    "to use a different reporting basis, so the steps into "
+                    "and out of them are not real changes in test-takers."
                 ),
             },
             {
@@ -1012,6 +1072,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "by the transform."
                 ),
                 "description": (
+                    "Stored at the source's one-decimal precision (rounded to 1 dp; "
+                    "the 2006 xls float artifacts such as 17.8999999999999 are "
+                    "repaired to 17.9). "
                     "Average ACT scaled score. The 1-36 ACT scale applies to "
                     "every test_component except writing_subscore, which the "
                     "source reports on the ACT writing domain 2-12 scale "
@@ -1020,7 +1083,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "window reported writing on a 1-36 scale, so 2016 "
                     "writing_subscore values run 11.8-23.1 (mean ~17.2) vs "
                     "4.2-8.5 in all other years — do not read 2016 as a "
-                    "writing-performance jump in time series. The [1, 36] "
+                    "writing-performance jump in time series. From 2025 some "
+                    "students' scores come from the enhanced ACT, whose "
+                    "composite averages English, mathematics and reading "
+                    "only (the legacy ACT averages all four sections) and on "
+                    "which science is optional; ACT links the two scales and "
+                    "calls the scores interchangeable, so 2025 composites "
+                    "stay on the 1-36 scale but mix the two bases, and "
+                    "science averages cover only students who took science. "
+                    "The [1, 36] "
                     "range check below bounds all components and years. NULL "
                     "when GOSA suppressed the value (too few test-takers). "
                     "Known source defects NULLed by the transform per "
@@ -1042,103 +1113,130 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
             },
         ],
-        source="GOSA",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        # Derived prose plus two source-data caveats contract consumers need:
-        # the 2010 district-row basis inconsistency and the 2016 writing scale.
+        # Derived prose plus the source-data caveats contract consumers need:
+        # the 2021+ suppression rise, the 2010 district-row basis
+        # inconsistency, the 2012-2013 reporting basis, the 2016 writing
+        # scale, the 2025 enhanced ACT, the "Highest" basis, official
+        # aggregates vs school sums, and the 2004/2007 pinned repairs.
+        series_breaks=[
+            {
+                "year": 2012,
+                "reason": (
+                    "2012 and 2013 counts seem to use a different reporting "
+                    "basis (the publisher documents no change): the "
+                    "statewide composite count rises from 28,789 (2011) to "
+                    "58,112 (2012), and the composite sits only 0.03-0.04 "
+                    "points above the mean of its four sections, against "
+                    "0.11-0.13 in every other year."
+                ),
+                "metrics": ["num_tested"],
+            },
+            {
+                "year": 2014,
+                "reason": (
+                    "The count returns to the basis of the years before "
+                    "2012: the statewide composite count falls from 62,743 "
+                    "(2013) to 44,185 (2014), which is not a fall in "
+                    "test-takers."
+                ),
+                "metrics": ["num_tested"],
+            },
+        ],
         limitations=(
             "Suppressed cells are NULL (not zero). State rows have NULL "
             "district_code and school_code. District rows have NULL "
-            "school_code. 2010 caveat: the 2010 source's district-total rows "
+            "school_code. From 2021 far more cells are suppressed: 26-39% "
+            "of rows each year in 2021-2025 have NULL num_tested and "
+            "avg_score, against 7-19% of rows with a NULL avg_score in "
+            "2004-2020, because fewer students took the ACT (statewide "
+            "composite testers fell from 26,811 in 2020 to 12,574 in 2021) "
+            "and more schools fell under the n<10 suppression floor. 2010 "
+            "caveat: the 2010 source's district-total rows "
             "are internally inconsistent with its own school rows (~30 "
             "districts' published means fall outside the feasible range "
             "implied by their school rows, in both directions; the 2010 "
             "state count is also an outlier vs adjacent years); the "
             "reporting basis is unknown and the published rows are preserved "
-            "unchanged — use 2010 district aggregates with caution. 2016 "
+            "unchanged — use 2010 district aggregates with caution. 2012 "
+            "and 2013 seem to use a different reporting basis from the "
+            "other years, and the source does not say what changed: the "
+            "statewide composite num_tested is 58,112 in 2012 and 62,743 in "
+            "2013, against 28,789 in 2011 and 44,185 in 2014, and in those "
+            "two years the composite average on school and district rows is "
+            "typically only 0.03-0.04 points above the mean of the row's "
+            "four section averages (English, mathematics, reading, science), "
+            "against 0.11-0.13 in every other year through 2024 (the gap "
+            "expected when each composite is the rounded average of the same "
+            "students' four section scores). Do not read the rise into 2012 "
+            "or the fall from 2013 to 2014 as a change in the number of "
+            "test-takers, and compare 2012-2013 averages with other years "
+            "with caution. 2016 "
             "writing_subscore is on a 1-36 scale (ACT's 'enhanced writing' "
-            "window) vs the 2-12 writing domain scale in every other year."
+            "window) vs the 2-12 writing domain scale in every other year. "
+            "Enhanced ACT (from 2025): ACT launched the enhanced ACT in "
+            "spring 2025, so from 2025 some students' scores come from it. "
+            "Its composite averages English, mathematics and reading only "
+            "(the legacy ACT averages all four sections, with science), and "
+            "science is optional. ACT links the scales by equipercentile "
+            "equating and calls enhanced and legacy scores interchangeable, "
+            "so the composite stays on the same 1-36 scale, but 2025 "
+            "composites mix the two bases and the source does not say which "
+            "students took which version. ACT moved online national tests "
+            "to the enhanced format in April 2025, paper national tests in "
+            "September 2025 and state and district school-day testing in "
+            "spring 2026, so later years will carry more English-"
+            "mathematics-reading composites. From 2025 "
+            "science averages cover only students who took science, so a "
+            "science num_tested can be below the composite num_tested and a "
+            "school can lack a science row. Averages are of each student's "
+            "highest recent ACT score (the 2024-2025 source files say so "
+            "explicitly), so they need not match ACT's own Georgia reports, "
+            "which use each student's most recent score. District and state "
+            "rows are GOEWS's official aggregates and are not sums of the "
+            "school rows: school rows are suppressed under n<10, so summing "
+            "schools undercounts the official totals. Two source errors are "
+            "repaired, so these values differ from the published files: the "
+            "2004 row '69::ALL9' is the 699 (Meriwether County) district "
+            "total, and in 2007 the district-total rows of Calhoun "
+            "County/Calhoun City, Decatur County/City Schools of Decatur and "
+            "Jefferson County/Jefferson City were swapped at the source and "
+            "are re-attributed."
         ),
-        notes=[
-            (
-                "District and state rows are the official GOSA aggregates "
-                "(2004-2010: published rollup rows; 2011-2024: the DSTRCT_*/"
-                "STATE_* context columns), never re-aggregated from school "
-                "rows — school-level suppression (n<10) would undercount "
-                "official totals by ~4-18%."
-            ),
-            (
-                "National benchmark data (the 2004 NATIONAL row and the "
-                "2011-2024 NATIONAL_* columns) is out of scope and dropped."
-            ),
-            (
-                "num_tested semantics differ across eras: 2004-2010 publish "
-                "one per-entity count repeated across that entity's five "
-                "component rows; 2011-2024 publish per-component counts. "
-                "Never sum num_tested across test_component."
-            ),
-            (
-                "2004 source typo '69::ALL9' is repaired to '699:ALL' "
-                "(Meriwether County district total): 699 is the only district "
-                "missing a rollup row that year, and the row's count (35) and "
-                "composite (15.7) match the sum (14+21) and count-weighted "
-                "blend (15.74) of the two 699 schools exactly."
-            ),
-            (
-                "2007 source defect, repaired: the district-total rows of "
-                "three county/city name-twin pairs were swapped at the "
-                "source — Calhoun County (619) <-> Calhoun City (765), "
-                "Decatur County (643) <-> City Schools of Decatur (773), "
-                "Jefferson County (681) <-> Jefferson City (779). Each 2007 "
-                "district row is byte-for-byte its twin's school row, while "
-                "in 2004-2006 and 2008 each of these single-school "
-                "districts' rollup equals its own school exactly; the "
-                "transform re-attributes the six 2007 district rows to "
-                "their true districts."
-            ),
-            (
-                "2016 writing_subscore is on a different scale: ACT's "
-                "September 2015-June 2016 'enhanced writing' window "
-                "reported writing on a 1-36 scale (2016 values 11.8-23.1, "
-                "mean ~17.2) vs the 2-12 writing domain scale in every "
-                "other year (4.2-8.5). Bronze-faithful — not a data error; "
-                "exclude or rescale 2016 in writing time series."
-            ),
-            (
-                "2010 caveat: the 2010 source's district-total rows are "
-                "internally inconsistent with its own school rows — ~30 "
-                "districts' published district means fall outside the "
-                "mathematically feasible range implied by their school "
-                "rows, in both directions, and the 2010 state count "
-                "(39,436) is an outlier vs 2009 (30,548) and 2011 (28,789). "
-                "The reporting basis is unknown (possibly a different "
-                "student cohort); the published rows are preserved "
-                "unchanged. Use 2010 district aggregates with caution."
-            ),
-            (
-                "The 2022 source duplicates 20 school/component keys with an "
-                "all-null metrics row under a renamed school name (e.g. 'New "
-                "Cass High School' alongside 'Cass High School'); the "
-                "informationless all-null twins are dropped."
-            ),
-            (
-                "2004-2007 bronze demographic score/count columns are dropped "
-                "as unusable (only state/national rows ever populated, blank "
-                "or whitespace elsewhere); no demographic column exists in "
-                "this topic — every row is all-students."
-            ),
-            (
-                "NULL rates for both metrics spike in 2021, 2022, and 2024 "
-                "(~29-39%% vs a ~9-12%% median). This mirrors the bronze: "
-                "Georgia ACT participation fell sharply from 2021 (COVID and "
-                "test-optional admissions), pushing far more schools under "
-                "GOSA's n<10 suppression threshold."
-            ),
-        ],
+        tags=SOURCE_TAGS,
         quality_checks=[
+            {
+                "name": "era12_single_count_per_entity",
+                "description": (
+                    "2004-2010 publish one num_tested per school/district/state "
+                    "entity, repeated on each of that entity's five test_component "
+                    "rows - so no entity-year carries two distinct counts."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, district_code, school_code "
+                    "FROM {object} WHERE year <= 2010 GROUP BY 1, 2, 3 "
+                    "HAVING COUNT(DISTINCT num_tested) > 1)"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "suppression_floor_2011_onward",
+                "description": (
+                    "GOSA's n<10 suppression floor from 2011: every published "
+                    "num_tested is at least 10 (2004-2010 publish counts down to 1)."
+                ),
+                "dimension": "accuracy",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE year >= 2011 "
+                    "AND num_tested IS NOT NULL AND num_tested < 10"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "avg_score_requires_positive_num_tested",
                 "description": (
@@ -1214,6 +1312,40 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        non_additive=[
+            {
+                "column": "test_component",
+                "metrics": ["num_tested"],
+                "reason": (
+                    "The same students are counted on every test component, so "
+                    "num_tested added across components counts students more than "
+                    "once."
+                ),
+            }
+        ],
+        search_aliases={
+            "en": [
+                "ACT",
+                "ACT test",
+                "ACT composite",
+                "college admissions test",
+                "college entrance exam",
+                "ACT math score",
+                "ACT reading score",
+                "ACT science score",
+                "test scores",
+            ],
+            "es": [
+                "examen ACT",
+                "puntaje ACT",
+                "calificaciones ACT",
+                "promedio ACT",
+                "examen de admisión",
+                "examen de ingreso",
+                "pruebas de ingreso universitario",
+                "exámenes universitarios",
+            ],
+        },
     )
 
 

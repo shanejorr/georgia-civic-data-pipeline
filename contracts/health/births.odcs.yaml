@@ -1,0 +1,832 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.births
+name: births
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Live births to Georgia-resident mothers, by the mother''s county of residence, Georgia and
+    each of its 159 counties, 2000-2025, overall, by the mother''s race and ethnicity and by the mother''s
+    age (never crossed), from Georgia DPH''s OASIS: OASIS''s birth rate per 1,000 females (key metric:
+    females aged 10-55, or of the row''s age group), its general fertility rate per 1,000 women 15-44
+    (all-ages rows), the number of births and the female population 15-44. Use it for birth counts, fertility
+    trends, and births by race and by mother''s age, including teen births (15_17 and 18_19). The Census
+    Bureau''s estimated births (census/estimated_births) cover July-June years, per 1,000 residents: a
+    different count and rate. Birth outcomes, prenatal care, tobacco use, breastfeeding and payer come
+    from the same OASIS records in other topics.'
+  usage: 'Compare places, race groups or mother''s ages with birth_rate_per_1k_females (per 1,000 females
+    of the row''s ages); never add or average it across rows. For the standard fertility measure use general_fertility_rate_per_1k
+    on mother_age = ''all'' rows. Pin demographic = ''all'' and mother_age = ''all'' for totals; the two
+    are never crossed, so filter one and leave the other at ''all''. Births add up across counties and
+    across mother''s ages on every row, and across the race groups (with race_unknown), except that a
+    race group''s births are NULL in the 97 county-years (2000-2012) where over 20% of births lack race:
+    a race group''s SUM across counties skips them and falls short of Georgia''s row there. To combine
+    places, SUM(num_births) * 1000 / SUM(num_females_15_44) over all-ages totals is their fertility rate
+    (pooled_rates), equal to general_fertility_rate_per_1k on a single row; race groups do not pool (no
+    population). Read directly with DuckDB over Parquet.'
+  limitations: 'Live births to Georgia-resident mothers by county of residence. birth_rate_per_1k_females
+    is births per 1,000 females aged 10-55 (or the row''s age group), not per 1,000 residents (unlike
+    census/estimated_births). general_fertility_rate_per_1k (per 1,000 women 15-44) is the standard measure.
+    Rates are NULL on 1-4 births. Race groups break in 2007-2008 (recording, our reading): compare them
+    from 2010 (Georgia) or 2013 (counties); NULL where over 20% of a place-year''s births lack race (our
+    mask). Live births to mothers who live in Georgia, placed by the mother''s county of residence (not
+    where the birth happened); OASIS counts births, not pregnancies, so twins are two births. demographic
+    and mother_age are never crossed: a race group''s row has mother_age = ''all'', and a mother''s age
+    row has demographic = ''all''. OASIS publishes every birth count, however small, and withholds rates
+    on 1-4 births (NULL here); the platform adds no suppression of its own and never recomputes a withheld
+    rate. 22% of rows with at least one birth have no birth rate, mostly 1-4 births in small counties
+    and groups. A race group with no residents in a county has no rate (NULL; OASIS shows 0, our mask),
+    and neither has one whose residents include nobody aged 10-59 (our mask: no females of the rates''
+    ages); one with residents of those ages but no females 10-55 keeps OASIS''s 0, which the population
+    module cannot tell apart (it has no female population by race). Where race or ethnicity is unknown
+    for more than 20% of a place-year''s births (race_unknown / all), the race groups'' births and rates
+    for that place and year are NULL (our mask, OASIS''s own 20% threshold for missing items): each group''s
+    count would miss its share of the unknowns, so its rate runs low and its trend follows the recording,
+    not the group. The all, mother''s age and race_unknown rows are kept, so the unknown share stays visible.
+    That covers 97 place-years (2000-2012, 19 counties; 679 race-group rows). The race groups'' series
+    break in 2007-2008, which looks like a change in how the mother''s race was recorded (our reading;
+    OASIS documents none): multiracial births rose from 648 in 2006 to 3,538 in 2007 and 6,961 in 2008,
+    then held between 2,487 and 3,499 a year from 2010, so multiracial figures of 2007-2009 are not comparable
+    with other years (the highest rate here, 964 per 1,000, is multiracial births in county 13051 in 2008);
+    white births fell from 66,940 to 57,568 and native_american births from 215 to 91 in 2008. race_unknown
+    (unknown ethnicity, and in 2008-2016 also births recorded with no race) peaks at 5.1% of Georgia''s
+    births in 2009 (0.6% in 2025), so the race groups run that much low. Counties break harder and for
+    longer: in 84 county-years of 2000-2012 (none since; 17 counties) more than 25% of births have no
+    recorded race or ethnicity, up to 78%, most often in Catoosa, Dade and Walker (the Tennessee border)
+    and in Tift and nearby counties from 2007, so OASIS''s race groups for those county-years run far
+    low (Tift: 414 of its births in 2011 had no recorded race or ethnicity, and OASIS counts its black
+    births as 16 in 2011 and 199 in 2015). Hispanic births spiked in Sumter, Walton and Macon in 2008-2009
+    (Sumter: 92, 336, 290 and 56 in 2007-2010), so Sumter''s and Macon''s Hispanic fertility rates of
+    2008 are 954.5 and 960.0 per 1,000. Compare a county''s race groups over time from 2013 only (its
+    race_unknown share has been at most 17% since). Those county-years, and the others with more than
+    20% of births of unknown race, have their race groups NULL here (our mask), Tift''s 2011 black births
+    among them. Race groups are the mother''s race and ethnicity in the platform convention: hispanic
+    is Hispanic of any race; white, black, asian, native_american (American Indian or Alaska Native),
+    pacific_islander (Native Hawaiian or Other Pacific Islander) and multiracial are non-Hispanic. race_unknown
+    is our calculation, the total minus those seven (unknown ethnicity, or non-Hispanic of unknown race),
+    so the race groups add up to all where every group''s count is published (our race mask NULLs them
+    in the place-years where race is mostly unknown); it has no rate. mother_age is the mother''s age
+    at the birth in OASIS''s groups (10_14, 15_17, 18_19, then five-year groups to 40_44, and 45_55);
+    the groups add up to all. OASIS splits the teen years into 15_17 and 18_19 and publishes no 15-19
+    rate. The 45_55 group and the all-ages birth rate include mothers and females aged 55. OASIS''s fertility
+    rate on a mother''s age row divides that group''s births by all women 15-44 (the total''s denominator),
+    so it is not carried there. num_females_15_44 is OASIS''s population module (females 15-44) on the
+    all-ages totals only; num_births x 1,000 / num_females_15_44 reproduces every fertility rate there.
+    Race rows have no population: OASIS''s rates are kept as published and do not pool. 2025, the newest
+    year, was added to OASIS on 2026-04-30; OASIS marks no year provisional. Counties add up to Georgia,
+    and the mother''s ages and the race groups (with race_unknown) to all, except a race group''s births
+    in the 97 county-years (2000-2012) our race mask NULLs: there a race group''s counties fall short
+    of Georgia''s row, and the race groups of all. Not served here: OASIS''s SES-vulnerability and payer
+    rows (their rates divide every group''s births by the whole place''s females 10-55, so they are not
+    rates of the group) and the mother''s education. Birth outcomes, prenatal care, tobacco use, breastfeeding
+    and payer are other topics. tract_geoid is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- births
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/births/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/births/**/*.parquet
+  format: parquet
+schema:
+- name: births
+  logicalType: object
+  physicalType: parquet
+  physicalName: births
+  description: births fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, mother_age (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - mother_age
+  - property: key_metric
+    value: birth_rate_per_1k_females
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/births/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM births WHERE year = 2025 LIMIT 100
+    - description: Filter by mother_age = all
+      query: SELECT * FROM births WHERE mother_age = 'all' AND year = 2025 LIMIT 100
+  - property: pooled_rates
+    value:
+    - column: general_fertility_rate_per_1k
+      numerator: num_births
+      denominator: num_females_15_44
+  - property: pooled_min_count
+    value:
+      count: 5
+      reason: OASIS withholds rates based on 1-4 births (shown as * on OASIS), so no figure combined from
+        fewer than 5 births is given.
+  - property: search_aliases
+    value:
+      en:
+      - babies born
+      - birth counts
+      - fertility rate
+      - general fertility
+      - teen births
+      - live births
+      - number of babies
+      - newborns
+      - maternal age
+      - natality
+      es:
+      - bebés nacidos
+      - natalidad
+      - tasa de fertilidad
+      - nacimientos de adolescentes
+      - nacidos vivos
+      - recién nacidos
+      - fecundidad
+      - edad materna
+      - número de bebés
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of birth, 2000-2025.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the mother's county of residence (FK to the counties dimension); NULL
+      on Georgia's statewide row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The mother''s race and ethnicity: all; hispanic (any race) and non-Hispanic white, black,
+      asian, native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian or
+      Other Pacific Islander) and multiracial, plus race_unknown (our calculation: all minus those seven;
+      unknown ethnicity, or non-Hispanic of unknown race). The race groups add up to all except where
+      our race mask NULLs them (over 20% of a county-year''s births of unknown race, 2000-2012). A race
+      group''s row has mother_age = ''all'' (never crossed).'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'hispanic'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'race_unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 35378
+      - value: 'asian'
+        first_year: 2000
+        last_year: 2025
+        rows: 2445
+      - value: 'black'
+        first_year: 2000
+        last_year: 2025
+        rows: 3824
+      - value: 'hispanic'
+        first_year: 2000
+        last_year: 2025
+        rows: 3347
+      - value: 'multiracial'
+        first_year: 2000
+        last_year: 2025
+        rows: 2601
+      - value: 'native_american'
+        first_year: 2000
+        last_year: 2025
+        rows: 2918
+      - value: 'pacific_islander'
+        first_year: 2000
+        last_year: 2025
+        rows: 2637
+      - value: 'white'
+        first_year: 2000
+        last_year: 2025
+        rows: 4043
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: mother_age
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The mother''s age at the birth, OASIS''s groups: all, 10_14, 15_17, 18_19, 20_24, 25_29,
+      30_34, 35_39, 40_44 and 45_55 (to 55 inclusive). The groups add up to all. A mother''s age row has
+      demographic = ''all'' (never crossed). Teen births are 15_17 plus 18_19 (OASIS publishes no 15-19
+      rate).'
+    examples:
+    - 'all'
+    enum:
+    - value: '10_14'
+    - value: '15_17'
+    - value: '18_19'
+    - value: '20_24'
+    - value: '25_29'
+    - value: '30_34'
+    - value: '35_39'
+    - value: '40_44'
+    - value: '45_55'
+    - value: 'all'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Mother Age
+    - property: short_description
+      value: Mother's age group at the birth
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: '10_14'
+        first_year: 2000
+        last_year: 2025
+        rows: 2722
+      - value: '15_17'
+        first_year: 2000
+        last_year: 2025
+        rows: 3095
+      - value: '18_19'
+        first_year: 2000
+        last_year: 2025
+        rows: 3835
+      - value: '20_24'
+        first_year: 2000
+        last_year: 2025
+        rows: 4139
+      - value: '25_29'
+        first_year: 2000
+        last_year: 2025
+        rows: 4137
+      - value: '30_34'
+        first_year: 2000
+        last_year: 2025
+        rows: 4073
+      - value: '35_39'
+        first_year: 2000
+        last_year: 2025
+        rows: 3768
+      - value: '40_44'
+        first_year: 2000
+        last_year: 2025
+        rows: 2390
+      - value: '45_55'
+        first_year: 2000
+        last_year: 2025
+        rows: 3059
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 25975
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: birth_rate_per_1k_females
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s birth rate: births per 1,000 females of the same ages in the place and group.
+      On a mother_age = ''all'' row the females are aged 10-55 (so it is not the general fertility rate,
+      nor births per 1,000 residents); on a mother''s age row, the females of that age group (the age-specific
+      birth rate: 15_17 and 18_19 give the teen rates). Race rows divide by the group''s females 10-55.
+      Never add or average it across rows. 0 where the group had no births; NULL where a race group has
+      no residents in the place. Georgia 2025: 35.8 (125,143 births); 15_17: 6.2. The highest, 964.0 (multiracial,
+      county 13051, 2008: 1,153 births), is preserved as published: it is the 2007-2008 race recording
+      break (see limitations), not a small group''s rate. Race-group rates of counties run far low where
+      many births have no recorded race (through 2012; see limitations); above 20% they are NULL (our
+      mask).'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Birth Rate per 1k Females
+    - property: short_description
+      value: Births per 1,000 females (aged 10-55, or of the row's age group)
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the population OASIS divides by is zero (code -2, 59 rows); the count exceeds the
+        population OASIS divides by (code -3, 2 rows); OASIS withholds rates based on 1-4 events (shown
+        as * on OASIS) (code -5, 12,199 rows); no residents in the group (population 0) and no births,
+        where OASIS shows 0: a rate on no population is undefined (our mask, 592 rows) (row counts are
+        totals over all years). race_unknown rows never have one (there is no population for unknown race
+        or ethnicity). Never recompute a withheld rate from the counts. NULL where a race group''s residents
+        include nobody aged 10-59 (our mask: no females of the rate''s ages; OASIS shows 0; 195 rows).
+        NULL on every race group''s row of a place-year whose births are more than 20% race_unknown (our
+        mask; 97 place-years): their counts miss the unknowns, so their rates run low.'
+    - property: key_metric
+      value: true
+  - name: general_fertility_rate_per_1k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s general fertility rate: births to mothers of any age per 1,000 women aged 15-44
+      in the place and group, the standard national fertility measure; all-ages rows only. On the totals
+      it equals num_births x 1,000 / num_females_15_44; combine places as SUM(num_births) * 1000 / SUM(num_females_15_44).
+      Race rows divide by the group''s women 15-44 (not published here, so they do not pool). Georgia
+      2025: 53.4. The highest, 960.0 (hispanic, county 13193, 2008: 72 births), is preserved as published:
+      the 2008 Hispanic spike of the race recording break (see limitations).'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: General Fertility Rate per 1k
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the population OASIS divides by is zero (code -2, 90 rows); the count exceeds the
+        population OASIS divides by (code -3, 18 rows); OASIS withholds rates based on 1-4 events (shown
+        as * on OASIS) (code -5, 5,937 rows); no residents in the group (population 0) and no births,
+        where OASIS shows 0: a rate on no population is undefined (our mask, 592 rows) (row counts are
+        totals over all years). race_unknown rows never have one (there is no population for unknown race
+        or ethnicity). Never recompute a withheld rate from the counts. Always NULL on mother''s age rows:
+        OASIS''s figure there divides the group''s births by all women 15-44 of the place (not a rate
+        of the group; 31,218 published cells not carried). NULL where a race group''s residents include
+        nobody aged 10-59 (our mask: no females of the rate''s ages; OASIS shows 0; 195 rows). NULL on
+        every race group''s row of a place-year whose births are more than 20% race_unknown (our mask;
+        97 place-years): their counts miss the unknowns, so their rates run low.'
+  - name: num_births
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Live births to mothers resident in the place, in the group. OASIS publishes every count,
+      however small. race_unknown is our subtraction from OASIS''s counts. Georgia 2025: 125,143.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Births
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL on every race group''s row of a place-year whose births are more than 20% race_unknown
+        (our mask; 97 place-years): their counts miss the unknowns, so their rates run low. The all, mother''s
+        age and race_unknown rows always carry it.'
+  - name: num_females_15_44
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'OASIS''s female population aged 15-44 in the place (its population module: Census Bureau
+      estimates as OASIS publishes them), the denominator of general_fertility_rate_per_1k. Counties add
+      up to Georgia. Georgia 2025: 2,341,527.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Females 15 44
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Present only on the all-ages totals (demographic = ''all'', mother_age = ''all''): OASIS''s
+        population module has no female population by race, and the fertility rate is not carried on mother''s
+        age rows.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian', 'black', 'hispanic', 'multiracial', 'native_american', 'pacific_islander', 'race_unknown',
+      'white')
+    mustBe: 0
+  - type: sql
+    name: mother_age_in_allowed_values
+    description: mother_age is one of the 10 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE mother_age IS NOT NULL AND mother_age NOT IN ('10_14',
+      '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55', 'all')
+    mustBe: 0
+  - type: sql
+    name: birth_rate_per_1k_females_non_negative
+    description: birth_rate_per_1k_females is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE birth_rate_per_1k_females IS NOT NULL AND birth_rate_per_1k_females
+      < 0
+    mustBe: 0
+  - type: sql
+    name: general_fertility_rate_per_1k_non_negative
+    description: general_fertility_rate_per_1k is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE general_fertility_rate_per_1k IS NOT NULL AND general_fertility_rate_per_1k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_births_non_negative
+    description: num_births is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_births IS NOT NULL AND num_births < 0
+    mustBe: 0
+  - type: sql
+    name: num_females_15_44_non_negative
+    description: num_females_15_44 is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_females_15_44 IS NOT NULL AND num_females_15_44 < 0
+    mustBe: 0
+  - type: sql
+    name: fertility_rate_is_births_over_females_15_44
+    description: general_fertility_rate_per_1k = num_births / num_females_15_44 x 1,000 wherever both
+      are published (the pooled_rates declaration).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE general_fertility_rate_per_1k IS NOT NULL AND num_females_15_44
+      > 0 AND ABS(general_fertility_rate_per_1k - num_births * 1000.0 / num_females_15_44) > 1e-6 * GREATEST(1,
+      general_fertility_rate_per_1k)
+    mustBe: 0
+  - type: sql
+    name: rates_withheld_on_1_to_4_births
+    description: 'OASIS withholds rates on 1-4 births: both rates NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_births BETWEEN 1 AND 4 AND (birth_rate_per_1k_females
+      IS NOT NULL OR general_fertility_rate_per_1k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: zero_births_zero_rates
+    description: 'A group with no births has rates of 0 where published (NULL where it has no residents:
+      our mask).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_births = 0 AND (COALESCE(birth_rate_per_1k_females,
+      0) <> 0 OR COALESCE(general_fertility_rate_per_1k, 0) <> 0)
+    mustBe: 0
+  - type: sql
+    name: birth_rate_not_above_fertility_rate
+    description: On an all-ages row both rates count the same births and the birth rate's females (10-55)
+      include the fertility rate's (15-44), so birth_rate_per_1k_females never exceeds general_fertility_rate_per_1k
+      (catches the two columns swapped).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE mother_age = 'all' AND birth_rate_per_1k_females > general_fertility_rate_per_1k
+      + 1e-9
+    mustBe: 0
+  - type: sql
+    name: rates_at_most_1000
+    description: OASIS codes a rate whose births exceed its females (-3), so no published rate is above
+      1,000 per 1,000.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE birth_rate_per_1k_females > 1000 OR general_fertility_rate_per_1k
+      > 1000
+    mustBe: 0
+  - type: sql
+    name: totals_carry_both_rates_and_females
+    description: Every all-ages total (Georgia and each county) has both rates and num_females_15_44.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'all' AND mother_age = 'all' AND (birth_rate_per_1k_females
+      IS NULL OR general_fertility_rate_per_1k IS NULL OR num_females_15_44 IS NULL)
+    mustBe: 0
+  - type: sql
+    name: females_15_44_only_on_totals
+    description: num_females_15_44 is on the all-ages totals only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_females_15_44 IS NOT NULL AND NOT (demographic = 'all'
+      AND mother_age = 'all')
+    mustBe: 0
+  - type: sql
+    name: no_fertility_rate_on_mother_age_rows
+    description: general_fertility_rate_per_1k is NULL on mother's age rows (OASIS's figure there is not
+      a rate of the group).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE mother_age <> 'all' AND general_fertility_rate_per_1k IS
+      NOT NULL
+    mustBe: 0
+  - type: sql
+    name: race_unknown_has_no_rate
+    description: 'race_unknown is a count only: no rate.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'race_unknown' AND (birth_rate_per_1k_females
+      IS NOT NULL OR general_fertility_rate_per_1k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: demographic_and_mother_age_never_crossed
+    description: A row breaks down by the mother's race or her age, never both.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic <> 'all' AND mother_age <> 'all'
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all
+    description: 'The seven race groups plus race_unknown add up to all (where every group''s births are
+      published: the race mask NULLs them).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN demographic = 'all' THEN num_births
+      END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN num_births END) AS parts, COUNT(CASE WHEN
+      demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial',
+      'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic IN ('hispanic', 'white', 'black',
+      'asian', 'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_births END)
+      AS k FROM {object} WHERE mother_age = 'all' GROUP BY year, county_fips) WHERE n <> 8 OR (k = n AND
+      (total IS NULL OR parts IS NULL OR total <> parts))
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_race_mostly_unknown
+    description: No race group's figures where race or ethnicity is unknown for more than 20% of the place-year's
+      total (our mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_births END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_births
+      END) AS t_unknown FROM {object} WHERE mother_age = 'all' GROUP BY year, county_fips) t ON f.year
+      = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE t.t_all > 0 AND t.t_unknown
+      > 0.2 * t.t_all AND f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') AND (f.birth_rate_per_1k_females IS NOT NULL OR f.general_fertility_rate_per_1k
+      IS NOT NULL OR f.num_births IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: num_births_null_only_where_race_masked
+    description: num_births is NULL only on a race group's row of a place-year whose births are more than
+      20% race_unknown (our mask); OASIS publishes every other count.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic
+      = 'all' THEN num_births END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_births
+      END) AS t_unknown FROM {object} WHERE mother_age = 'all' GROUP BY year, county_fips) t ON f.year
+      = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE f.num_births IS NULL AND NOT
+      (f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND f.mother_age = 'all' AND t.t_all > 0 AND t.t_unknown * 5 > t.t_all)
+    mustBe: 0
+  - type: sql
+    name: mother_ages_add_to_all
+    description: The mother's age groups add up to all.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN mother_age = 'all' THEN num_births
+      END) AS total, SUM(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34',
+      '35_39', '40_44', '45_55') THEN num_births END) AS parts, COUNT(CASE WHEN mother_age IN ('10_14',
+      '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55') THEN 1 END) AS n, COUNT(CASE
+      WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55')
+      THEN num_births END) AS k FROM {object} WHERE demographic = 'all' GROUP BY year, county_fips) WHERE
+      n <> 9 OR (k = n AND (total IS NULL OR parts IS NULL OR total <> parts))
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia
+    description: 'County births add up to Georgia''s row for every group and age, except a race group''s
+      in the county-years the race mask NULLs (skipped: race_group_counties_bounded_by_georgia bounds
+      them).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, mother_age, SUM(CASE WHEN county_fips IS NULL
+      THEN num_births END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_births END) AS counties,
+      COUNT(CASE WHEN county_fips IS NOT NULL THEN num_births END) AS k FROM {object} WHERE TRUE GROUP
+      BY year, demographic, mother_age) WHERE (k = 159 OR demographic NOT IN ('hispanic', 'white', 'black',
+      'asian', 'native_american', 'pacific_islander', 'multiracial')) AND (state IS NULL OR counties IS
+      NULL OR state <> counties)
+    mustBe: 0
+  - type: sql
+    name: race_group_counties_bounded_by_georgia
+    description: 'For each race group and year: Georgia''s births minus the counties'' published births
+      lie between 0 and the masked counties'' births of known race (all minus race_unknown), so 0 where
+      the race mask NULLs no county: there the race groups'' counties add up to Georgia.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, SUM(CASE WHEN f.county_fips IS NULL THEN
+      f.num_births END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL THEN f.num_births END),
+      0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.num_births IS NULL THEN k.cap
+      END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_births IS NULL AND k.cap
+      IS NULL THEN 1 END) AS open, COUNT(CASE WHEN f.county_fips IS NOT NULL THEN 1 END) AS n FROM (SELECT
+      * FROM {object} WHERE mother_age = 'all') f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic
+      = 'all' THEN num_births END) - MAX(CASE WHEN demographic = 'race_unknown' THEN num_births END) AS
+      cap FROM (SELECT * FROM {object} WHERE mother_age = 'all') WHERE county_fips IS NOT NULL GROUP BY
+      year, county_fips) k ON f.year = k.year AND f.county_fips = k.county_fips WHERE f.demographic IN
+      ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') GROUP
+      BY f.year, f.demographic) WHERE state IS NULL OR open > 0 OR n <> 159 OR state - shown < 0 OR state
+      - shown > hidden
+    mustBe: 0
+  - type: sql
+    name: county_females_add_to_georgia
+    description: County num_females_15_44 add up to Georgia's, so the pooled fertility rate of all counties
+      is Georgia's.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, mother_age, SUM(CASE WHEN county_fips IS NULL
+      THEN num_females_15_44 END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_females_15_44
+      END) AS counties, COUNT(CASE WHEN county_fips IS NOT NULL THEN num_females_15_44 END) AS k FROM
+      {object} WHERE demographic = 'all' AND mother_age = 'all' GROUP BY year, demographic, mother_age)
+      WHERE (k = 159 OR demographic NOT IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial')) AND (state IS NULL OR counties IS NULL OR state <> counties)
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: Every year has 160 places x (9 groups + 9 mother's ages) = 2,880 rows.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n FROM {object} GROUP BY year) WHERE n <> 2880
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2000
+    description: No health topic goes back before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+customProperties:
+- property: title
+  value: Births (Georgia OASIS)
+- property: summary
+  value: Live births, birth rate and general fertility rate by the mother's race and ethnicity and age,
+    Georgia and its counties, 2000-2025 (DPH OASIS).
+- property: source
+  value: 'Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS
+    Data Table Tool, Births; female population: OASIS population module (Census Bureau estimates as OASIS
+    publishes them)'
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/birth
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: 23d16b5045a3aab4f1776901496b30b44baf09a215d9598272982bdb19b40047
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

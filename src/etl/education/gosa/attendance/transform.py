@@ -1,7 +1,8 @@
 """Transform bronze attendance files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — Attendance,
-2004-2024 (21 bronze files, one school year each; filename year = ending
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — Attendance,
+2004-2025 (22 bronze files, one school year each; filename year = ending
 calendar year). For every Georgia public school, plus official district and
 state rollups, reports the distribution of students across three absentee
 tiers (5 or fewer, 6-15, more than 15 days absent), a chronic-absence rate
@@ -14,17 +15,17 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   are wide format: 60 metric columns (4 metrics x 15 demographic labels) and
   a compound ``district:school`` entity key under three identifier-casing
   variants (``SysSchoolID`` / ``sysschoolid`` / ``SchoolID``). Eras 5-8
-  (2011-2024) are tidy long format keyed by ``DETAIL_LVL_DESC`` with the same
+  (2011-2025) are tidy long format keyed by ``DETAIL_LVL_DESC`` with the same
   4 metrics x 15 demographics as column-name suffixes, plus 15
-  ``CHRONIC_ABSENT_PERC_*`` columns in 2011 and 2018-2024 and a leading
-  constant ``#RPT_NAME`` column in 2023-2024. Era detection is by column
+  ``CHRONIC_ABSENT_PERC_*`` columns in 2011 and 2018-2025 and a leading
+  constant ``#RPT_NAME`` column in 2023-2025. Era detection is by column
   signature (most-specific first), never by year range.
 - **Asian / Pacific Islander is the combined bucket (§5b).** The bronze
   publishes only six race buckets (Asian, Black, Hispanic, Multiracial,
   Native American, White) and never a separate Pacific Islander row or
   column in any era. The §5b math test confirms the pre-1997 OMB convention:
   at the state level the six race-bucket student counts sum EXACTLY to the
-  ALL Students total in 20 of 21 years (male+female sum exactly in all 21).
+  ALL Students total in 21 of 22 years (male+female sum exactly in all 22).
   The single exception is 2013, where the race buckets fall short of the
   total by exactly 8 students out of 1,837,279 (0.0004%% — an unallocated-
   records artifact, three orders of magnitude below Georgia's ~0.1-0.2%%
@@ -35,28 +36,87 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   are synthesized alongside split rows. Both facts are pinned as contract
   quality checks (exact partition for year <> 2013; the 2013 gap pinned at
   exactly 8).
-- **Zero-population placeholder zeros are masked (§4b).** In 2005-2020 (wide
-  2005-2010 and tidy 2011-2020), when a demographic subgroup has zero
-  students the source publishes ``0`` for every percentage metric instead of
-  leaving the cell blank: count = 0 with all three tiers exactly 0.0 (the
-  tiers of a real population must sum to ~100, so an all-zero triple proves
-  a placeholder, not a measurement) and, where the chronic column exists
+- **Zero-or-sub-threshold placeholder zero rates are masked (§4b).** In
+  2005-2020 (wide 2005-2010 and tidy 2011-2020), when a demographic subgroup
+  reads count = 0 the source publishes ``0`` for every percentage metric
+  instead of leaving the cell blank: all three tiers exactly 0.0 (the tiers
+  of a real population must sum to ~100, so an all-zero triple proves a
+  placeholder, not a measurement) and, where the chronic column exists
   (2011, 2018-2020), chronic = 0.0 as well. All of 2011's non-null chronic
   values (8,351) are exactly these count-0 placeholders, which is why 2011
   publishes no real chronic data. These placeholder rates are set to NULL
-  (rows and the count = 0 kept); 2004 already publishes NULL in this
-  situation, so the mask makes all eras consistent. Recorded via
-  ``manifest.record_masked`` per column and enforced by the
-  ``zero_population_rates_null`` quality check.
-- **Impossible zero student counts are masked (§4b).** In 2023 (5 rows) and
-  2024 (6 rows) — all FEMALE rows at tiny special-population schools — the
+  (rows kept); 2004 already publishes NULL in this situation, so the mask
+  makes all eras consistent. What the count = 0 itself means differs by
+  era — a real empty subgroup in 2005-2010, a suppressed cell in 2011-2020
+  (next bullet) — so the manifest records the rate mask separately per era
+  (``zero_population_placeholder_zero_rate`` for the wide era,
+  ``zero_or_sub_threshold_placeholder_zero_rate`` for the tidy era).
+  Enforced by the ``zero_population_rates_null`` quality check.
+- **Sub-threshold counts published as 0 are masked (§4b, tidy era).** In the
+  tidy-era files before TFS (2011-2020) the source publishes ``0`` for the
+  count AND every rate whenever a subgroup has fewer than 10 students (or
+  none) — ``0`` is its suppression code, not a measurement. Evidence: the
+  school-level minimum non-zero count is 1 in every year 2004-2010 and
+  exactly 10 in every year 2011-2025 (rows with 1-9 students: 4,291-4,611
+  per year through 2010, none from 2011); zero-count school rows jump from
+  ~3,500 per year (2005-2010) to ~8,000 (2011-2020) and vanish in 2021 when
+  the identical cells become TFS; and within single files 157-177
+  (district, demographic) groups per year carry a district count above 0
+  while every school row reads 0 (2015 district 633 native_american = 251
+  across 111 schools). ``num_students`` is therefore set to NULL on every
+  count = 0 row from a tidy-era file (``_null_sub_threshold_zero_counts``,
+  recorded as ``sub_threshold_count_published_as_zero``). The mask is
+  conditioned on the file's era — carried through the pipeline as a
+  temporary ``_era`` column and dropped before export — never on a year
+  range. The mask covers the pre-TFS tidy eras only
+  (``SUB_THRESHOLD_ZERO_ERAS``): 2021-2022 publish TFS instead of 0, so it
+  is a no-op there, and Era 8 (2023-2025) is excluded because its zeros are
+  real (next bullet). Wide-era zeros (2004-2010) are real — the source
+  publishes counts down to 1 — and are kept, so every 0 remaining in gold
+  is a real zero and the contract's ``zero_is_real`` stays true. Pinned by
+  the ``tidy_era_no_zero_counts`` quality check (2011-2022). Expected side
+  effect on the NULL profile: ``num_students`` is about 22 percent NULL in
+  2011-2022 (2011-2020 from this mask; 2021-2022 under the row-level TFS
+  regime) and about 12 percent in 2023-2025 (TFS counts only) — the same
+  sub-threshold cells, encoded consistently across eras. The
+  ``null_rate_spikes`` check (>20 pp above the median year) does not fire.
+- **Era 8 (2023-2025) uses two distinct codes, decoded separately.** The
+  shared reader collapses the ``TFS`` literal and an empty cell into one
+  NULL, but in the Era 8 files they mean different things, so those three
+  files are re-read raw (``_read_era8_raw``: every cell a string, nothing
+  nulled) and decoded per cell: an EMPTY count is a real zero-student
+  subgroup (``num_students = 0``; every empty count sits on a row whose four
+  rate cells are empty too, and on the complementary subgroups
+  ``ALL - sibling = 0`` for 100 percent of the 1,045 / 1,058 / 1,490
+  testable empty cells in 2023 / 2024 / 2025 while the race partition
+  closes exactly on 262 / 244 / 239 rows), ``TFS`` in a count is the
+  suppressed 1-9 (implied 1-9 on every testable cell but the five MALE
+  cells beside an impossible FEMALE = 0 count: one each in 2023 and 2024,
+  three in 2025), and ``TFS`` in a RATE cell is the source's zero encoding
+  (0.0): 2023-2025 print no explicit 0 in any rate column (2021-2022 print
+  hundreds), and on every row with a TFS tier the published tiers already
+  sum to 100 (1,725 / 1,725 published-count rows, 10,516 / 10,516
+  TFS-count rows). An empty rate cell occurs only on
+  zero-count rows (rates undefined -> NULL). Both decodes are ledgered in
+  the manifest (``era8_empty_count_decoded_as_zero`` per year and
+  ``era8_tfs_rate_decoded_as_zero:<column>`` per year and column), a
+  residue guard hard-stops on any other non-numeric token, and a whole-row
+  guard hard-stops if an empty count and empty rates ever stop travelling
+  together. Applied to ``era_8_tidy_rpt`` only — 2021-2022 keep TFS -> NULL
+  because there the code is row-level and explicit zeros are printed.
+  Decoded per year (2023 / 2024 / 2025): 4,017 / 4,047 / 4,411 empty counts
+  to 0 and 8,707 / 8,848 / 9,238 TFS rate cells to 0.0.
+- **Impossible zero student counts are masked (§4b).** In 2023 (5 rows),
+  2024 (6 rows) and 2025 (4 rows) — all FEMALE rows at tiny
+  special-population schools — the
   source publishes ``STUDENT_COUNT_FEMALE = 0`` alongside non-zero published
   percentages for the same subgroup. Sibling counts prove the population is
   non-empty (e.g. East DeKalb Special Education Center 2023: ALL = 80,
   MALE = 71, so 9 female students exist while FEMALE count reads 0) — a
   zero count cannot carry non-zero rates, so the count is the impossible
   value (a sub-threshold count published as 0 instead of TFS). The count is
-  set to NULL; the published rates are kept.
+  set to NULL; the published rates are kept. This mask runs before the
+  sub-threshold mask so the 15 rows keep their own manifest provenance.
 - **2004 ends with a corrupted trailing re-paste block (dropped).** The
   file's last 23 lines re-publish the rows for districts 754-756: one
   partial line carrying only the tail of the intact 754:197 White County
@@ -94,12 +154,29 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   the column (emitted as typed NULL with a log line), and 2011's column
   holds only zero-population placeholders (NULL after the mask). Pinned by
   the ``chronically_absent_rate_null_through_2017`` quality check.
-- **Suppression.** 2004 publishes blank cells for some subgroups (including
-  count > 0 rows with unpublished tier rates — up to state level); 2021-2022
-  use the ``TFS`` literal; 2023-2024 mix ``TFS`` and blank cells. All become
-  NULL via ``read_bronze_file``'s suppression handling + strict=False casts.
-  2018-2020 have no suppression at all. Suppression is per-cell in 2023-2024,
-  so no co-null invariant exists between the tier metrics.
+- **Suppression regime by era.** 2004 publishes the count but blanks the
+  tier rates when a subgroup has fewer than 10 students (and blanks some
+  cells outright — up to state level); 2005-2010 publish everything down to
+  n = 1 (no suppression); 2011-2020 publish ``0`` for the count and every
+  rate when n < 10 (masked, see above); 2021-2022 use the ``TFS`` literal
+  on all five cells of a suppressed row (NULL via ``read_bronze_file``'s
+  suppression handling + strict=False casts); 2023-2025 use ``TFS`` for a
+  suppressed 1-9 count and for a zero-valued rate, and an empty cell for a
+  zero-student subgroup (decoded per cell, see above). In 2011-2022 the
+  count and the tiers are therefore always co-null (pinned by the
+  ``count_and_tiers_co_null_2011_2022`` / ``count_and_chronic_co_null_2018_2022``
+  checks); in 2023-2025 a suppressed count sits under published rates, so
+  the co-null invariant ends in 2022.
+- **Single-school charter district rows copied (D-9).** In 2018, 2019 and
+  2025 a few first-year state-charter schools (7-digit 782/783 codes: 6, 2
+  and 3) have a school row but no district row. Where a single-school
+  charter does publish its district row it equals its school row on every
+  demographic and metric (every year; re-checked on every run by
+  ``single_school_charter_district_rows_equal_school_rows``), so
+  ``_charter_district_rows.add_single_school_charter_district_rows`` copies
+  the school rows to the district level from 2018 on (manifest
+  ``derived``), before the collision guard and the §4b masks (a copy is
+  masked exactly like its school row).
 """
 
 import logging
@@ -107,6 +184,11 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
+from src.etl.education.gosa._charter_district_rows import (
+    add_single_school_charter_district_rows,
+    charter_district_quality_check,
+)
 from src.utils.demographics import (
     DEMOGRAPHIC_ALIASES,
     normalize_demographic_column,
@@ -148,7 +230,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "attendance"
 BRONZE_DIR = Path("data/bronze/education/gosa/attendance")
 GOLD_DIR = Path("data/gold/education/attendance")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Aggregate-row sentinel in the geography code columns (and inside the
 # wide-era compound key). Becomes NULL in gold, never a key value.
@@ -197,7 +278,7 @@ WIDE_METRIC_PREFIXES: dict[str, str] = {
     "More than 15 Days Absent": "over_15_days_absent_rate",
 }
 
-# Tidy-era (2011-2024) demographic column-name suffixes. HISPANI (sic) is the
+# Tidy-era (2011-2025) demographic column-name suffixes. HISPANI (sic) is the
 # literal truncated suffix in the bronze; INDIAN is Native American/Alaskan.
 TIDY_DEMOGRAPHIC_SUFFIXES: list[str] = [
     "ALL",
@@ -244,6 +325,32 @@ ERA_SIGNATURES: dict[str, list[str]] = {
 }
 
 WIDE_ERAS = {"era_1_wide", "era_2_4_wide", "era_3_wide"}
+# Every non-wide signature is tidy (era_5_7_tidy_chronic / era_6_tidy /
+# era_8_tidy_rpt) — derived so it can never drift from the dispatch in
+# transform_file(), which routes wide eras to _transform_wide and the rest
+# to _transform_tidy.
+TIDY_ERAS = frozenset(ERA_SIGNATURES) - WIDE_ERAS
+
+# Era 8 (2023-2025) is read raw and decoded per cell (see _read_era8_raw and
+# the module docstring): TFS in a count = suppressed 1-9, TFS in a rate = 0.0,
+# an empty cell = zero-student subgroup (count 0, rates undefined).
+ERA_8 = "era_8_tidy_rpt"
+ERA8_SUPPRESSION_LITERAL = "TFS"
+# Numeric-token shape accepted by the Era 8 decode ("558", "99.5", ".2").
+ERA8_NUMERIC_RE = r"^-?(\d+\.?\d*|\.\d+)$"
+
+# Tidy eras whose published 0 is the source's suppression code: 2011-2020
+# (era_6_tidy and the 2011 / 2018-2020 files of era_5_7_tidy_chronic; the
+# 2021-2022 files of that era publish TFS instead, so the mask is a no-op
+# there). Era 8 is excluded — its zero-student encoding is the empty cell,
+# decoded to a real 0 that must survive.
+SUB_THRESHOLD_ZERO_ERAS = TIDY_ERAS - {ERA_8}
+
+# Temporary per-row column carrying the source file's era from
+# transform_file() through harmonize/dedup to the §4b masks — the
+# sub-threshold-zero count mask is conditioned on the era, never on a year
+# range. Dropped in main() before manifest stats and export.
+ERA_COLUMN = "_era"
 
 # Wide-era identifier columns per era: (entity_id_col, entity_name_col).
 WIDE_ID_COLUMNS: dict[str, tuple[str, str]] = {
@@ -359,6 +466,119 @@ def _to_int_expr(col: str) -> pl.Expr:
     Int64 cast is exact.
     """
     return _to_float_expr(col).cast(pl.Int64)
+
+
+def _era8_count_expr(col: str) -> pl.Expr:
+    """Decode an Era 8 raw count cell: numeric -> value, TFS -> NULL, empty -> 0.
+
+    The empty cell is the source's zero-student-subgroup code (rates empty
+    too); TFS is the suppressed 1-9 count. Requires the raw read from
+    ``_read_era8_raw`` (nothing pre-nulled) and the residue guard in
+    ``_transform_tidy`` (only numeric / TFS / empty tokens reach this cast).
+    """
+    cell = pl.col(col).str.strip_chars()
+    return (
+        pl.when(cell.is_null() | (cell == ""))
+        .then(pl.lit(0))
+        .when(cell == ERA8_SUPPRESSION_LITERAL)
+        .then(None)
+        .otherwise(cell.cast(pl.Float64, strict=False))
+        .cast(pl.Int64)
+    )
+
+
+def _era8_rate_expr(col: str) -> pl.Expr:
+    """Decode an Era 8 raw rate cell: numeric -> value / 100, TFS -> 0.0, empty -> NULL.
+
+    TFS in an Era 8 rate cell is the source's zero encoding (2023-2025 print
+    no explicit 0 in any rate column while 2021-2022 print hundreds, and on
+    every row with a TFS tier the published tiers already sum to 100); an
+    empty rate cell occurs only on zero-count rows, where the rate is
+    undefined.
+    """
+    cell = pl.col(col).str.strip_chars()
+    return (
+        pl.when(cell.is_null() | (cell == ""))
+        .then(None)
+        .when(cell == ERA8_SUPPRESSION_LITERAL)
+        .then(pl.lit(0.0))
+        .otherwise(cell.cast(pl.Float64, strict=False) / 100.0)
+        .cast(pl.Float64)
+    )
+
+
+def _read_era8_raw(path: Path, reference: pl.DataFrame, label: str) -> pl.DataFrame:
+    """Re-read an Era 8 CSV so TFS and empty cells stay distinguishable.
+
+    ``read_bronze_file`` nulls the TFS literal at read time (shared
+    ``SUPPRESSION_VALUES``), which is right for 2021-2022 but collapses Era
+    8's two codes into one. The raw re-read keeps every cell a string with
+    nothing nulled (empty cells arrive as NULL, TFS as the literal). The
+    shared reader's frame stays the read-loss authority; the raw frame must
+    match it exactly in shape and column order or the transform halts.
+    """
+    raw = pl.read_csv(path, infer_schema_length=0, null_values=None)
+    if raw.shape != reference.shape or raw.columns != reference.columns:
+        raise ValueError(
+            f"{label}: raw re-read shape {raw.shape} / columns differ from the "
+            f"shared reader's {reference.shape} — cannot decode Era 8 cells"
+        )
+    # Single chunk, as the shared reader returns (D-28): a direct read_csv's
+    # chunk layout follows the thread count, which can flip float sums by 1 ulp.
+    return raw.rechunk()
+
+
+def _guard_era8_cells(
+    df: pl.DataFrame, count_cols: list[str], rate_cols: list[str], label: str
+) -> None:
+    """Hard-stop if an Era 8 file breaks the encoding the decode relies on.
+
+    (1) Residue: every metric cell must be numeric, TFS, or empty — any other
+    token would be silently nulled by the strict=False cast, so it halts the
+    transform instead. (2) Whole-row zeros: an empty count must sit on a row
+    whose rate cells are all empty, and an empty rate cell must sit on an
+    empty-count row — the property that makes "empty = zero-student subgroup"
+    the only reading; a violation means a new regime that must be analyzed.
+    """
+    for col in count_cols + rate_cols:
+        cell = pl.col(col).str.strip_chars()
+        residue = df.filter(
+            cell.is_not_null()
+            & (cell != "")
+            & (cell != ERA8_SUPPRESSION_LITERAL)
+            & ~cell.str.contains(ERA8_NUMERIC_RE)
+        )
+        if residue.height:
+            raise ValueError(
+                f"{label}: {residue.height} non-numeric, non-TFS token(s) in "
+                f"{col} (e.g. {residue[col].head(5).to_list()}) — extend the "
+                "Era 8 decode before trusting this file"
+            )
+    for suffix in TIDY_DEMOGRAPHIC_SUFFIXES:
+        count_empty = _era8_is_empty(f"STUDENT_COUNT_{suffix}")
+        rate_empty = [
+            _era8_is_empty(c)
+            for c in rate_cols
+            if c.endswith(f"_{suffix}")
+            and c.removesuffix(f"_{suffix}")
+            in (*TIDY_METRIC_PREFIXES, TIDY_CHRONIC_PREFIX)
+        ]
+        broken = df.filter(
+            (count_empty & ~pl.all_horizontal(rate_empty))
+            | (~count_empty & pl.any_horizontal(rate_empty))
+        )
+        if broken.height:
+            raise ValueError(
+                f"{label}: {broken.height} row(s) where an empty "
+                f"STUDENT_COUNT_{suffix} and empty rate cells do not travel "
+                "together — the Era 8 empty-cell-is-zero decode no longer holds"
+            )
+
+
+def _era8_is_empty(col: str) -> pl.Expr:
+    """True where an Era 8 raw cell is empty (NULL or whitespace-only)."""
+    cell = pl.col(col).str.strip_chars()
+    return cell.is_null() | (cell == "")
 
 
 def _require_columns(df: pl.DataFrame, required: list[str], label: str) -> None:
@@ -577,7 +797,7 @@ def _transform_wide(
 
 
 # =============================================================================
-# Tidy era (2011-2024): suffix-driven melt of demographic column groups
+# Tidy era (2011-2025): suffix-driven melt of demographic column groups
 # =============================================================================
 
 
@@ -641,23 +861,26 @@ def _transform_tidy(
     manifest: TransformManifest,
     label: str,
 ) -> pl.DataFrame:
-    """Transform one tidy-era file (2011-2024) to gold shape.
+    """Transform one tidy-era file (2011-2025) to gold shape.
 
     Each bronze row is one entity at one detail level; the 15 demographic
     groups live as column-name suffixes and are melted to one gold row per
     entity x demographic. Era 6 (2012-2017) lacks the chronic-absence
     columns entirely (logged, emitted as typed NULL).
     """
+    # Only these columns are carried. GRADES_SERVED_DESC (grade span served)
+    # and the entity names are institution metadata (names live in the
+    # dimension tables); Era 8's constant #RPT_NAME is guarded, then unused.
     expected = ["DETAIL_LVL_DESC", "SCHOOL_DSTRCT_CD", "INSTN_NUMBER"] + [
         f"{prefix}_{suffix}"
         for suffix in TIDY_DEMOGRAPHIC_SUFFIXES
         for prefix in TIDY_METRIC_PREFIXES
     ]
     _require_columns(df, expected, label)
-    if era == "era_8_tidy_rpt":
+    if era == ERA_8:
         _validate_era8_constants(df, label)
 
-    # Chronic columns exist in 2011 + 2018-2024 only. If present, all 15
+    # Chronic columns exist in 2011 + 2018-2025 only. If present, all 15
     # suffixes must be present (partial coverage would be a rename bug).
     has_chronic = f"{TIDY_CHRONIC_PREFIX}_ALL" in df.columns
     if has_chronic:
@@ -666,6 +889,8 @@ def _transform_tidy(
             [f"{TIDY_CHRONIC_PREFIX}_{s}" for s in TIDY_DEMOGRAPHIC_SUFFIXES],
             label,
         )
+    elif era == ERA_8:
+        raise ValueError(f"{label}: Era 8 file without {TIDY_CHRONIC_PREFIX}_* columns")
     else:
         # Expected for Era 6 (2012-2017) per the structure doc; the log line
         # surfaces the fallback in case it ever fires for another year.
@@ -707,24 +932,33 @@ def _transform_tidy(
         .alias("school_code"),
     )
 
+    # Era 8 cells are decoded (empty count -> 0, TFS count -> NULL, TFS rate
+    # -> 0.0) from the raw read; every other tidy era casts the shared
+    # reader's frame (TFS/blank already NULL). The decode is ledgered per
+    # year (empty counts) and per year x column (TFS rates) so the review
+    # can verify the restored zeros from the manifest.
+    if era == ERA_8:
+        count_expr, rate_expr = _era8_count_expr, _era8_rate_expr
+        _ledger_era8_decode(df, year, manifest, label)
+    else:
+        count_expr, rate_expr = _to_int_expr, _to_rate_expr
+
     frames = [
         df.select(
             pl.lit(year).cast(pl.Int32).alias("year"),
             pl.col("district_code"),
             pl.col("school_code"),
             pl.lit(suffix).alias("_demographic_raw"),
-            _to_int_expr(f"STUDENT_COUNT_{suffix}").alias("num_students"),
-            _to_rate_expr(f"FIVE_OR_FEWER_PERCENT_{suffix}").alias(
+            count_expr(f"STUDENT_COUNT_{suffix}").alias("num_students"),
+            rate_expr(f"FIVE_OR_FEWER_PERCENT_{suffix}").alias(
                 "five_or_fewer_days_absent_rate"
             ),
-            _to_rate_expr(f"SIX_TO_FIFTEEN_PERCENT_{suffix}").alias(
+            rate_expr(f"SIX_TO_FIFTEEN_PERCENT_{suffix}").alias(
                 "six_to_fifteen_days_absent_rate"
             ),
-            _to_rate_expr(f"OVER_15_PERCENT_{suffix}").alias(
-                "over_15_days_absent_rate"
-            ),
+            rate_expr(f"OVER_15_PERCENT_{suffix}").alias("over_15_days_absent_rate"),
             (
-                _to_rate_expr(f"{TIDY_CHRONIC_PREFIX}_{suffix}")
+                rate_expr(f"{TIDY_CHRONIC_PREFIX}_{suffix}")
                 if has_chronic
                 else pl.lit(None).cast(pl.Float64)
             ).alias("chronically_absent_rate"),
@@ -734,6 +968,59 @@ def _transform_tidy(
     ]
     out = _normalize_demographics(pl.concat(frames), manifest)
     return out.select(STANDARD_COLUMNS)
+
+
+def _ledger_era8_decode(
+    df: pl.DataFrame, year: int, manifest: TransformManifest, label: str
+) -> None:
+    """Guard the Era 8 encoding, then record both decodes on the manifest.
+
+    Counts are cells of the raw frame; after the melt each cell is exactly
+    one gold row, so the ledger reads as gold rows repaired in place:
+    ``era8_empty_count_decoded_as_zero`` (num_students 0 restored) and
+    ``era8_tfs_rate_decoded_as_zero:<gold column>`` (0.0 restored).
+    """
+    count_cols = [f"STUDENT_COUNT_{s}" for s in TIDY_DEMOGRAPHIC_SUFFIXES]
+    rate_prefixes = {
+        **{k: v for k, v in TIDY_METRIC_PREFIXES.items() if k != "STUDENT_COUNT"},
+        TIDY_CHRONIC_PREFIX: "chronically_absent_rate",
+    }
+    rate_cols = [
+        f"{prefix}_{s}" for prefix in rate_prefixes for s in TIDY_DEMOGRAPHIC_SUFFIXES
+    ]
+    _guard_era8_cells(df, count_cols, rate_cols, label)
+
+    n_empty_counts = int(
+        df.select(pl.sum_horizontal([_era8_is_empty(c) for c in count_cols]))
+        .to_series()
+        .sum()
+    )
+    manifest.record_reclassified(
+        year, n_empty_counts, "era8_empty_count_decoded_as_zero"
+    )
+    for prefix, gold_col in rate_prefixes.items():
+        n_tfs = int(
+            df.select(
+                pl.sum_horizontal(
+                    [
+                        pl.col(f"{prefix}_{s}").str.strip_chars()
+                        == ERA8_SUPPRESSION_LITERAL
+                        for s in TIDY_DEMOGRAPHIC_SUFFIXES
+                    ]
+                )
+            )
+            .to_series()
+            .sum()
+        )
+        manifest.record_reclassified(
+            year, n_tfs, f"era8_tfs_rate_decoded_as_zero:{gold_col}"
+        )
+    logger.info(
+        "%s: Era 8 decode — %d empty count cell(s) -> 0 (zero-student "
+        "subgroups); TFS rate cells -> 0.0 recorded per column",
+        label,
+        n_empty_counts,
+    )
 
 
 # =============================================================================
@@ -749,11 +1036,15 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame:
     changes for the same school) is authoritative. Tidy-era files carry
     exactly one LONG_SCHOOL_YEAR whose ending year must agree with the
     filename year, so a misnamed file cannot silently mislabel a whole year.
+
+    The returned frame carries the detected era in ``ERA_COLUMN`` so the
+    era-conditioned §4b mask in main() never has to infer it from the year.
     """
     # All-string read: geography codes keep leading zeros and the ALL
     # sentinels are never schema-inference casualties; TFS/blank suppression
-    # arrives as NULL. XLS/XLSX (incl. the two XLS-mislabeled-.csv files,
-    # dispatched by magic bytes) are read dtype=str by read_bronze_file.
+    # arrives as NULL (Era 8 is re-read raw below). XLS/XLSX (incl. the two
+    # XLS-mislabeled-.csv files, dispatched by magic bytes) are read
+    # dtype=str by read_bronze_file.
     df, loss = read_bronze_file(path, infer_schema_length=0, return_loss=True)
     filename_year = extract_year_from_filename(path.name)
     if filename_year is None:
@@ -766,6 +1057,12 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame:
     if era is None:
         raise ValueError(f"{path.name}: no era signature matched columns {df.columns}")
     label = f"{era} {path.name}"
+    if era == ERA_8:
+        # Era 8 distinguishes TFS (suppressed / zero rate) from an empty cell
+        # (zero-student subgroup); the shared reader collapses both to NULL,
+        # so the file is re-read raw (shape-checked against the shared frame,
+        # which remains the read-loss authority) and decoded per cell.
+        df = _read_era8_raw(path, df, label)
 
     if era in WIDE_ERAS:
         year = filename_year
@@ -789,8 +1086,11 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame:
     logger.info("Processing %s as %s (year %d)", path.name, era, year)
 
     if era in WIDE_ERAS:
-        return _transform_wide(df, year, era, manifest, label)
-    return _transform_tidy(df, year, era, manifest, label)
+        out = _transform_wide(df, year, era, manifest, label)
+    else:
+        out = _transform_tidy(df, year, era, manifest, label)
+    # Carry the file's era to the §4b masks (dropped before export).
+    return out.with_columns(pl.lit(era).alias(ERA_COLUMN))
 
 
 # =============================================================================
@@ -801,15 +1101,23 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame:
 def _null_zero_population_placeholder_rates(
     df: pl.DataFrame, manifest: TransformManifest
 ) -> pl.DataFrame:
-    """NULL placeholder 0.0 rates published for zero-student subgroups (§4b).
+    """NULL placeholder 0.0 rates published on count = 0 rows (§4b).
 
     In 2005-2020 the source publishes 0 for every percentage metric when a
-    demographic subgroup has zero students (num_students = 0 with all rates
-    exactly 0.0 or blank). The three tiers of a real population must sum to
-    ~1.0, so an all-zero set proves a placeholder, not a measurement — the
-    rates are undefined for an empty denominator. Rates become NULL; the row
-    and the real num_students = 0 are kept. 2004 already publishes NULL
-    here, so this makes all eras consistent.
+    demographic subgroup reads num_students = 0 (all rates exactly 0.0 or
+    blank). The three tiers of a real population must sum to ~1.0, so an
+    all-zero set proves a placeholder, not a measurement — the rates are
+    undefined for an empty (or suppressed) denominator. Rates become NULL;
+    the row is kept. 2004 already publishes NULL here, so this makes all
+    eras consistent.
+
+    What the count = 0 itself means differs by era: a real empty subgroup in
+    the wide era (2005-2010 — counts are published down to 1) and the
+    source's fewer-than-10-students suppression code in the tidy era
+    (2011-2020 — see ``_null_sub_threshold_zero_counts``, which runs after
+    this mask and NULLs those counts). The manifest therefore records this
+    mask per era under two reasons: ``zero_population_placeholder_zero_rate``
+    (wide) and ``zero_or_sub_threshold_placeholder_zero_rate`` (tidy).
     """
     placeholder = (
         (pl.col("num_students") == 0)
@@ -821,18 +1129,23 @@ def _null_zero_population_placeholder_rates(
     affected = df.filter(placeholder)
     if affected.height:
         logger.warning(
-            "§4b: NULLing placeholder zero rates on %d zero-population row(s)",
+            "§4b: NULLing placeholder zero rates on %d count=0 row(s)",
             affected.height,
         )
-        for col in RATE_COLUMNS:
-            col_hit = affected.filter(pl.col(col).is_not_null())
-            if col_hit.height:
-                manifest.record_masked(
-                    col,
-                    col_hit.height,
-                    "zero_population_placeholder_zero_rate",
-                    years=sorted(col_hit["year"].unique().to_list()),
-                )
+        for eras, reason in (
+            (WIDE_ERAS, "zero_population_placeholder_zero_rate"),
+            (TIDY_ERAS, "zero_or_sub_threshold_placeholder_zero_rate"),
+        ):
+            era_hit = affected.filter(pl.col(ERA_COLUMN).is_in(sorted(eras)))
+            for col in RATE_COLUMNS:
+                col_hit = era_hit.filter(pl.col(col).is_not_null())
+                if col_hit.height:
+                    manifest.record_masked(
+                        col,
+                        col_hit.height,
+                        reason,
+                        years=sorted(col_hit["year"].unique().to_list()),
+                    )
         df = df.with_columns(
             [
                 pl.when(placeholder).then(None).otherwise(pl.col(c)).alias(c)
@@ -847,12 +1160,12 @@ def _null_impossible_zero_num_students(
 ) -> pl.DataFrame:
     """NULL num_students = 0 published alongside non-zero rates (§4b).
 
-    2023-2024 publish STUDENT_COUNT_FEMALE = 0 with non-zero attendance
-    rates at a handful of tiny special-population schools. A zero-student
-    population cannot carry non-zero rates; the published non-zero rates
-    themselves prove the population is non-empty (corroborated by ALL-minus-
-    MALE arithmetic where sibling counts are published — 7 of 11 rows; the
-    other 4 have TFS-suppressed siblings), so
+    2023-2025 publish STUDENT_COUNT_FEMALE = 0 with non-zero attendance
+    rates at a handful of tiny special-population schools (5 / 6 / 4 rows).
+    A zero-student population cannot carry non-zero rates; the published
+    non-zero rates themselves prove the population is non-empty
+    (corroborated by ALL-minus-MALE arithmetic where sibling counts are
+    published — 8 of 15 rows; the other 7 have TFS-suppressed siblings), so
     the count is the impossible value — a sub-threshold count published as
     0 instead of TFS. The count becomes NULL; the published rates are kept.
     Disjoint from the placeholder mask (which requires all rates 0/NULL).
@@ -883,6 +1196,78 @@ def _null_impossible_zero_num_students(
     return df
 
 
+def _null_sub_threshold_zero_counts(
+    df: pl.DataFrame, manifest: TransformManifest
+) -> pl.DataFrame:
+    """NULL num_students = 0 on tidy-era rows: the source's suppression code (§4b).
+
+    In the tidy-era files before TFS (2011-2020) the source publishes 0 for
+    the count and every rate whenever a subgroup has fewer than 10 students
+    (or none). Evidence: the school-level minimum non-zero count is exactly
+    10 in every year 2011-2025 (1 in every year 2004-2010); zero-count
+    school rows jump from ~3,500 per year to ~8,000 at the 2010 -> 2011
+    boundary and vanish in 2021 when the identical cells become TFS; and
+    within single files 157-177 (district, demographic) groups per year
+    carry a district count above 0 while every school row reads 0 (2015
+    district 633 native_american = 251 across 111 schools). A 0 that cannot
+    be told apart from 1-9 students is a suppressed cell, not a count, so it
+    becomes NULL — the same encoding the identical cells get from 2021 on
+    (TFS -> NULL). The row is kept.
+
+    Conditioned on the file's era (``ERA_COLUMN`` in
+    ``SUB_THRESHOLD_ZERO_ERAS``), never on a year range: wide-era zeros
+    (2004-2010) are real and untouched; the 2021-2022 files publish no zeros
+    (TFS instead), so the rule is a no-op there; Era 8 (2023-2025) is
+    excluded because its zeros are decoded from the source's empty-cell code
+    for a zero-student subgroup and are real. Runs AFTER the two masks that
+    key on num_students = 0: the placeholder-rate mask has already NULLed
+    the rates on these rows (asserted below — a surviving published rate
+    would mean the masks ran out of order), and the 2023-2025
+    impossible-count rows keep their own manifest provenance.
+    """
+    sub_threshold = pl.col(ERA_COLUMN).is_in(sorted(SUB_THRESHOLD_ZERO_ERAS)) & (
+        pl.col("num_students") == 0
+    )
+    affected = df.filter(sub_threshold)
+    if not affected.height:
+        return df
+
+    leaked = affected.filter(
+        pl.any_horizontal([pl.col(c).is_not_null() for c in RATE_COLUMNS])
+    )
+    if leaked.height:
+        raise ValueError(
+            f"§4b: {leaked.height} tidy-era count=0 row(s) still carry a "
+            "published rate — _null_zero_population_placeholder_rates must run "
+            "before _null_sub_threshold_zero_counts"
+        )
+
+    years = sorted(affected["year"].unique().to_list())
+    manifest.record_masked(
+        "num_students",
+        affected.height,
+        "sub_threshold_count_published_as_zero",
+        years=years,
+    )
+    by_level = dict(
+        affected.group_by("detail_level").len().sort("detail_level").iter_rows()
+    )
+    logger.warning(
+        "§4b: NULLing num_students on %d tidy-era row(s) published as 0 — the "
+        "source's fewer-than-10-students suppression code (years %s; by "
+        "detail level %s)",
+        affected.height,
+        years,
+        by_level,
+    )
+    return df.with_columns(
+        pl.when(sub_threshold)
+        .then(None)
+        .otherwise(pl.col("num_students"))
+        .alias("num_students")
+    )
+
+
 # =============================================================================
 # Main pipeline
 # =============================================================================
@@ -901,10 +1286,20 @@ def main() -> None:
     if not all_dfs:
         raise ValueError(f"No bronze data produced any rows under {BRONZE_DIR}")
 
-    # 2. Harmonize columns/dtypes across eras and concatenate.
-    all_dfs = harmonize_columns(all_dfs, STANDARD_COLUMNS, TARGET_TYPES)
+    # 2. Harmonize columns/dtypes across eras and concatenate. The temporary
+    # era column rides along for the era-conditioned §4b mask in step 4.
+    all_dfs = harmonize_columns(
+        all_dfs,
+        [*STANDARD_COLUMNS, ERA_COLUMN],
+        {**TARGET_TYPES, ERA_COLUMN: pl.Utf8},
+    )
     combined = pl.concat(all_dfs)
     logger.info("Combined %d rows across %d files", combined.height, len(all_dfs))
+
+    # 2b. Single-school charters whose district row the source omits
+    # (2018 on): copy the one school's rows to the district level (D-9; see
+    # the module docstring). Before the collision guard so it sees them.
+    combined = add_single_school_charter_district_rows(combined, manifest=manifest)
 
     # 3. Collision guard BEFORE dedup: duplicate keys with divergent metrics
     # mean an alias/parsing bug and must raise, not be deduped away. The
@@ -934,8 +1329,12 @@ def main() -> None:
                 year, removed, "exact_duplicate_republished_rows_deduped"
             )
 
-    # 4. Geography nulling (shared domain rules), then the two §4b masks
-    # (after dedup/geography, before manifest stats and export).
+    # 4. Geography nulling (shared domain rules), then the three §4b masks
+    # (after dedup/geography, before manifest stats and export). Order
+    # matters: the placeholder-rate mask and the impossible-count mask both
+    # key on num_students = 0, so the sub-threshold mask — which NULLs those
+    # very counts on tidy-era rows — runs last. The era column has served
+    # its purpose once the masks are done and is dropped here.
     combined = null_aggregate_geography(
         combined,
         detail_level_col="detail_level",
@@ -943,10 +1342,15 @@ def main() -> None:
     )
     combined = _null_zero_population_placeholder_rates(combined, manifest)
     combined = _null_impossible_zero_num_students(combined, manifest)
+    combined = _null_sub_threshold_zero_counts(combined, manifest)
+    combined = combined.drop(ERA_COLUMN)
 
-    # Pre-export sanity. NULL-rate spikes are expected and documented: the
-    # suppression regime changes by era (TFS from 2021; per-cell TFS+blank in
-    # 2023-2024) and the zero-population mask adds NULLs in 2005-2020.
+    # Pre-export sanity. NULL-rate differences across years are expected and
+    # documented: the suppression regime changes by era (0-coded
+    # sub-threshold counts in 2011-2020, masked; row-level TFS in 2021-2022;
+    # per-cell TFS in 2023-2025 with empty cells decoded to real zeros) and
+    # the placeholder-rate mask adds NULLs in 2005-2020 — num_students reads
+    # ~22% NULL in 2011-2022 and ~12% in 2023-2025 (see module docstring).
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike_result.status == "warning":
         logger.warning("NULL-rate spikes: %s", spike_result.details)
@@ -997,13 +1401,13 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "count in the denominator, for every school with official "
             "district and state rollups, by demographic subgroup "
             "(race/ethnicity, gender, economic status, English proficiency, "
-            "migrant status, disability status). Published by GOSA for "
-            "school years 2003-04 through 2023-24."
+            "migrant status, disability status). Published by GOEWS "
+            "(formerly GOSA) for school years 2003-04 through 2024-25."
         ),
         title="Student Attendance and Chronic Absenteeism",
         summary=(
             "Student attendance tiers and chronic-absence rates by Georgia "
-            "school, district, and demographic subgroup, 2004-2024."
+            "school, district, and demographic subgroup, 2004-2025."
         ),
         columns=[
             {
@@ -1013,7 +1417,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 2024,
                 "description": (
                     "Ending (spring) calendar year of the school year (e.g. "
-                    "2024 for 2023-24). 2011-2024 files carry a "
+                    "2024 for 2023-24). 2011-2025 files carry a "
                     "LONG_SCHOOL_YEAR cross-checked against the filename; "
                     "2004-2010 files carry no year column, so the filename "
                     "year (verified as the ending year via year-over-year "
@@ -1038,7 +1442,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "GOSA school code, zero-padded to 4 characters (composite "
                     "FK to schools dimension with district_code; not globally "
                     "unique on its own). 2004-2010 sources publish unpadded "
-                    "codes ('103'), zero-padded here to align with 2011-2024. "
+                    "codes ('103'), zero-padded here to align with 2011-2025. "
                     "NULL on district- and state-level rows."
                 ),
             },
@@ -1077,15 +1481,37 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "count",
                 "example": 954,
                 "null_meaning": (
-                    "Suppressed by GOSA (TFS literals 2021-2024, blank cells "
-                    "2023-2024), or masked: 11 rows in 2023-2024 published an "
+                    "Suppressed by the publisher (GOEWS, formerly GOSA) "
+                    "for fewer than 10 students: in "
+                    "2011-2020 the source published 0 for subgroups with "
+                    "fewer than 10 students (or none) — NULLed as suppressed "
+                    "(§4b); 2021-2022 TFS literals; 2023-2025 the TFS "
+                    "literal only (an empty 2023-2025 cell is a real 0, not "
+                    "NULL). Also masked: 15 rows in 2023-2025 published an "
                     "impossible count of 0 alongside non-zero rates."
                 ),
                 "description": (
                     "Number of students in the subgroup used as the "
-                    "denominator for the rate metrics. A real 0 means the "
-                    "subgroup has no students at that entity. §4b mask: in "
-                    "2023 (5 rows) and 2024 (6 rows) the source published "
+                    "denominator for the rate metrics. What a published 0 "
+                    "means depends on the era, and only real zeros survive "
+                    "in gold: 2004-2010 — 0 is a real zero (the source "
+                    "publishes counts down to 1); 2011-2020 — the source "
+                    "published 0 for subgroups with fewer than 10 students "
+                    "(or none): the school-level minimum non-zero count is "
+                    "exactly 10 in every year from 2011 (1 in every year "
+                    "through 2010) and district counts up to 251 sit above "
+                    "all-zero school rows, so every 0 is NULLed as suppressed "
+                    "(§4b); 2021-2022 — sub-threshold cells are TFS, NULL; "
+                    "2023-2025 — TFS is the suppressed 1-9 count (NULL) and "
+                    "an EMPTY cell is a zero-student subgroup, decoded to a "
+                    "real 0 (every empty count sits on a row whose rate "
+                    "cells are all empty, and on the complementary subgroups "
+                    "all minus sibling equals 0 for 100% of the testable "
+                    "empty cells — e.g. not_economically_disadvantaged at "
+                    "schools where every student is economically "
+                    "disadvantaged). Real zeros therefore exist in 2004-2010 "
+                    "and 2023-2025 only. Second §4b mask: in 2023 (5 rows), "
+                    "2024 (6 rows) and 2025 (4 rows) the source published "
                     "STUDENT_COUNT_FEMALE = 0 alongside non-zero published "
                     "rates at tiny special-population schools (e.g. East "
                     "DeKalb Special Education Center 2023: all=80, male=71, "
@@ -1100,9 +1526,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "proportion",
                 "example": 0.452,
                 "null_meaning": (
-                    "Suppressed by GOSA (blank cells in 2004, TFS/blank from "
-                    "2021), or a zero-population placeholder masked to NULL "
-                    "(2005-2020)."
+                    "Suppressed by GOSA (blank cells in 2004; TFS on a "
+                    "suppressed row in 2021-2022), undefined on a zero-student "
+                    "subgroup (empty cells in 2023-2025, where num_students "
+                    "is 0), or a placeholder 0 masked to NULL on a count=0 "
+                    "row (2005-2020: a zero-population placeholder in "
+                    "2005-2010; a zero-or-sub-threshold placeholder in "
+                    "2011-2020, where the count is NULLed as well). A "
+                    "2023-2025 TFS rate cell is NOT NULL — it is the "
+                    "source's zero encoding, decoded to 0.0."
                 ),
                 "description": (
                     "Proportion of the subgroup absent five or fewer days "
@@ -1110,10 +1542,19 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "0-100, divided by 100). Together with the 6-15 and "
                     "over-15 tiers it partitions the subgroup population "
                     "(sums to ~1.0). §4b mask: in 2005-2020 the source "
-                    "publishes 0 for all rate metrics when the subgroup has "
-                    "zero students; those placeholder zeros are NULLed "
-                    "(rates of an empty population are undefined; 2004 "
-                    "already publishes NULL there)."
+                    "publishes 0 for all rate metrics when the subgroup's "
+                    "count reads 0 — a real empty subgroup in 2005-2010, a "
+                    "subgroup with fewer than 10 students (or none) in "
+                    "2011-2020; those placeholder zeros are NULLed (rates of "
+                    "an empty or suppressed population are undefined; 2004 "
+                    "already publishes NULL there). 2023-2025 zero encoding: "
+                    "the source stopped printing 0 in the rate columns and "
+                    "writes TFS in a tier whose numerator is zero (no "
+                    "explicit 0 exists in any 2023-2025 rate column; on "
+                    "every row with a TFS tier the published tiers already "
+                    "sum to 100), so a 2023-2025 TFS rate cell is decoded "
+                    "to 0.0 — including on rows whose count is TFS "
+                    "(suppressed 1-9), where the rates are still published."
                 ),
             },
             {
@@ -1122,16 +1563,23 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "proportion",
                 "example": 0.381,
                 "null_meaning": (
-                    "Suppressed by GOSA (blank cells in 2004, TFS/blank from "
-                    "2021), or a zero-population placeholder masked to NULL "
-                    "(2005-2020)."
+                    "Suppressed by GOSA (blank cells in 2004; TFS on a "
+                    "suppressed row in 2021-2022), undefined on a zero-student "
+                    "subgroup (empty cells in 2023-2025, where num_students "
+                    "is 0), or a placeholder 0 masked to NULL on a count=0 "
+                    "row (2005-2020: a zero-population placeholder in "
+                    "2005-2010; a zero-or-sub-threshold placeholder in "
+                    "2011-2020, where the count is NULLed as well). A "
+                    "2023-2025 TFS rate cell is NOT NULL — it is the "
+                    "source's zero encoding, decoded to 0.0."
                 ),
                 "description": (
                     "Proportion of the subgroup absent six to fifteen days "
                     "during the school year (0-1 scale; source publishes "
                     "0-100, divided by 100). Middle tier of the three-tier "
-                    "partition. Zero-population placeholder zeros NULLed in "
-                    "2005-2020 (see five_or_fewer_days_absent_rate)."
+                    "partition. Zero-or-sub-threshold placeholder zeros "
+                    "NULLed in 2005-2020; 2023-2025 TFS rate cells decoded "
+                    "to 0.0 (see five_or_fewer_days_absent_rate)."
                 ),
             },
             {
@@ -1140,9 +1588,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "proportion",
                 "example": 0.168,
                 "null_meaning": (
-                    "Suppressed by GOSA (blank cells in 2004, TFS/blank from "
-                    "2021), or a zero-population placeholder masked to NULL "
-                    "(2005-2020)."
+                    "Suppressed by GOSA (blank cells in 2004; TFS on a "
+                    "suppressed row in 2021-2022), undefined on a zero-student "
+                    "subgroup (empty cells in 2023-2025, where num_students "
+                    "is 0), or a placeholder 0 masked to NULL on a count=0 "
+                    "row (2005-2020: a zero-population placeholder in "
+                    "2005-2010; a zero-or-sub-threshold placeholder in "
+                    "2011-2020, where the count is NULLed as well). A "
+                    "2023-2025 TFS rate cell is NOT NULL — it is the "
+                    "source's zero encoding, decoded to 0.0."
                 ),
                 "description": (
                     "Proportion of the subgroup absent more than fifteen "
@@ -1151,8 +1605,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "three-tier partition; often used as a chronic-"
                     "absenteeism proxy but distinct from "
                     "chronically_absent_rate (different cutoff definitions). "
-                    "Zero-population placeholder zeros NULLed in 2005-2020 "
-                    "(see five_or_fewer_days_absent_rate)."
+                    "Zero-or-sub-threshold placeholder zeros NULLed in "
+                    "2005-2020; 2023-2025 TFS rate cells decoded to 0.0 (see "
+                    "five_or_fewer_days_absent_rate)."
                 ),
             },
             {
@@ -1168,109 +1623,106 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "null_meaning": (
                     "Not published before 2018 (no column 2004-2010 and "
-                    "2012-2017; 2011's column holds only zero-population "
-                    "placeholders), suppressed (TFS/blank 2021-2024), or a "
-                    "zero-population placeholder masked to NULL (2018-2020)."
+                    "2012-2017; 2011's column holds only zero-or-sub-"
+                    "threshold placeholders), suppressed (TFS on a "
+                    "suppressed row in 2021-2022), undefined on a "
+                    "zero-student subgroup (empty cells in 2023-2025, where "
+                    "num_students is 0), or a zero-or-sub-threshold "
+                    "placeholder 0 masked to NULL on a count=0 row "
+                    "(2018-2020, where the count is NULLed as well). A "
+                    "2023-2025 TFS cell is NOT NULL — it is the source's "
+                    "zero encoding, decoded to 0.0."
                 ),
                 "description": (
                     "Proportion of the subgroup chronically absent — absent "
                     "10%% or more of enrolled days, the federal definition "
                     "(0-1 scale; source publishes 0-100, divided by 100). "
-                    "Published 2018-2024 only: the column does not exist in "
+                    "Published 2018-2025 only: the column does not exist in "
                     "the 2004-2010 and 2012-2017 sources, and the 2011 "
-                    "column's only non-null values are zero-population "
-                    "placeholder zeros (masked to NULL), so 2004-2017 is "
-                    "entirely NULL. NOT equal to over_15_days_absent_rate — "
-                    "the cutoffs differ (10%% of enrolled days vs a fixed "
-                    "15-day count)."
+                    "column's only non-null values are zero-or-sub-threshold "
+                    "placeholder zeros on count=0 rows (masked to NULL), so "
+                    "2004-2017 is entirely NULL. In 2023-2025 the source "
+                    "writes TFS where no student in the subgroup was "
+                    "chronically absent (it prints no explicit 0 in the "
+                    "column; 1-student numerators such as 0.2%% of 558 are "
+                    "published), so a 2023-2025 TFS cell is decoded to 0.0. "
+                    "NOT equal to over_15_days_absent_rate — the cutoffs "
+                    "differ (10%% of enrolled days vs a fixed 15-day count)."
                 ),
             },
         ],
-        source="GOSA",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
         limitations=(
-            "Suppressed cells are NULL (not zero): 2004 publishes blank "
-            "cells for many subgroups (including some state-level rows); "
-            "2021-2022 use the TFS (too few students) literal; 2023-2024 mix "
-            "TFS and blank cells per cell, so the tier metrics are not "
-            "co-suppressed and small-population subgroups (notably "
-            "native_american) are mostly NULL in 2021-2024. "
-            "chronically_absent_rate is NULL for every year before 2018. "
-            "Rate metrics are NULL (masked) where a subgroup has zero "
-            "students. State rows have NULL district_code and school_code; "
-            "district rows have NULL school_code. The race axis uses the "
-            "combined asian_pacific_islander bucket — not comparable "
+            "Suppressed cells are NULL (not zero), and the suppression regime "
+            "changes by era: 2004 publishes the student count but blanks the "
+            "tier rates for subgroups with fewer than 10 students (and blanks "
+            "some cells outright, up to state level); 2005-2010 publish every "
+            "count and rate down to a single student (no suppression — a 0 "
+            "count is a real zero); 2011-2020 publish 0 for the count and "
+            "every rate when a subgroup has fewer than 10 students (or none) "
+            "— those 0 counts are NULLed as suppressed, so num_students is "
+            "NULL on roughly a fifth of rows in those years and sums of "
+            "school counts fall short of the district count by the "
+            "suppressed students; 2021-2022 use the TFS (too few students) "
+            "literal on every cell of a suppressed row; 2023-2025 use TFS "
+            "only for a suppressed 1-9 count (NULL) and for a rate whose "
+            "numerator is zero (decoded to 0.0), while an empty cell marks a "
+            "zero-student subgroup (num_students = 0, rates NULL). In "
+            "2011-2022 the count and the tier rates are always NULL "
+            "together; in 2023-2025 a suppressed count sits under published "
+            "rates, so 2023-2025 rates cannot be re-weighted by "
+            "num_students where the count is NULL. Small-population "
+            "subgroups (notably native_american and migrant) are therefore "
+            "mostly NULL in 2011-2022, where the count and every rate are "
+            "suppressed together. In 2023-2025 they split: a suppressed (TFS) "
+            "count sits under published rates, and a zero-student subgroup "
+            "reads num_students = 0 with NULL rates — in 2025 native_american "
+            "has a NULL count on about 64% of rows but published rates on "
+            "about 68%, and migrant reads num_students = 0 (rates NULL) on "
+            "about 68% of rows with a suppressed count on about 23%. In 2018, "
+            "2019 and 2025 a few first-year state-charter schools (6, 2 and "
+            "3; 2025: districts 7820620, 7830648 and 7830649, 379 students) "
+            "have a school row but no district row in the source file; "
+            "their district row is a copy of the one school row (where the "
+            "source does publish a single-school charter's district row, it "
+            "equals the school row), so district rows sum to the state row "
+            "in those years. "
+            "Real zeros in num_students exist in "
+            "2004-2010 and 2023-2025 only; most suppressed cells in the "
+            "complementary subgroups (e.g. not_economically_disadvantaged "
+            "at schools where every student is economically disadvantaged) "
+            "are structural zeros, but the source does not distinguish 0 "
+            "from 1-9 in 2011-2022. chronically_absent_rate is NULL for "
+            "every year before 2018. Rate metrics are NULL (masked) on every "
+            "num_students = 0 row. State rows have NULL district_code and "
+            "school_code; district rows have NULL school_code. The race axis "
+            "uses the combined asian_pacific_islander bucket — not comparable "
             "row-for-row with split-convention topics without aggregating "
-            "those topics' asian + pacific_islander rows at query time."
+            "those topics' asian + pacific_islander rows at query time. Two "
+            "district-years publish an implausible absence profile for the "
+            "whole district, kept as published: in 2014 every published "
+            "tier rate for DeKalb County (644), on the district rows and "
+            "every school row in every subgroup, is 100% five or fewer days "
+            "absent and 0% in the other two tiers (55/32/12% at the district "
+            "in 2013), and in 2004 every published five-or-fewer rate for "
+            "Crawford County (639) and its three schools is 99.6-100% "
+            "(62/30/8% at the district in 2005). Treat those two "
+            "district-years' tier rates as unreliable. "
+            "economically_disadvantaged (and so "
+            "not_economically_disadvantaged) is not a like-for-like group "
+            "across years: statewide it is 64% of students in 2019-2021, 54.5% "
+            "in 2022, 63% in 2023 and 70% and 73% in 2024 and 2025, and Cobb "
+            "County counts almost all of its students in the group in 2021 "
+            "(114,112 of 114,145; 44% in 2019 and 2020, 25% in 2022, 46% in "
+            "2023). GOEWS does not "
+            "document these shifts; check the group's share of num_students "
+            "before comparing it across years or districts."
         ),
-        notes=[
-            (
-                "The three absentee tiers partition each subgroup's "
-                "population: five_or_fewer + six_to_fifteen + over_15 sums "
-                "to ~1.0 (+/-0.02 rounding tolerance) wherever all three are "
-                "published and num_students > 0 — enforced by the "
-                "absentee_tiers_partition_population quality check."
-            ),
-            (
-                "Asian/Pacific Islander is the combined pre-1997 OMB bucket "
-                "(asian_pacific_islander), per data-cleaning-standards §5b: "
-                "the source publishes six race buckets (bare 'Asian' label, "
-                "no Pacific Islander row anywhere in any era) whose "
-                "state-level counts sum exactly to the ALL Students total in "
-                "every year except 2013 (short by exactly 8 students of "
-                "1.84M; male+female sum exactly in all 21 years). The split "
-                "asian / pacific_islander keys are never emitted."
-            ),
-            (
-                "§4b masks: (1) 2005-2020 zero-population placeholder zeros "
-                "— the source publishes 0 for every rate metric when a "
-                "subgroup has zero students; those rates are NULLed (the "
-                "row and the count=0 are kept; 2004 already publishes NULL "
-                "there). All of 2011's non-null chronic values were these "
-                "placeholders, so 2011 has no real chronic data. (2) 2023-"
-                "2024 impossible zero counts — 11 FEMALE rows at tiny "
-                "special-population schools publish count=0 alongside "
-                "non-zero rates; the published rates prove the population is "
-                "non-empty, so the count is NULLed and the rates kept."
-            ),
-            (
-                "2004 source defect, repaired: the file ends with a "
-                "corrupted trailing re-paste block for districts 754-756 — "
-                "one partial line (the tail of the intact 754:197 record, "
-                "no entity key), 21 byte-identical duplicate lines, and a "
-                "final truncated copy of the 756:101 record (52 of 62 "
-                "fields). The whole block is dropped (every key has an "
-                "intact earlier row, so nothing is lost). 2009 republishes "
-                "the 768:ALL and 770:ALL charter aggregate rows with "
-                "identical metrics (dedup-resolved)."
-            ),
-            (
-                "2022 source defect, repaired: the 2022 file labels the "
-                "district-aggregate rows of two state-charter districts as "
-                "School-level while carrying the INSTN_NUMBER=ALL aggregate "
-                "sentinel — 7830627 (State Charter Schools II- Atlanta "
-                "SMART Academy) and 7830636 (State Charter Schools II- "
-                "Northwest Classical Academy), 2 rows. The transform "
-                "reclassifies sentinel-bearing School rows to district "
-                "detail (logged and recorded in the manifest)."
-            ),
-            (
-                "Suppression regime changes by era: none in 2005-2020 "
-                "(beyond the placeholder zeros), blank cells in 2004, TFS "
-                "literals in 2021-2022, TFS + blank mixed per cell in "
-                "2023-2024. NULL-rate differences across years reflect the "
-                "source, not transform defects."
-            ),
-            (
-                "GRADES_SERVED_DESC (grade span served) and entity names are "
-                "institution metadata, not attendance facts — names live in "
-                "the dimension tables. The 2023-2024 #RPT_NAME column is a "
-                "constant report label, dropped after a constant guard."
-            ),
-        ],
+        tags=SOURCE_TAGS,
         quality_checks=[
             {
                 "name": "state_race_partition_sums_to_all",
@@ -1321,7 +1773,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "At the state level male + female num_students sums "
                     "exactly to the 'all' total in every year (verified "
-                    "across all 21 bronze years; state counts are never "
+                    "across all 22 bronze years; state counts are never "
                     "suppressed)."
                 ),
                 "dimension": "consistency",
@@ -1340,10 +1792,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "zero_population_rates_null",
                 "description": (
                     "A subgroup with zero students has no defined rates: "
-                    "every row with num_students = 0 carries NULL for all "
-                    "four rate metrics (enforces the §4b zero-population "
-                    "placeholder mask; the source's placeholder 0.0 rates "
-                    "for empty subgroups in 2005-2020 are NULLed)."
+                    "every row with num_students = 0 — which, after the §4b "
+                    "sub-threshold mask, exists only in 2004-2010 and "
+                    "2023-2025 where 0 is a real zero — carries NULL for all "
+                    "four rate metrics (enforces the §4b placeholder-rate "
+                    "mask: the source's placeholder 0.0 rates for empty "
+                    "subgroups in 2005-2010 are NULLed; 2004 already "
+                    "publishes blanks there; 2023-2025 empty-cell zeros "
+                    "carry empty rate cells)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1360,8 +1816,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Chronic absence is published from 2018 only: the "
                     "2004-2010 and 2012-2017 sources have no chronic "
-                    "column, and 2011's column holds only zero-population "
-                    "placeholders (masked). No non-NULL "
+                    "column, and 2011's column holds only zero-or-sub-"
+                    "threshold placeholders (masked). No non-NULL "
                     "chronically_absent_rate may exist before 2018."
                 ),
                 "dimension": "consistency",
@@ -1371,7 +1827,135 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "mustBe": 0,
             },
+            {
+                "name": "tidy_era_no_zero_counts",
+                "description": (
+                    "In 2011-2022 a published num_students of 0 is the "
+                    "source's fewer-than-10-students suppression code "
+                    "(2011-2020) or does not occur at all (2021-2022: TFS "
+                    "instead), so no row in 2011-2022 may carry "
+                    "num_students = 0 — the §4b sub-threshold mask NULLs "
+                    "them. Real zeros exist in 2004-2010 and, decoded from "
+                    "the source's empty-cell code, in 2023-2025."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE year BETWEEN 2011 "
+                    "AND 2022 AND num_students = 0"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "count_and_tiers_co_null_2011_2022",
+                "description": (
+                    "In 2011-2022 the count and the three tier rates are "
+                    "NULL together or published together: the 2011-2020 "
+                    "source suppresses the count and its placeholder rates "
+                    "as one unit (both §4b masks act on the same rows) and "
+                    "the 2021-2022 TFS code is row-level. Pins the masks' "
+                    "ordering and the reader's row-level TFS handling. "
+                    "2023-2025 are excluded — there a suppressed count "
+                    "legitimately sits under published rates."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE year BETWEEN 2011 "
+                    "AND 2022 AND ((num_students IS NULL) <> "
+                    "(five_or_fewer_days_absent_rate IS NULL) OR "
+                    "(num_students IS NULL) <> "
+                    "(six_to_fifteen_days_absent_rate IS NULL) OR "
+                    "(num_students IS NULL) <> "
+                    "(over_15_days_absent_rate IS NULL))"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "count_and_chronic_co_null_2018_2022",
+                "description": (
+                    "Where the chronic-absence column is published before "
+                    "Era 8 (2018-2022), chronically_absent_rate is NULL "
+                    "exactly where num_students is NULL (same co-suppression "
+                    "as the tiers). 2023-2025 are excluded for the same "
+                    "reason as the tier check."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE year BETWEEN 2018 "
+                    "AND 2022 AND (num_students IS NULL) <> "
+                    "(chronically_absent_rate IS NULL)"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "era8_published_count_rows_carry_all_rates",
+                "description": (
+                    "From 2023 on (Era 8 begins with the 2023 file) every "
+                    "row with a published count (num_students > 0) carries "
+                    "all four rates: the source "
+                    "writes TFS (decoded to 0.0) rather than a blank for a "
+                    "zero-valued rate, and empty rate cells occur only on "
+                    "zero-student rows. Pins the Era 8 TFS-rate decode — a "
+                    "NULL rate under a published count would mean the decode "
+                    "stopped applying."
+                ),
+                "dimension": "completeness",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE year >= 2023 "
+                    "AND num_students > 0 AND "
+                    "(five_or_fewer_days_absent_rate IS NULL "
+                    "OR six_to_fifteen_days_absent_rate IS NULL "
+                    "OR over_15_days_absent_rate IS NULL "
+                    "OR chronically_absent_rate IS NULL)"
+                ),
+                "mustBe": 0,
+            },
+            charter_district_quality_check(
+                keys=["demographic"],
+                metrics=METRIC_COLUMNS,
+                float_metrics=[c for c in METRIC_COLUMNS if c != "num_students"],
+                description=(
+                    "A single-school state charter (7-digit district code "
+                    "starting 782 or 783 whose rows carry one school code "
+                    "that year) has a district row for every school row, "
+                    "on the same demographic, with the same num_students "
+                    "and four absence rates (rates to 1e-9 times the "
+                    "larger of 1 and the value), and no other district "
+                    "row; checked in every year 2004-2025. It covers the "
+                    "district rows the source publishes (the evidence that "
+                    "copying is exact) and the ones copied from the school "
+                    "row where the source omits them (2018 on)."
+                ),
+            ),
         ],
+        # 1.0.0 -> 1.1.0: value semantics of num_students changed (2011-2020
+        # sub-threshold 0 counts NULLed as suppressed); schema unchanged.
+        # 1.1.0 -> 1.2.0: value semantics of num_students and all four rate
+        # columns changed in 2023-2024 (empty-cell zeros restored, TFS rate
+        # cells decoded to 0.0); schema unchanged.
+        version="1.2.0",
+        search_aliases={
+            "en": [
+                "chronic absence",
+                "missing school",
+                "days absent",
+                "excessive absences",
+                "absent 15 days",
+                "attendance tiers",
+                "school absences",
+                "kids missing school",
+                "students in poverty",
+            ],
+            "es": [
+                "ausentismo crónico",
+                "faltar a la escuela",
+                "días de ausencia",
+                "ausencias excesivas",
+                "asistencia escolar",
+                "ausentismo escolar",
+                "niños que faltan",
+                "estudiantes en pobreza",
+            ],
+        },
     )
 
 

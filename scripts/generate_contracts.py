@@ -17,6 +17,11 @@ approved contract at once. The contract projection logic itself lives in
 Run from the repo root:
     uv run python scripts/generate_contracts.py        # all approved topics
     uv run python scripts/generate_contracts.py --topic attendance
+    uv run python scripts/generate_contracts.py --topic health/births
+
+``--topic`` takes a bare name, ``main/topic`` or ``main/sub/topic``. Topic
+names are unique across subject areas, but a bare name that more than one
+approved topic uses is still refused with the keys to choose from.
 """
 
 from __future__ import annotations
@@ -42,6 +47,29 @@ def approved_topics() -> list[tuple[str, str, str]]:
             parts = key.split("/")
             out.append((parts[0], parts[1], "/".join(parts[2:])))
     return out
+
+
+def select_targets(
+    targets: list[tuple[str, str, str]], wanted: str
+) -> tuple[list[tuple[str, str, str]], str | None]:
+    """The targets ``--topic`` names, or ([], why) when it names none or is
+    ambiguous. ``wanted`` is a bare topic name, ``main/topic`` or
+    ``main/sub/topic``."""
+    parts = [p for p in wanted.strip().strip("/").split("/") if p]
+    if len(parts) == 1:
+        hits = [t for t in targets if t[2] == parts[0]]
+    elif len(parts) == 2:
+        hits = [t for t in targets if (t[0], t[2]) == (parts[0], parts[1])]
+    elif len(parts) == 3:
+        hits = [t for t in targets if t == (parts[0], parts[1], parts[2])]
+    else:
+        hits = []
+    if not hits:
+        return [], f"{wanted} is not an approved topic"
+    if len(hits) > 1:
+        keys = ", ".join("/".join(t) for t in hits)
+        return [], f"{wanted} names more than one topic ({keys}); pass main/topic"
+    return hits, None
 
 
 def transform_module(main: str, sub: str, topic: str) -> str:
@@ -76,28 +104,30 @@ def regenerate_one(main: str, sub: str, topic: str) -> tuple[bool, str]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument(
-        "--topic", help="regenerate a single topic by name (default: all approved)"
+        "--topic",
+        help=(
+            "regenerate a single topic: a name, main/topic or main/sub/topic "
+            "(default: all approved)"
+        ),
     )
     args = ap.parse_args()
 
     targets = approved_topics()
     if args.topic:
-        targets = [t for t in targets if t[2] == args.topic]
-        if not targets:
-            print(
-                f"ERROR: {args.topic} is not an approved topic",
-                file=sys.stderr,
-            )
+        targets, why = select_targets(targets, args.topic)
+        if why:
+            print(f"ERROR: {why}", file=sys.stderr)
             return 2
 
     errors = 0
     for main_t, sub, topic in targets:
         ok, detail = regenerate_one(main_t, sub, topic)
+        key = f"{main_t}/{topic}"
         if ok:
-            print(f"ok    {topic:56s} {detail}")
+            print(f"ok    {key:56s} {detail}")
         else:
             errors += 1
-            print(f"ERROR {topic:56s} {detail}", file=sys.stderr)
+            print(f"ERROR {key:56s} {detail}", file=sys.stderr)
 
     print(f"\n{len(targets) - errors}/{len(targets)} contracts regenerated")
     return 1 if errors else 0

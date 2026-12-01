@@ -1,0 +1,644 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.school_zone_population
+name: school_zone_population
+version: 1.1.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'Population of each Georgia public school''s attendance zone, all ages and ages 5-17: estimated
+    residents (the key metric) and residents per square mile of land, each with a 90 percent margin of
+    error, and the zone''s land area, from the American Community Survey 2020-2024 5-year estimates (table
+    B01001, sex by age). A zone that is its whole school district carries the Census''s own figures for
+    that district, and one that is its whole county the county''s (estimate_source). Every other zone
+    is built from block-group estimates placed in the zone by the school_attendance_zone_block_groups
+    crosswalk''s 2020 population shares. Land area is the zone''s 2020 census land, built the same way
+    for every zone. Two rows per school and zone level, one per age_bracket. year is the school year the
+    zones are in effect for (2027 = 2026-27).'
+  usage: 'Two rows per school zone, one per age_bracket: all (every resident) and 5_17 (residents aged
+    5 to 17); pin age_bracket, since all includes 5_17. A school with zones at two levels (a K-8 school''s
+    elementary and middle zones) has rows for each, so pin zone_level too. Population density across several
+    zones: SUM(num_population) / SUM(land_area_sq_mi) over zones at one zone_level and one age_bracket
+    whose pct_level_overcounted is 0 (the district''s zones at that level do not share homes); never average
+    population_per_sq_mi across zones, which weights a 1-square-mile zone like a 300-square-mile one.
+    num_population and land_area_sq_mi never add across zone_level (each level''s zones cover the same
+    homes again), across age_bracket, or across the zones of a level whose pct_level_overcounted is above
+    0: schools that split the level''s grades (a K-2 primary and a 3-5 elementary, a 9th-grade campus
+    and a 10-12 high school) hold the same homes, and the share says how much of the summed population
+    is counted more than once. A zone that is its whole school district carries the district''s published
+    figures, the same on every such row of the district (estimate_source school_district); one that is
+    its whole county but not its district carries the county''s (county). Compare two zones only when
+    their margins of error do not overlap.'
+  limitations: 'Describes the people living in each zone, not the students enrolled at its school: a zone
+    is the default assignment, and students can attend elsewhere by transfer or at charter, magnet and
+    other choice schools. Block-group zones assume the people of each census block group are spread inside
+    it as they were in the 2020 census: each block group''s ACS population is placed in the zone in proportion
+    to the share of its 2020 population living there, so a zone holding part of a block group gets that
+    share of its people, whatever has been built since. A zone that is its whole school district, or its
+    whole county, carries the Census''s own published figures for it instead (estimate_source); the district
+    figures are for the district''s boundary in the ACS release. Population is the ACS 2020-2024 5-year
+    estimate, an average over those five years, not a count at one date, while the zones are those in
+    effect for the 2026-27 school year; a later school year will pair its zones with the newest ACS release,
+    and consecutive releases share most of their sample, so a difference between years is not annual change.
+    Margins of error (90%) of block-group zones use the Census approximation formulas and do not include
+    the error of placing block-group people in zones; the Census publishes no margin for a controlled
+    district or county total, so those all-ages rows have none (295 zones). Density''s margin treats land
+    area as exact. Land area is the 2020 census land (no water) of the zone''s blocks, the same method
+    for every zone. A population whose margin of error exceeds the estimate is withheld (NULL, with its
+    margin and density: no rows for all ages and no rows for ages 5-17); others remain very uncertain
+    (no rows for all ages and 7 rows for ages 5-17 with a margin over half the estimate): read every figure
+    with its margin. Coverage is the crosswalk''s: districts whose zones were collected; a zone''s gaps
+    and stale boundaries carry through (see the school_attendance_zones topic). A row averages the zone
+    over its grades where the zone differs by grade (zone_differs_by_grade). Zones are not enrollment:
+    the 5-17 population is the zone''s school-age residents, in public, private or home school or none,
+    not the school''s students.'
+tags:
+- education
+- u.s. census bureau, american community survey table b01001
+- school_zone_population
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/school_zone_population/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/school_zone_population/**/*.parquet
+  format: parquet
+schema:
+- name: school_zone_population
+  logicalType: object
+  physicalType: parquet
+  physicalName: school_zone_population
+  description: school_zone_population fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, district_code, school_code, zone_level, age_bracket.
+  customProperties:
+  - property: sub_topic
+    value: school_zones
+  - property: detail_levels
+    value:
+    - schools
+  - property: default_detail
+    value: schools
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - zone_level
+    - age_bracket
+  - property: key_metric
+    value: num_population
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/school_zone_population/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+  - property: example_queries
+    value:
+    - description: Latest year (2027), schools detail
+      query: SELECT * FROM school_zone_population WHERE year = 2027 LIMIT 100
+    - description: District 667 in 2027
+      query: SELECT * FROM school_zone_population WHERE district_code = '667' AND year = 2027 LIMIT 100
+    - description: Filter by zone_level = elementary
+      query: SELECT * FROM school_zone_population WHERE zone_level = 'elementary' AND year = 2027 LIMIT
+        100
+  - property: non_additive
+    value:
+    - column: zone_level
+      reason: Each level's zones cover the same homes again (a home is in an elementary, a middle and
+        a high school zone), so population or land area summed across zone_level is counted up to three
+        times. Pin one level.
+      metrics:
+      - num_population
+      - num_population_moe
+      - land_area_sq_mi
+    - column: school_code
+      reason: Where a level's grades are split between schools (a K primary, a 1-2 and a 3-4 school; a
+        9th-grade campus and a 10-12 high school), each school's zone holds the same homes, so population
+        or land area summed across schools can count them two to four times.
+      metrics:
+      - num_population
+      - num_population_moe
+      - land_area_sq_mi
+      overlap_share: pct_level_overcounted
+    - column: age_bracket
+      reason: all includes the 5_17 residents, and land area repeats on both rows of a zone, so population
+        or land area summed across age_bracket double-counts. Pin one bracket.
+      metrics:
+      - num_population
+      - num_population_moe
+      - land_area_sq_mi
+  - property: year_meaning
+    value: 'Year 2027 is the 2026-27 school year these attendance zones are in effect for, not when the
+      people were counted: the population figures are the American Community Survey 2020-2024 5-year estimates.'
+  - property: pooled_rates
+    value:
+    - column: population_per_sq_mi
+      numerator: num_population
+      denominator: land_area_sq_mi
+  - property: search_aliases
+    value:
+      en:
+      - school-age children
+      - child population
+      - ages 5 to 17
+      - population density
+      - people per square mile
+      - residents per zone
+      - census population
+      - land area
+      - how many kids
+      es:
+      - niños en edad escolar
+      - población infantil
+      - edades 5 a 17
+      - densidad de población
+      - personas por milla cuadrada
+      - habitantes por zona
+      - población del censo
+      - población en edad escolar
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: School year the zones are in effect for, as its ending calendar year (2027 = 2026-27).
+      The population is the ACS 2020-2024 5-year estimate.
+    examples:
+    - 2027
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: GOSA district code (FK to the districts dimension).
+    examples:
+    - '667'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '4-digit GOSA school code (composite FK to the schools dimension with district_code):
+      the zone''s school.'
+    examples:
+    - '0177'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: zone_level
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The level of the school''s zone: elementary, middle or high, as the crosswalk gives
+      it. Most schools have one; a school with zones at two or three levels (a K-8, a 6-12, a K-12 school)
+      has rows for each, and its zones can differ in area. A school drawing a single grade at two levels
+      is counted at the lower one, as on the crosswalk.'
+    examples:
+    - 'elementary'
+    enum:
+    - value: 'elementary'
+    - value: 'middle'
+    - value: 'high'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Zone Level
+    - property: short_description
+      value: Elementary, middle or high zone.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'elementary'
+        first_year: 2027
+        last_year: 2027
+        rows: 2222
+      - value: 'middle'
+        first_year: 2027
+        last_year: 2027
+        rows: 932
+      - value: 'high'
+        first_year: 2027
+        last_year: 2027
+        rows: 736
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: age_bracket
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'all: every resident (B01001_001, the total row); 5_17: residents aged 5 to 17, the sum
+      of the male and female 5 to 9, 10 to 14 and 15 to 17 cells. The same values as the census population_by_age
+      topic.'
+    examples:
+    - '5_17'
+    enum:
+    - value: 'all'
+    - value: '5_17'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Age Bracket
+    - property: short_description
+      value: All ages, or ages 5 to 17.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2027
+        last_year: 2027
+        rows: 1945
+      - value: '5_17'
+        first_year: 2027
+        last_year: 2027
+        rows: 1945
+    - property: total_row_years
+      value:
+      - 2027
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Estimated residents of the zone in the age bracket (ACS B01001): for a whole-district
+      or whole-county zone, the Census''s published estimate for the district or county; otherwise each
+      block group''s estimate times the share of its 2020 population living in the zone, added over the
+      zone''s block groups and rounded to whole persons.'
+    examples:
+    - 14820
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population
+    - property: short_description
+      value: Estimated residents of the zone in the age bracket.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Withheld by this topic: the estimate''s 90 percent margin of error exceeds the estimate.'
+    - property: key_metric
+      value: true
+  - name: num_population_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: '90 percent margin of error of num_population: the published margin for a whole district
+      or county (for 5_17, the root sum of squares of the six cells'' margins, Census zero-estimate rule);
+      otherwise the root sum of squares of the block groups'' weighted margins (Census zero-cell rule).
+      Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL when the population is NULL, or when it is a district''s or county''s controlled total
+        (all-ages rows of whole-area zones only): the Census fixes those to its population estimates and
+        publishes no margin (annotation -555555555).'
+  - name: population_per_sq_mi
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Residents in the age bracket per square mile of land: num_population / land_area_sq_mi,
+      to 0.1. Never average it across zones: pool as SUM(num_population) / SUM(land_area_sq_mi).'
+    examples:
+    - 812.4
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population per Square Mile
+    - property: unit
+      value: rate_per_area
+    - property: null_meaning
+      value: NULL exactly when num_population is NULL.
+  - name: population_per_sq_mi_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error of population_per_sq_mi: num_population_moe / land_area_sq_mi,
+      to 0.1 (land area treated as exact). A margin under 0.05 shows as 0.0 (a large zone whose published
+      margin is small), not an exact density.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population per Square Mile Moe
+    - property: unit
+      value: rate_per_area
+    - property: null_meaning
+      value: NULL exactly when num_population_moe is NULL.
+  - name: land_area_sq_mi
+    logicalType: number
+    physicalType: double
+    required: true
+    description: 'The zone''s land area in square miles, to 0.001: each 2020 block group''s census land
+      area times the share of that land in the zone (the crosswalk''s pct_of_block_group_area, from 2020
+      blocks), added over the zone''s block groups. Water is excluded. The same on both age_bracket rows
+      of a zone and never withheld.'
+    examples:
+    - 23.415
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Land Area (Square Miles)
+    - property: unit
+      value: area
+  - name: pct_level_overcounted
+    logicalType: number
+    physicalType: double
+    required: true
+    description: 'Share of the summed population of all the district''s zones at this zone_level that
+      the sum counts more than once, to 0.0001: 0 where the level''s zones do not share homes (most levels,
+      and every level with one zone). Where a level''s grades are split between schools (a K-2 primary
+      and a 3-5 elementary drawing the same homes), each school''s zone counts those homes again: two
+      such zones over the same area give 0.5. From the 2020 weights the roll-up uses: in each block group,
+      the people the level''s zones hold together (grade-averaged) beyond the most they hold at any one
+      grade, summed over block groups by their 2020 people; a home in one school''s zone for some grades
+      and another''s for the rest (a phased rezoning) is held once and adds nothing. One value per district
+      and zone_level, on every zone and age_bracket row of it. A pooled figure over the level''s zones
+      (SUM(num_population), SUM(land_area_sq_mi), or the pooled density) double-counts where it is above
+      0.'
+    examples:
+    - 0.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of the Level's Population Counted Twice
+    - property: short_description
+      value: Share of the district's zones at this level's summed people counted more than once.
+    - property: unit
+      value: proportion
+  - name: estimate_source
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'school_district: the zone is its whole school district (the district''s only zone at
+      every grade the school serves at this level), so the row carries the Census''s own figures for the
+      district; county: the zone is its whole county but not a whole district (a zone adding an area outside
+      the district''s unified outline, as a military base''s high school area), so the county''s own figures;
+      block_groups: built from the zone''s block groups (every other zone). Land area is built from block
+      groups for every zone.'
+    examples:
+    - 'block_groups'
+    enum:
+    - value: 'school_district'
+    - value: 'county'
+    - value: 'block_groups'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Estimate Source
+    - property: short_description
+      value: Where the row's population comes from.
+    - property: has_total
+      value: false
+  - name: zone_differs_by_grade
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+    description: 'True when the school''s zone at this level is not the same area at every grade it serves
+      (a phased-in rezoning, or a neighbouring school serving only some grades): its block groups or their
+      2020 population differ between grades, or its land does by at least 0.001 square mile. The row then
+      describes the zone averaged over those grades. False for most zones.'
+    examples:
+    - false
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Zone Differs by Grade
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: zone_level_in_allowed_values
+    description: zone_level is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE zone_level IS NOT NULL AND zone_level NOT IN ('elementary',
+      'middle', 'high')
+    mustBe: 0
+  - type: sql
+    name: age_bracket_in_allowed_values
+    description: age_bracket is one of the 2 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE age_bracket IS NOT NULL AND age_bracket NOT IN ('all',
+      '5_17')
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_moe_non_negative
+    description: num_population_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_moe IS NOT NULL AND num_population_moe <
+      0
+    mustBe: 0
+  - type: sql
+    name: population_per_sq_mi_non_negative
+    description: population_per_sq_mi is a per-area rate (>= 0; e.g. people per square mile — NOT on the
+      0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE population_per_sq_mi IS NOT NULL AND population_per_sq_mi
+      < 0
+    mustBe: 0
+  - type: sql
+    name: population_per_sq_mi_moe_non_negative
+    description: population_per_sq_mi_moe is a per-area rate (>= 0; e.g. people per square mile — NOT
+      on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE population_per_sq_mi_moe IS NOT NULL AND population_per_sq_mi_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: land_area_sq_mi_non_negative
+    description: land_area_sq_mi is a land area (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE land_area_sq_mi IS NOT NULL AND land_area_sq_mi < 0
+    mustBe: 0
+  - type: sql
+    name: pct_level_overcounted_within_unit_interval
+    description: pct_level_overcounted is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_level_overcounted IS NOT NULL AND (pct_level_overcounted
+      < 0 OR pct_level_overcounted > 1)
+    mustBe: 0
+  - type: sql
+    name: estimate_source_in_allowed_values
+    description: estimate_source is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE estimate_source IS NOT NULL AND estimate_source NOT IN
+      ('school_district', 'county', 'block_groups')
+    mustBe: 0
+  - type: sql
+    name: age_5_17_within_all
+    description: A zone's 5_17 population never exceeds its all-ages population.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code, zone_level, MAX(CASE WHEN age_bracket
+      = 'all' THEN num_population END) AS total, MAX(CASE WHEN age_bracket = '5_17' THEN num_population
+      END) AS school_age FROM {object} GROUP BY year, district_code, school_code, zone_level) WHERE total
+      IS NOT NULL AND school_age IS NOT NULL AND school_age > total
+    mustBe: 0
+  - type: sql
+    name: density_is_population_over_land
+    description: population_per_sq_mi equals num_population / land_area_sq_mi and its margin num_population_moe
+      / land_area_sq_mi, to the served 0.1 rounding; each is NULL exactly when its numerator is.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE ((population_per_sq_mi IS NULL) <> (num_population IS NULL))
+      OR ((population_per_sq_mi_moe IS NULL) <> (num_population_moe IS NULL)) OR ABS(population_per_sq_mi
+      - num_population / land_area_sq_mi) > 0.050001 OR ABS(population_per_sq_mi_moe - num_population_moe
+      / land_area_sq_mi) > 0.050001
+    mustBe: 0
+  - type: sql
+    name: land_area_positive
+    description: 'Every zone has land: land_area_sq_mi is present and > 0.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE land_area_sq_mi IS NULL OR land_area_sq_mi <= 0
+    mustBe: 0
+  - type: sql
+    name: one_row_per_age_bracket
+    description: Every zone has exactly one all row and one 5_17 row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code, zone_level FROM {object} GROUP
+      BY year, district_code, school_code, zone_level HAVING COUNT(*) FILTER (WHERE age_bracket = 'all')
+      <> 1 OR COUNT(*) FILTER (WHERE age_bracket = '5_17') <> 1)
+    mustBe: 0
+  - type: sql
+    name: zone_attributes_equal_across_brackets
+    description: land_area_sq_mi, estimate_source and zone_differs_by_grade are the same on a zone's two
+      rows.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code, zone_level FROM {object} GROUP
+      BY year, district_code, school_code, zone_level HAVING COUNT(DISTINCT land_area_sq_mi) > 1 OR COUNT(DISTINCT
+      estimate_source) > 1 OR COUNT(DISTINCT zone_differs_by_grade) > 1)
+    mustBe: 0
+  - type: sql
+    name: overcount_is_the_levels
+    description: pct_level_overcounted is one value per district and zone_level (every zone and age_bracket
+      row of the level carries it), and 0 where the level has one zone.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, zone_level FROM {object} GROUP BY year, district_code,
+      zone_level HAVING COUNT(DISTINCT pct_level_overcounted) > 1 OR (COUNT(DISTINCT school_code) = 1
+      AND MAX(pct_level_overcounted) > 0))
+    mustBe: 0
+  - type: sql
+    name: served_estimates_exceed_margins
+    description: No served population has a margin of error larger than itself (those are withheld as
+      too uncertain).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_moe > num_population
+    mustBe: 0
+  - type: sql
+    name: margins_follow_estimates
+    description: A NULL population never carries a margin; a margin is missing on a served population
+      only for a controlled published total (an all-ages row of a whole-district or whole-county zone).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_population IS NULL AND num_population_moe IS NOT NULL)
+      OR (num_population IS NOT NULL AND num_population_moe IS NULL AND (estimate_source = 'block_groups'
+      OR age_bracket <> 'all'))
+    mustBe: 0
+  - type: sql
+    name: published_figures_whole
+    description: 'Published figures are served whole: every zone taking its district''s (or county''s)
+      figures carries the same population, per age bracket, as the district''s other such zones.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT district_code FROM {object} WHERE estimate_source <> 'block_groups'
+      GROUP BY estimate_source, district_code, age_bracket HAVING COUNT(DISTINCT num_population) > 1 OR
+      COUNT(DISTINCT num_population_moe) > 1)
+    mustBe: 0
+customProperties:
+- property: title
+  value: School Zone Population
+- property: summary
+  value: How many people, and how many 5-17-year-olds, live in each Georgia public school's attendance
+    zone, with density and land area.
+- property: source
+  value: U.S. Census Bureau, American Community Survey table B01001 (sex by age) for school districts,
+    counties and block groups (the 2020-2024 five-year release) and 2020 census land areas; school attendance
+    zones and their 2020 census block group crosswalk (this platform's school_attendance_zones and school_attendance_zone_block_groups
+    topics, weighted by 2020 Census P.L. 94-171 population).
+- property: source_url
+  value: https://data.census.gov/table/ACSDT5Y2024.B01001?g=040XX00US13$1500000
+- property: update_frequency
+  value: as zones change and each December (new ACS 5-year release)
+- property: year_range
+  value: 2027-2027
+- property: schema_hash
+  value: 11aac75726c631b50e63b0dcf0dc63f383d9384de1dd850b8a8afbad668c65e4
+- property: available_years
+  value:
+  - 2027
+- property: year_gaps
+  value: []

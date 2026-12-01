@@ -1,0 +1,487 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.median_household_income_by_nativity
+name: median_household_income_by_nativity
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'Median household income by nativity and citizenship status of the householder from the American
+    Community Survey 5-year subject table S0501 (Selected Characteristics of the Native and Foreign-Born
+    Populations - the ''Median Household income (dollars)'' row only), for Georgia and the 20 to 24 counties
+    the Census publishes the table for, vintages 2020-2024: the median income of all households and of
+    households whose householder is native, foreign born, a naturalized citizen, or not a U.S. citizen,
+    in each vintage''s inflation-adjusted dollars with its 90 percent margin of error.'
+  usage: Star-schema fact table at state and county grain, one row per year x geography x citizenship_status.
+    Join the counties dimension on county_fips (NULL on the state row); district_code and tract_geoid
+    are always NULL. Only the 20 to 24 counties the Census publishes appear. Pin citizenship_status to
+    one value ('all' is the total) and never sum or average medians across rows. Compare within a vintage
+    only - dollars are inflation-adjusted per vintage. Read directly with DuckDB over Parquet.
+  limitations: 'County coverage is PARTIAL: the Census publishes S0501 for only 20 to 24 of Georgia''s
+    159 counties per vintage (22 in 2020, 20 in 2021, 23 in 2022, 24 in 2023, 24 in 2024) - the counties
+    above a FOREIGN-BORN population threshold, not a total-population cut - and the published set shifts
+    by vintage as counties cross it. Unpublished counties are absent from this table (not NULL, not zero,
+    not imputed); the state row is always published; no school-district or tract geography is served at
+    all. Statewide figures are complete; county figures cover metro Atlanta and the larger immigrant-receiving
+    counties only. Medians never sum or average: never combine rows across geographies or across citizenship_status,
+    which is a hierarchy, not a partition (all = native + foreign_born and foreign_born = naturalized
+    + noncitizen households) - the ''all'' median lies between the native and foreign-born medians, nothing
+    more. Dollars are inflation-adjusted to each vintage''s END year, so values are comparable across
+    geographies and citizenship groups within a vintage but NOT across vintages without a deflator. Universe:
+    households, classified by the HOUSEHOLDER''s nativity and citizenship; the ACS asks citizenship, not
+    legal status, so noncitizen covers lawful permanent residents, temporary visa holders, humanitarian
+    migrants, and unauthorized migrants alike. Published medians are censored at both scale ends and preserved
+    as published (250001 = $250,000 or more, 2499 = $2,499 or less; none occurs in 2020-2024). A NULL
+    median means the Census could not compute one from too few sampled households (one cell: Coweta County
+    noncitizen households, 2020) and its margin is NULL too; a NULL margin beside a published median would
+    mark a censored median with no published margin, not a controlled estimate. ACS 5-year period estimates:
+    the year column is the vintage END year and each estimate pools five years of survey responses (2024
+    = 2020-2024). Consecutive vintages share about 80 percent of their sample, so the series is heavily
+    smoothed - never difference overlapping vintages as if they were annual change. Estimates are survey-based
+    and carry 90 percent margins of error (the *_moe column, in the same dollars); county margins on the
+    naturalized and noncitizen groups reach several tens of thousands of dollars. State and county rows
+    serve vintages 2020-2024 only: the state row has NULL county_fips, county rows carry county_fips,
+    and district_code and tract_geoid are NULL on every row.'
+tags:
+- census
+- u.s. census bureau, american community survey 5-year estimates, subject table s0501
+- median_household_income_by_nativity
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/median_household_income_by_nativity/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/median_household_income_by_nativity/**/*.parquet
+  format: parquet
+schema:
+- name: median_household_income_by_nativity
+  logicalType: object
+  physicalType: parquet
+  physicalName: median_household_income_by_nativity
+  description: median_household_income_by_nativity fact table, year-partitioned Parquet (split by detail
+    level where present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid, citizenship_status
+    (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: acs
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+    - citizenship_status
+  - property: key_metric
+    value: median_household_income
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/median_household_income_by_nativity/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM median_household_income_by_nativity WHERE year = 2024 LIMIT 100
+    - description: Filter by citizenship_status = foreign_born
+      query: SELECT * FROM median_household_income_by_nativity WHERE citizenship_status = 'foreign_born'
+        AND year = 2024 LIMIT 100
+  - property: non_additive
+    value:
+    - column: citizenship_status
+      reason: 'citizenship_status is a hierarchy, not a partition: foreign_born is naturalized plus noncitizen,
+        and all is native plus foreign_born, so adding its values counts the foreign-born twice.'
+  - property: search_aliases
+    value:
+      en:
+      - immigrant household income
+      - immigrant income
+      - income by citizenship
+      - noncitizen income
+      - naturalized citizen income
+      - how much immigrants earn
+      - immigrant earnings
+      - income
+      - immigrants
+      es:
+      - ingresos de inmigrantes
+      - ingreso del hogar
+      - ingresos por ciudadanía
+      - ingresos de no ciudadanos
+      - cuánto ganan inmigrantes
+      - hogares inmigrantes
+      - ingresos
+      - hogar
+      - inmigrantes
+      - inmigrante
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'ACS 5-year vintage END year: 2024 covers the pooled 2020-2024 survey period, with dollars
+      inflation-adjusted to 2024. Consecutive vintages overlap.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county-level rows; NULL
+      on the state row. Only the 20 to 24 counties the Census publishes S0501 for appear in a vintage
+      (a foreign-born population threshold; see limitations).
+    examples:
+    - '13135'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: this topic collects state and county geography only (the Census does not
+      publish S0501 for most school districts, so the district level was not collected). Kept for the
+      census domain''s standard key shape.'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: S0501 is NULL at every census tract, so no tract rows are served. Kept
+      for the census domain''s standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: citizenship_status
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Nativity and citizenship status. Hierarchical, not a partition: all = native + foreign_born,
+      and foreign_born = naturalized + noncitizen, so the five values must never be summed. ''all'' is
+      the total row. The ACS asks citizenship, not legal status: noncitizen covers lawful permanent residents,
+      temporary visa holders, and unauthorized migrants alike. In this topic the universe is HOUSEHOLDS,
+      classified by the nativity and citizenship of the householder (S0501 columns C01-C05, row ''Households
+      - Median Household income (dollars)''); every household member''s income counts toward the household
+      total regardless of their own nativity.'
+    examples:
+    - 'foreign_born'
+    enum:
+    - value: 'all'
+    - value: 'native'
+    - value: 'foreign_born'
+    - value: 'naturalized'
+    - value: 'noncitizen'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Citizenship Status
+    - property: short_description
+      value: 'Nativity and citizenship of the HOUSEHOLDER: native vs foreign born, and the foreign born
+        by citizenship; a hierarchy, never summed.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 118
+      - value: 'native'
+        first_year: 2020
+        last_year: 2024
+        rows: 118
+      - value: 'foreign_born'
+        first_year: 2020
+        last_year: 2024
+        rows: 118
+      - value: 'naturalized'
+        first_year: 2020
+        last_year: 2024
+        rows: 118
+      - value: 'noncitizen'
+        first_year: 2020
+        last_year: 2024
+        rows: 117
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: median_household_income
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Median household income in the past 12 months, in whole dollars inflation-adjusted to
+      the vintage end year, for households whose householder is in the citizenship_status group (S0501
+      row ''Median Household income (dollars)''; ACS 5-year estimate). Medians never sum or average across
+      geographies or citizenship groups, and dollars are not comparable across vintages without a deflator.
+      Published medians are censored at both scale ends and preserved as published (see jam_values): 250001
+      means $250,000 or more and 2499 means $2,499 or less - neither occurs in 2020-2024 (served range
+      $30,640 to $169,491). A value outside that window is impossible and would be NULLed and recorded
+      as a mask (none in 2020-2024). NULL when the source could not compute a median (see null_meaning).'
+    examples:
+    - 77353
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Median Household Income
+    - property: short_description
+      value: Median income of households whose householder is in the citizenship group, in the vintage's
+        inflation-adjusted dollars.
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: 'Median not computable: the Census had too few sampled households in the citizenship group
+        to estimate a median (annotation -666666666, NULLed; the margin is NULL too). One such cell in
+        2020-2024: Coweta County noncitizen households, vintage 2020. Geographies the Census does not
+        publish this table for are dropped, never served as NULL, and no value is suppressed by the platform.'
+    - property: jam_values
+      value:
+      - value: 2499
+        meaning: '$2,499 or less (bottom-coded: the median falls in the lowest, under-$2,500 interval;
+          shown as ''2,500-'' by the Census)'
+      - value: 250001
+        meaning: $250,000 or more (top-coded; shown as '250,000+' by the Census)
+    - property: key_metric
+      value: true
+  - name: median_household_income_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 90 percent margin of error for median_household_income, in the same inflation-adjusted
+      whole dollars, as published. County margins on the naturalized and noncitizen groups reach several
+      tens of thousands of dollars (maximum $52,700 in 2020-2024). Never the headline metric.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Median Household Income Moe
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: 'Two distinct cases. Beside a NULL median: the median could not be computed (annotation -222222222)
+        - the one Coweta County 2020 noncitizen cell. Beside a PUBLISHED median: the median is censored
+        at a scale end (2499 / 250001) and the Census publishes no margin for an open-ended interval (annotation
+        -333333333) - this is NOT a controlled estimate; none in 2020-2024. Enforced by the moe_null_when_median_null
+        and moe_null_iff_jam_value checks.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: citizenship_status_in_allowed_values
+    description: citizenship_status is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE citizenship_status IS NOT NULL AND citizenship_status NOT
+      IN ('all', 'native', 'foreign_born', 'naturalized', 'noncitizen')
+    mustBe: 0
+  - type: sql
+    name: median_household_income_within_censoring_window
+    description: 'A published median household income lies inside the source''s censoring window [2499,
+      250001]: the Census bottom-codes every income median at 2499 (''$2,499 or less'') and top-codes
+      at 250001 (''$250,000 or more''), so a value outside the window is impossible and would be the signature
+      of a scale or column-swap error (unit currency derives no range check; the jam values themselves
+      sit exactly on the bounds). NULL-guarded.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE median_household_income IS NOT NULL AND median_household_income
+      NOT BETWEEN 2499 AND 250001
+    mustBe: 0
+  - type: sql
+    name: median_household_income_moe_non_negative
+    description: A published margin of error is never negative (keeps the all-negative ACS annotation
+      sentinel family enforceable at rest on the margin column). NULL-guarded.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE median_household_income_moe IS NOT NULL AND median_household_income_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: moe_null_when_median_null
+    description: 'Co-null rule: an uncomputable median (ACS -666666666) always pairs with an uncomputable
+      margin (-222222222), so a NULL median never carries a margin. One such pair exists in 2020-2024
+      (Coweta County noncitizen households, vintage 2020). The converse is not an invariant: a censored
+      (jam-value) median is published with no margin.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE median_household_income IS NULL AND median_household_income_moe
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: moe_null_iff_jam_value
+    description: A published median has a NULL margin exactly when it is a censored jam value (2499 /
+      250001), where the Census marks the margin 'not appropriate' (-333333333, an open-ended interval
+      - NOT a controlled estimate); every other published median carries a margin. Enforces both directions
+      of the median_household_income_moe null_meaning at rest. No jam value occurs in 2020-2024, so today
+      the check asserts that every published median carries a margin.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE median_household_income IS NOT NULL AND ((median_household_income_moe
+      IS NULL) <> (median_household_income IN (2499, 250001)))
+    mustBe: 0
+  - type: sql
+    name: all_median_between_native_and_foreign_born
+    description: 'Pooled-median bracketing (the hierarchy check for a statistic that cannot be summed):
+      all households = native + foreign-born households, and the median of a union lies between the medians
+      of its two parts, so the ''all'' median is within [LEAST(native, foreign_born), GREATEST(native,
+      foreign_born)] per year x geography (exact; verified 0 violations over 118 groups in 2020-2024).
+      Guards a column-swap in the unpivot. NULL-guarded; pivot-style, never a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid,    MAX(CASE WHEN
+      citizenship_status = 'all'        THEN median_household_income END) AS total,    MAX(CASE WHEN citizenship_status
+      = 'native'        THEN median_household_income END) AS native,    MAX(CASE WHEN citizenship_status
+      = 'foreign_born'        THEN median_household_income END) AS fb  FROM {object}  GROUP BY year, county_fips,
+      district_code, tract_geoid) WHERE total IS NOT NULL AND native IS NOT NULL AND fb IS NOT NULL  AND
+      total NOT BETWEEN LEAST(native, fb) AND GREATEST(native, fb)
+    mustBe: 0
+  - type: sql
+    name: foreign_born_median_between_naturalized_and_noncitizen
+    description: 'The second hierarchy level by pooled-median bracketing: foreign-born households = naturalized
+      + noncitizen households, so the foreign_born median is within [LEAST(naturalized, noncitizen), GREATEST(naturalized,
+      noncitizen)] per year x geography (exact; verified 0 violations in 2020-2024). NULL-guarded, so
+      the Coweta 2020 group (noncitizen median uncomputable) is skipped.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid,    MAX(CASE WHEN
+      citizenship_status = 'foreign_born'        THEN median_household_income END) AS fb,    MAX(CASE
+      WHEN citizenship_status = 'naturalized'        THEN median_household_income END) AS nat,    MAX(CASE
+      WHEN citizenship_status = 'noncitizen'        THEN median_household_income END) AS noncit  FROM
+      {object}  GROUP BY year, county_fips, district_code, tract_geoid) WHERE fb IS NOT NULL AND nat IS
+      NOT NULL AND noncit IS NOT NULL  AND fb NOT BETWEEN LEAST(nat, noncit) AND GREATEST(nat, noncit)
+    mustBe: 0
+  - type: sql
+    name: five_citizenship_rows_per_geography
+    description: 'Shape the bracketing checks assume: every served year x geography carries exactly five
+      citizenship_status rows and exactly one ''all'' row with a non-NULL median (unpublished counties
+      are absent entirely, never partially present; the all-households median is always computable where
+      the table is published), so a missing or duplicated block surfaces as a failure instead of a silently
+      skipped group.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, COUNT(*) AS n,    COUNT(CASE
+      WHEN citizenship_status = 'all'          AND median_household_income IS NOT NULL THEN 1 END) AS
+      n_total  FROM {object}  GROUP BY year, county_fips, district_code, tract_geoid) WHERE n <> 5 OR
+      n_total <> 1
+    mustBe: 0
+  - type: sql
+    name: one_state_row_per_year
+    description: 'Structural fact: the Census publishes the state row in every vintage, so each served
+      year carries exactly one state geography (county_fips IS NULL) - counted on the ''all'' block so
+      the citizenship rows do not inflate the tally. County coverage is partial by design and is not asserted.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year,    COUNT(CASE WHEN county_fips IS NULL THEN 1 END) AS
+      n_state  FROM {object} WHERE citizenship_status = 'all'  GROUP BY year) WHERE n_state <> 1
+    mustBe: 0
+  - type: sql
+    name: district_code_always_null
+    description: 'Structural fact: this topic collects state and county geography only (the Census does
+      not publish S0501 for most school districts, so the district level was not collected), so no district
+      rows are served and district_code is NULL on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE district_code IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: S0501 is NULL at every census tract, so no tract rows are served and
+      tract_geoid is NULL on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Median Household Income by Nativity (ACS)
+- property: summary
+  value: What a typical household earns in Georgia and its larger immigrant-receiving counties, by whether
+    the householder is native-born, foreign-born, a naturalized citizen or a noncitizen - American Community
+    Survey 5-year medians.
+- property: source
+  value: U.S. Census Bureau, American Community Survey 5-Year Estimates, subject table S0501
+- property: source_url
+  value: https://data.census.gov/table/ACSST5Y2024.S0501?g=040XX00US13
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2024
+- property: schema_hash
+  value: 4dccf9564728b0913a93a06945b6390880b9b13107a516d0be48e091a90b7750
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

@@ -1,0 +1,313 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.resident_population
+name: resident_population
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'The U.S. Census Bureau''s official estimates of how many people lived in Georgia, each of
+    its 159 counties, and each of its incorporated cities and towns on July 1 of each year, 2000 to 2025.
+    One number per place and year, from the Population Estimates Program (PEP): final intercensal estimates
+    for 2000-2019 and the Vintage 2025 estimates for 2020 on. Use this topic for ''how many people live
+    in'' a city, town or county and how that has changed. For the state and counties by age, sex or race,
+    use resident_population_by_age_sex_race; for school districts or census tracts, use the ACS population_by_age
+    and population_by_race topics.'
+  usage: 'Star-schema fact table at state, county and city/town grain. Join the counties dimension on
+    county_fips (county rows) and the places dimension on place_fips (city and town rows). Never add cities
+    to get a county or the state: cities cover only part of each county and can span counties.'
+  limitations: 'Modeled July 1 estimates (Census Bureau, Population Estimates Program), not counts; 2020
+    on is Vintage 2025, revised every spring. Figures can step at 2010 and 2020, where one series hands
+    over to the next: for cities mostly new boundaries (Chamblee 9,907 to 27,000 in 2010), for any place
+    a revised census base (Tattnall County +5.8% in 2020); do not read those changes as growth. Never
+    add cities to get a county or the state: cities span counties and leave out unincorporated areas.
+    2000-2009 and 2010-2019 are final intercensal estimates; 2020-2025 are Vintage 2025 postcensal estimates,
+    which the Census Bureau revises every spring (a new vintage replaces every year from 2020 on, so never
+    mix vintages). Each July 1 comes from one series, and a series hands over to the next at 2010 and
+    2020. The new series starts from its own revision of the census count (the estimates base), so a figure
+    can step there for reasons other than growth: Tattnall County goes from 22,994 (2019) to 24,328 (2020)
+    because the Vintage 2025 base (24,285) is above the 2020 Census count (22,842) the 2010s series closes
+    on. City and town boundaries: each series estimates every year on the boundaries in force near its
+    end (2000-2009 on 2010 boundaries, 2010-2019 on 2020 boundaries, 2020 on, on January 1, 2025 boundaries).
+    Annexations therefore never show inside a series but can show between them: 64 of 530 cities differ
+    by more than 5% between the two series'' July 1, 2010 figures (Chamblee 9,907 vs 27,000). For the
+    same reason a city that incorporated during a series has figures for that series'' earlier years (the
+    area that became the city: Tucker, incorporated 2016, has figures from 2010), and a city that dissolved
+    during a series has none for that series at all (Ranger and Sunny Side end in 2019; Macon city, Payne,
+    Helena and McRae end in 2009). A city whose government changed code is two places (Macon city through
+    2009, Macon-Bibb County from 2010); the places dimension links them. Athens-Clarke and Augusta-Richmond
+    are served as the consolidated governments'' balance, which leaves out the towns inside them with
+    their own charters (Winterville and part of Bogart; Hephzibah and part of Blythe); the county rows
+    are the whole county. Incorporated cities and towns only: unincorporated communities (census designated
+    places such as Evans or Martinez) are not included. A city can span counties (Atlanta is in Fulton
+    and DeKalb); the place_counties lookup table lists each place''s counties. Counties keep their boundaries,
+    and the 159 counties add up exactly to the state in every year.'
+tags:
+- census
+- 'u.s. census bureau, population estimates program: city and town population files'
+- resident_population
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/resident_population/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/resident_population/**/*.parquet
+  format: parquet
+schema:
+- name: resident_population
+  logicalType: object
+  physicalType: parquet
+  physicalName: resident_population
+  description: resident_population fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, place_fips (geography columns are NULL at
+    higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: pep
+  - property: detail_levels
+    value:
+    - counties
+    - places
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - place_fips
+  - property: key_metric
+    value: population
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/resident_population/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: place_fips
+      target_object: places
+      target_columns:
+      - place_fips
+      attribute_columns:
+      - place_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM resident_population WHERE year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - city population
+      - town population
+      - county population
+      - how many people live in
+      - population growth
+      - official population estimate
+      - number of residents
+      - inhabitants
+      - July 1 population
+      es:
+      - población de la ciudad
+      - población del pueblo
+      - población del condado
+      - cuántas personas viven en
+      - crecimiento de la población
+      - estimación oficial de población
+      - número de habitantes
+      - habitantes
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Estimate year: the population on July 1 of this year. 2000-2019 are final intercensal
+      estimates; 2020-2025 are Vintage 2025 postcensal estimates.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Set on county rows; NULL on the state row
+      and on city and town rows.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: place_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 7-digit Census place code of a city or town (state 13 + 5-digit place code; FK to the
+      places dimension). Set on city and town rows; NULL on the state and county rows.
+    examples:
+    - '1304000'
+    relationships:
+    - to: places.place_fips
+    customProperties:
+    - property: column_role
+      value: fk_place
+    - property: label
+      value: Place FIPS
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Estimated resident population on July 1 of the year, as published by the Census Bureau''s
+      Population Estimates Program: everyone whose usual home is in the area, including people in group
+      quarters such as dorms, prisons and nursing homes. Modeled from the census, births, deaths and migration;
+      no margin of error is published.'
+    examples:
+    - 529110
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population
+    - property: short_description
+      value: Estimated number of residents on July 1.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: PEP publishes every estimate, with no suppression.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: population_non_negative
+    description: population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE population IS NOT NULL AND population < 0
+    mustBe: 0
+  - type: sql
+    name: counties_sum_to_state
+    description: 'Strict partition: the 159 county rows add up EXACTLY to the state row (both geography
+      columns NULL) in every year.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN county_fips IS NULL AND place_fips IS NULL
+      THEN population END) AS state_row, SUM(CASE WHEN county_fips IS NOT NULL THEN population END) AS
+      county_sum, COUNT(CASE WHEN county_fips IS NOT NULL THEN 1 END) AS n_counties FROM {object} GROUP
+      BY year) WHERE state_row IS NULL OR n_counties <> 159 OR county_sum <> state_row
+    mustBe: 0
+  - type: sql
+    name: one_state_row_per_year
+    description: 'Shape: exactly one state row in every year.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(CASE WHEN county_fips IS NULL AND place_fips IS NULL
+      THEN 1 END) AS n FROM {object} GROUP BY year) WHERE n <> 1
+    mustBe: 0
+  - type: sql
+    name: places_per_year
+    description: 'Shape: 535 cities and towns in each 2000s year (2000s intercensal series) and 538 from
+      2010 on (2010s intercensal and Vintage 2025 series), as the structure doc counts.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(place_fips) AS n FROM {object} GROUP BY year) WHERE
+      n <> CASE WHEN year < 2010 THEN 535 ELSE 538 END
+    mustBe: 0
+  - type: sql
+    name: one_geography_column_per_row
+    description: 'county_fips and place_fips are never both set: a row is the state, a county, or a place.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND place_fips IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: places_smaller_than_state
+    description: Every city or town has at least one resident and fewer people than the state in the same
+      year.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} p JOIN (SELECT year, population AS state_pop FROM {object} WHERE
+      county_fips IS NULL AND place_fips IS NULL) s ON p.year = s.year WHERE p.place_fips IS NOT NULL
+      AND (p.population < 1 OR p.population >= s.state_pop)
+    mustBe: 0
+  - type: sql
+    name: population_never_null
+    description: PEP publishes every estimate with no suppression, so a NULL population can only be a
+      transform defect.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE population IS NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Population (Census Estimates)
+- property: summary
+  value: Yearly July 1 population of Georgia, each county, and each city and town, from the Census Bureau's
+    official estimates, 2000-2025.
+- property: source
+  value: 'U.S. Census Bureau, Population Estimates Program: city and town population files (SUB-EST00INT,
+    SUB-EST2020INT, SUB-EST2025)'
+- property: source_url
+  value: https://www.census.gov/programs-surveys/popest.html
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: 91d07ceae7b7bb21385ff517e4bb7fd46a4a60bb7ba18218d010f955b3500d9a
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

@@ -1,0 +1,557 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.stroke_mortality
+name: stroke_mortality
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Stroke death rates among adults 35 and older in Georgia and each of its 159 counties, by race/ethnicity
+    and sex, for CDC''s 3-year windows 2015-2017 through 2022-2024: deaths per 100,000 a year, age-standardized
+    and, for counties, spatially smoothed, from CDC''s Interactive Atlas of Heart Disease and Stroke (National
+    Vital Statistics System deaths).'
+  usage: 'Star-schema fact table at state and county grain. Join the counties dimension on county_fips
+    (NULL on the Georgia row) and the demographics dimension on demographic; tract_geoid is always NULL.
+    Pin demographic = ''all'' and sex = ''all'' for the overall rate (both are totals). Compare places
+    within one year: the latest is 2024 (2022-2024). Read years as 3-year windows that share two years
+    with their neighbors, never as annual change. Never sum or average rates across counties, races or
+    sexes; for Georgia read the state row. Race groups differ before and from 2021 (asian_pacific_islander,
+    then asian, pacific_islander and multiracial). Read directly with DuckDB over Parquet. Every rate
+    is CDC''s modeled estimate (age-standardized; county rates spatially smoothed), not deaths divided
+    by population.'
+  limitations: 'Stroke death rates here are modeled estimates for adults 35 and older: CDC age-standardizes
+    every rate and spatially smooths county rates, borrowing deaths from neighboring counties (the Georgia
+    row is not smoothed). Each year is a 3-year window named by its last year (2024 = 2022-2024 deaths),
+    and consecutive windows share two of their three years, so they are not an annual series; there is
+    no 2020-2022 window (no 2022). Rates are deaths per 100,000 adults 35 and older a year, directly age-standardized
+    to the 2000 U.S. standard population, from death certificates (NVSS; ICD-10 I60-I69); county rates
+    are smoothed with a Local Empirical Bayes method. Every window''s dataset description states the same
+    method (3-year average, age-standardized, county rates spatially smoothed), and its metadata the same
+    ICD codes; CDC''s statistical methods page names one age standard and one smoother and mentions no
+    change between releases. The one change found in the rows between windows is the race groups (below).
+    Each window''s dataset description gives its data source as ''National Vital Statistics System'',
+    but the 2022-2024 one gives ''National Vital Statistics System and U.S. Census Bureau''. On data.cdc.gov
+    the rows of the five windows 2015-2017 through 2019-2021 were last updated in January-February 2025,
+    after those datasets were first posted (whether values changed then cannot be told). Years 2020, 2021,
+    2023 and 2024 (windows 2018-2020 through 2022-2024) include COVID-19 pandemic years (2020, 2021 or
+    2022); only 2017, 2018 and 2019 are pre-pandemic. Race groups: hispanic is Hispanic of any race and
+    every other group is non-Hispanic, as CDC''s atlas shows them (the window files do not say so). Through
+    2018-2020 (year 2020) the files have four race groups besides Hispanic, with Asian and Pacific Islander
+    combined (asian_pacific_islander); from 2019-2021 (year 2021) six, with asian, pacific_islander and
+    multiracial separate. Race-specific rates are not comparable across that change (the all-race rates
+    are), and never add or compare asian_pacific_islander with asian. That the change is a switch from
+    bridged-race to single-race groups is our inference from the group lists; CDC''s window datasets do
+    not state it. Georgia''s multiracial rate is the lowest of any group''s (2022-2024: 17.9 against 84.1
+    for all races), probably because death certificates record more than one race less often than population
+    estimates do (our reading). The 39 published county multiracial rates (in 6 counties) range from 0.0
+    to 124.4 (women in Cobb County, 2021-2023), and five are above the all-race rate of the same county,
+    sex and year. Don''t compare multiracial rates with other groups. CDC withholds a rate (''Insufficient
+    Data'') where too few deaths or people over the window make it unreliable: NULL here, never filled
+    in or derived. The all-race, both-sexes rate is published for Georgia and every county in every year.
+    Counties with a both-sexes rate, by group (fewest-most over the years): white 159, Black 152-154,
+    Hispanic 36-47, Asian 25-27, Asian and Pacific Islander 24-25, multiracial 4-6. Native Hawaiian/Pacific
+    Islander and American Indian/Alaska Native rates are never published, Georgia included. CDC''s rules
+    for a smoothed county rate and an unsmoothed rate differ (see the rate''s null_meaning), so a county
+    rate can be published where Georgia''s for the same group is withheld: multiracial residents (2021),
+    multiracial men (2021, 2023 and 2024) and multiracial women (2021, 2023 and 2024). Small groups can
+    get extreme smoothed estimates, kept as CDC publishes them: seven rates are exactly 0 (Hispanic men
+    in Chatham County, 2017 and 2018, Houston County, 2020 and 2024, and Colquitt County, 2024; Hispanic
+    residents of Glynn County, 2017; multiracial residents of Chatham County, 2024), and 14 more are above
+    0 but below 5 per 100,000, all for small Hispanic, Asian and Pacific Islander, or multiracial groups.
+    A 0 is a model estimate for a group with no or almost no stroke deaths over the three years (our reading
+    of the method), not a measured absence of risk; the highest is 406.8, Black men in Turner County,
+    2021-2023 (year 2023). No deaths, population or confidence interval is published, so county rates
+    cannot be summed, averaged or pooled into a regional rate, and the Georgia row (computed from all
+    Georgia deaths, unsmoothed) is not an average of its counties. A smoothed county rate is pulled toward
+    its neighbors'', most for small counties and groups. Male and female rates are each age-standardized,
+    so the both-sexes rate is not their average. Not comparable head to head with OASIS''s deaths by cause
+    (health/oasis/deaths_by_cause_nchs_rankable, cerebrovascular diseases): those are single-year, all-age
+    rates, unsmoothed and with counts; these are smoothed 3-year rates for adults 35 and older. CDC''s
+    separate 2000-2019 annual county series (a Bayesian spatiotemporal model, age bands 35-64 and 65+,
+    a 2010 standard population) is a different product and not in this table. tract_geoid is always NULL.'
+tags:
+- health
+- centers for disease control and prevention, division for heart disease and stroke prevention, interactive
+  atlas of heart disease and stroke
+- stroke_mortality
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/stroke_mortality/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/stroke_mortality/**/*.parquet
+  format: parquet
+schema:
+- name: stroke_mortality
+  logicalType: object
+  physicalType: parquet
+  physicalName: stroke_mortality
+  description: stroke_mortality fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, sex (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: cdc_atlas
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - sex
+  - property: key_metric
+    value: age_adjusted_death_rate_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/stroke_mortality/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM stroke_mortality WHERE year = 2024 LIMIT 100
+    - description: Filter by sex = female
+      query: SELECT * FROM stroke_mortality WHERE sex = 'female' AND year = 2024 LIMIT 100
+  - property: year_meaning
+    value: 'year labels the last year of a 3-year window of stroke deaths: 2017 = 2015-2017; 2018 = 2016-2018;
+      2019 = 2017-2019; 2020 = 2018-2020; 2021 = 2019-2021; 2023 = 2021-2023; 2024 = 2022-2024. Every
+      rate averages the window''s three years; CDC labels each window by its center year (2023 for 2022-2024),
+      this table by its end year, as for other pooled periods on the platform. Consecutive windows share
+      two of their three years, so two years are never independent annual change. data.cdc.gov has no
+      2020-2022 dataset (CDC posted that window only as an ArcGIS Living Atlas map layer, not used here),
+      so there is no 2022.'
+  - property: year_window
+    value:
+      years: 3
+      overlapping: true
+  - property: search_aliases
+    value:
+      en:
+      - stroke deaths
+      - dying of stroke
+      - cerebrovascular disease
+      - stroke mortality
+      - death from stroke
+      - cardiovascular deaths
+      - CDC stroke atlas
+      es:
+      - muertes por derrame
+      - derrame cerebral
+      - accidente cerebrovascular
+      - ACV
+      - mortalidad por derrame
+      - defunciones por derrame
+      - muerte por derrame
+      - enfermedad cerebrovascular
+      - enfermedades cardiovasculares
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Last year of CDC''s three-year window: 2024 = deaths in 2022-2024 (CDC labels that window
+      2023, its center year). Each rate averages its three years, so it is not a single-year value, and
+      consecutive years share two of their three years. Years: 2017-2021 and 2023-2024 (no 2020-2022 window
+      on data.cdc.gov). See year_meaning.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code of the decedents' county of residence (FK to the counties dimension).
+      NULL on the Georgia (state) row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: CDC''s atlas windows are by county. Kept for the health domain''s standard
+      key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    - property: null_meaning
+      value: Always NULL (state and county rows only).
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Race and ethnicity (FK to the demographics dimension, category race), CDC''s groups:
+      ''all'' is every race, Hispanic included; ''hispanic'' is Hispanic of any race; ''white'', ''black'',
+      ''native_american'' (American Indian/Alaska Native), ''asian_pacific_islander'', ''asian'', ''pacific_islander''
+      (Native Hawaiian/Other Pacific Islander) and ''multiracial'' (more than one race) are non-Hispanic,
+      as CDC''s atlas shows them. Years before 2021 carry four race groups besides hispanic (asian_pacific_islander
+      combined); from 2021 six (asian, pacific_islander and multiracial apart), never both in one year,
+      so race-specific rates before 2021 and from 2021 on are not directly comparable. Crossed with sex,
+      which is its own column. Rates are per group and never add up to ''all''. pacific_islander and native_american
+      rates are withheld on every Georgia and county row in every year; the withheld rows are kept, NULL.'
+    examples:
+    - 'black'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'white'
+    - value: 'black'
+    - value: 'hispanic'
+    - value: 'asian'
+    - value: 'pacific_islander'
+    - value: 'asian_pacific_islander'
+    - value: 'native_american'
+    - value: 'multiracial'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: short_description
+      value: 'Race/ethnicity: ''all'', Hispanic, or a non-Hispanic race group.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2017
+        last_year: 2024
+        rows: 3360
+      - value: 'white'
+        first_year: 2017
+        last_year: 2024
+        rows: 3342
+      - value: 'black'
+        first_year: 2017
+        last_year: 2024
+        rows: 3097
+      - value: 'hispanic'
+        first_year: 2017
+        last_year: 2024
+        rows: 701
+      - value: 'asian'
+        first_year: 2021
+        last_year: 2024
+        rows: 196
+      - value: 'asian_pacific_islander'
+        first_year: 2017
+        last_year: 2020
+        rows: 246
+      - value: 'multiracial'
+        first_year: 2021
+        last_year: 2024
+        rows: 41
+    - property: total_row_years
+      value:
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: sex
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Sex: ''all'' (both sexes), ''male'' or ''female'', crossed with every race group. Each
+      is age-standardized on its own, so the ''all'' rate is not the average of the male and female rates.'
+    examples:
+    - 'female'
+    enum:
+    - value: 'all'
+    - value: 'male'
+    - value: 'female'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Sex
+    - property: short_description
+      value: 'Sex: ''all'' (both sexes), ''male'' or ''female''.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2017
+        last_year: 2024
+        rows: 3825
+      - value: 'male'
+        first_year: 2017
+        last_year: 2024
+        rows: 3557
+      - value: 'female'
+        first_year: 2017
+        last_year: 2024
+        rows: 3601
+    - property: total_row_years
+      value:
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: age_adjusted_death_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Stroke deaths per 100,000 adults aged 35 and older per year over the 3-year window,
+      directly age-standardized to the 2000 U.S. standard population, as CDC''s Division for Heart Disease
+      and Stroke Prevention publishes it (NVSS death certificates, ICD-10 I60-I69). County rates are spatially
+      smoothed (a Local Empirical Bayes estimate borrowing from neighboring counties, which steadies small
+      counties and pulls them toward their neighbors); the Georgia rate is not smoothed. A modeled estimate:
+      no deaths, population or interval is published, so it cannot be pooled across places. Not comparable
+      with all-age, single-year stroke death rates (OASIS). Small groups can get extreme estimates, preserved
+      as CDC publishes them: seven rates are exactly 0 (Hispanic men in Chatham County, 2017 and 2018,
+      Houston County, 2020 and 2024, and Colquitt County, 2024; Hispanic residents of Glynn County, 2017;
+      multiracial residents of Chatham County, 2024), each a model estimate for a group with no or almost
+      no stroke deaths over the three years (our reading of the method), not a measured absence of risk;
+      the highest is 406.8, Black men in Turner County, 2021-2023 (year 2023).'
+    examples:
+    - 84.1
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Stroke Death Rate per 100,000 (Age 35+)
+    - property: short_description
+      value: Stroke deaths per 100,000 adults 35+ a year, age-standardized, 3-year average (county rates
+        smoothed).
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'Withheld by CDC (''~'', Insufficient Data): too few deaths or people in this place and group
+        over the three years for a reliable rate. CDC''s statistical methods page sets the rules: a smoothed
+        county rate needs, over the three years, at least one of 20 deaths in the county and its adjacent
+        counties, 16 deaths in the county, or 5,000 population-years in the county, and also at least
+        6 population-years in each age group with a death, more population-years than deaths in each age
+        group, and at least 100 population-years; an unsmoothed county rate needs at least 20 deaths and
+        100 population-years, the rule we take to cover the unsmoothed Georgia row (the page states it
+        for counties). Not a zero, and never estimated or filled in here.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'white', 'black', 'hispanic', 'asian', 'pacific_islander', 'asian_pacific_islander', 'native_american',
+      'multiracial')
+    mustBe: 0
+  - type: sql
+    name: sex_in_allowed_values
+    description: sex is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE sex IS NOT NULL AND sex NOT IN ('all', 'male', 'female')
+    mustBe: 0
+  - type: sql
+    name: age_adjusted_death_rate_per_100k_non_negative
+    description: age_adjusted_death_rate_per_100k is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE age_adjusted_death_rate_per_100k IS NOT NULL AND age_adjusted_death_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: one_state_and_159_county_rows_per_year_demographic_sex
+    description: Every year x demographic x sex has one Georgia row and one row for each of the 159 counties
+      (CDC lists every county for every group; withheld rates are NULL, never missing rows).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, sex FROM {object} GROUP BY year, demographic,
+      sex HAVING COUNT(*) <> 160 OR COUNT(county_fips) <> 159 OR COUNT(DISTINCT county_fips) <> 159)
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'CDC''s atlas windows are by county: no tract rows.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: years_are_the_pinned_window_end_years
+    description: 'year is the end year of a pinned CDC window: 2017-2021 and 2023-2024.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year NOT IN (2017, 2018, 2019, 2020, 2021, 2023, 2024)
+    mustBe: 0
+  - type: sql
+    name: race_groups_follow_each_years_convention
+    description: 'Years before 2021 carry exactly the bridged-race groups (all, asian_pacific_islander,
+      black, hispanic, native_american, white) and years from 2021 exactly the single-race groups (all,
+      asian, black, hispanic, multiracial, native_american, pacific_islander, white), each with all three
+      sexes: asian_pacific_islander never appears with asian or pacific_islander in one year (§5a/§5b).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT demographic) AS n_demo, COUNT(DISTINCT sex)
+      AS n_sex, COUNT(DISTINCT CASE WHEN (year < 2021 AND demographic NOT IN ('all', 'asian_pacific_islander',
+      'black', 'hispanic', 'native_american', 'white')) OR (year >= 2021 AND demographic NOT IN ('all',
+      'asian', 'black', 'hispanic', 'multiracial', 'native_american', 'pacific_islander', 'white')) THEN
+      demographic END) AS n_off FROM {object} GROUP BY year) WHERE n_off > 0 OR n_sex <> 3 OR n_demo <>
+      CASE WHEN year < 2021 THEN 6 ELSE 8 END
+    mustBe: 0
+  - type: sql
+    name: all_race_both_sexes_rate_published_everywhere
+    description: Georgia and every county have a published rate for demographic = 'all', sex = 'all' in
+      every year (CDC smooths every county's overall rate).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'all' AND sex = 'all' AND age_adjusted_death_rate_per_100k
+      IS NULL
+    mustBe: 0
+  - type: sql
+    name: group_rate_published_only_where_all_race_rate_is
+    description: A race group's rate is published only where the all-race rate of the same place, year
+      and sex is (CDC's reliability rule never withholds a total and shows a part).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, sex, MAX(CASE WHEN demographic = 'all' THEN
+      age_adjusted_death_rate_per_100k END) AS t, COUNT(CASE WHEN demographic <> 'all' THEN age_adjusted_death_rate_per_100k
+      END) AS n FROM {object} GROUP BY year, county_fips, sex) WHERE t IS NULL AND n > 0
+    mustBe: 0
+  - type: sql
+    name: sex_rate_published_only_where_both_sexes_rate_is
+    description: A male or female rate is published only where the both-sexes rate of the same place,
+      year and race group is.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, MAX(CASE WHEN sex = 'all' THEN
+      age_adjusted_death_rate_per_100k END) AS t, COUNT(CASE WHEN sex <> 'all' THEN age_adjusted_death_rate_per_100k
+      END) AS n FROM {object} GROUP BY year, county_fips, demographic) WHERE t IS NULL AND n > 0
+    mustBe: 0
+  - type: sql
+    name: rate_published_to_one_decimal
+    description: CDC publishes rates to 0.1 per 100,000.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE age_adjusted_death_rate_per_100k IS NOT NULL AND ABS(age_adjusted_death_rate_per_100k
+      * 10 - ROUND(age_adjusted_death_rate_per_100k * 10)) > 1e-6
+    mustBe: 0
+  - type: sql
+    name: native_american_and_pacific_islander_rates_never_published
+    description: CDC withholds the native_american and pacific_islander rates on every Georgia and county
+      row in every year (too few stroke deaths and people); the contract prose says so, so a published
+      one must update it.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IN ('native_american', 'pacific_islander')
+      AND age_adjusted_death_rate_per_100k IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: zero_rates_only_at_the_documented_cells
+    description: Exactly 7 published rates are 0, at the cells the key metric's description names (small
+      Hispanic and multiracial county groups, preserved as CDC publishes them).
+    dimension: accuracy
+    query: SELECT ABS(COUNT(*) FILTER (WHERE age_adjusted_death_rate_per_100k = 0) - 7) + COUNT(*) FILTER
+      (WHERE age_adjusted_death_rate_per_100k = 0 AND NOT ((year = 2017 AND county_fips = '13051' AND
+      demographic = 'hispanic' AND sex = 'male') OR (year = 2017 AND county_fips = '13127' AND demographic
+      = 'hispanic' AND sex = 'all') OR (year = 2018 AND county_fips = '13051' AND demographic = 'hispanic'
+      AND sex = 'male') OR (year = 2020 AND county_fips = '13153' AND demographic = 'hispanic' AND sex
+      = 'male') OR (year = 2024 AND county_fips = '13051' AND demographic = 'multiracial' AND sex = 'all')
+      OR (year = 2024 AND county_fips = '13071' AND demographic = 'hispanic' AND sex = 'male') OR (year
+      = 2024 AND county_fips = '13153' AND demographic = 'hispanic' AND sex = 'male'))) FROM {object}
+    mustBe: 0
+customProperties:
+- property: title
+  value: Stroke Death Rates
+- property: summary
+  value: Stroke deaths per 100,000 adults 35+ (age-standardized, smoothed 3-year averages) in Georgia
+    and each county, by race and sex, 2015-2017 to 2022-2024.
+- property: source
+  value: 'Centers for Disease Control and Prevention, Division for Heart Disease and Stroke Prevention,
+    Interactive Atlas of Heart Disease and Stroke (data.cdc.gov): ''Stroke Mortality Data Among US Adults
+    (35+) by State/Territory and County – {window}'', one dataset per window, 2015-2017 through 2022-2024
+    (2015-2017 v246-z5tb, 2016-2018 tqwu-4a7k, 2017-2019 ua33-yiiu, 2018-2020 g5fg-bgtw, 2019-2021 vutr-sfkh,
+    2021-2023 cpdh-8cna, 2022-2024 y5ii-knwc); Georgia rows. Data source: National Vital Statistics System.
+    Retrieved 2026-10-24'
+- property: source_url
+  value: https://www.cdc.gov/heart-disease-stroke-atlas/about/
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2017-2024
+- property: schema_hash
+  value: 062c7ddac7ac4ea43dc3bd32cb435f4fc128677f7985bf436a1e35224ae72d9e
+- property: available_years
+  value:
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2023
+  - 2024
+- property: year_gaps
+  value:
+  - 2022

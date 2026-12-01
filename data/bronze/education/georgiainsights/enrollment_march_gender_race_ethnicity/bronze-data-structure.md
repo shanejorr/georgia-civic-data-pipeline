@@ -4,23 +4,35 @@
 
 - Topic: enrollment_march_gender_race_ethnicity
 - Source: georgiainsights
-- Files: 32 files spanning 2010-2025 (one CSV per year per detail level: District + School)
+- Files: 34 files spanning 2010-2026 (one CSV per year per detail level: District + School)
 - Unreadable files: none
-- Year representation: Year is encoded ONLY in the filename (`Fiscal Year2010-3` ... `Fiscal Year2025-3`) and in the file's preamble (lines 2-3, e.g., `"March 4, 2010 (FTE 2010-3)"`). There is no year column inside the data — every row in `Fiscal Year2025-3` is implicitly fiscal year 2025 / school year 2024-2025.
-- Filename-to-data year offset: same (filename year = data year — confirmed by the in-file preamble "Fiscal Year YYYY-3 Data Report"). The trailing `-3` denotes Cycle 3 (the March FTE student count, distinguishing this dataset from the October Cycle 1 enrollment).
+- Year representation: Year is encoded ONLY in the filename (`Fiscal Year2010-3` ... `Fiscal Year2026-3`) and in the file's preamble (lines 2-3, e.g., `"March 4, 2010 (FTE 2010-3)"`; the 2026 files write `" March 5, 2026 (FTE 2026-3)"` with a leading space inside the quotes). There is no year column inside the data — every row in `Fiscal Year2026-3` is implicitly fiscal year 2026 / school year 2025-2026 (the March 5, 2026 count).
+- Filename-to-data year offset: same (filename year = data year — confirmed by the in-file preamble "Fiscal Year YYYY-3 Data Report" for all 34 files, including FY2026-3). The trailing `-3` denotes Cycle 3 (the March FTE student count, distinguishing this dataset from the October Cycle 1 enrollment).
 - Detail levels: state (System ID = `""`, System Name = `"State-Wide"`), district (in District files), school (in School files). The District and School counts live in **separate CSV files per year**; there are no district-aggregate rows in the School files (see ETL Considerations).
 - Percentage scale: N/A. All metric columns are integer student counts, not rates or percentages.
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-25
 
 ## Source Provenance
 
-- **Source URL**: Georgia Insights (GaDOE) public data downloads — exact page URL not recorded at acquisition time
+**FY2010-3 through FY2025-3 files (the 32 files held before 2026-10):**
+
+- **Source URL**: Georgia Insights (GaDOE) public data downloads — exact page URL not recorded at acquisition time (the current page is https://georgiainsights.gadoe.org/data-downloads/)
 - **Retrieved**: unknown — predates provenance tracking
 - **Method**: manual download (assumed; not recorded at acquisition time)
+- **Re-check 2026-10-24**: the two FY2025-3 files we hold match GaDOE's current copies (no revision issued), so they were not replaced and their checksums are unchanged.
+
+**FY2026-3 files (added 2026-10-24):**
+
+- **Source page**: https://georgiainsights.gadoe.org/data-downloads/
+- **File URLs** (file names unchanged from the publisher's):
+  - https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20March/Gender%20Race%20Ethnicity/FTE%20Enrollment%20by%20Race_Ethnicity%20and%20Gender%20Fiscal%20Year2026-3%20School.csv
+  - https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20March/Gender%20Race%20Ethnicity/FTE%20Enrollment%20by%20Race_Ethnicity%20and%20Gender%20Fiscal%20Year2026-3%20District.csv
+- **Retrieved**: 2026-10-24
+- **Method**: scripted fetch (curl) of the publisher's download links, read from the download page that day
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-25 (the 32 FY2010-3 to FY2025-3 hashes are unchanged from the 2026-05-22 table; the two FY2026-3 rows are new)
 
 | File | SHA-256 |
 |------|---------|
@@ -56,6 +68,8 @@ Generated: 2026-05-22
 | FTE Enrollment by Race_Ethnicity and Gender Fiscal Year2024-3 School.csv | cf0d7d07599e48e19496b59828cfa9df124c0c4cbd1e5e5432ae6dd415f45514 |
 | FTE Enrollment by Race_Ethnicity and Gender Fiscal Year2025-3 District.csv | b7112824f7ea90a0efd5c91667336356c307101db3d84af48344f34330f609b9 |
 | FTE Enrollment by Race_Ethnicity and Gender Fiscal Year2025-3 School.csv | d1fd19a89ffda1e0f4dc8bc3ee03a1179a24e0c6f55ab1654af6d9f4155de474 |
+| FTE Enrollment by Race_Ethnicity and Gender Fiscal Year2026-3 District.csv | cf4e86639c7bb54ba32811bb767617675f5aabcea80946b9666af22a82cc1e5f |
+| FTE Enrollment by Race_Ethnicity and Gender Fiscal Year2026-3 School.csv | edd919bdc7eceb27e099bb1264829a007c79adf1544e1670fc464e6de4fefc58 |
 
 ## Summary
 
@@ -69,15 +83,26 @@ GaDOE March (FTE Cycle 3) headcount of public school students broken out by gend
 - `Race White` — non-Hispanic White.
 - `Two or more Races` — non-Hispanic students reporting two or more races.
 
-The three `Gender` rows (`Female`, `Male`, `Total`) for any single (year, geography) are arithmetically related: `Total == Female + Male` for every race column where neither value is suppressed (verified row-by-row). The seven race/ethnicity columns also sum to total enrollment per gender (e.g., 2025 state Total: 1,396,583 race + 340,147 Hispanic = 1,736,730 students).
+The three `Gender` rows (`Female`, `Male`, `Total`) for any single (year, geography) are arithmetically related: `Total == Female + Male` for every race column where neither value is suppressed (verified row-by-row). The seven race/ethnicity columns also sum to total enrollment per gender (e.g., 2025 state Total: 1,396,583 race + 340,147 Hispanic = 1,736,730 students; 2026 state Total: 1,369,089 race + 332,997 Hispanic = 1,702,086 students, which equals the `State-Wide Total` of GaDOE's FY2026-3 FTE Enrollment by Grade report exactly).
 
 This is the **March / spring** snapshot. The companion topic `enrollment_october_gender_race_ethnicity` reports the same breakdown from the October Cycle 1 count.
 
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (unchanged by the FY2026-3 files, which carry the same seven count columns)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | Student enrolled on the March FTE (Cycle 3) count date | the seven race/ethnicity count columns, unpivoted into one `num_students` count by `race` x `gender` | `num_students` | — (no split) |
+
+Every metric column counts the same event (a student on the March FTE roll); the columns are a partition of that one count by race/ethnicity, and the `Gender` rows partition it again (the `Total` row is the same-event total, dropped as redundant). After the unpivot there is a single metric column, so §2a is satisfied trivially.
+
 ## Eras
 
-### Era 1: 2010-2025 (single era)
+### Era 1: 2010-2026 (single era)
 
-Every file in the topic uses the **same column set across all 16 years** with no schema drift. The only structural difference is between detail levels: District files have 10 columns, School files have the same 10 plus a `School ID` column (11 total). Both detail levels share the identical 7 race/ethnicity metric columns for the entire range.
+Every file in the topic uses the **same column set across all 17 years** with no schema drift (re-verified 2026-10-25 for the FY2026-3 files: the raw header bytes, including the stray whitespace, are identical to FY2025-3). The only structural difference is between detail levels: District files have 10 columns, School files have the same 10 plus a `School ID` column (11 total). Both detail levels share the identical 7 race/ethnicity metric columns for the entire range.
 
 **Note on column header whitespace.** Bronze headers contain inconsistent leading whitespace introduced by the source export — every column name except `System ID` and `School ID` carries one or two leading spaces, and `Two or more Races` has a trailing space too. Headers must be referenced by their exact bytes (or stripped) when reading; partial-substring matches are unreliable. The transform should `.strip()` all headers on load.
 
@@ -124,6 +149,27 @@ System ID="601" System Name="Appling County" Gender=Male   Hispanic=332 AI=* Asi
 System ID="601" System Name="Appling County" Gender=Total  Hispanic=693 AI=* Asian=* Black=679 PI=* White=1852 Two=162
 ```
 
+#### Sample Data (2026 files, added 2026-10-25)
+
+```text
+=== State rows (identical in the District and School files) ===
+System ID="" System Name="State-Wide" Gender=Female Hispanic=163262 AI=2099 Asian=44777 Black=303370 PI=869  White=275951 Two=43030
+System ID="" System Name="State-Wide" Gender=Male   Hispanic=169735 AI=2137 Asian=47585 Black=309761 PI=836  White=294555 Two=44119
+System ID="" System Name="State-Wide" Gender=Total  Hispanic=332997 AI=4236 Asian=92362 Black=613131 PI=1705 White=570506 Two=87149
+
+=== Random district rows (District file) ===
+System ID="7830611" System Name="State Specialty Schools II- Cirrus Charter Academy"               Gender=Female Hispanic=*   AI=*  Asian=*   Black=237  PI=* White=*    Two=*
+System ID="7820412" System Name="State Specialty Schools I- Georgia Connections Academy (Virtual)" Gender=Female Hispanic=377 AI=16 Asian=73  Black=1252 PI=* White=1209 Two=274
+System ID="623"     System Name="Catoosa County"                                                   Gender=Total  Hispanic=751 AI=*  Asian=197 Black=375  PI=* White=7893 Two=571
+
+=== Random school rows (School file) ===
+System ID="737" System Name="Tift County"             School ID="0173-G. O. Bailey Elementary School" Gender=Male   Hispanic=76  AI=* Asian=*  Black=84  PI=* White=87  Two=17
+System ID="715" System Name="Polk County"             School ID="5050-Cedartown High School"          Gender=Female Hispanic=286 AI=* Asian=*  Black=69  PI=* White=317 Two=29
+System ID="625" System Name="Savannah-Chatham County" School ID="0117-New Hampstead High School"      Gender=Total  Hispanic=245 AI=* Asian=42 Black=505 PI=* White=130 Two=53
+```
+
+`df.describe()` / `df.null_count()` on both 2026 files (all-string read): 714 / 6,951 rows, **0 nulls in every column**, `Gender` min/max `Female`/`Total`, every race column's lexical min is `*` — the same shape as every earlier file.
+
 #### Statistics — Row Counts Per File
 
 | Year | District file rows | School file rows |
@@ -144,8 +190,9 @@ System ID="601" System Name="Appling County" Gender=Total  Hispanic=693 AI=* Asi
 | 2023 | 684   | 6,948 |
 | 2024 | 708   | 6,972 |
 | 2025 | 708   | 6,975 |
+| 2026 | 714   | 6,951 |
 
-District row counts are always exactly `3 × number_of_districts` (Female / Male / Total per district, plus 3 state-aggregate rows). School row counts are `3 × number_of_schools + 3` (the same triple per school plus 3 state-aggregate rows). Note: the school counts include schools that close or open across years, which is why the row count drifts.
+District row counts are always exactly `3 × number_of_districts` (Female / Male / Total per district, plus 3 state-aggregate rows). School row counts are `3 × number_of_schools + 3` (the same triple per school plus 3 state-aggregate rows). Note: the school counts include schools that close or open across years, which is why the row count drifts. 2026: 237 districts + state (714 = 3 × 238) and 2,316 schools + state (6,951 = 3 × 2,317).
 
 #### Null Counts
 
@@ -160,10 +207,10 @@ There are no actual `None`/null values anywhere in any bronze file.
 
 | Column | Distinct Values |
 |--------|-----------------|
-| `  Gender` | `Female`, `Male`, `Total` (3 values, identical across all 32 files) |
-| ` System Name` | District names in title case (e.g., `Appling County`, `Atlanta Public Schools`) plus the literal `State-Wide`. Total of ~250 distinct district names across 16 years (district roster grows ~561→708 districts as new charters appear). |
-| `System ID` | Either empty string `""` (state row), a 3-digit standard district code (`"601"`, `"644"`, ...), or a 7-digit charter/school-system code (`"7820108"`, `"7830649"`, ...). Across all 16 years: 183 distinct 3-digit codes + 67 distinct 7-digit codes = 250 total. |
-| `School ID` (School files only) | Either `State-Wide` (state-aggregate row) or `NNNN-School Name` (4-digit code prefix). Verified 100% conformance to the `^\d{4}-` pattern across 2,322 distinct school IDs in the 2025 file. |
+| `  Gender` | `Female`, `Male`, `Total` (3 values, identical across all 34 files; no new label in 2026 — 238 / 2,317 of each in the 2026 District / School file) |
+| ` System Name` | District names in title case (e.g., `Appling County`, `Atlanta Public Schools`) plus the literal `State-Wide`. Charter "districts" carry a `State Specialty Schools I-` (state charter, `782xxxx`) or `State Specialty Schools II-` (commission charter, `783xxxx`) prefix in the 2025 and 2026 files. Total of ~254 distinct district codes across 17 years (district file rows grow 561→714 as new charters appear). Dimension-only — never in gold facts. |
+| `System ID` | Either empty string `""` (state row), a 3-digit standard district code (`"601"`, `"644"`, ...), or a 7-digit charter/school-system code (`"7820108"`, `"7830649"`, ...). Across all 17 years: 183 distinct 3-digit codes + 71 distinct 7-digit codes = 254 total. Four codes first appear in 2026: `7820622`, `7830650`, `7830651`, `7830652` (see ETL Considerations). |
+| `School ID` (School files only) | Either `State-Wide` (state-aggregate row) or `NNNN-School Name` (4-digit code prefix). Verified 100% conformance to the `^\d{4}-` pattern across 2,322 distinct school IDs in the 2025 file and all 2,316 in the 2026 file. |
 
 #### Suppression Markers
 
@@ -177,7 +224,21 @@ There are no actual `None`/null values anywhere in any bronze file.
 | `  Race White` | `*` | Both detail levels, every year. ~5–24% at district level, ~24% at school level. |
 | `  Two or more Races ` | `*` | Both detail levels, every year. ~25% at district level, ~50% at school level (and decreasing over time as the multi-racial population grows). |
 
-Verified across all 32 files: `*` is the **only** non-numeric value that appears in any of the 7 race/ethnicity columns. There are no `TFS`, `N/A`, or other markers — Georgia Insights uses a single `*` convention for this dataset.
+Verified across all 34 files: `*` is the **only** non-numeric value that appears in any of the 7 race/ethnicity columns. There are no `TFS`, `N/A`, or other markers — Georgia Insights uses a single `*` convention for this dataset.
+
+**2026 files (FY2026-3) suppression rates** — `*` only, no new marker:
+
+| Column | District file `*` | School file `*` |
+|--------|------------------:|----------------:|
+| Ethnic Hispanic | 137 / 714 (19.2%) | 1,412 / 6,951 (20.3%) |
+| Race AmericanIndian | 624 (87.4%) | 6,942 (99.9%) |
+| Race Asian | 432 (60.5%) | 5,417 (77.9%) |
+| Race Black | 37 (5.2%) | 940 (13.5%) |
+| Race Pacific Islander | 662 (92.7%) | 6,948 (100.0% of non-state rows — no school-level Pacific Islander cell is published in 2026; 2025 had one) |
+| Race White | 111 (15.5%) | 1,735 (25.0%) |
+| Two or more Races | 179 (25.1%) | 3,434 (49.4%) |
+
+The minimum non-null count in both 2026 files is 15 (the floor holds), and the 2026 state rows are never suppressed.
 
 Suppression is **column-by-column, not row-by-row** — a single row can have some race columns suppressed (`*`) and others numeric. This differs from the attendance_dashboard topic where suppression is all-or-nothing across the metric columns.
 
@@ -302,7 +363,7 @@ The `Gender` column maps to `female`, `male` (already in the dimension). The `To
 
 ### Wide-by-Race Format Requires Unpivoting
 
-The bronze data is wide-by-race-column (each row has one Gender and seven race-count columns). Per the data-cleaning standards (Tidy Data Format, §9), the transform must **unpivot** the seven race/ethnicity columns into rows so that each row in gold represents one (year, geography, gender, demographic) observation with a single `student_count` metric.
+The bronze data is wide-by-race-column (each row has one Gender and seven race-count columns). Per the data-cleaning standards (Tidy Data Format, §9), the transform must **unpivot** the seven race/ethnicity columns into rows so that each row in gold represents one (year, geography, gender, race) observation with a single `num_students` metric.
 
 Recommended pattern using `df.unpivot()`:
 
@@ -314,7 +375,7 @@ df = df.unpivot(
         "race_black", "race_pacific_islander", "race_white", "two_or_more_races",
     ],
     variable_name="race_ethnicity_raw",
-    value_name="student_count",
+    value_name="num_students",
 )
 ```
 
@@ -338,7 +399,19 @@ Both the District file and the School file for a given year each contain the 3 s
 
 ### No Year Coverage Gaps
 
-All 16 years from 2010 through 2025 are present (no COVID gap — the FTE March count was published every year of the decade). Both detail levels are complete for every year.
+All 17 years from 2010 through 2026 are present (no COVID gap — the FTE March count was published every year). Both detail levels are complete for every year.
+
+### FY2026-3 Refresh (added 2026-10-25)
+
+The two FY2026-3 files (March 5, 2026 count; school year 2025-26) extend Era 1 unchanged. Points the transform must handle or record:
+
+- **Year mapping**: `Fiscal Year2026-3` → gold `year = 2026` (the existing convention: fiscal year = ending calendar year of the school year; 2025 = March 2025 = 2024-25). The preamble line 2 reads `Fiscal Year 2026-3`, so the transform's filename-vs-preamble cross-check passes. The line-3 count date gained a leading space inside the quotes (`" March 5, 2026 (FTE 2026-3)"`); the transform does not parse line 3, so this is harmless.
+- **Schema**: identical raw header bytes to FY2025-3 (same stray whitespace), same 10 / 11 columns, same `Gender` values, same seven race/ethnicity columns. No new race or gender label.
+- **Invariants re-verified on the new files**: `Total == Female + Male` on all 7,941 fully published 2026 (geography, race) triples (921 district + 7,020 school; 123,830 across all 34 files, 0 violations); the District and School files' 3 state rows are identical; state cells are never suppressed; minimum non-null count is 15; no district-aggregate rows in the School file; every geography has exactly one Female, Male and Total row; physical data lines equal parsed rows (714 and 6,951).
+- **State total**: 1,702,086 students, down 34,644 (2.0%) from March 2025's 1,736,730. It equals the `State-Wide Total` in GaDOE's own FY2026-3 FTE Enrollment by Grade report (`georgiainsights/enrollment_by_grade`) exactly, so the drop is the publisher's figure, not a read error.
+- **New geographies**: four charter campuses first appear in 2026, each as a one-school "district" — `7820622` (Cherokee Classical Academy School, state charter), `7830650` (Four Points Preparatory Academy), `7830651` (Movement School South Fulton Elementary), `7830652` (Simple Vue Academy Charter School) — plus four school keys in standard districts that are absent from the 2025 file: three first appear in 2026 (`623-0207` Barnhardt Academy, `669-0395` Everwood Elementary School, `697-0295` Maxwell Elementary School), and `601-0277` Appling County Primary School returns after a gap (present 2010-2022, absent 2023-2025). Two charters present in 2025 are absent in 2026 (`7830642` Destinations Career Academy of Georgia (Virtual), `7830647` RISE Preparatory Charter School), and 16 school keys present in 2025 are absent. All 2026 district codes and (district, school) keys are present in the rebuilt `data/gold/education/_dimensions/` (verified 2026-10-25: 0 missing).
+- **Name changes (dimension-only)**: `7830619` is now "Jonquil Preparatory Academy" (was "International Academy of Smyrna") and `7830613` is now "BIA Charter School" (was "Brookhaven Innovation Academy"); the charter names carry the `State Specialty Schools I-` / `II-` prefix (already present in the 2025 files). Names never enter the fact table, so these could affect only the dimensions. As rebuilt on 2026-10-24 the dimensions still carry the old names ("International Academy Of Smyrna", "Brookhaven Innovation Academy"): `build_dimensions.py` reads Georgia Insights CSV names (`scan_georgia_insights_csv_fallback`) only to fill codes absent from its primary GOSA + Georgia Insights Excel scan and never overwrites an existing name, so these renames do not reach the dimensions. Fact values are unaffected.
+- **Transform prose to refresh** (no logic change needed): the module docstring, era label (`era_1_2010_2025_fte_cycle3`), contract description / summary ("2010-2025"), and contract notes and quality-check descriptions that cite "32 bronze files", "16 years", "115,889" triples and "2010-2025" should be updated to 34 files / 17 years / 123,830 / 2010-2026.
 
 ### Column Renames
 
@@ -372,18 +445,18 @@ After renaming, cast all 7 race/ethnicity columns to `pl.Int64` with `strict=Fal
 | `School ID` (NNNN-Name) — code part | fact_key | `school_code` | Extract via regex `^(\d{4})-`. Cast to `pl.Utf8`, map `"State-Wide"` → NULL, then `zfill(4)`. |
 | `School ID` (NNNN-Name) — name part | dimension_attribute | — | Extract via regex `^\d{4}-(.+)$`. Goes to `schools.parquet` dimension. Pass through `title_case_name`. Drop from fact. |
 | `Gender` (Female, Male) | fact_categorical | `gender` | Lowercase the bronze value. **Drop rows where `Gender == "Total"`** — redundant with Female + Male. |
-| `Ethnic Hispanic` (count) | fact_metric (after unpivot) | `student_count` (with `demographic == "hispanic"`) | `pl.Int64`. Cast `*` → null via `strict=False`. Hispanic is a non-overlapping ethnicity bucket. |
-| `Race AmericanIndian` (count) | fact_metric (after unpivot) | `student_count` (with `demographic == "native_american"`) | `pl.Int64`. Heavily suppressed — expect ~80-99% null at school level. |
-| `Race Asian` (count) | fact_metric (after unpivot) | `student_count` (with `demographic == "asian"`) | `pl.Int64`. |
-| `Race Black` (count) | fact_metric (after unpivot) | `student_count` (with `demographic == "black"`) | `pl.Int64`. Lowest suppression rate. |
-| `Race Pacific Islander` (count) | fact_metric (after unpivot) | `student_count` (with `demographic == "pacific_islander"`) | `pl.Int64`. Heavily suppressed. |
-| `Race White` (count) | fact_metric (after unpivot) | `student_count` (with `demographic == "white"`) | `pl.Int64`. |
-| `Two or more Races` (count) | fact_metric (after unpivot) | `student_count` (with `demographic == "multiracial"`) | `pl.Int64`. Suppression decreasing over time as population grows. |
+| `Ethnic Hispanic` (count) | fact_metric (after unpivot) | `num_students` (with `race == "hispanic"`) | `pl.Int64`. Cast `*` → null via `strict=False`. Hispanic is a non-overlapping ethnicity bucket. |
+| `Race AmericanIndian` (count) | fact_metric (after unpivot) | `num_students` (with `race == "native_american"`) | `pl.Int64`. Heavily suppressed — expect ~80-99% null at school level. |
+| `Race Asian` (count) | fact_metric (after unpivot) | `num_students` (with `race == "asian"`) | `pl.Int64`. |
+| `Race Black` (count) | fact_metric (after unpivot) | `num_students` (with `race == "black"`) | `pl.Int64`. Lowest suppression rate. |
+| `Race Pacific Islander` (count) | fact_metric (after unpivot) | `num_students` (with `race == "pacific_islander"`) | `pl.Int64`. Heavily suppressed. |
+| `Race White` (count) | fact_metric (after unpivot) | `num_students` (with `race == "white"`) | `pl.Int64`. |
+| `Two or more Races` (count) | fact_metric (after unpivot) | `num_students` (with `race == "multiracial"`) | `pl.Int64`. Suppression decreasing over time as population grows. |
 
 **Final fact-table column order** (per data-cleaning-standards §1):
-`year`, `district_code`, `school_code`, `demographic`, `gender`, `student_count`.
+`year`, `district_code`, `school_code`, `race`, `gender`, `num_students`.
 
-The fact table will have one row per `(year, district_code, school_code, demographic, gender)` tuple, partitioned per `data/gold/education/enrollment_march_gender_race_ethnicity/year=YYYY/{schools,districts,states}.parquet` per the education gold output format.
+The fact table will have one row per `(year, district_code, school_code, race, gender)` tuple, partitioned per `data/gold/education/enrollment_march_gender_race_ethnicity/year=YYYY/{schools,districts,states}.parquet` per the education gold output format.
 
 **Expected expansion factor (bronze → gold):**
 
@@ -395,7 +468,9 @@ For 2025: District file = 708 bronze rows = 235 districts × 3 genders + 3 state
 
 ## Corrections
 
-- **2026-06-12 (transform authoring)**: The Gold Schema Classification table, the final column-order line, and the "Open question for transform design" paragraph place the race axis in a `demographic` column. Stale: the education domain `CLAUDE.md` "Race × gender cross-classification" convention (added after this doc was written, and explicitly listing this topic) names that column **`race`** — each axis of a true cross-classification is its own fact column, and `demographic` is reserved for single-axis topics. Actual gold column order: `year`, `district_code`, `school_code`, `race`, `gender`, `student_count`. The open question is resolved: two columns (`race` + `gender`), never folded codes like `female_hispanic`. Dedup keys are likewise `(year, race, gender)` at the state level, not `(year, gender, demographic)`.
+- **2026-06-12 (transform authoring)**: The Gold Schema Classification table, the final column-order line, and the "Open question for transform design" paragraph place the race axis in a `demographic` column. Stale: the education domain `CLAUDE.md` "Race × gender cross-classification" convention (added after this doc was written, and explicitly listing this topic) names that column **`race`** — each axis of a true cross-classification is its own fact column, and `demographic` is reserved for single-axis topics. Actual gold column order: `year`, `district_code`, `school_code`, `race`, `gender`, `num_students` (named `student_count` when this note was written; see the 2026-09-05 entry). The open question is resolved: two columns (`race` + `gender`), never folded codes like `female_hispanic`. Dedup keys are likewise `(year, race, gender)` at the state level, not `(year, gender, demographic)`.
+- **2026-09-05 (data review)**: The seven fact_metric rows of the Gold Schema Classification table, the unpivot sketch, the final column-order line, and the 2026-06-12 entry above named the gold metric `student_count`. Commit `38f21e2` (2026-06-24, after that entry was written) renamed it **`num_students`** (`STANDARD_COLUMNS`, `TARGET_TYPES`, `METRIC_COLUMNS`); live gold columns are `year`, `district_code`, `school_code`, `race`, `gender`, `num_students`, and the contract and validator agree. All of those references are refreshed to `num_students`, and the table rows' stale `demographic ==` filters are refreshed to `race ==` per the two-column convention already recorded above.
 - **2026-06-12 (transform authoring)**: The 2025 expansion arithmetic above is wrong in one term — "3 state × 7 = 21 state rows (after dedup)" counts the dropped `Total` gender row. After dropping `Total`, state rows per year are 2 genders × 7 races = **14**, so 2025 gold = 14 state + 3,290 district + 32,536 school = **35,840** rows (verified against the actual gold output; per-year gold equals `14 × (n_districts + n_schools + 1)` for all 16 years).
 - **2026-06-12 (transform authoring)**: The Suppression Handling section's alternative — "register `*` as a null marker via `read_bronze_file()`" — is not viable: `read_bronze_file()` has no `skip_rows` parameter and cannot skip the 4-line GaDOE preamble. A topic-local reader (`pl.read_csv(skip_rows=4, infer_schema_length=0, null_values=["*"])` + header strip) is required, consistent with this doc's own "CSV Preamble Must Be Skipped" section.
+- **2026-10-25 (FY2026-3 refresh)**: Overview, provenance, checksums, row counts, categorical and suppression sections were extended in place for the two FY2026-3 files; the Measure-Family Assessment section (missing from the original report) was added. Sections that still cite "32 files", "16 years" or 2025-only figures as their scope (e.g. the Column Header Whitespace and Geography Sentinels sections and the entries below) remain true for all 34 files — each invariant was re-verified on the FY2026-3 files (see "FY2026-3 Refresh" under ETL Considerations).
 - **2026-06-12 (transform authoring)**: Additional invariants verified during authoring across all 32 files: the minimum non-null count anywhere in bronze is exactly **15** (the suppression floor); state-aggregate cells are **never** suppressed; the 3 state rows in the District and School files of the same year are byte-identical for all 16 years; `Total == Female + Male` holds on all 115,889 fully published (geography, race) triples with 0 violations; and physical data-line counts equal parsed row counts for every file (zero read loss).

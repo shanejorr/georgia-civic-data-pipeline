@@ -1,0 +1,194 @@
+{
+  "attendance_dashboard/Attendance Dashboard Data - 2026.xlsx": {
+    "bytes": 3670031,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 07 Jul 2026 14:14:52 GMT",
+    "retrieved_utc": "2026-11-11T00:41:47Z",
+    "sha256": "0fa14286964ccbda7eaa5728016e66e25781da28f9ff2432c4920d8b2c85908b",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Whole%20Child/Attendance%20Dashboard/Attendance%20Dashboard%20Data%20-%202026.xlsx"
+  },
+  "ccrpi_climate_star_rating/2025 School Climate Star Ratings.xlsx": {
+    "bytes": 119498,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Mon, 22 Jun 2026 12:47:21 GMT",
+    "retrieved_utc": "2026-11-11T00:41:47Z",
+    "sha256": "fce57b5ca60ae655d406dbce6ce9aea02ce0370a85d6c6fefdee48f1f5f86971",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Accountability/CCRPI/Climate%20Star%20Rating/2025%20School%20Climate%20Star%20Ratings.xlsx"
+  },
+  "enrollment_by_grade/FTE Enrollment by Grade Fiscal Year2026-1 District.csv": {
+    "bytes": 20623,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Fri, 07 Nov 2025 13:29:22 GMT",
+    "retrieved_utc": "2026-11-11T00:41:48Z",
+    "sha256": "7ba7f63018658c32ca09c7ba684d07f84be10acbbf71e341d11c7efbe456d9c5",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20October/Grade/FTE%20Enrollment%20by%20Grade%20Fiscal%20Year2026-1%20District.csv"
+  },
+  "enrollment_by_grade/FTE Enrollment by Grade Fiscal Year2026-1 School.csv": {
+    "bytes": 330843,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Fri, 07 Nov 2025 13:29:22 GMT",
+    "retrieved_utc": "2026-11-11T00:41:49Z",
+    "sha256": "e1aa4723bf029061600c60ce69ffd77ff6681f6297dab9288987bc3f8206eade",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20October/Grade/FTE%20Enrollment%20by%20Grade%20Fiscal%20Year2026-1%20School.csv"
+  },
+  "enrollment_by_grade/FTE Enrollment by Grade Fiscal Year2026-3 District.csv": {
+    "bytes": 20592,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 11 Aug 2026 12:19:37 GMT",
+    "retrieved_utc": "2026-11-11T00:41:50Z",
+    "sha256": "fa6a033c7a08e44b260860e8563ca63047217eebbd10d369ca86e80d4be949cc",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20March/Grade/FTE%20Enrollment%20by%20Grade%20Fiscal%20Year2026-3%20District.csv"
+  },
+  "enrollment_by_grade/FTE Enrollment by Grade Fiscal Year2026-3 School.csv": {
+    "bytes": 330772,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 11 Aug 2026 12:19:37 GMT",
+    "retrieved_utc": "2026-11-11T00:41:51Z",
+    "sha256": "a2c108ccce6a32ec16582b59710ea55db968f0784f3515d69474cac93f4eba24",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20March/Grade/FTE%20Enrollment%20by%20Grade%20Fiscal%20Year2026-3%20School.csv"
+  },
+  "enrollment_by_grade/FTE Enrollment by Grade Fiscal Year2027-1 District.csv": {
+    "bytes": 20892,
+    "how": "scripted fetch",
+    "last_modified": "Tue, 03 Nov 2026 17:47:11 GMT",
+    "retrieved_utc": "2026-11-11T01:58:35Z",
+    "sha256": "2b217092e2aee1fe0db58336ad643898d0d665432f248829cf4c08b90a9ded80",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20October/Grade/FTE%20Enrollment%20by%20Grade%20Fiscal%20Year2027-1%20District.csv"
+  },
+  "enrollment_by_grade/FTE Enrollment by Grade Fiscal Year2027-1 School.csv": {
+    "bytes": 331805,
+    "how": "scripted fetch",
+    "last_modified": "Tue, 03 Nov 2026 17:47:11 GMT",
+    "retrieved_utc": "2026-11-11T01:58:36Z",
+    "sha256": "62adcb9e14dd4c8bbf306edacd4a0883080a2c716fa048605752cd46262361c4",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20October/Grade/FTE%20Enrollment%20by%20Grade%20Fiscal%20Year2027-1%20School.csv"
+  },
+  "enrollment_march_gender_race_ethnicity/FTE Enrollment by Race_Ethnicity and Gender Fiscal Year2026-3 District.csv": {
+    "bytes": 55500,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 11 Aug 2026 12:20:01 GMT",
+    "retrieved_utc": "2026-11-11T00:41:52Z",
+    "sha256": "cf4e86639c7bb54ba32811bb767617675f5aabcea80946b9666af22a82cc1e5f",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20March/Gender%20Race%20Ethnicity/FTE%20Enrollment%20by%20Race_Ethnicity%20and%20Gender%20Fiscal%20Year2026-3%20District.csv"
+  },
+  "enrollment_march_gender_race_ethnicity/FTE Enrollment by Race_Ethnicity and Gender Fiscal Year2026-3 School.csv": {
+    "bytes": 691992,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 11 Aug 2026 12:20:01 GMT",
+    "retrieved_utc": "2026-11-11T00:41:53Z",
+    "sha256": "edd919bdc7eceb27e099bb1264829a007c79adf1544e1670fc464e6de4fefc58",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20March/Gender%20Race%20Ethnicity/FTE%20Enrollment%20by%20Race_Ethnicity%20and%20Gender%20Fiscal%20Year2026-3%20School.csv"
+  },
+  "enrollment_october_gender_race_ethnicity/FTE Enrollment by Race_Ethnicity and Gender Fiscal Year2026-1 District.csv": {
+    "bytes": 55569,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Fri, 07 Nov 2025 13:29:00 GMT",
+    "retrieved_utc": "2026-11-11T00:41:54Z",
+    "sha256": "279ee0066c1a935e64cfd3684c6fe268c9021cecc42ce65a0526c488b5e2aefa",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20October/Gender%20Race%20Ethnicity/FTE%20Enrollment%20by%20Race_Ethnicity%20and%20Gender%20Fiscal%20Year2026-1%20District.csv"
+  },
+  "enrollment_october_gender_race_ethnicity/FTE Enrollment by Race_Ethnicity and Gender Fiscal Year2026-1 School.csv": {
+    "bytes": 692228,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Fri, 07 Nov 2025 13:29:00 GMT",
+    "retrieved_utc": "2026-11-11T00:41:55Z",
+    "sha256": "66728a1bfe7e641f2ecc699ef11e64f69a4248cdc42914e243be3ef651149209",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20October/Gender%20Race%20Ethnicity/FTE%20Enrollment%20by%20Race_Ethnicity%20and%20Gender%20Fiscal%20Year2026-1%20School.csv"
+  },
+  "enrollment_october_gender_race_ethnicity/FTE Enrollment by Race_Ethnicity and Gender Fiscal Year2027-1 District.csv": {
+    "bytes": 56515,
+    "how": "scripted fetch",
+    "last_modified": "Tue, 03 Nov 2026 17:47:53 GMT",
+    "retrieved_utc": "2026-11-11T01:58:37Z",
+    "sha256": "5f5010d94542f4d48ab02ffb9f3d25ed25d9079b37ddc6f02c26518d0d3f91f1",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20October/Gender%20Race%20Ethnicity/FTE%20Enrollment%20by%20Race_Ethnicity%20and%20Gender%20Fiscal%20Year2027-1%20District.csv"
+  },
+  "enrollment_october_gender_race_ethnicity/FTE Enrollment by Race_Ethnicity and Gender Fiscal Year2027-1 School.csv": {
+    "bytes": 693932,
+    "how": "scripted fetch",
+    "last_modified": "Tue, 03 Nov 2026 17:47:53 GMT",
+    "retrieved_utc": "2026-11-11T01:58:38Z",
+    "sha256": "6558957e143acef5fac2af541485e5ba3d509a44ec4747e60f6ac620eac5db72",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20October/Gender%20Race%20Ethnicity/FTE%20Enrollment%20by%20Race_Ethnicity%20and%20Gender%20Fiscal%20Year2027-1%20School.csv"
+  },
+  "free_reduced_lunch/Free Reduced Lunch (FRL) Fiscal Year2026 District.csv": {
+    "bytes": 8396,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Mon, 01 Dec 2025 19:27:24 GMT",
+    "retrieved_utc": "2026-11-11T00:41:56Z",
+    "sha256": "25c538c8e3b865bc8da2e01839db855e505009a6d1205ca34d9a4089636c4757",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Free%20Reduced%20Lunch/Free%20Reduced%20Lunch%20%28FRL%29%20Fiscal%20Year2026%20District.csv"
+  },
+  "free_reduced_lunch/Free Reduced Lunch (FRL) Fiscal Year2026 School.csv": {
+    "bytes": 139441,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Mon, 01 Dec 2025 19:27:24 GMT",
+    "retrieved_utc": "2026-11-11T00:41:57Z",
+    "sha256": "124270d1e5ea815bc8ee50b9e5e56560ae5dc22179ecafdedab8d8835465db7a",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Free%20Reduced%20Lunch/Free%20Reduced%20Lunch%20%28FRL%29%20Fiscal%20Year2026%20School.csv"
+  },
+  "georgia_milestones_end_of_course/2025-2026-EOC-School-Level.xlsx": {
+    "bytes": 382978,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 06 Aug 2026 14:00:25 GMT",
+    "retrieved_utc": "2026-11-11T00:41:58Z",
+    "sha256": "7f31a1be250dd72ec9214342bf98fef11d1421c2a1236fb6826edabca45b93bb",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Course/2025-2026-EOC-School-Level.xlsx"
+  },
+  "georgia_milestones_end_of_course/2025-2026-EOC-State-Level.xlsx": {
+    "bytes": 25303,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 06 Aug 2026 14:00:25 GMT",
+    "retrieved_utc": "2026-11-11T00:42:00Z",
+    "sha256": "3ef1c8183cfd92ca22c81f19afe90634013c8d20de6045c2c680836189097f88",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Course/2025-2026-EOC-State-Level.xlsx"
+  },
+  "georgia_milestones_end_of_course/2025-2026-EOC-System-Level.xlsx": {
+    "bytes": 134985,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 06 Aug 2026 14:00:25 GMT",
+    "retrieved_utc": "2026-11-11T00:42:00Z",
+    "sha256": "57363926fef64e83dac46e86eff156e82278b2f2adb8c9f0fc56d6ca33d4a091",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Course/2025-2026-EOC-System-Level.xlsx"
+  },
+  "georgia_milestones_end_of_grade/Spring-2026-EOG-School-Level-All-Grades.xlsx": {
+    "bytes": 1766512,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 06 Aug 2026 14:00:01 GMT",
+    "retrieved_utc": "2026-11-11T00:42:02Z",
+    "sha256": "32b4ae8ed350c8a5b34b6c74b9fce4c64106e17fb2a416ea86a98240df536d68",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Grade/Spring-2026-EOG-School-Level-All-Grades.xlsx"
+  },
+  "georgia_milestones_end_of_grade/Spring-2026-EOG-State-Level-All-Grades.xlsx": {
+    "bytes": 41357,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 06 Aug 2026 14:00:00 GMT",
+    "retrieved_utc": "2026-11-11T00:42:02Z",
+    "sha256": "d9eae831fb8eae2550003525db601023570b4f839d28c121ac4e05c90a828fcf",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Grade/Spring-2026-EOG-State-Level-All-Grades.xlsx"
+  },
+  "georgia_milestones_end_of_grade/Spring-2026-EOG-System-Level-All-Grades.xlsx": {
+    "bytes": 457876,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 06 Aug 2026 14:00:00 GMT",
+    "retrieved_utc": "2026-11-11T00:42:04Z",
+    "sha256": "a323b6398711ffcf8a0e8bbc63d5359326b41b0973052fe1d796a4e5f11c08d5",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/Georgia%20Milestones/End%20of%20Grade/Spring-2026-EOG-System-Level-All-Grades.xlsx"
+  },
+  "pathway_graduation_rate/2025 Pathways Graduation Rates.xlsx": {
+    "bytes": 49364,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 06 Aug 2026 14:33:38 GMT",
+    "retrieved_utc": "2026-11-11T00:42:05Z",
+    "sha256": "d91c874fa43702207e070146d670f097b7a4ff47e771d7b91b17aab4e4280ef0",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/CTAE/Pathway%20Grad%20Rate/2025%20Pathways%20Graduation%20Rates.xlsx"
+  },
+  "wida_access/WIDA-ACCESS-2025-State-Results.xlsx": {
+    "bytes": 31791,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 07 Apr 2026 15:25:27 GMT",
+    "retrieved_utc": "2026-11-11T00:42:06Z",
+    "sha256": "af2bfc52f2588ee069183e1ca894d9f6d1ee9a8213637a4d2d34778fd0794fd6",
+    "url": "https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/WIDA%20ACCESS/WIDA-ACCESS-2025-State-Results.xlsx"
+  }
+}

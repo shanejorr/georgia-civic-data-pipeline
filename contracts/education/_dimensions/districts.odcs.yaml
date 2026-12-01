@@ -1,21 +1,30 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education._dimensions.districts
 name: districts
-version: 1.0.0
+version: 1.2.0
 status: active
 domain: education
 tenant: georgia-public-data
 description:
   purpose: Education districts dimension. One row per GOSA district code with its latest name, district
-    type, and the 5-digit Census school-district code used for cross-dataset linking.
+    type, the 5-digit Census school-district code used for cross-dataset linking, and directory attributes
+    (county, office address, coordinates, active flag, directory_year) from the NCES CCD.
   usage: Join from any education fact table's district_code FK on district_code to attach district_name
     / district_type, and use district_census_id to link to Census school-district data (and, via the crosswalk,
     to county-level Census datasets -- a district is not 1:1 with a county).
-  limitations: Latest name only (no slowly-changing history). district_census_id is the Census school-district
-    code (NOT a county FIPS); it is NULL for RESAs, state agencies, and state-special pseudo-districts,
-    and for any charter/state school lacking a host-county mapping. Charters and state schools are otherwise
-    mapped to their host county's primary Census school district.
+  limitations: 'Latest name only (no slowly-changing history). Charter names the source cut at a fixed
+    width are completed from a longer GOSA spelling of the same district; a few with no full spelling
+    on record remain cut. district_census_id is the Census school-district code (NOT a county FIPS); it
+    is NULL for RESAs, state agencies, and state-special pseudo-districts, and for any charter/state school
+    lacking a host-county mapping. Charters and state schools are otherwise mapped to their host county''s
+    primary Census school district. Directory attributes (county_fips, address, coordinates) come from
+    the NCES CCD LEA directory, SY 2025-26, with office coordinates and county from the NCES EDGE LEA
+    geocodes, SY 2024-25 (an LEA new since that EDGE year has NULL coordinates and county); a district
+    the snapshot does not list as operating carries its last-known attributes from an earlier NCES year
+    (directory_year), so they can be years old. NCES LEA files before SY 2006-07 carry no coordinates.
+    active reflects the snapshot only. nces_district_id is intentionally not stored: for Georgia it is
+    just ''13'' + district_census_id, so it is derivable from what is already stored.'
 tags:
 - education
 - dimension
@@ -51,6 +60,29 @@ schema:
       note: 5-digit Census school-district code (NOT a county FIPS). To link to county-level Census data,
         join through the crosswalk school_district -> county FIPS (a district is not 1:1 with a county).
         NULL for RESAs, state agencies, state-special pseudo-districts, and unmapped charters/state schools.
+  - property: search_aliases
+    value:
+      en:
+      - school district list
+      - district directory
+      - district codes
+      - district addresses
+      - district locations
+      - former district names
+      - district ID lookup
+      - district types
+      - school systems
+      - RESA list
+      es:
+      - lista de distritos escolares
+      - directorio de distritos
+      - códigos de distrito
+      - direcciones de distritos
+      - ubicación de distritos
+      - nombres anteriores
+      - tipos de distrito
+      - sistemas escolares
+      - búsqueda de distrito
   properties:
   - name: district_code
     logicalType: string
@@ -76,6 +108,22 @@ schema:
     customProperties:
     - property: column_role
       value: attribute
+  - name: former_names
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'The district''s previous name, where the build renamed it (DISTRICT_NAME_RENAMES in
+      build_dimensions.py: the name the source files still carry); NULL for a district never renamed.
+      Same format as the schools dimension''s former_names (names joined with ''; ''). Name lookups (MCP
+      resolve_entity, Data Talk) match it, so the old name still finds the district. Not joined into fact
+      output.'
+    examples:
+    - Brookhaven Innovation Academy
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
   - name: district_census_id
     logicalType: string
     physicalType: string
@@ -114,16 +162,139 @@ schema:
     examples:
     - standard
     enum:
-    - commission_charter
-    - resa
-    - standard
-    - state_agency
-    - state_charter
-    - state_school
-    - state_special
+    - value: commission_charter
+    - value: resa
+    - value: standard
+    - value: state_agency
+    - value: state_charter
+    - value: state_school
+    - value: state_special
     customProperties:
     - property: column_role
       value: attribute
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS of the district's county (validated against the global counties dimension).
+      Standard districts (county and city systems) carry their CCD LEA county; a charter or state-school
+      district carries a county only when all of its CCD schools sit in a single county. NULL for RESAs,
+      state agencies, state-special pseudo-districts, multi-county charters, and districts no NCES file
+      lists. Both rules apply to the district's directory_year. Sourced from the NCES Common Core of Data
+      (CCD) directory files, SY 2025-26, with coordinates, county and locale from the NCES EDGE geocode
+      files, SY 2024-25 (data/bronze/education/nces/ccd_directory/). An entity the latest snapshot does
+      not list as operating carries its last-known attributes from an earlier NCES year (SY 2003-04 on;
+      directory_year says which); one no NCES file lists keeps NULL directory attributes.
+    examples:
+    - '13285'
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: street_address
+    logicalType: string
+    physicalType: string
+    required: false
+    description: Physical/location street address of the district office (state implicit -- all Georgia).
+      Sourced from the NCES Common Core of Data (CCD) directory files, SY 2025-26, with coordinates, county
+      and locale from the NCES EDGE geocode files, SY 2024-25 (data/bronze/education/nces/ccd_directory/).
+      An entity the latest snapshot does not list as operating carries its last-known attributes from
+      an earlier NCES year (SY 2003-04 on; directory_year says which); one no NCES file lists keeps NULL
+      directory attributes.
+    examples:
+    - 101 S Shannon Dr
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: city
+    logicalType: string
+    physicalType: string
+    required: false
+    description: City of the district office's physical address.
+    examples:
+    - LaGrange
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: zip
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit ZIP code of the district office's physical address (string; leading zeros preserved).
+    examples:
+    - '30241'
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: latitude
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Latitude of the district office (decimal degrees, WGS84).
+    examples:
+    - 33.068221
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: longitude
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Longitude of the district office (decimal degrees, WGS84).
+    examples:
+    - -84.984392
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: active
+    logicalType: boolean
+    physicalType: boolean
+    required: false
+    description: 'True when the district appears in the latest CCD LEA directory snapshot (SY 2025-26)
+      with an open operational status (Open/New/Added/Changed agency/Reopened); False otherwise (an LEA
+      the snapshot lists as Closed or Future, and closed/historical district codes absent from it). Exception:
+      for state-operated entity types the CCD LEA universe structurally excludes (district_type state_school
+      / state_special), absence is not evidence of closure, so absent rows are NULL -- e.g. the operating
+      Georgia Schools for the Deaf/Blind, where False would misread as ''closed''.'
+    examples:
+    - true
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: directory_year
+    logicalType: integer
+    physicalType: int
+    required: false
+    description: NCES school year the district's directory attributes describe, as its ending calendar
+      year (2026 = SY 2025-26, the convention of the fact tables' year). The latest snapshot's year (SY
+      2025-26) when the snapshot lists the district as operating; otherwise the last year an NCES CCD
+      file listed it as operating (or, for one NCES never listed as operating, such as one scheduled to
+      open, the last year it listed it at all). All of a row's directory attributes come from that one
+      year. Coordinates, county and locale come from the same year's NCES EDGE geocodes from SY 2014-15
+      on (the snapshot year uses SY 2024-25) and from the CCD universe file itself before; locale is NULL
+      before SY 2006-07, when NCES used a metro-centric locale scheme that does not map onto city/suburb/town/rural.
+      NULL when no NCES file from SY 2003-04 on lists the entity. Not tied to active, which reflects the
+      latest snapshot only.
+    examples:
+    - 2026
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
   quality:
   - type: sql
     name: non_empty
@@ -157,6 +328,43 @@ schema:
     dimension: completeness
     query: SELECT COUNT(*) FROM {object} WHERE district_type = 'standard' AND district_census_id IS NULL
     mustBe: 0
+  - type: sql
+    name: standard_districts_have_county
+    description: Every standard district active in the CCD snapshot carries a county_fips.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE district_type = 'standard' AND active AND county_fips IS
+      NULL
+    mustBe: 0
+  - type: sql
+    name: county_fips_is_5_digit_ga
+    description: Every non-null county_fips is a 5-digit Georgia county FIPS (prefix 13). Membership in
+      the counties dimension is a hard gate in the dimension build.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND NOT regexp_matches(county_fips,
+      '^13[0-9]{3}$')
+    mustBe: 0
+  - type: sql
+    name: directory_year_in_range
+    description: 'Every non-null directory_year is an NCES year the build reads: 2004 (SY 2003-04) through
+      the latest snapshot.'
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE directory_year IS NOT NULL AND directory_year NOT BETWEEN
+      2004 AND 2026
+    mustBe: 0
+  - type: sql
+    name: zip_is_5_digit
+    description: Every non-null zip is a 5-digit string.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE zip IS NOT NULL AND NOT regexp_matches(zip, '^[0-9]{5}$')
+    mustBe: 0
+  - type: sql
+    name: lat_long_inside_georgia
+    description: Every non-null district coordinate falls in a loose Georgia bounding box (lat 30-36,
+      lon -86..-80).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE (latitude IS NOT NULL AND latitude NOT BETWEEN 30 AND 36)
+      OR (longitude IS NOT NULL AND longitude NOT BETWEEN -86 AND -80)
+    mustBe: 0
 customProperties:
 - property: schema_hash
-  value: 88a57be665361776bf234ab7cf02733ccb299b0fc2f5dd5b39ce26a4ff27e4c2
+  value: 1b4c29b18b74374b7eea6513508d0f113dbf929334bcb337e6941280a86040db

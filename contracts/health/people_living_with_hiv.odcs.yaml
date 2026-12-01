@@ -1,0 +1,495 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.people_living_with_hiv
+name: people_living_with_hiv
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: People with diagnosed HIV living in Georgia at the end of each year, and that count per 100,000
+    residents, statewide and for each of the 159 counties, plus statewide by race and ethnicity, 2019-2024,
+    from the Georgia Department of Public Health's annual HIV Surveillance Summary Reports.
+  usage: 'Star-schema fact table at state and county grain. Join the counties dimension on county_fips
+    (NULL on state rows); tract_geoid is always NULL. Pin demographic = ''all'' for totals: county rows
+    carry only ''all'', and the race rows are statewide. Within a year the race groups and race_unknown
+    add up to the Georgia count. No county population is published, so county rates cannot be pooled across
+    counties or years: compare the published rates, never an average of county rates as a state figure
+    (use the Georgia row). In a small county a few people move the rate a lot. Read directly with DuckDB
+    over Parquet.'
+  limitations: 'People in correctional facilities and Stewart County''s immigration detention facility
+    are included and can inflate those counties'' rates. County rows sum to less than the state: 834 to
+    1,238 people a year are assigned to no county. Statewide 2019-2022 and all race rates are our calculation.
+    The multiracial rate is the highest race rate, perhaps because case reports and Census-based population
+    figures classify race differently (2023: 5.7% of people with HIV, 2.1% of residents): read it with
+    care. Rates are per 100,000 residents. Counts are DPH''s surveillance counts of people diagnosed with
+    HIV by December 31 of the year, not known to have died, whose most recent address is in Georgia, wherever
+    they were diagnosed (''persons living with HIV'' in 2019-2020, ''persons with HIV'' in 2021, ''people
+    with HIV'' from 2022; treated as one measure). DPH censors counts of 1 to 4 (printed ''<5''): count
+    and rate are NULL, never 0, and are never backed out of a total. Webster County''s 2020 count of 3
+    was printed uncensored and is kept as published; the rate printed with it is NULL under the rule that
+    follows. DPH calculates no rate on a count under 12 (its stated rule, printed ''-'', ''--'' or ''---''),
+    applied in its reports from 2022; the 2019-2021 reports printed county rates on counts under 12 anyway
+    (6, 7 and 7 counties), and those are NULL here too, so every year follows the same rule. Our calculation,
+    from DPH''s counts and population: count x 100,000 / the report''s own Georgia population (its general-population
+    table, OASIS estimates for the year, the denominator DPH''s methods name), rounded to 0.1 as DPH prints;
+    it reproduces DPH''s printed 2023 (591.1) and 2024 (598.3) statewide rates exactly. Race rows are
+    statewide only and use the group''s population from the same table; DPH publishes no race rate. A
+    race rate is withheld under 12 people (DPH''s rule), for multiracial before 2023 (no multiracial population
+    printed) and for race_unknown (the statewide count minus the race groups: people with no race recorded).
+    In the 2019 and 2020 reports DPH''s breakdowns do not reconcile exactly with its printed total (the
+    age groups sum to about 110 more people), so race_unknown is approximate in those years. Race in surveillance
+    comes from case reports, population race from Census-based estimates. 2019-2021 combine Asian and
+    Native Hawaiian/Pacific Islander (asian_pacific_islander); 2022-2024 split them (asian, pacific_islander):
+    never add or compare across the change. Each report is a snapshot (DPH does not revise earlier years)
+    and is re-issued when corrected (2019-2021 in December 2023; 2023 in March 2026). tract_geoid is always
+    NULL.'
+tags:
+- health
+- 'georgia department of public health, hiv epidemiology unit: hiv surveillance summary report, georgia,
+  2019-2024'
+- people_living_with_hiv
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/people_living_with_hiv/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/people_living_with_hiv/**/*.parquet
+  format: parquet
+schema:
+- name: people_living_with_hiv
+  logicalType: object
+  physicalType: parquet
+  physicalName: people_living_with_hiv
+  description: people_living_with_hiv fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: dph
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+  - property: key_metric
+    value: people_with_hiv_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/people_living_with_hiv/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM people_living_with_hiv WHERE year = 2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - HIV prevalence
+      - living with HIV
+      - HIV positive
+      - HIV patients
+      - AIDS cases
+      - HIV by race
+      - how many have HIV
+      - infectious disease
+      - HIV burden
+      es:
+      - prevalencia de VIH
+      - vivir con VIH
+      - personas con VIH
+      - VIH positivo
+      - casos de SIDA
+      - VIH por raza
+      - cuántos tienen VIH
+      - enfermedad infecciosa
+      - enfermedades infecciosas
+      - carga del VIH
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Calendar year of the count: people diagnosed with HIV by December 31 of the year, not
+      known to have died, whose most recent address on record is in Georgia (DPH''s annual HIV Surveillance
+      Summary Report for the year).'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit county FIPS code (FK to the counties dimension): the county of residence DPH
+      assigns. NULL on the Georgia (state) row.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    - property: null_meaning
+      value: The Georgia (state) row.
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: DPH publishes these figures by county and for Georgia. Kept for the health
+      domain''s standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    - property: null_meaning
+      value: Always NULL (county and state rows only).
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Race and ethnicity (FK to the demographics dimension, category race), statewide rows
+      only; county rows are all. hispanic is Hispanic or Latino of any race; black, white, asian, pacific_islander,
+      asian_pacific_islander, native_american and multiracial are non-Hispanic (CDC's mutually exclusive
+      categories, as DPH prints them). asian_pacific_islander is 2019-2021 only, when DPH combined Asian
+      and Native Hawaiian/Pacific Islander; asian and pacific_islander are 2022-2024 only. race_unknown
+      is the statewide count minus the race groups (no race recorded), so the groups add up to all.
+    examples:
+    - 'black'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'black'
+    - value: 'white'
+    - value: 'hispanic'
+    - value: 'asian'
+    - value: 'pacific_islander'
+    - value: 'asian_pacific_islander'
+    - value: 'native_american'
+    - value: 'multiracial'
+    - value: 'race_unknown'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: short_description
+      value: Race and ethnicity (statewide rows only), or all.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2019
+        last_year: 2024
+        rows: 916
+      - value: 'black'
+        first_year: 2019
+        last_year: 2024
+        rows: 6
+      - value: 'white'
+        first_year: 2019
+        last_year: 2024
+        rows: 6
+      - value: 'hispanic'
+        first_year: 2019
+        last_year: 2024
+        rows: 6
+      - value: 'asian'
+        first_year: 2022
+        last_year: 2024
+        rows: 3
+      - value: 'pacific_islander'
+        first_year: 2022
+        last_year: 2023
+        rows: 2
+      - value: 'asian_pacific_islander'
+        first_year: 2019
+        last_year: 2021
+        rows: 3
+      - value: 'native_american'
+        first_year: 2019
+        last_year: 2024
+        rows: 6
+      - value: 'multiracial'
+        first_year: 2023
+        last_year: 2024
+        rows: 2
+    - property: total_row_years
+      value:
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: num_people_with_hiv
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'People with diagnosed HIV whose most recent address is in the county (or Georgia) at
+      the end of the year, as DPH prints them: the county table''s N on county rows; the state people-with-HIV
+      table (Table 5 in 2019-2022, Table 8 in 2023-2024) on state rows, its total equal to the county
+      table''s Georgia (Total) in 2023-2024; race_unknown is the total minus the race groups. Includes
+      people in correctional facilities and the Stewart County immigration detention facility. County
+      rows add up to less than the state row. The numerator of people_with_hiv_per_100k.'
+    examples:
+    - 16975
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: People with HIV
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 1 to 4 people, censored by DPH (printed '<5'); a zero is printed and served as 0.
+    - property: metric_component
+      value: numerator
+  - name: people_with_hiv_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'People with diagnosed HIV per 100,000 residents, to 0.1. County rows: DPH''s published
+      rate (its OHIP population estimate for the year as denominator), NULL on every count under 12 (DPH''s
+      stated rule; the rates its 2019-2021 reports printed on such counts are removed, so every year follows
+      one rule). Georgia row: DPH''s printed rate in 2023 and 2024; for 2019-2022, which print none, our
+      calculation, the count x 100,000 / the report''s printed Georgia population (its general-population
+      table), a method that reproduces the 2023 and 2024 printed rates exactly. Race rows: our calculation
+      the same way with the group''s printed population (asian_pacific_islander: Asian plus Native Hawaiian/Pacific
+      Islander). Correctional and immigration detention facilities inflate some county rates (Stewart
+      County).'
+    examples:
+    - 598.3
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: People with HIV per 100,000 Residents
+    - property: short_description
+      value: 'People with diagnosed HIV per 100,000 residents. NULL under 12 people (DPH''s rule; the
+        rates DPH''s 2019-2021 reports printed on smaller counts are removed). Georgia 2019-2022 and race
+        rows: our calculation from DPH''s counts and population.'
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate. County rows: DPH calculates none under 12 people, so the county had 1 to 11 (or
+        a censored 1 to 4, num_people_with_hiv NULL). The 2019-2021 rates DPH printed on counts under
+        12 are NULL here too, so every year follows the same rule. Race rows: withheld under 12 people
+        (DPH''s rule), multiracial before 2023 (DPH printed no multiracial population) and race_unknown
+        (no population). Never a zero.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 10 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'black', 'white', 'hispanic', 'asian', 'pacific_islander', 'asian_pacific_islander', 'native_american',
+      'multiracial', 'race_unknown')
+    mustBe: 0
+  - type: sql
+    name: num_people_with_hiv_non_negative
+    description: num_people_with_hiv is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_people_with_hiv IS NOT NULL AND num_people_with_hiv
+      < 0
+    mustBe: 0
+  - type: sql
+    name: people_with_hiv_per_100k_non_negative
+    description: people_with_hiv_per_100k is a population-scaled rate (>= 0; events per N residents, e.g.
+      per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE people_with_hiv_per_100k IS NOT NULL AND people_with_hiv_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: zero_count_exactly_when_rate_zero
+    description: people_with_hiv_per_100k is 0 exactly where num_people_with_hiv is 0; every other published
+      rate is above 0.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_people_with_hiv = 0 AND (people_with_hiv_per_100k
+      IS NULL OR people_with_hiv_per_100k <> 0)) OR (people_with_hiv_per_100k = 0 AND (num_people_with_hiv
+      IS NULL OR num_people_with_hiv <> 0))
+    mustBe: 0
+  - type: sql
+    name: year_not_before_2000
+    description: Health topics start in calendar year 2000 (the domain floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: county and state rows only.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: one_georgia_row_and_159_county_rows_per_year
+    description: Each year has exactly one Georgia all-races row and one row for each of the 159 counties
+      (DPH's county table prints every county).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) FILTER (WHERE county_fips IS NULL AND demographic
+      = 'all') AS s, COUNT(DISTINCT county_fips) AS c, COUNT(*) FILTER (WHERE county_fips IS NOT NULL)
+      AS cr FROM {object} GROUP BY year) WHERE s <> 1 OR c <> 159 OR cr <> 159
+    mustBe: 0
+  - type: sql
+    name: county_rows_all_races_only
+    description: 'Race rows are statewide only: every county row has demographic = ''all''.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND demographic <> 'all'
+    mustBe: 0
+  - type: sql
+    name: race_groups_sum_to_georgia_count
+    description: Each year the statewide race groups plus race_unknown add up exactly to the Georgia num_people_with_hiv
+      (race_unknown is the remainder; groups are mutually exclusive).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(num_people_with_hiv) FILTER (WHERE demographic <> 'all')
+      AS g, MAX(num_people_with_hiv) FILTER (WHERE demographic = 'all') AS t FROM {object} WHERE county_fips
+      IS NULL GROUP BY year) WHERE g IS DISTINCT FROM t
+    mustBe: 0
+  - type: sql
+    name: one_asian_pacific_islander_convention_per_year
+    description: asian_pacific_islander (combined) appears only before 2022 and asian / pacific_islander
+      only from 2022, so no year carries both (§5a).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (demographic = 'asian_pacific_islander' AND year >= 2022)
+      OR (demographic IN ('asian', 'pacific_islander') AND year < 2022)
+    mustBe: 0
+  - type: sql
+    name: published_count_1_to_4_only_at_pinned_cell
+    description: 'DPH censors counts of 1-4 (''<5'', NULL here), so num_people_with_hiv is never 1-4 except
+      the pinned cells DPH printed uncensored and that are kept as published (Webster County 2020: 3).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_people_with_hiv BETWEEN 1 AND 4 AND NOT ((year = 2020
+      AND county_fips = '13307'))
+    mustBe: 0
+  - type: sql
+    name: null_count_has_null_rate
+    description: 'Where num_people_with_hiv is NULL (censored, ''<5''), people_with_hiv_per_100k is NULL
+      too: no rate reveals a censored count.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_people_with_hiv IS NULL AND people_with_hiv_per_100k
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: rate_only_on_counts_of_12_or_more
+    description: In every year and on every row, a published people_with_hiv_per_100k implies a num_people_with_hiv
+      of 12 or more (DPH's stated rule; the rates its 2019-2021 reports printed on smaller counts are
+      NULL), or a real 0 with rate 0 (none so far).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE people_with_hiv_per_100k IS NOT NULL AND NOT COALESCE(num_people_with_hiv
+      = 0 OR num_people_with_hiv >= 12, FALSE)
+    mustBe: 0
+  - type: sql
+    name: rate_present_on_counts_of_12_or_more
+    description: Every row with num_people_with_hiv of 12 or more has a rate, except race rows with no
+      printed population (race_unknown; multiracial before 2023).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_people_with_hiv >= 12 AND people_with_hiv_per_100k
+      IS NULL AND NOT (demographic = 'race_unknown' OR (demographic = 'multiracial' AND year < 2023))
+    mustBe: 0
+  - type: sql
+    name: county_counts_below_georgia_count
+    description: The county num_people_with_hiv values of a year sum to less than the Georgia count (censored
+      counties and people assigned to no county are missing from them).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(num_people_with_hiv) FILTER (WHERE county_fips IS NOT
+      NULL) AS c, MAX(num_people_with_hiv) FILTER (WHERE county_fips IS NULL AND demographic = 'all')
+      AS s FROM {object} GROUP BY year) WHERE c >= s
+    mustBe: 0
+customProperties:
+- property: title
+  value: People Living with HIV
+- property: summary
+  value: People with diagnosed HIV per 100,000 residents in each Georgia county and statewide (with statewide
+    race and ethnicity), 2019-2024.
+- property: source
+  value: 'Georgia Department of Public Health, HIV Epidemiology Unit: HIV Surveillance Summary Report,
+    Georgia, 2019-2024 (PDF; county table, state people-with-HIV table and general-population table),
+    retrieved 2026-10-24'
+- property: source_url
+  value: https://dph.georgia.gov/epidemiology/hiv-epidemiology-unit/hiv-case-surveillance-and-care-continuum
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2019-2024
+- property: schema_hash
+  value: f21014e7f1f61edb232191d10d3a60fb7bfa289bcea6e0d7a9f3951a98c9527d
+- property: available_years
+  value:
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

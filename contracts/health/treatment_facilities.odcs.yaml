@@ -1,0 +1,484 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.treatment_facilities
+name: treatment_facilities
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How many behavioral health treatment facilities SAMHSA''s National Directories list in each
+    Georgia county and the state: facilities treating substance use, mental illness, or either, and those
+    offering five key services (a federally certified opioid treatment program, buprenorphine, naltrexone,
+    accepting Medicaid, telehealth), survey years 2021-2024. Each facility is placed in one county by
+    its ZIP code.'
+  usage: 'Star-schema fact table at state and county grain, one survey year per year. Join the counties
+    dimension on county_fips (NULL on the Georgia row, which is the sum of the 159 counties); tract_geoid
+    is always NULL. directory and service each have an all total, but neither adds up: a facility in both
+    directories is counted in each (directory = ''all'' counts it once), and one facility offers several
+    services. Pin directory and service to one value each and never sum across their values. Every county
+    has every served cell, 0 where nothing is listed. Counts add across counties, never across years.
+    Read directly with DuckDB over Parquet.'
+  limitations: 'Directory listings, not a census of providers: counts are the facilities in SAMHSA''s
+    National Directories, which list only facilities that answered its annual N-SUMHSS survey and agreed
+    to be listed, so a 0 means none listed. The 2024 mental-health count jumps (Georgia 138 to 232) because
+    SAMHSA''s 2025 directory lists about 70% more facilities nationally: a listing change, not real growth.
+    Each facility is counted in one county, chosen by its ZIP code. The national mental-health directory
+    grows from 8,319 to 14,103 listings (2023 to 2024) while the substance-use directory grows 10%, so
+    compare mental_health counts (and directory = ''all'') across 2023 and 2024 with care. Substance-use
+    listings also need approval by the State Substance Use Agency. The placement: a facility''s ZIP code
+    is matched to the Census Bureau''s 2020 ZIP Code Tabulation Area (ZCTA) and the facility is counted
+    in the Georgia county holding most of that ZCTA''s 2020 residents, never split, so a facility near
+    a county line can be counted in the neighboring county. A facility whose ZIP is not a ZCTA (a PO box
+    or hospital ZIP; 10 of 1,718 listings over the four years, 0.6%) is placed through HRSA''s ZIP Code
+    to ZCTA crosswalk, which assigns the ZIP the ZCTA around its ZIP point (the ZIP points are Esri''s,
+    via HRSA), from the edition of the survey year (2022-2024; 2021 uses the 2022 edition, the nearest
+    on 2020 ZCTAs, since the 2021 edition is on 2010 ZCTAs): Extension Inc Womens Campus (a Marietta PO
+    box), ZIP 30061, in Cobb County; Pineland BHDD Johns Place (Statesboro), ZIP 30459, in Bulloch County;
+    Archbold Northside (Thomasville), ZIP 31799, in Thomas County. No listing stays unplaced. Each listing
+    is one facility as SAMHSA lists it: programs at one address with different program names count separately.
+    directory = ''all'' counts a facility listed in both directories once, matched by us on name, program
+    name, street and ZIP (plus a few pinned pairs whose two listings spell the name or street differently;
+    136 in both in 2024); a facility listed under different names or street spellings that we have not
+    pinned counts twice there, and it offers a service there when either of its listings shows it (the
+    two listings of a facility disagree on Medicaid or telehealth for 8 and 12 of them in 2024). Services
+    come from the codes each facility reported: opioid_treatment_program, buprenorphine and naltrexone
+    are recorded only in the substance-use directory, so mental_health has no rows for them and their
+    directory = ''all'' rows equal the substance-use rows. accepts_medicaid means Medicaid is among the
+    payments accepted; telehealth that the facility offers telemedicine or telehealth therapy. Facilities
+    are a count of places, not of capacity or patients. Counts are a stock as of each survey, so never
+    add them across years. Nothing is suppressed; tract_geoid is always NULL.'
+tags:
+- health
+- substance abuse and mental health services administration
+- treatment_facilities
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/treatment_facilities/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/treatment_facilities/**/*.parquet
+  format: parquet
+schema:
+- name: treatment_facilities
+  logicalType: object
+  physicalType: parquet
+  physicalName: treatment_facilities
+  description: treatment_facilities fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, directory, service (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: samhsa
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - directory
+    - service
+  - property: key_metric
+    value: num_facilities
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/treatment_facilities/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM treatment_facilities WHERE year = 2024 LIMIT 100
+    - description: Filter by directory = all
+      query: SELECT * FROM treatment_facilities WHERE directory = 'all' AND year = 2024 LIMIT 100
+  - property: non_additive
+    value:
+    - column: directory
+      reason: A facility listed in both the substance-use and the mental-health directory is counted in
+        each, so substance_use + mental_health exceeds the facilities in either; directory = 'all' counts
+        each facility once.
+    - column: service
+      reason: One facility offers several services (buprenorphine, Medicaid and telehealth, say) and is
+        counted under each, so services never add up to the facilities; service = 'all' counts each facility
+        once.
+  - property: year_meaning
+    value: 'year is the N-SUMHSS survey year: each of SAMHSA''s National Directories lists the facilities
+      that answered SAMHSA''s National Substance Use and Mental Health Services Survey of the year before,
+      with the information they gave in it (2024 = the 2025 directories; 2023 = the 2024 directories;
+      2022 = the 2023 directories; 2021 = the 2022 directories; the 2025 directories were published in
+      March 2026). Counts describe the listed facilities as of that survey, not every facility open during
+      the year.'
+  - property: search_aliases
+    value:
+      en:
+      - rehab centers
+      - drug rehab
+      - treatment for drugs
+      - addiction treatment
+      - methadone clinics
+      - suboxone providers
+      - opioid treatment programs
+      - mental health clinics
+      - medicaid accepted treatment
+      - SAMHSA directory
+      es:
+      - centros de rehabilitación
+      - tratamiento de adicciones
+      - tratamiento para drogas
+      - clínicas de metadona
+      - buprenorfina
+      - tratamiento de opioides
+      - clínicas de salud mental
+      - acepta medicaid
+      - telemedicina
+      - directorio SAMHSA
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'N-SUMHSS survey year whose answers the directory lists: 2024 = SAMHSA''s 2025 National
+      Directories (published March 2026), back to 2021 = the 2022 directories. See year_meaning.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit FIPS code of the county the facility is placed in: the Georgia county holding
+      most of the 2020 residents of its ZIP code''s ZCTA (for a PO box or hospital ZIP, which is not a
+      ZCTA, the ZCTA HRSA''s ZIP Code to ZCTA crosswalk assigns it; ZIP points: Esri, via HRSA: 10 of
+      1,718 listings over the four years, 0.6%; every listing is placed). NULL on the Georgia (state)
+      row. All 159 counties have rows, 0 where nothing is listed.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: facilities are counted by county. Kept for the health domain''s standard
+      key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: directory
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Which SAMHSA National Directory lists the facility. substance_use = the National Directory
+      of Drug and Alcohol Use Treatment Facilities (facilities approved by their State Substance Use Agency);
+      mental_health = the National Directory of Mental Health Treatment Facilities; all = listed in either,
+      a facility in both counted once (matched by us on name, program name, street and ZIP, plus a few
+      pinned spelling variants; 136 in both in 2024). Not additive: substance_use + mental_health exceeds
+      all by the facilities in both.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'substance_use'
+    - value: 'mental_health'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Directory
+    - property: short_description
+      value: Substance-use directory, mental-health directory, or either.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2021
+        last_year: 2024
+        rows: 3840
+      - value: 'substance_use'
+        first_year: 2021
+        last_year: 2024
+        rows: 3840
+      - value: 'mental_health'
+        first_year: 2021
+        last_year: 2024
+        rows: 1920
+    - property: total_row_years
+      value:
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: service
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'all = every listed facility; otherwise the facilities whose listing shows the service:
+      opioid_treatment_program = a federally certified opioid treatment program (OTP, code OTP: certified
+      by SAMHSA; OTPs are the only facilities that may dispense methadone for opioid use disorder); buprenorphine
+      = buprenorphine used in treatment (code BU); naltrexone = naltrexone used in treatment (code NU);
+      accepts_medicaid = accepts Medicaid as payment (code MD); telehealth = offers telemedicine or telehealth
+      therapy (code TELE). The three opioid services are recorded only in the substance-use directory,
+      so mental_health has no rows for them. Under directory = ''all'', a facility listed in both directories
+      offers a service when either listing shows it. Not additive: one facility offers several services.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'opioid_treatment_program'
+    - value: 'buprenorphine'
+    - value: 'naltrexone'
+    - value: 'accepts_medicaid'
+    - value: 'telehealth'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Service
+    - property: short_description
+      value: Every listed facility, or those offering a key service.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2021
+        last_year: 2024
+        rows: 1920
+      - value: 'opioid_treatment_program'
+        first_year: 2021
+        last_year: 2024
+        rows: 1280
+      - value: 'buprenorphine'
+        first_year: 2021
+        last_year: 2024
+        rows: 1280
+      - value: 'naltrexone'
+        first_year: 2021
+        last_year: 2024
+        rows: 1280
+      - value: 'accepts_medicaid'
+        first_year: 2021
+        last_year: 2024
+        rows: 1920
+      - value: 'telehealth'
+        first_year: 2021
+        last_year: 2024
+        rows: 1920
+    - property: total_row_years
+      value:
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: num_facilities
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of treatment facilities SAMHSA''s National Directories list in the county (or
+      Georgia) for the directory and service: in 2024, Georgia 278 substance-use and 232 mental-health
+      listings, 374 facilities in either. A facility counts once whatever its size. The Georgia row is
+      the sum of the counties.'
+    examples:
+    - 3
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Treatment Facilities Listed
+    - property: short_description
+      value: Behavioral health treatment facilities SAMHSA lists in the county.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: the directories suppress nothing, so a county or cell with nothing listed is
+        0.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: directory_in_allowed_values
+    description: directory is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE directory IS NOT NULL AND directory NOT IN ('all', 'substance_use',
+      'mental_health')
+    mustBe: 0
+  - type: sql
+    name: service_in_allowed_values
+    description: service is one of the 6 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE service IS NOT NULL AND service NOT IN ('all', 'opioid_treatment_program',
+      'buprenorphine', 'naltrexone', 'accepts_medicaid', 'telehealth')
+    mustBe: 0
+  - type: sql
+    name: num_facilities_non_negative
+    description: num_facilities is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_facilities IS NOT NULL AND num_facilities < 0
+    mustBe: 0
+  - type: sql
+    name: counties_sum_to_state_row
+    description: 'For every year, directory and service, the 159 county rows sum exactly to the Georgia
+      row: every listing is placed in one county.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, directory, service, SUM(CASE WHEN county_fips IS NOT NULL
+      THEN num_facilities END) AS c, MAX(CASE WHEN county_fips IS NULL THEN num_facilities END) AS s FROM
+      {object} GROUP BY year, directory, service) WHERE c IS DISTINCT FROM s
+    mustBe: 0
+  - type: sql
+    name: complete_cube_every_place
+    description: 'Every year has exactly the 15 directory x service cells (mental_health has no opioid
+      treatment program, buprenorphine or naltrexone row, since its directory does not record them), each
+      with one Georgia row and one row for each of the 159 counties: a county with no listing has a 0
+      row, never a missing one.'
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM (SELECT year, directory, service, COUNT(*) FILTER (WHERE county_fips
+      IS NULL) AS n_state, COUNT(DISTINCT county_fips) AS n_counties, COUNT(*) FILTER (WHERE county_fips
+      IS NOT NULL) AS n_county_rows FROM {object} GROUP BY year, directory, service) WHERE n_state <>
+      1 OR n_counties <> 159 OR n_county_rows <> 159) + (SELECT COUNT(*) FROM {object} WHERE (directory,
+      service) NOT IN (('all', 'all'), ('all', 'opioid_treatment_program'), ('all', 'buprenorphine'),
+      ('all', 'naltrexone'), ('all', 'accepts_medicaid'), ('all', 'telehealth'), ('substance_use', 'all'),
+      ('substance_use', 'opioid_treatment_program'), ('substance_use', 'buprenorphine'), ('substance_use',
+      'naltrexone'), ('substance_use', 'accepts_medicaid'), ('substance_use', 'telehealth'), ('mental_health',
+      'all'), ('mental_health', 'accepts_medicaid'), ('mental_health', 'telehealth'))) + (SELECT COUNT(*)
+      FROM (SELECT year, COUNT(DISTINCT directory || '|' || service) AS n FROM {object} GROUP BY year)
+      WHERE n <> 15)
+    mustBe: 0
+  - type: sql
+    name: services_within_all
+    description: 'For every year, place and directory, each service''s count is at most the service =
+      ''all'' count (every listing): a service is offered by some of the listed facilities.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN {object} t ON f.year = t.year AND f.directory = t.directory
+      AND f.county_fips IS NOT DISTINCT FROM t.county_fips AND t.service = 'all' WHERE f.service <> 'all'
+      AND f.num_facilities > t.num_facilities
+    mustBe: 0
+  - type: sql
+    name: directory_all_between_larger_directory_and_sum
+    description: For every year, place and service, directory = 'all' (facilities in either directory,
+      counted once) is at least each directory's count and at most their sum (the overlap is the facilities
+      listed in both); for the three opioid services, which only the substance-use directory records,
+      it equals the substance-use count.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, service, MAX(CASE WHEN directory = 'all' THEN
+      num_facilities END) AS a, MAX(CASE WHEN directory = 'substance_use' THEN num_facilities END) AS
+      su, MAX(CASE WHEN directory = 'mental_health' THEN num_facilities END) AS mh FROM {object} GROUP
+      BY year, county_fips, service) WHERE a IS NULL OR su IS NULL OR (service IN ('opioid_treatment_program',
+      'buprenorphine', 'naltrexone') AND (mh IS NOT NULL OR a <> su)) OR (service NOT IN ('opioid_treatment_program',
+      'buprenorphine', 'naltrexone') AND (mh IS NULL OR a < su OR a < mh OR a > su + mh))
+    mustBe: 0
+  - type: sql
+    name: counts_never_null
+    description: The directories suppress nothing, so num_facilities is never NULL (a county or cell with
+      no listing is 0).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_facilities IS NULL
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: facilities are counted by county, so every row is a county row or the
+      Georgia row and tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_within_survey_years
+    description: 'year is an N-SUMHSS survey year of the directories in bronze (2021-2024: the 2022-2025
+      directories).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2021 OR year > 2024
+    mustBe: 0
+customProperties:
+- property: title
+  value: Behavioral Health Treatment Facilities (SAMHSA)
+- property: summary
+  value: Substance use and mental health treatment facilities listed by SAMHSA in each Georgia county,
+    by key service.
+- property: source
+  value: 'Substance Abuse and Mental Health Services Administration (SAMHSA), Center for Behavioral Health
+    Statistics and Quality: National Directory of Drug and Alcohol Use Treatment Facilities and National
+    Directory of Mental Health Treatment Facilities, Excel editions, directories 2022-2025 (N-SUMHSS 2021-2024).
+    Public domain. ZIP-to-county placement: U.S. Census Bureau 2020 ZCTAs, ZCTA-to-county relationship
+    file and 2020 Census populations; ZIPs that are not ZCTAs through HRSA''s GeoCare Navigator ZIP Code
+    to ZCTA Crosswalk, 2022-2024 editions (ZIP points: Esri, U.S. ZIP Code Points, via HRSA).'
+- property: source_url
+  value: https://www.samhsa.gov/data/data-we-collect/n-sumhss-national-substance-use-and-mental-health-services-survey/national-directories
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2021-2024
+- property: schema_hash
+  value: fdb125eb7e0d5ed127b4ccf7aa41ca88b7af777fca035c5c76ebb28791b5ed16
+- property: available_years
+  value:
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

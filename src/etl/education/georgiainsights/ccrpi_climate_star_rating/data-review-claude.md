@@ -1,268 +1,173 @@
 # Data Review: ccrpi_climate_star_rating
 
-**Date**: 2026-06-12
+**Date**: 2026-10-25
 **Reviewer**: Claude (automated data review)
-**Status**: NEEDS FIXES
+**Status**: NEEDS_JUDGMENT
 
 ## Summary
 
-Gold data is value-accurate: every spot check (extremes, one entity per era, year
-attribution, suppression, the 2015 duplicate) matched bronze exactly, row counts
-reconcile to the row (15,893 bronze − 1 byte-identical duplicate = 15,892 gold), and
-**v1 parity is MATCH** (independently re-verified, `f0647a7d…`). One documentation
-fix is required: raw-cell inspection shows **every metric NULL in every year
-originates from a literal `NA` text marker** — there are zero blank cells in either
-metric column in any of the 7 files — contradicting the structure doc's "true nulls
-(blank cells)" claims (Era 1, 2024), the transform docstring, and the contract's
-`null_meaning`/notes, which attribute `NA` markers to the 2019 CCRPI column only.
-The gold values and null counts are unaffected (the shared reader nulls `NA` at
-read in all columns), so the fix is prose-only and cannot change parquet bytes or
-parity.
+Refresh review (adds `2025 School Climate Star Ratings.xlsx`). The 2025 gold matches bronze exactly: an independent raw-cell read (openpyxl) of all 2,302 rows joins 1:1 to gold with 0 value mismatches. The 17 quarter-star values are kept unrounded, all 89 `NA` cells are NULL, and `Comparison Group = 'Exempt'` marks exactly those 89 rows (0 mismatches). Every 2025 district code (234) and school key (2,302) is in the rebuilt dimensions. Earlier years did not change: the 2014-2019 and 2024 parquet files are byte-identical to the pre-refresh snapshot, and hashing current gold without `year=2025` gives the approved baseline `a80a2327…` exactly. An independent all-year reconciliation (18,195 bronze rows − 1 documented duplicate = 18,194 gold rows) finds 0 mismatches. v1 parity: **DIFFERS**, fully explained: the v1 gold (`f0647a7d…`) still had `ccrpi_single_score`, which contract v2.0.0 dropped (approved as `a80a2327…`), and the current hash `713b39ef…` is that approved gold plus the new 2025 partition. Contract stays 2.0.0 with an unchanged `schema_hash`. No Required Fixes. There are three judgment calls. The new one is that GaDOE's "do not compare 2024-25 with previous years" caveat is prose only: the topic summary that Data Explorer and Data Talk's `about:` line show leaves it out, and the Explorer draws 2024→2025 as one connected line. The other two carry over from the 2026-09-03 review: the "suppressed" wording, which is now plainly wrong for 2025's exempt schools, and the single-score overlap (re-verified).
 
 ## Manifest Verification
 
-### Categorical mappings
+| column | entries | bronze seen | unmapped | status |
+|---|---|---|---|---|
+| (none) | 0 | — | 0 | N/A: `categorical_mappings` is `{}`; the topic has no categorical or demographic column and recodes nothing |
 
-| Column | Entries | Bronze seen | Unmapped | Status |
-|--------|---------|-------------|----------|--------|
-| — | 0 | — | — | N/A — `categorical_mappings` is `{}`; the topic has no demographic column and no topic-specific categoricals (nothing is recoded), matching the structure doc's Gold Schema Classification |
+**2a-2d**: N/A (no map entries; the contract declares no `enum`). The closest analogue is the rating value distribution. The 2025 distribution in the structure doc ("1.0 (1), 1.25 (8), 1.5 (12), 1.75 (23), 2.0 (33), 2.25 (37), 2.5 (59), 2.75 (94), 3.0 (113), 3.25 (135), 3.5 (173), 3.75 (187), 4.0 (237), 4.25 (221), 4.5 (256), 4.75 (235), 5.0 (389), `NA` (89)") matches both the raw-cell read and gold exactly. Gold's `group_by` gives `(None, 89), (1.0, 1), (1.25, 8), … (4.75, 235), (5.0, 389)`. Raw rating cell types in 2025 are `float: 1440, int: 773, str: 89` (all 89 strings are `'NA'`). Every cell has number format `0.00`. Off-grid values (`v*4` not whole): 0.
 
-Steps 2a–2d are trivially satisfied. Step 2e (Asian/PI conflation): **N/A** — no
-`demographic` column, no `pct_asian` column in gold. Step 2f (mutual exclusivity):
-**N/A** — no demographic axis exists.
+**2e Asian/PI**: N/A (no `demographic` column, no race metrics). **2f mutual exclusivity**: N/A.
 
-### Row-count reconciliation (manifest vs parquet)
+**Row-count reconciliation** (manifest `row_counts.by_year`):
 
-| Year | Bronze | Filtered | Gold (manifest) | Gold (parquet, re-counted) | Expansion | Verdict |
-|------|--------|----------|-----------------|---------------------------|-----------|---------|
-| 2014 | 2,261 | 0 | 2,261 | 2,261 | 1.0 | PASS |
-| 2015 | 2,271 | 1 | 2,270 | 2,270 | 0.9996 | PASS — the byte-identical Murray Co. duplicate, ledgered via `record_filtered` |
-| 2016 | 2,269 | 0 | 2,269 | 2,269 | 1.0 | PASS |
-| 2017 | 2,235 | 0 | 2,235 | 2,235 | 1.0 | PASS |
-| 2018 | 2,278 | 0 | 2,278 | 2,278 | 1.0 | PASS |
-| 2019 | 2,279 | 0 | 2,279 | 2,279 | 1.0 | PASS |
-| 2024 | 2,300 | 0 | 2,300 | 2,300 | 1.0 | PASS |
-| **Total** | **15,893** | **1** | **15,892** | **15,892** | | **PASS** |
+| year | file | era | bronze | filtered | gold | note |
+|---|---|---|---|---|---|---|
+| 2014 | `CCRPI Score and School Climate Star Rating 04.14.15.xlsx` | era_1 | 2,261 | 0 | 2,261 | publication-date filename; in-file year 2014 |
+| 2015 | `2015 School Climate Star Ratings and CCRPI scores.xlsx` | era_1 | 2,271 | 1 | 2,270 | documented byte-identical duplicate 705/1052 |
+| 2016 | `2016 Star Rating_CCRP 1.26.17I.xlsx` | era_1 | 2,269 | 0 | 2,269 | |
+| 2017 | `2017 CCRPI School Climate Star Rating 11.2.17.xlsx` | era_1 | 2,235 | 0 | 2,235 | |
+| 2018 | `2018 CCRPI School Climate Star Rating_10_29_18.xlsx` | era_1 | 2,278 | 0 | 2,278 | |
+| 2019 | `2019 School Climate Star Rating_11_26_19.xls` | era_2 | 2,279 | 0 | 2,279 | |
+| 2024 | `2024 School Climate Star Rating.xlsx` | era_3 | 2,300 | 0 | 2,300 | |
+| **2025** | `2025 School Climate Star Ratings.xlsx` | **era_4_district_code_ids** | **2,302** | 0 | **2,302** | new; 2,302 distinct keys |
 
-All 7 expected years present (2014–2019 + 2024; 2020–2023 absent per the COVID
-CCRPI pause — documented, not synthesized). `filtered_explicit_by_reason` carries
-exactly one entry: `"byte-identical duplicate row in bronze (dedup keep-first)": 1`.
-Era assignments in `files_processed` match the structure doc (2014–2018 → era_1,
-2019 → era_2, 2024 → era_3); the 2014 data correctly attributes to the
-`...04.14.15.xlsx` publication-dated file.
+Assessment: bronze − filtered = gold in every year. The 2025 file routed to the new era 4, not to era 3: the era 4 signature is listed first, and `detect_era_by_columns` takes the first match. The 2025 bronze count equals the structure doc's "2,302 data rows" (openpyxl: `A1:G2303`, header in row 1, 0 empty, merged or hidden rows). Parquet total 18,194 = manifest `total_gold`. All 8 expected years are present, and 2020-2023 are absent as documented.
 
 ## Column Coverage
 
-| Bronze column | Gold column | Status |
-|---------------|------------|--------|
-| Year / School Year | `year` (Int32) | MAPPED (normalized per era, in-file value authoritative) |
-| System ID | `district_code` (Utf8, zfill 3) | MAPPED |
-| System Name | — | CORRECTLY EXCLUDED — dimension attribute (districts dimension; FK check passes for all 242 keys) |
-| School ID | `school_code` (Utf8, zfill 4) | MAPPED |
-| School Name | — | CORRECTLY EXCLUDED — dimension attribute (schools dimension; FK check passes for all 2,480 keys) |
-| CCRPI Single Score | `ccrpi_single_score` (Float64) | MAPPED (NULL-filled for 2024 where the bronze column is absent) |
-| School Climate Star Rating | `school_climate_star_rating` (Float64) | MAPPED |
+| bronze column | gold column | status |
+|---|---|---|
+| `Year` (2014-2018) / `School Year` (2019, 2024, 2025) | `year` (Int32) | MAPPED; in-file year (2025 file: `School Year` = 2025 on all 2,302 rows) |
+| `System ID` (2014-2024) / **`District Code` (2025)** | `district_code` | MAPPED; era 4 has its own rename map; 2025 codes are text, 2,250 three-digit and 52 seven-digit, so `zfill(3)` is a no-op |
+| `School ID` (2014-2024) / **`School Code` (2025)** | `school_code` | MAPPED; 2025 codes are all 4-character text, so `zfill(4)` is a no-op |
+| `System Name` / `District Name`, `School Name` | — | CORRECTLY EXCLUDED (dimension attributes) |
+| `CCRPI Single Score` (2014-2019) | — | CORRECTLY EXCLUDED (contract v2.0.0; see Judgment Call 3) |
+| **`Comparison Group` (2025 only)** | — | CORRECTLY EXCLUDED. `Exempt` matches NULL ratings 89/89 with 0 mismatches. The other labels can mostly be recovered from the schools dimension's `school_level`: `Elem`→elementary 1,161/1,163, `Middle`→middle 461/462, `High`→high 385/388, `Primary`→elementary (grade_high ≤ 02) 66/66. Only the mixed bands (`Elem-Middle`, `K12-Middle-High`) lose detail. Carrying it would add a 2025-only column (contract minor bump). |
+| `School Climate Star Rating` | `school_climate_star_rating` (Float64, unit `rating`, [1, 5]) | MAPPED; 2025 quarter stars exact |
 
-No fabricated gold columns — gold carries exactly the 5 columns above. One
-intentional deviation from the structure doc: the doc recommends `pl.Int8` for the
-star rating; the transform uses Float64 with an explicit rationale (one star-rating
-type across the API; FESR ratings take half-steps) plus a whole-star quality check
-so nothing fractional can slip in. Justified — not a fix.
+No gold column lacks a bronze source. The era 4 rename map (`District Code`, `School Code`, `School Climate Star Rating`) has no typos, and the rename-coverage guard would raise if any of the three were missing.
+
+**Contract prose fidelity** (checked for contradictions with the structure doc and with GaDOE's School Climate page, read via WebFetch on 2026-10-25):
+- Hold Harmless claim: confirmed. The page says "The 2024–2025 school year serves as a statewide Hold Harmless year" and "Results should not be used for accountability decisions, consequences, or comparisons to previous years." Its NA legend: "Not Applicable – School is exempt".
+- "published 2014-2019 and 2024-2025", `available_years`, `year_gaps` 2020-2023: correct.
+- null_meaning: "11-89 NULLs per year" is correct (17/28/35/11/42/42/60/89). "2025: all 89 NULLs are schools GaDOE marks exempt" is correct.
+- school_code: "the 2025 file ships 4-digit text codes" is correct.
+- Quality check description: "verified 2025: 17 distinct values 1.00-5.00, 0 off-grid" is correct.
+- No contradictions. One omission, in `summary`, is Judgment Call 1, and the generic `limitations` line is Judgment Call 2.
 
 ## Value-Level Spot Checks
 
-All traces read bronze directly (shared reader, plus raw pandas/openpyxl where the
-literal cell content mattered). Every trace **MATCH**.
+All bronze values below are raw cells quoted from `2025 School Climate Star Ratings.xlsx` (sheet `Star Rating`, openpyxl, `data_only=True`) as `School Year | District Code | District Name | School Code | School Name | Comparison Group | rating (cell type)`.
 
-**Extreme rows (4a) — global max/min of each metric:**
+**4a Extreme rows (2025)**
 
-1. **Global max `ccrpi_single_score` = 110.3 (2016 file)**: bronze `667 / 1019`
-   "Gwinnett School of Mathematics…", `CCRPI Single Score = "110.3"`, star `"5"` →
-   gold `{2016, '667', '1019', 110.3, 5.0}`. MATCH — bonus-point-era >100 value
-   preserved per §4b extreme-but-conceivable, documented in the contract.
-2. **Global min `ccrpi_single_score` = 16.4 (2017 file)**: bronze `7991895 / 1895`
-   "Georgia School for the Deaf", score `"16.4"`, star `"3"` → gold
-   `{2017, '7991895', '1895', 16.4, 3.0}`. MATCH — 7-digit state-school code
-   preserved untruncated.
-3. **Star rating min = 1**: 2018 bronze `729 / 0190` "Sumter County Middle School"
-   star `"1"` → gold `1.0`; 2024 bronze `7820618 / 618` "Coastal Plains High
-   School" star `"1"` → gold `{'7820618', '0618', 1.0}`. MATCH.
-4. **Star rating max = 5**: 2018 bronze `722 / 0378` "Edwards Middle School" star
-   `"5"` → gold `5.0`; 2019 bronze `785 / 0275` "East Central Elementary School"
-   star `"5"` → gold `5.0`. MATCH.
-5. **Per-year extremes**: 2014 max `773/0505` Clairemont Elementary `"101.2"` →
-   gold `101.2`; 2014 min `761/0207` Hillside Conant `"21.3"` → gold `21.3`
-   (star NULL); 2019 max `633/0491` Timber Ridge Elementary `"99.3"` → gold
-   `99.3`; 2019 min `721/0391` Alternative Education Center at Lamar `"18.6"` →
-   gold `18.6`. All MATCH and equal the manifest `metric_stats` per-year min/max.
+| trace | Excel row | bronze | expected | gold | verdict |
+|---|---|---|---|---|---|
+| MIN (only 1.0) | 1918 | `2025 \| '718' \| 'Quitman County' \| '0110' \| 'Quitman County High School' \| 'High' \| 1 (int)` | 1.0 | (2025,718,0110) → 1.0 | MATCH |
+| MAX first | 14 | `2025 \| '761' \| 'Atlanta Public Schools' \| '0415' \| 'Atlanta Classical Academy' \| 'K12-Middle-High' \| 5 (int)` | 5.0 | (2025,761,0415) → 5.0 | MATCH |
+| MAX last | 2295 | `2025 \| '758' \| 'Wilkinson County' \| '0275' \| 'Wilkinson County Middle School' \| 'Middle' \| 5 (int)` | 5.0 | (2025,758,0275) → 5.0 | MATCH |
+| lowest fractional (1.25) | 171 | `2025 \| '611' \| 'Bibb County' \| '0109' \| 'Bruce Elementary School' \| 'Elem' \| 1.25 (float)` | 1.25 (unrounded) | (2025,611,0109) → 1.25 | MATCH |
+| highest fractional (4.75), 7-digit | 2 | `2025 \| '7830623' \| 'Academy For Classical Education' \| '0623' \| … \| 'K12-Middle-High' \| 4.75 (float)` | 4.75 | (2025,7830623,0623) → 4.75 | MATCH |
+| int-typed cell | 9 | `2025 \| '602' \| 'Atkinson County' \| '0103' \| 'Atkinson County High School' \| 'High' \| 4 (int)` | 4.0 | (2025,602,0103) → 4.0 | MATCH |
 
-**Ordinary traces (4b) — one entity per era, all columns:**
+**4b Ordinary traces (2025; every sample row in the structure doc, plus charters and changed schools)**
 
-- **Era 1 (2018)**: bronze `644 / 2061` "McLendon Elementary School", score
-  `"80.9"`, star `"3"` → gold `{2018, '644', '2061', 80.9, 3.0}`. MATCH. Also
-  `891 / 0104` "Atlanta Youth Detention Center" (DJJ), score `"28.4"`, star NULL →
-  gold `{28.4, None}`. MATCH (state-agency district code preserved).
-- **Era 2 (2019)**: bronze `706 / 1066` "Reese Road Leadership Academy", score
-  `"67.3"`, star `"4"` → gold `{2019, '706', '1066', 67.3, 4.0}`. MATCH.
-- **Era 3 (2024)**: bronze `734 / 201` "Telfair County High School", star `"4"` →
-  gold `{2024, '734', '0201', None, 4.0}` — bare-integer school code zfilled to
-  `'0201'`, `ccrpi_single_score` NULL-filled (column absent from the release).
-  MATCH. Shortest 2024 School ID `'103'` (Appling County High School, sys 601) →
-  gold `'0103'`, star 3.0. MATCH. `726 / 103` "Moreland Road Elementary" star
-  NULL → gold NULL. MATCH.
+| Excel row | bronze | gold | verdict |
+|---|---|---|---|
+| 129 | `'607' \| 'Barrow County' \| '0105' \| 'County Line Elementary School' \| 'Elem' \| 4.75` | (2025,607,0105) → 4.75 | MATCH (doc sample) |
+| 397 | `'773' \| 'City Schools of Decatur' \| '0405' \| 'Winnona Park Elementary School' \| 'Primary' \| 5 (int)` | → 5.0 | MATCH (doc sample) |
+| 1652 | `'691' \| 'Long County' \| '0288' \| 'Long County Middle School' \| 'Middle' \| 3.5` | → 3.5 | MATCH (doc sample) |
+| 985 | `'656' \| 'Fayette County' \| '0491' \| 'Flat Rock Middle School' \| 'Middle' \| 4.5` | → 4.5 | MATCH (doc sample) |
+| 2220 | `'747' \| 'Walton County' \| '0291' \| 'Loganville Middle School' \| 'Middle' \| 3.75` | → 3.75 | MATCH (doc sample) |
+| 1996 | `'7830649' \| 'Rocky Creek Charter Academy' \| '0649' \| … \| 'Elem' \| 4.25` | (2025,7830649,0649) → 4.25 | MATCH (new 2025 charter, 7-digit kept) |
+| 108 | `'604' \| 'Baker County' \| '0102' \| 'Baker County Elementary' \| 'Elem' \| 4.5` | → 4.5 | MATCH (new 2025 key) |
+| 1931 | `'721' \| 'Richmond County' \| '0394' \| 'Belair Elementary School' \| 'Elem' \| 4 (int)` | → 4.0 | MATCH (code was "Belair K-8 School" in 2019/2024) |
+| 823 | `'644' \| 'DeKalb County' \| '0190' \| 'Pine Ridge Elementary School' \| 'Elem' \| 3.75` | → 3.75 | MATCH (dimension names this code differently; see Notes) |
 
-**Year attribution (4c)**: the 2014 file
-`CCRPI Score and School Climate Star Rating 04.14.15.xlsx` carries exactly one
-distinct in-file `Year` value, `['2014']`, across its 2,261 rows; first bronze row
-(`601 / 0103` "Appling County High School", score `"69.1"`, star `"4"`) lands in
-gold at `year=2014` with `{69.1, 4.0}`; the same school's gold 2015 row is the
-*different* `{73.6, 4.0}` sourced from the 2015 file. Filename year (None — no
-parseable 20XX) correctly defers to the in-file year; gold 2014 row count (2,261)
-equals this file's row count exactly. MATCH.
+Earlier eras: every 2014-2019 and 2024 value was re-checked by the independent pandas read (`dtype=str`, `keep_default_na=False`) of all 8 files: 0 mismatches over 18,194 joined rows, 0 raw-only and 0 gold-only keys. Examples from the same read: 718/0110 Quitman County High `2014 3.0 … 2019 3.0, 2024 1.0, 2025 1.0`; 607/0105 County Line Elementary `2014 5.0 … 2024 3.0, 2025 4.75`. The pre-refresh review's 21 extreme and 14 ordinary traces for those years still hold, because those partitions are byte-identical.
 
-**Aggregate reconciliation (4d)**: N/A — bronze publishes no district/state rows
-and the transform derives none (school-only; enforced by the `all_rows_school_level`
-quality check and the raise-on-sentinel guard).
+**4c Sentinel year attribution**: PASS. Year literals in `transform.py` appear only in comments, prose and the year-scoped quality SQL. The year comes from the in-file `School Year` (2025 on all 2,302 rows), and `extract_year_from_filename` on `2025 School Climate Star Ratings.xlsx` gives 2025 (an agreeing cross-check; it raises on disagreement).
 
-**Dedup tie-break (4e)**: N/A for cross-era overlap — each year comes from exactly
-one file (`files_processed`). The single within-file duplicate was traced: 2015
-bronze has two rows for `705 / 1052` "Spring Place Elementary School", verified
-byte-identical (`unique().height == 1`; both `{score "68.6", star "5"}`); gold has
-exactly one row `{2015, '705', '1052', 68.6, 5.0}`. Gold-wide duplicate natural
-keys: 0. MATCH.
+**4d Aggregate rows**: N/A. Rows are school-level only (no NULL or `ALL` IDs in 2025; the transform guard would raise), and nothing is derived.
 
-**Suppression semantics (4f)**: raw 2019 read (no NA filtering) finds exactly 35
-literal `'NA'` strings in `CCRPI Single Score`; first marker row `611 / 0307`
-"Price Academy" (Bibb County, score `'NA'`, star `'NA'`) → gold
-`{None, None}`. All 35 NA-keyed gold rows have NULL `ccrpi_single_score`
-(0 non-null). MATCH. See Required Fix 1 for the full-file marker census this
-trace uncovered.
+**4e Dedup tie-break**: N/A. No year is covered by two files, and 2025 has 2,302 distinct keys in 2,302 rows. The only duplicate source-wide is still the documented byte-identical 2015 pair.
+
+**4f Suppression / `NA` semantics**: every 2025 `NA` maps to NULL, 89/89. Traced: row 47 `'761' | '0403' | 'Hank Aaron New Beginnings Academy' | 'Exempt' | 'NA' (str)` → NULL; row 2297 `'759' | '0197' | 'Worth County Achievement Center' | 'Exempt' | 'NA'` → NULL; row 861 `'891' | 'Department of Juvenile Justice' | '0104' | 'Atlanta Youth Development Campus' | 'Exempt' | 'NA'` → NULL; row 1732 `'7820108' | 'Mountain Education High School' | '0108' | 'Exempt' | 'NA'` → NULL; row 2116 `'736' | 'Thomas County' | '0100' | 'Bishop Hall' | 'Exempt' | 'NA'` → NULL. Blank rating cells in any file: 0. Non-`NA`, non-numeric rating strings in any file: none.
+
+**Dimension check (2025 keys)**: all 234 district codes are in `data/gold/education/_dimensions/districts.parquet` (rebuilt 2026-10-24 19:06). By type: 180 standard, 1 state_agency (`891`), 1 state_school (`799`), 39 commission_charter, 13 state_charter. All 2,302 `(district_code, school_code)` pairs are in `schools.parquet`. Of the 52 seven-digit codes, 49 are shared with 2024 under renamed district names, e.g. `7820618` "State Charter Schools- Coastal Plains High School" (2024) → "Coastal Plains High School" (2025). The other 3 are new (`7820620`, `7830648`, `7830649`). The validator's FK check agrees ("district_code -> districts: all 245 keys resolve", "school_code -> schools: all 2501 keys resolve").
 
 ## Validation Cross-Read
 
-- `_validation.json`: **18 pass / 0 fail / 1 warning**, `passed: true`
-  (2026-06-12T15:45:54Z, fresher than the manifest; transform mtime older —
-  FRESH). `contract_parquet_schema`, `contract_quality_sql` (all 5),
-  `grain_uniqueness` (`['year','district_code','school_code']`), and
-  `foreign_keys` (242 district + 2,480 school keys all resolve) all pass.
-- The single warning is `null_rate_spikes`:
-  `ccrpi_single_score year=2024: null_rate=100.0% (median=4.0%, delta=96.0%)` —
-  explained: GaDOE dropped the column from the 2024 release (verified: the 2024
-  bronze file has no `CCRPI Single Score` column); pinned by the
-  `ccrpi_single_score_absent_in_2024` quality check and documented in the
-  contract notes. Not a transform bug.
-- `schema_hash`: `bc142f2c78285b736f27e0abc563fed627ae258a4970a46c15dab76da11ad6bd`
-- **§4b masking audit**: no `_null_*` helpers in transform.py; manifest has no
-  `masked_values` section (correct — nothing is range-masked). The >100 CCRPI
-  scores (max 110.3) are preserved-and-documented extreme-but-conceivable values;
-  the column intentionally declares no bounds, with the rationale in its contract
-  description. Suppression nulling happens at read via the shared reader's
-  `SUPPRESSION_VALUES` — outcome correct, but its documentation is inaccurate
-  (Required Fix 1).
-- **§15b coverage judgment**: PASS — the authored checks pin the topic's real
-  invariants: whole-star-only (the derived [1,5] range alone would admit 2.5),
-  2024 all-NULL composite (structural fact), and both geography keys non-NULL on
-  every row (school-only shape). No obvious cross-column invariant is missing
-  (two independent metrics, no partition/co-null relationships to enforce).
-- **v1 parity** (re-run independently):
+- `_validation.json`: `passed: true`, 20 pass / 0 fail / 0 warning, timestamp 2026-10-25T15:49:26Z, after manifest `generated_at` 2026-10-25T15:48:27Z and transform mtime 15:39:05Z, so fresh. `contract_parquet_schema` (8 files), `contract_quality_sql` ("All 5 contract quality checks pass"), `grain_uniqueness` and `foreign_keys` all pass. Read loss: none (no `read_loss` section). `check_bronze_freshness.py`: "PASS: all 8 bronze file checksums match; no unanalyzed files". The 2025 SHA-256 `fce57b5c…6971` matches the structure doc, and its size (119,498 bytes) equals the publisher blob's `Content-Length`.
+- `schema_hash`: `6688f79cce941b9180fa824ee3d2cccc4fba2c44eeb61e785b8dbd3549d5879d`, unchanged from the pre-refresh contract. `version` stays 2.0.0, which is right: no new column or enum value. The contract diff touches only prose, `example_queries` (2024→2025), `year_range` (2014-2025), `available_years`, and the whole-star SQL scope plus the new quarter-star check. All of these sit outside the hash.
+- **§4b masking audit**: no `_null_*` helpers and no `masked_values` section. Nothing to mask: 0 out-of-range values and 0 off-grid values in any year.
+- **§15b coverage**: adequate. The checks are the [1, 5] range, whole star for `year <= 2024`, quarter star for `year >= 2025`, school-level-only, and non-empty. The scoping is right: an unscoped whole-star check would fail on 2025's 1,440 float cells, most of them fractional, and a future off-grid step would fail the quarter-star check loudly. The `Exempt` ⇔ NULL invariant cannot be a gold check (the column is not carried), so the transform enforces it at read (`_check_exempt_matches_null_rating`). I confirmed it independently: 0 mismatches.
+- **v1 parity** (output verbatim):
 
-  ```
-  current: f0647a7d59c28b46ede82517041aa53b928f8a3a77fdc8d9fb3465454245cdf7
-  v1     : f0647a7d59c28b46ede82517041aa53b928f8a3a77fdc8d9fb3465454245cdf7
-  MATCH — byte-identical with v1 gold
-  ```
+```
+DIFFERS from v1
+  v1:  f0647a7d59c28b46ede82517041aa53b928f8a3a77fdc8d9fb3465454245cdf7
+  now: 713b39ef6f899a1dcead0968984fe04f4307b4840ec6d7126a01b6f1957f9b12
+```
+
+  Explained. The v1 baseline (approved 2026-05-30) carried `ccrpi_single_score`, which was dropped in contract v2.0.0. The v2 gold was approved 2026-06-23 as `a80a2327…` (topic-status). The pre-refresh snapshot hashes to `a80a23278947b9432752a95e477bf1840a1250b62674ba3cb9c6381da8643489`, and current gold with `year=2025` excluded hashes to the same value. So the only change since approval is the added 2025 partition.
 
 ## Cross-Era Consistency
 
-- **Overlap years**: none — one file per year; era boundaries are 2018→2019
-  (`Year` → `School Year`) and 2019→2024 (composite score dropped).
-- **Cross-year NULL sweep**: exactly one flag —
-  `FLAG ccrpi_single_score: ~100% NULL only in [2024]` — the documented,
-  check-pinned release change. No other column has a ≥95%-NULL year (rules out
-  the era-localized rename-typo signature; the era_2/era_3 signature-subset
-  ordering hazard is correctly handled by putting era_2 first).
-- **Level continuity (3d)**: per-year means from the manifest —
-  `ccrpi_single_score`: 74.01 / 72.08 / 72.48 / 74.28 / 71.94 / 74.15
-  (2014–2019); `school_climate_star_rating`: 3.50 / 3.50 / 3.52 / 3.66 / 3.87 /
-  3.93 / 3.66 (2014–2024). No >10x jumps, no transient 1.5–2x level shifts.
-  PASS.
+- **Regression vs pre-refresh gold** (`gold_before` snapshot): for each of 2014-2019 and 2024, row counts are identical (2,261 / 2,270 / 2,269 / 2,235 / 2,278 / 2,279 / 2,300), the parquet schemas are equal, the file bytes are equal, no keys were added or removed, and a `(year, district_code, school_code)` value diff finds 0 differences.
+- **Cross-year NULL sweep (3c)**: `school_climate_star_rating` NULL share per year is 0.75% / 1.23% / 1.54% / 0.49% / 1.84% / 1.84% / 2.61% / 3.87%. No era-localized ~100% NULL column.
+- **Level continuity (3d)**: per-year mean rating is 3.4996 / 3.5045 / 3.5233 / 3.6619 / 3.8721 / 3.9253 / 3.6562 / 3.9808. No >10x jump. The +0.32 move from 2024 to 2025 is the method change GaDOE flags, not a scale error. Among the 2,193 schools rated in both years: mean diff +0.312, median +0.25, range -2.75 to +4.0, correlation 0.565, all as the structure doc states. Six-plus schools changed configuration under the same code (e.g. Richmond County 721/0394 "Belair K-8 School" → "Belair Elementary School", 721/0397 "Richmond Hill K-8" → "Richmond Hill Middle School", 604/0105 "Baker County K12 School" → "Baker County High School"). For these the 2024→2025 change is between different school configurations as well as different methods. This is source behavior.
+- **Key churn 2024→2025**: 2,280 keys in both years, 22 new (10 `Exempt`), 20 dropped, as the structure doc states.
+- Era boundaries: 2019→2024 (pre-existing, unchanged) and 2024→2025 (new era 4) both reconcile 1:1 to bronze.
 
 ## Transform Logic Risks
 
-| Risk | Severity | Details |
-|------|----------|---------|
-| Silent column drops | PASS | Rename-coverage guard raises on any missing expected bronze column before `.select(STANDARD_COLUMNS)` |
-| Era routing | PASS | Ordered first-match signatures with era_2 before its subset era_3; unmatched schema raises (no silent year drops) |
-| Filter logic logged + justified | PASS | Only 1 row filtered (byte-identical 2015 duplicate), ledgered via `record_filtered` with reason |
-| Normalization map completeness | PASS | No categorical recoding exists or is needed; renames cover every fact column in every era |
-| `strict=False` casts | PASS | Metric casts: `NA` residue → NULL (belt-and-suspenders; the reader already nulls at read). Year cast is protected by the exactly-one-distinct-in-file-year guard + validator `year_non_null` (passes) |
-| Dedup keys + tie-break | PASS | Collision guard (raises on metric-divergent duplicates) runs before dedup; explicit `sort_col="ccrpi_single_score"` keeps the data-bearing row; moot today (lone pair byte-identical) |
-| Year extraction | PASS | In-file year authoritative; parseable-filename disagreement raises; 04.14.15 file traced to year=2014 |
-| Suppression documentation | MEDIUM | `NA` markers exist in both metric columns in ALL years, not only 2019 CCRPI — docs/contract prose mischaracterize the mechanism (Required Fix 1) |
+| risk | severity | details |
+|---|---|---|
+| Silent column drops | PASS | Rename-coverage guard per era; `Comparison Group` and `District Name` are deliberate drops (Column Coverage) |
+| Era routing | PASS | `era_4_district_code_ids` is listed before `era_3_climate_only`, whose signature the 2025 columns also satisfy; manifest records era_4 for the 2025 file; no earlier file has `District Code` |
+| Filter logic | PASS | Only filter is the logged 2015 duplicate drop (`filtered_explicit_by_reason`) |
+| Normalization map completeness | N/A | No recodes |
+| `strict=False` casts | PASS | 0 non-numeric, non-`NA` rating values in any file, so the casts NULL nothing beyond the `NA` markers; quarter values cast exactly |
+| Dedup keys + tie-break | PASS | Keys `(year, district_code, school_code)`; 2025 has no duplicates |
+| Year extraction | PASS | In-file year with filename cross-check |
+| Exempt ⇔ NULL guard | PASS | Runs whenever `Comparison Group` is present (it is not renamed); raises on any disagreement; independent check 0 mismatches |
+| §4b masks (5b) | N/A | None needed |
 
-Risk hypotheses 1, 4, 5, 6 (Asian/PI, derived aggregates, dedup inversion,
-mutual exclusivity): N/A for this topic with the evidence above; 2 (rename typo)
-and 3 (year attribution): ruled out by the NULL sweep and the 2014 trace; 7
-(wrong mapping): no recodings exist, and all column renames verified semantically.
+## NEEDS_JUDGMENT
 
-## Required Fixes
+### Judgment Call 1: GaDOE's "do not compare 2024-25 with previous years" reaches consumers as prose only; the summary and the Explorer chart leave it out
+- **Severity if confirmed**: MEDIUM
+- **Suspicion**: The refresh puts two rating methods in one column. GaDOE says 2024-25 results "should not be used for … comparisons to previous years". The contract states this in `purpose`, in the `year` and metric descriptions, and in the metric `short_description`, which reaches Data Talk's `key_metric:` line. But `summary` ("Georgia public schools' 1-5 School Climate Star Rating (a CCRPI component), school-level, 2014-2019 and 2024-2025.") does not mention it. The summary is what Data Explorer shows in its topic header (`TopicSummaryCard.tsx` renders `meta.summary`) and what Data Talk gives the narrator as `about:`. Data Explorer draws a multi-year topic as a line that breaks only at year gaps. So a school's 2024 and 2025 points are joined with no on-screen caveat: Data Explorer uses `short_description` only for categorical-control glosses (`deriveControls.ts`), and the platform has no structured method-break field (nothing like `year_meaning` for a series break). Data Talk's analysis toolkit also treats a `rating` key metric as WLS-inferential for `trend` (`catalog.supports_kind`), with no awareness of the break.
+- **Evidence available**: GaDOE School Climate page, as quoted in Column Coverage. 2024→2025 correlation 0.565 and mean shift +0.31 across the 2,193 schools rated in both years. The `summary` text in `transform.py` `_emit_contract_and_readme()`.
+- **Why uncertain**: Nothing in gold is wrong, and the caveat is served in several fields. Whether the summary needs it, or the platform needs a structured break marker, is a product call. The caller expected one column and no version bump, which this keeps.
+- **Location**: `_emit_contract_and_readme()` in `transform.py`, the `summary=` kwarg. Platform-level: Data Explorer chart rules and the `src/datatalk/analysis` trend dispatch.
+- **If confirmed, suggested fix**: Topic level (cheap, no schema change): add a clause to `summary`, e.g. "…, 2014-2019 and 2024-2025; 2025 uses GaDOE's revised quarter-star method and is not comparable with earlier years." Re-run the transform; gold bytes and `schema_hash` stay unchanged. Platform level (flag to Shane, out of this topic's scope): a contract field marking a method break year, which Data Explorer would show as a chart note and the analysis engine would not fit a trend across.
 
-### Fix 1: Document the true suppression mechanism — literal `NA` markers in both metric columns in every year, not only 2019 CCRPI
+### Judgment Call 2: "Suppressed cells are NULL" wording (carried from the 2026-09-03 review; now plainly wrong for 2025's exempt schools)
+- **Severity if confirmed**: LOW
+- **Suspicion**: The emitter's default `limitations: Suppressed cells are NULL (not zero).` and `null_semantics.suppressed_to_null: true` are served everywhere. In 2025 all 89 NULLs are schools GaDOE marks "Not Applicable – School is exempt" (`Comparison Group = 'Exempt'`, 89/89), not suppressed cells. Because `suppressed_to_null` is true, the Data Talk card shows "Some values are withheld by the source, usually because the group is too small to report." (`cardNotes.ts` + `strings.ts`), and the narrator rules suggest "withheld to protect privacy". Either would mis-describe, for example, Atlanta Area School for the Deaf (799/1893) or the DJJ campuses in 2025.
+- **Evidence available**: Raw-cell census: every NULL in every year is a literal `NA` (17/28/35/11/42/42/60/89), with 0 blank cells. GaDOE legend: "Not Applicable – School is exempt". The column `null_meaning` is already accurate and does reach the Excel "Blank cells" row.
+- **Why uncertain**: For 2014-2024, `NA` includes "very small enrollments", which may reflect an n-size rule. `suppressed_to_null=False` derives "This source has no suppression…", which could overclaim for those years. The line is the generic default, and the precise `null_meaning` is served next to it.
+- **Location**: `_emit_contract_and_readme()` in `transform.py`, the `write_data_dictionary(...)` call (no `limitations=` kwarg, `suppressed_to_null` defaulted).
+- **If confirmed, suggested fix**: Pass `limitations=` with source-accurate text, e.g. "NULL ratings are schools GaDOE did not rate (a literal `NA` in the source: new schools, special-purpose facilities, very small enrollments; in 2025, schools GaDOE marks exempt); 2020-2023 are absent; no district or state rows." Also set `suppressed_to_null=False` if Shane judges that no `NA` is privacy suppression, so the card says "Blank cells have no published value". Contract-only change; gold and `schema_hash` stay unchanged.
 
-- **Severity**: MEDIUM
-- **Issue**: Documentation inaccuracy (gold values are unaffected). The structure
-  doc claims Era 1 and 2024 metrics "use true nulls (blank cells) rather than
-  text suppression markers", the transform docstring claims "All other metric
-  NULLs are true blanks", and the contract's `ccrpi_single_score.null_meaning` +
-  notes single out "35 bronze `NA` markers in 2019" — implying 2019 NULLs are
-  suppression while other years' NULLs are blank no-score cells. Raw-cell
-  inspection (pandas `keep_default_na=False`, confirmed at cell level with
-  openpyxl) shows **every** metric NULL in **every** year is a literal `NA`
-  string and there are **zero** blank metric cells anywhere. The 2019-only
-  "suppressed cells" framing is therefore an artifact of 2019's column being the
-  only one the structure-doc profiling saw as String-typed; there is no evidence
-  the 2019 `NA`s differ in meaning from any other year's (e.g., the 2018 DJJ
-  Atlanta Youth Detention Center star `NA` is a not-rated facility, not a
-  privacy suppression).
-- **Evidence**: Raw text-marker census (blanks / `NA` literals per file, both
-  metric columns): 2014 CCRPI `NA`×25, star `NA`×17; 2015 `NA`×123 / `NA`×28;
-  2016 `NA`×127 / `NA`×35; 2017 `NA`×89 / `NA`×11; 2018 `NA`×33 / `NA`×42; 2019
-  `NA`×35 / `NA`×42; 2024 (no CCRPI column) star `NA`×60 — **blanks=0 in every
-  file/column**, and every count equals the corresponding gold null count in the
-  manifest's `metric_stats` exactly. openpyxl cell-level confirmation (2018):
-  CCRPI cells `{float: 2007, int: 238, 'NA': 33}`, star cells
-  `{int: 2236, 'NA': 42}`. The 2019 NA-key sets are not nested
-  (35 CCRPI-NA vs 42 star-NA, intersection 28), consistent with independent
-  per-metric "not available" marking.
-- **Location**: `_emit_contract_and_readme()` in transform.py (the
-  `ccrpi_single_score` `null_meaning`, the `school_climate_star_rating`
-  `null_meaning`, and the "Bronze `NA` suppression markers (35 cells…)" note);
-  the module docstring "Suppression" bullet; plus a new entry in
-  `bronze-data-structure.md` § Corrections (its per-era "Suppression Markers"
-  sections say "None … true nulls (blank cells)" for Era 1 and 2024).
-- **Suggested fix**: Prose-only. State that all metric NULLs in all years
-  originate from literal `NA` text markers nulled at read via the shared
-  reader's `SUPPRESSION_VALUES` (counts per year as in the evidence), and
-  describe them neutrally as "no score/rating published (`NA` in bronze)"
-  rather than splitting 2019 off as "suppressed cells". No parquet value
-  changes — gold bytes and v1 parity (`f0647a7d…`) must remain identical after
-  the re-run.
+### Judgment Call 3: "Fully duplicated / strict superset" justification for dropping `CCRPI Single Score` is overstated by 5 values (carried; re-verified 2026-10-25, unaffected by this refresh)
+- **Severity if confirmed**: LOW
+- **Suspicion**: The module docstring says `ccrpi_scoring_by_component.ccrpi_single_score` is "a strict superset" / "fully duplicated". Coverage is complete, but 5 values from this bronze appear nowhere in gold.
+- **Evidence available**: Re-run today against `data/gold/education/ccrpi_scoring_by_component/`: 13,160 non-`NA` bronze scores, 0 with no sibling score, 5 where no sibling row agrees: 2015 `761/0206` 69.0 vs 72.7; 2015 `761/0605` 83.1 vs 85.9; 2015 `891/0405` 36.3 vs 36.6; 2018 `625/0512` 81.2 vs 59.9; 2018 `625/4068` 71.7 vs 62.1. These are the same 5 the 2026-09-03 review found.
+- **Why uncertain**: Bronze cannot show which GaDOE release is authoritative. The served `purpose` says only that the score "lives in the `ccrpi_scoring_by_component` topic", which holds for every school-year; the "strict superset" wording sits in the unserved docstring.
+- **Location**: module docstring of `transform.py` (the `notes` list is not emitted into the contract).
+- **If confirmed, suggested fix**: Soften the docstring to "covered for every school-year with a published score; 5 school-years (2015 ×3, 2018 ×2) differ between the two releases". Optionally note the 5 in the sibling contract. No gold change.
 
 ## Notes
 
-- `schema_hash`: `bc142f2c78285b736f27e0abc563fed627ae258a4970a46c15dab76da11ad6bd`
-- Validation: 18 pass / 0 fail / 1 warning (the documented 2024
-  `ccrpi_single_score` 100%-NULL spike).
-- v1 parity: MATCH (`f0647a7d59c28b46ede82517041aa53b928f8a3a77fdc8d9fb3465454245cdf7`),
-  independently re-computed by this review.
-- Manifest sections `read_loss` / `masked_values` / `reclassified` are absent —
-  zero events by construction (whole-sheet Excel reads; no §4b masks; no
-  recodings). `record_read_loss` is invoked per file as a structural no-op for
-  auditability.
-- Freshness verified: transform mtime 15:45:29Z < manifest 15:45:54.085Z ≤
-  validation 15:45:54.120Z.
-- The Float64-vs-Int8 star-rating type is a documented, justified deviation from
-  the structure doc's recommendation (cross-topic API star-rating type), guarded
-  by the whole-star quality check.
-- S3 not touched (broken `georgia-data-admin` profile noted in the run context);
-  parity used the local baseline per `docs/rebuild/v1-baseline.yaml`.
+- **Re-approval needed**: `topic-status.yaml` holds `approved_gold_sha256: a80a2327…` (2026-06-23). Current gold is `713b39ef…`, so `check_approved_topics.py` will report drift until `/approve-topic` is re-run for the 2025 refresh. That drift is the 2025 partition alone; the other partitions are verified unchanged.
+- **Coverage change to flag**: this adds a year (2025) and a method break to a served topic. Per the root CLAUDE.md, flag Shane in case the org-wiki positioning note lists this topic's years.
+- **Dimension label differences (not this topic's defect)**: 31 of 2,302 2025 school names differ from the rebuilt `schools.parquet` (normalized compare), and 6 of 234 district names differ. Most are truncation or prefix differences (e.g. `7830644` "The Anchor School" vs dim "State Specialty Schools II- The Anchor School"; 644/0610 dim "Arabia Mountain High School - Acade") or the documented override (659/1052 Royston → "South Franklin Elementary School"). A few look like different names for the same code: 644/0190 "Pine Ridge Elementary School" (the name in every year 2014-2025 of this source) vs dim "Stephenson Elementary School"; 660/5052 "Conley Hills Elementary School" (every year) vs dim "Briar Hills Elementary School"; 736/0100 "Bishop Hall" vs dim "Thomas County Academy"; 707/0123 "Newton County Theme School at Ficquett" vs dim "Newton County STEAM Academy". These are probably newer names in GOSA's bronze under the latest-name rule, but that is not verified. Worth a look by whoever owns `build_dimensions.py`. FKs resolve either way.
+- **State-school code change (pre-existing, source-driven)**: the three state schools (Atlanta Area School for the Deaf 1893, Georgia Academy for the Blind 1894, Georgia School for the Deaf 1895) are under district codes `7991893`/`7991894`/`7991895` in 2014-2019 and under `799` in 2024-2025. A per-school series therefore splits across two keys. This was already in the approved 2024 data. The dimension carries both codes (`799` as state_school, active true; the 7991xxx codes active NULL).
+- **Structure doc staleness (not a gold defect)**: Era 1's "Suppression Markers (2018): None … true nulls (blank cells)" and the ETL bullet "Star Rating nulls are real data … (42-60 per year …) have blank star ratings" are superseded by the doc's own Corrections #2-#4 (0 blank cells; 11-89 `NA` per year). The Era 3 section carries a "Superseded" pointer, but Era 1 does not.
+- **Validation summary**: 20 pass / 0 fail / 0 warning; `schema_hash` `6688f79cce941b9180fa824ee3d2cccc4fba2c44eeb61e785b8dbd3549d5879d`; version 2.0.0. `scripts/check_contracts.py` was not run: it fails locally on every contract because the installed datacontract-cli predates apiVersion v3.2.0, an environment issue.
+- **Risk hypotheses**: (1) Asian/PI: N/A, no demographic. (2) Column-rename typo: PASS; era 4 map checked, 3c clean. (3) Sentinel year: PASS. (4) Derived-row aggregation: N/A. (5) Dedup tie-break: N/A, no overlap years. (6) Mutual exclusivity: N/A. (7) Semantically wrong mapping: N/A, no recodes; the closest analogue, keeping 2025 quarter stars unrounded in the same column, is correct per bronze and is the subject of Judgment Call 1 only for how it is presented.
+- **Known issues not flagged, per instructions**: no 2020-2023 releases held; the second 2014-2019 file variant GaDOE lists is not held.
+- Review scripts (outside bronze, run with `python -I`) are in `<scratchpad>/review_ccsr/`.

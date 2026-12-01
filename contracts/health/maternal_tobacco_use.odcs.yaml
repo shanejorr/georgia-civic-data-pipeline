@@ -1,0 +1,1157 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.maternal_tobacco_use
+name: maternal_tobacco_use
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Births to Georgia-resident mothers who reported using tobacco during pregnancy, as recorded
+    on the birth certificate, by the mother''s county of residence, Georgia and each of its 159 counties,
+    2000-2025: overall, by the mother''s race and ethnicity, by the mother''s age and by the payer for
+    the delivery (never crossed), from Georgia DPH''s OASIS. Key metric: OASIS''s percent of the group''s
+    births of known tobacco status whose mother reported use, as a proportion, with the births with reported
+    use and all births beside it (all births are not the percent''s denominator). Georgia 2025: 1.30%
+    (1,622 births; 8.35% in 2000); 2.1% for white mothers, 1.1% for black and 0.2% for Hispanic mothers;
+    2.4% of Medicaid-paid births and 0.5% of privately insured ones. Use it for smoking in pregnancy by
+    county, race, mother''s age or payer and over time (from 2008 for one certificate question). The births
+    topic counts the same births (its num_births equals this topic''s, NULLs included); birth outcomes,
+    prenatal care and breastfeeding are other topics.'
+  usage: 'Pin demographic = ''all'', mother_age = ''all'' and payer = ''all'' for totals; the three breakdowns
+    are never crossed, so filter one and leave the others at ''all''. Compare places, groups or years
+    with pct_births_tobacco_use. OASIS''s denominator (births of known tobacco status) is not published,
+    so the percent does not pool: SUM(num_births_tobacco_use) / SUM(num_births) over rows with a published
+    num_births_tobacco_use is a different figure, the share of all births with reported use, counting
+    unknown status as no use, below OASIS''s percent (where our masks NULL a count, leave its num_births
+    out too, or those births count as no use); never average percents. Compare years from 2008 (the certificate
+    changed), race groups from 2010 (Georgia) or 2013 (counties); payer rows start in 2008. Where over
+    20% of a row''s births have unknown status (Catoosa, Dade and Walker before 2008 and in 2012; Hart
+    and Charlton before 2008; McDuffie, Richmond and Columbia in 2019, among others) pct_births_tobacco_use
+    and num_births_tobacco_use are NULL (our mask; OASIS''s percent ran high there: Catoosa 18.8% in 2011,
+    31.7% in 2012 with 138 births with use against 123), num_births kept. Read directly with DuckDB over
+    Parquet.'
+  limitations: 'OASIS''s percent of births to mothers who reported tobacco use in pregnancy, out of births
+    of known status (unpublished), not all births. The certificate changed in mid-2007: compare from 2008
+    (payer rows start then), race groups from 2010 (Georgia) or 2013 (counties). Percent and count are
+    NULL where over 20% of a row''s births have unknown status, as in Catoosa, Dade and Walker before
+    2008 and in 2012; Hart and Charlton before 2008; McDuffie, Richmond and Columbia in 2019 (up to 61%;
+    our mask). Live births to mothers who live in Georgia, placed by the mother''s county of residence
+    (not where the birth happened); OASIS counts births, not pregnancies, so twins are two births. Each
+    percent divides by the group''s own births of known tobacco status: a mother''s age group, race group
+    or payer by its births, not by all births in the place. demographic, mother_age and payer are never
+    crossed: a row breaks down by one of them, the others at ''all'' (OASIS''s requests never cross them).
+    OASIS publishes every count, however small, and withholds the percent on 1-4 births with the measure
+    (NULL here); the platform adds no small-cell suppression of its own (its masks, below, are quality
+    masks) and never recomputes a withheld percent. 31% of rows with births have no percent (withheld
+    on 1-4 births with reported use, or NULLed by our masks), mostly small counties and groups. Where
+    a group had no births in a place (num_births 0) the percent is NULL: OASIS shows 0, but a percent
+    of no births is undefined (our mask; the counts stay 0). That covers 16,948 rows, mostly small race
+    and age groups and payers. OASIS leaves births of unknown tobacco status out of the percent''s denominator
+    in every year but 2009 (proved on every row: in 2009 the percent equals num_births_tobacco_use / num_births
+    exactly) and publishes no count of them. By our calculation (births minus count / percent) Georgia
+    left out 1,115-2,559 births a year in 2000-2007 (0.79%-1.92% of its births) and 160-1,665 from 2008
+    (0.12%-1.31%), so Georgia''s percent runs at most 0.16 percentage points above num_births_tobacco_use
+    / num_births. In counties the gap was wide: in 40 county-years with 100+ births (8 counties) 20%-61%
+    of births have unknown status (Catoosa, Dade and Walker in 2000-2007 and 2012; Hart in 2000-2003;
+    Charlton in 2000-2003 and 2006-2007; McDuffie, Richmond and Columbia in 2019), and their percents
+    and counts are NULL here (our 20% mask, below). In Catoosa in 2004, 496 of 808 births had unknown
+    status, and OASIS''s 26.3% compares with 82 / 808 = 10.1%; OASIS''s percent there ran up to 22.6 points
+    above the counts'' ratio (Dade 2007). There OASIS''s percent ran high, not just loose: on the same
+    certificate, births of unknown status jump in 2012 (Catoosa, Dade, Walker) and 2019 (McDuffie, Richmond,
+    Columbia) while the births with reported use hold, so OASIS''s percent is 1.2-1.7 times the mean of
+    the years either side while count / births stays close to theirs (Catoosa: 18.8%, 31.7% and 18.3%
+    in 2011-2013, with 123, 138 and 135 births with reported use). So births of unknown status there are
+    mostly births with no reported use (our reading), which is why those rows are masked rather than served.
+    Our reading: records of births in out-of-state hospitals (the Tennessee, South Carolina and Florida
+    borders) before 2008 and, on the Tennessee border, again in 2012, and a reporting gap in the Augusta
+    area in 2019. Where more than 20% of a row''s births have an unknown value for the measure (OASIS
+    leaves them out of its denominator), the percent and its count are NULL (our mask: OASIS''s own 20%
+    threshold, which it applies only to whole years); num_births is kept. That covers 236 rows (42 county
+    totals); 25 of them are 0% or withheld rows (6 at 0% and 19 withheld), whose percent implies no denominator
+    but whose births of known status OASIS''s other rows bound: at most the place''s known-status births
+    (count / percent of its total row) less the breakdown''s other groups''. A 0% or a withheld percent
+    implies no denominator, so it can''t be tested unless OASIS''s other rows bound it; unbounded, it
+    stays as published. OASIS shows 0 where it has no births to divide by, so a group whose births all
+    had unknown status probably shows 0% too (our reading): such a 0 cannot be told apart from no reported
+    use unless OASIS''s other rows bound the group''s births of known status. Where they prove over 20%
+    of its births unknown, the percent and count are NULL (the 20% mask above: 6 0% and 19 withheld rows,
+    Georgia''s unknown payer of 2016 among them); no 0% is provably 0 of 0. The other 0s are served as
+    published, most likely in small groups of the counties above. The certificate break: Georgia adopted
+    the revised (2003) U.S. standard birth certificate in mid-2007 (2008 is its first full year, as for
+    the payer). The 1989 certificate asked whether the mother used tobacco during pregnancy; the 2003
+    one asks the cigarettes smoked in the three months before pregnancy and in each trimester, and NCHS
+    treats the two as not comparable. Georgia''s percent steps from 7.40% in 2006 and 7.05% in 2007 to
+    6.32% in 2008 (6.51% in 2009), and births of unknown status fall from 1.50% to 0.21% of Georgia''s
+    births. OASIS does not document how it maps the new item to tobacco use (our reading: smoking in any
+    trimester, as NCHS counts it). The step is small beside the decline from 8.35% in 2000 to 1.30% in
+    2025, so every year is served; compare levels from 2008. The race groups'' series break in 2007-2008,
+    which looks like a change in how the mother''s race was recorded (our reading; OASIS documents none):
+    multiracial births rose from 648 in 2006 to 3,538 in 2007 and 6,961 in 2008, then held between 2,487
+    and 3,499 a year from 2010, so multiracial figures of 2007-2009 are not comparable with other years;
+    white births fell from 66,940 to 57,568 and native_american births from 215 to 91 in 2008. race_unknown
+    (unknown ethnicity, and in 2008-2016 also births recorded with no race) peaks at 5.1% of Georgia''s
+    births in 2009 (0.6% in 2025), so the race groups run that much low. Counties break harder and for
+    longer: in 84 county-years of 2000-2012 (none since; 17 counties) more than 25% of births have no
+    recorded race or ethnicity, up to 78%, most often in Catoosa, Dade and Walker (the Tennessee border)
+    and in Tift and nearby counties from 2007, so OASIS''s race groups for those county-years run far
+    low (Tift: 414 of its births in 2011 had no recorded race or ethnicity, and OASIS counts its black
+    births as 16 in 2011 and 199 in 2015). Hispanic births spiked in Sumter, Walton and Macon in 2008-2009
+    (Sumter: 92, 336, 290 and 56 in 2007-2010). Compare a county''s race groups over time from 2013 only
+    (its race_unknown share has been at most 17% since). Those county-years, and the others with more
+    than 20% of births of unknown race, have their race groups NULL here (our mask), Tift''s 2011 black
+    births among them. Where the mother''s race or ethnicity is unknown for more than 20% of a place-year''s
+    births (race_unknown / all num_births, the births topic''s rule on the same births), every race group''s
+    percent, count and num_births for that place and year are NULL (our mask, OASIS''s own 20% threshold
+    for missing items): each group''s figures would rest only on the births whose race was recorded. The
+    all, mother''s age, payer and race_unknown rows are kept, so the unknown share stays visible. That
+    covers 97 county-years (2000-2012, 19 counties; never Georgia), 679 race-group rows. Race groups are
+    the mother''s race and ethnicity in the platform convention: hispanic is Hispanic of any race; white,
+    black, asian, native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian
+    or Other Pacific Islander) and multiracial are non-Hispanic. race_unknown is our calculation, the
+    total minus those seven (unknown ethnicity, or non-Hispanic of unknown race), so the race groups''
+    counts add up to all where every one is published (our masks NULL some, below); it has no percent:
+    OASIS publishes one only for its unknown-ethnicity cell, which equals race_unknown except in 2008-2016
+    (when race_unknown also holds non-Hispanic births of unknown race), so none is served, keeping one
+    definition. mother_age is the mother''s age at the birth in OASIS''s groups (10_14, 15_17, 18_19,
+    then five-year groups to 40_44, and 45_55); the groups'' counts add up to all where every one is published
+    (our 20%-missing mask NULLs some, below). Payer rows start in 2008, as in births_by_payer: before
+    the revised birth certificate (mid-2007, per OASIS) the payer was recorded only as medicaid or unknown
+    (2000-2004) or not at all (2005-2006), and 2007 is the transition. medicare rows exist only in 2013
+    and 2014 and peachcare rows only in 2013, 2014 and 2016, the years either has births (the revised
+    certificate has no box for either, our reading); in other years no birth could carry them, so those
+    rows are not served. Small groups give extreme percents, preserved as published: the highest, 56%
+    (Jasper 2003, mother_age 15_17), is 5 of the 9 births of known status among 9 births. In 2025, counties
+    with 1,000+ births range from 0.15% (Cobb) to 4.26% (Bibb). 2025, the newest year, was added to OASIS
+    on 2026-04-30; OASIS marks no year provisional. Counties add up to Georgia, and the race groups (with
+    race_unknown), mother''s ages and payers to all, in both counts, wherever every count is published.
+    Our masks NULL some (the 20%-missing mask 236 counts, 42 of them county totals, and 43 race_unknown
+    counts; the race mask 679 race-group counts and their num_births in 97 county-years), so a sum across
+    counties or groups falls short where they apply; never rebuild a masked count by subtraction. Not
+    served: OASIS''s SES-vulnerability rows (their percents are valid, each dividing by the SES group''s
+    own births of known status, but the platform has no SES group yet) and the mother''s education. tract_geoid
+    is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- maternal_tobacco_use
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/maternal_tobacco_use/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/maternal_tobacco_use/**/*.parquet
+  format: parquet
+schema:
+- name: maternal_tobacco_use
+  logicalType: object
+  physicalType: parquet
+  physicalName: maternal_tobacco_use
+  description: maternal_tobacco_use fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, mother_age, payer
+    (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - mother_age
+    - payer
+  - property: key_metric
+    value: pct_births_tobacco_use
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/maternal_tobacco_use/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM maternal_tobacco_use WHERE year = 2025 LIMIT 100
+    - description: Filter by mother_age = all
+      query: SELECT * FROM maternal_tobacco_use WHERE mother_age = 'all' AND year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - smoking during pregnancy
+      - pregnant women smoking
+      - moms who smoke
+      - maternal smoking
+      - prenatal smoking
+      - cigarettes in pregnancy
+      - smoking and babies
+      - births to smokers
+      - medicaid moms smoking
+      es:
+      - fumar durante el embarazo
+      - embarazadas que fuman
+      - madres fumadoras
+      - tabaquismo materno
+      - tabaco prenatal
+      - cigarrillos en embarazo
+      - bebés y tabaco
+      - nacimientos de madres fumadoras
+      - medicaid madres fumadoras
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of birth, 2000-2025.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the mother's county of residence (FK to the counties dimension); NULL
+      on Georgia's statewide row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The mother''s race and ethnicity: all; hispanic (any race) and non-Hispanic white, black,
+      asian, native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian or
+      Other Pacific Islander) and multiracial, plus race_unknown (our calculation: all minus those seven;
+      unknown ethnicity, or non-Hispanic of unknown race; counts only, no percent). The race groups''
+      counts add up to all where every group''s is published (our masks NULL some: limitations). A race
+      group''s row has mother_age and payer = ''all'' (never crossed).'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'hispanic'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'race_unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 32852
+      - value: 'asian'
+        first_year: 2000
+        last_year: 2025
+        rows: 2561
+      - value: 'black'
+        first_year: 2000
+        last_year: 2025
+        rows: 2317
+      - value: 'hispanic'
+        first_year: 2000
+        last_year: 2025
+        rows: 2532
+      - value: 'multiracial'
+        first_year: 2000
+        last_year: 2025
+        rows: 1843
+      - value: 'native_american'
+        first_year: 2000
+        last_year: 2025
+        rows: 1011
+      - value: 'pacific_islander'
+        first_year: 2000
+        last_year: 2025
+        rows: 812
+      - value: 'white'
+        first_year: 2000
+        last_year: 2025
+        rows: 3558
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: mother_age
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The mother''s age at the birth, OASIS''s groups: all, 10_14, 15_17, 18_19, 20_24, 25_29,
+      30_34, 35_39, 40_44 and 45_55 (to 55 inclusive). The groups'' counts add up to all where every group''s
+      is published (our 20%-missing mask NULLs some: limitations). A mother''s age row has demographic
+      and payer = ''all'' (never crossed).'
+    examples:
+    - 'all'
+    enum:
+    - value: '10_14'
+    - value: '15_17'
+    - value: '18_19'
+    - value: '20_24'
+    - value: '25_29'
+    - value: '30_34'
+    - value: '35_39'
+    - value: '40_44'
+    - value: '45_55'
+    - value: 'all'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Mother Age
+    - property: short_description
+      value: Mother's age group at the birth
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: '10_14'
+        first_year: 2000
+        last_year: 2025
+        rows: 1603
+      - value: '15_17'
+        first_year: 2000
+        last_year: 2025
+        rows: 2492
+      - value: '18_19'
+        first_year: 2000
+        last_year: 2025
+        rows: 2414
+      - value: '20_24'
+        first_year: 2000
+        last_year: 2025
+        rows: 3033
+      - value: '25_29'
+        first_year: 2000
+        last_year: 2025
+        rows: 2914
+      - value: '30_34'
+        first_year: 2000
+        last_year: 2025
+        rows: 2412
+      - value: '35_39'
+        first_year: 2000
+        last_year: 2025
+        rows: 1975
+      - value: '40_44'
+        first_year: 2000
+        last_year: 2025
+        rows: 2256
+      - value: '45_55'
+        first_year: 2000
+        last_year: 2025
+        rows: 1215
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 27172
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: payer
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The primary payer for the delivery recorded on the birth certificate (OASIS: the primary
+      entity responsible for payment): all (every one, OASIS''s All Payors, the total); medicaid (Medicaid
+      (Title XIX)); medicare (Medicare: people 65 and older, some disabled people under 65, and people
+      with end-stage kidney disease); private_insurance (OASIS: Private Insurance, which includes Blue
+      Cross/Blue Shield, HMO and other managed care, commercial insurance, PPO and POS plans and the State
+      Health Benefit Plan); self_pay (OASIS: Self-Pay: no proof of insurance, patients filing their own
+      claims or paying their own bills, Hill-Burton and charity cases); peachcare (PeachCare for Kids,
+      Georgia''s Children''s Health Insurance Program, for children through 18 who do not qualify for
+      Medicaid); other (OASIS: All other payors (all other plans)); unknown (OASIS: Unknown payors (no
+      payer recorded)). The seven payers never overlap; their counts add up to all where every payer''s
+      is published (our 20%-missing mask NULLs some: limitations). Definitions: https://oasis.state.ga.us/dtt/content/DefBirth.html.
+      Payer rows have demographic and mother_age = ''all'' (never crossed). A payer''s percent divides
+      by that payer''s own births of known tobacco status. Payer rows start in 2008, the revised birth
+      certificate''s first full year (as births_by_payer); medicare rows exist only in 2013 and 2014 and
+      peachcare rows only in 2013, 2014 and 2016, the years either has births.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'medicaid'
+    - value: 'medicare'
+    - value: 'private_insurance'
+    - value: 'self_pay'
+    - value: 'peachcare'
+    - value: 'other'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Payer
+    - property: short_description
+      value: Payer for the delivery (Medicaid, private, ...)
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 38685
+      - value: 'medicaid'
+        first_year: 2008
+        last_year: 2025
+        rows: 2461
+      - value: 'medicare'
+        first_year: 2013
+        last_year: 2014
+        rows: 12
+      - value: 'private_insurance'
+        first_year: 2008
+        last_year: 2025
+        rows: 1589
+      - value: 'self_pay'
+        first_year: 2008
+        last_year: 2025
+        rows: 1687
+      - value: 'peachcare'
+        first_year: 2013
+        last_year: 2016
+        rows: 35
+        missing_years:
+        - 2015
+      - value: 'other'
+        first_year: 2008
+        last_year: 2025
+        rows: 1749
+      - value: 'unknown'
+        first_year: 2008
+        last_year: 2025
+        rows: 1268
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: pct_births_tobacco_use
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s percent of the group''s live births whose mother reported using tobacco during
+      pregnancy, as a proportion (OASIS''s percent / 100). OASIS''s denominator is the group''s births
+      of known tobacco status (births of unknown status are left out, its definition), which OASIS does
+      not publish, so the percent equals num_births_tobacco_use / num_births only in 2009 (proved on every
+      row) and runs above that ratio in every other year: by at most 0.16 percentage points for Georgia.
+      Where over 20% of a row''s births have unknown status (OASIS''s percent ran far above the ratio
+      and high there: Catoosa 2004, 26.3% against 82 / 808 = 10.1%; Catoosa 18.8% in 2011, 31.7% in 2012
+      with 138 births with use against 123), the percent and count are NULL (our mask, limitations). A
+      mother''s age group, race group or payer divides by its own births of known status. Never average
+      percents across rows; SUM(num_births_tobacco_use) / SUM(num_births) is a different, lower figure
+      (usage). The certificate''s question changed in 2008: compare levels from 2008. Georgia 2025: 0.013
+      (1,622 births with reported use; 125,143 births, 253 of unknown status by our calculation).'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent of Births, Tobacco Use
+    - property: short_description
+      value: Share of births (known status) with reported tobacco use
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: OASIS withholds the percent on 1-4 births with the measure (code -5, 20,962 rows over all
+        years); where the group had no births at all in the place (num_births 0), OASIS shows 0 but a
+        percent of no births is undefined (our mask, 16,948 rows); where more than 20% of the row's births
+        have an unknown value for the measure, the percent and the count are NULL (our mask, OASIS's own
+        threshold; 236 rows; num_births kept; 25 of them 0% or withheld rows that OASIS's other rows bound);
+        a 0% or withheld percent no bound settles can't be tested and stays as published. NULL on every
+        race group's row of a place-year whose births are more than 20% race_unknown (our mask, the births
+        topic's rule; 97 place-years). race_unknown has no percent (our residual; OASIS publishes one
+        only for its unknown-ethnicity cell, not served, see limitations). Never recompute a withheld
+        percent from the counts.
+    - property: key_metric
+      value: true
+  - name: num_births_tobacco_use
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Live births to mothers resident in the place, in the group, whose mother reported using
+      tobacco during pregnancy on the birth certificate (OASIS's Births to Mothers that Used Tobacco During
+      Pregnancy). OASIS publishes every count, however small. race_unknown is our subtraction from OASIS's
+      counts.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Births With Reported Tobacco Use
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Where more than 20% of the row's births have an unknown value for the measure, the percent
+        and the count are NULL (our mask, OASIS's own threshold; 236 rows; num_births kept; 25 of them
+        0% or withheld rows that OASIS's other rows bound); a 0% or withheld percent no bound settles
+        can't be tested and stays as published. race_unknown's count (all minus the race groups) is NULL
+        where the all row's or a race group's is under that mask. NULL on every race group's row of a
+        place-year whose births are more than 20% race_unknown (our mask, the births topic's rule; 97
+        place-years).
+  - name: num_births
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Every live birth to mothers resident in the place, in the group (OASIS''s Births), of
+      known and unknown tobacco status alike. Not the percent''s denominator: OASIS divides by the births
+      of known status, which it does not publish (equal to num_births only in 2009). SUM(num_births_tobacco_use)
+      / SUM(num_births) over rows with a published count is the share of all births with reported use,
+      counting unknown status as no use (where our masks NULL a count, its num_births stays: leave it
+      out of the sum). The same figures as the births topic''s num_births (its demographic and mother_age
+      rows, NULL on the same race-group rows: our race mask) and, from 2008, births_by_payer''s payer
+      counts. race_unknown is our subtraction.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Births
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL on every race group's row of a place-year whose births are more than 20% race_unknown
+        (our mask, the births topic's rule; 97 place-years). The all, mother's age, payer and race_unknown
+        rows always carry it.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian', 'black', 'hispanic', 'multiracial', 'native_american', 'pacific_islander', 'race_unknown',
+      'white')
+    mustBe: 0
+  - type: sql
+    name: mother_age_in_allowed_values
+    description: mother_age is one of the 10 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE mother_age IS NOT NULL AND mother_age NOT IN ('10_14',
+      '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55', 'all')
+    mustBe: 0
+  - type: sql
+    name: payer_in_allowed_values
+    description: payer is one of the 8 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE payer IS NOT NULL AND payer NOT IN ('all', 'medicaid',
+      'medicare', 'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: pct_births_tobacco_use_within_unit_interval
+    description: pct_births_tobacco_use is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_births_tobacco_use IS NOT NULL AND (pct_births_tobacco_use
+      < 0 OR pct_births_tobacco_use > 1)
+    mustBe: 0
+  - type: sql
+    name: num_births_tobacco_use_non_negative
+    description: num_births_tobacco_use is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_births_tobacco_use IS NOT NULL AND num_births_tobacco_use
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_births_non_negative
+    description: num_births is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_births IS NOT NULL AND num_births < 0
+    mustBe: 0
+  - type: sql
+    name: percent_is_count_over_known_status_births
+    description: 'pct_births_tobacco_use = num_births_tobacco_use / num_births wherever published in 2009,
+      the one year OASIS''s denominator is every birth (proved on every bronze row). In every other year
+      OASIS leaves births of unknown tobacco status out of the denominator: where positive, num_births_tobacco_use
+      / pct_births_tobacco_use is a whole number of births between num_births_tobacco_use and num_births
+      (so pct_births_tobacco_use >= num_births_tobacco_use / num_births); where 0, num_births_tobacco_use
+      is 0.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_births_tobacco_use IS NOT NULL AND (num_births = 0
+      OR (pct_births_tobacco_use = 0 AND num_births_tobacco_use <> 0) OR (pct_births_tobacco_use > 0 AND
+      (num_births_tobacco_use = 0 OR ABS(num_births_tobacco_use / pct_births_tobacco_use - ROUND(num_births_tobacco_use
+      / pct_births_tobacco_use)) > 1e-6 OR num_births_tobacco_use / pct_births_tobacco_use > num_births
+      + 1e-6 OR num_births_tobacco_use / pct_births_tobacco_use < num_births_tobacco_use - 1e-6)) OR (((TRUE
+      AND year NOT IN (2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2010, 2011, 2012, 2013, 2014,
+      2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025))) AND ABS(pct_births_tobacco_use
+      - num_births_tobacco_use * 1.0 / num_births) > 1e-9 * GREATEST(1, pct_births_tobacco_use)))
+    mustBe: 0
+  - type: sql
+    name: percent_withheld_on_1_to_4_births
+    description: 'OASIS withholds the percent on 1-4 births: NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_births_tobacco_use BETWEEN 1 AND 4 AND pct_births_tobacco_use
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: percent_published_otherwise
+    description: Every row with births and a published count, other than 1-4 events, has the percent (race_unknown,
+      our residual, has none; our masks NULL the percent with its count).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_births > 0 AND num_births_tobacco_use IS NOT NULL AND
+      (num_births_tobacco_use = 0 OR num_births_tobacco_use >= 5) AND demographic <> 'race_unknown' AND
+      pct_births_tobacco_use IS NULL
+    mustBe: 0
+  - type: sql
+    name: no_percent_without_births
+    description: Where the group had no births (num_births 0) the percent is NULL (OASIS shows 0; our
+      mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_births = 0 AND pct_births_tobacco_use IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: race_unknown_has_no_percent
+    description: race_unknown carries counts only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'race_unknown' AND pct_births_tobacco_use
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: count_never_exceeds_births
+    description: num_births_tobacco_use <= num_births on every row.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_births_tobacco_use > num_births
+    mustBe: 0
+  - type: sql
+    name: one_breakdown_per_row
+    description: 'OASIS''s breakdowns are never crossed: at most one of demographic, mother_age, payer
+      is not ''all''.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE CASE WHEN demographic <> 'all' THEN 1 ELSE 0 END + CASE
+      WHEN mother_age <> 'all' THEN 1 ELSE 0 END + CASE WHEN payer <> 'all' THEN 1 ELSE 0 END > 1
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all_num_births_tobacco_use
+    description: 'num_births_tobacco_use: the demographic values hispanic, white, black, asian, native_american,
+      pacific_islander, multiracial, race_unknown add up to all in every place and year (where the total
+      and every part are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN demographic = 'all' THEN num_births_tobacco_use
+      END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN num_births_tobacco_use END) AS parts_, COUNT(CASE
+      WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial', 'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic IN ('hispanic', 'white',
+      'black', 'asian', 'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_births_tobacco_use
+      END) AS k FROM {object} WHERE mother_age = 'all' AND payer = 'all' GROUP BY year, county_fips) WHERE
+      n <> 8 OR (k = n AND total IS NOT NULL AND total <> parts_)
+    mustBe: 0
+  - type: sql
+    name: mother_ages_add_to_all_num_births_tobacco_use
+    description: 'num_births_tobacco_use: the mother_age values 10_14, 15_17, 18_19, 20_24, 25_29, 30_34,
+      35_39, 40_44, 45_55 add up to all in every place and year (where the total and every part are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN mother_age = 'all' THEN num_births_tobacco_use
+      END) AS total, SUM(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34',
+      '35_39', '40_44', '45_55') THEN num_births_tobacco_use END) AS parts_, COUNT(CASE WHEN mother_age
+      IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55') THEN 1 END)
+      AS n, COUNT(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39',
+      '40_44', '45_55') THEN num_births_tobacco_use END) AS k FROM {object} WHERE demographic = 'all'
+      AND payer = 'all' GROUP BY year, county_fips) WHERE n <> 9 OR (k = n AND total IS NOT NULL AND total
+      <> parts_)
+    mustBe: 0
+  - type: sql
+    name: payers_add_to_all_num_births_tobacco_use
+    description: 'num_births_tobacco_use: the payer values medicaid, medicare, private_insurance, self_pay,
+      peachcare, other, unknown add up to all in every place and year (where the total and every part
+      are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN payer = 'all' THEN num_births_tobacco_use
+      END) AS total, SUM(CASE WHEN payer IN ('medicaid', 'medicare', 'private_insurance', 'self_pay',
+      'peachcare', 'other', 'unknown') THEN num_births_tobacco_use END) AS parts_, COUNT(CASE WHEN payer
+      IN ('medicaid', 'medicare', 'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown') THEN
+      1 END) AS n, COUNT(CASE WHEN payer IN ('medicaid', 'medicare', 'private_insurance', 'self_pay',
+      'peachcare', 'other', 'unknown') THEN num_births_tobacco_use END) AS k FROM {object} WHERE demographic
+      = 'all' AND mother_age = 'all' GROUP BY year, county_fips) WHERE n <> CASE WHEN year IN (2000, 2001,
+      2002, 2003, 2004, 2005, 2006, 2007) THEN 0 WHEN year IN (2016) THEN 6 WHEN year IN (2013, 2014)
+      THEN 7 ELSE 5 END OR (k = n AND total IS NOT NULL AND total <> parts_)
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia_num_births_tobacco_use
+    description: County num_births_tobacco_use adds up to Georgia's row (where Georgia's and every county's
+      are published).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, mother_age, payer, SUM(CASE WHEN county_fips
+      IS NULL THEN num_births_tobacco_use END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_births_tobacco_use
+      END) AS counties, COUNT(CASE WHEN county_fips IS NOT NULL THEN num_births_tobacco_use END) AS k
+      FROM {object} GROUP BY year, demographic, mother_age, payer) WHERE k = 159 AND state IS NOT NULL
+      AND state <> counties
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all_num_births
+    description: 'num_births: the demographic values hispanic, white, black, asian, native_american, pacific_islander,
+      multiracial, race_unknown add up to all in every place and year (where the total and every part
+      are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN demographic = 'all' THEN num_births
+      END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN num_births END) AS parts_, COUNT(CASE WHEN
+      demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial',
+      'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic IN ('hispanic', 'white', 'black',
+      'asian', 'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_births END)
+      AS k FROM {object} WHERE mother_age = 'all' AND payer = 'all' GROUP BY year, county_fips) WHERE
+      n <> 8 OR (k = n AND total IS NOT NULL AND total <> parts_)
+    mustBe: 0
+  - type: sql
+    name: mother_ages_add_to_all_num_births
+    description: 'num_births: the mother_age values 10_14, 15_17, 18_19, 20_24, 25_29, 30_34, 35_39, 40_44,
+      45_55 add up to all in every place and year (where the total and every part are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN mother_age = 'all' THEN num_births
+      END) AS total, SUM(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34',
+      '35_39', '40_44', '45_55') THEN num_births END) AS parts_, COUNT(CASE WHEN mother_age IN ('10_14',
+      '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55') THEN 1 END) AS n, COUNT(CASE
+      WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55')
+      THEN num_births END) AS k FROM {object} WHERE demographic = 'all' AND payer = 'all' GROUP BY year,
+      county_fips) WHERE n <> 9 OR (k = n AND total IS NOT NULL AND total <> parts_)
+    mustBe: 0
+  - type: sql
+    name: payers_add_to_all_num_births
+    description: 'num_births: the payer values medicaid, medicare, private_insurance, self_pay, peachcare,
+      other, unknown add up to all in every place and year (where the total and every part are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN payer = 'all' THEN num_births
+      END) AS total, SUM(CASE WHEN payer IN ('medicaid', 'medicare', 'private_insurance', 'self_pay',
+      'peachcare', 'other', 'unknown') THEN num_births END) AS parts_, COUNT(CASE WHEN payer IN ('medicaid',
+      'medicare', 'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown') THEN 1 END) AS n,
+      COUNT(CASE WHEN payer IN ('medicaid', 'medicare', 'private_insurance', 'self_pay', 'peachcare',
+      'other', 'unknown') THEN num_births END) AS k FROM {object} WHERE demographic = 'all' AND mother_age
+      = 'all' GROUP BY year, county_fips) WHERE n <> CASE WHEN year IN (2000, 2001, 2002, 2003, 2004,
+      2005, 2006, 2007) THEN 0 WHEN year IN (2016) THEN 6 WHEN year IN (2013, 2014) THEN 7 ELSE 5 END
+      OR (k = n AND total IS NOT NULL AND total <> parts_)
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia_num_births
+    description: County num_births adds up to Georgia's row (where Georgia's and every county's are published).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, mother_age, payer, SUM(CASE WHEN county_fips
+      IS NULL THEN num_births END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_births END)
+      AS counties, COUNT(CASE WHEN county_fips IS NOT NULL THEN num_births END) AS k FROM {object} GROUP
+      BY year, demographic, mother_age, payer) WHERE k = 159 AND state IS NOT NULL AND state <> counties
+    mustBe: 0
+  - type: sql
+    name: race_groups_bounded_by_all_num_births_tobacco_use
+    description: 'num_births_tobacco_use: where our masks NULL some of the demographic values'' counts,
+      the all row''s minus the published ones lies between 0 and the births of the NULL ones (their num_births,
+      or where the race mask NULLs it, the all row''s births less the published parts''), in every place
+      and year; exactly 0 where every one is published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN demographic = 'all' THEN num_births_tobacco_use
+      END) AS total, MAX(CASE WHEN demographic = 'all' THEN num_births END) AS total_b, COALESCE(SUM(CASE
+      WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial', 'race_unknown') THEN num_births_tobacco_use END), 0) AS shown, COALESCE(SUM(CASE
+      WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial', 'race_unknown') AND num_births_tobacco_use IS NULL THEN num_births END), 0) AS hidden_b,
+      COALESCE(SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN num_births END), 0) AS parts_b FROM {object}
+      WHERE mother_age = 'all' AND payer = 'all' AND (TRUE) GROUP BY year, county_fips) WHERE total IS
+      NOT NULL AND (total_b IS NULL OR total - shown < 0 OR total - shown > hidden_b + total_b - parts_b)
+    mustBe: 0
+  - type: sql
+    name: mother_ages_bounded_by_all_num_births_tobacco_use
+    description: 'num_births_tobacco_use: where our masks NULL some of the mother_age values'' counts,
+      the all row''s minus the published ones lies between 0 and the births of the NULL ones (their num_births,
+      or where the race mask NULLs it, the all row''s births less the published parts''), in every place
+      and year; exactly 0 where every one is published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN mother_age = 'all' THEN num_births_tobacco_use
+      END) AS total, MAX(CASE WHEN mother_age = 'all' THEN num_births END) AS total_b, COALESCE(SUM(CASE
+      WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55')
+      THEN num_births_tobacco_use END), 0) AS shown, COALESCE(SUM(CASE WHEN mother_age IN ('10_14', '15_17',
+      '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55') AND num_births_tobacco_use IS NULL
+      THEN num_births END), 0) AS hidden_b, COALESCE(SUM(CASE WHEN mother_age IN ('10_14', '15_17', '18_19',
+      '20_24', '25_29', '30_34', '35_39', '40_44', '45_55') THEN num_births END), 0) AS parts_b FROM {object}
+      WHERE demographic = 'all' AND payer = 'all' AND (TRUE) GROUP BY year, county_fips) WHERE total IS
+      NOT NULL AND (total_b IS NULL OR total - shown < 0 OR total - shown > hidden_b + total_b - parts_b)
+    mustBe: 0
+  - type: sql
+    name: payers_bounded_by_all_num_births_tobacco_use
+    description: 'num_births_tobacco_use: where our masks NULL some of the payer values'' counts, the
+      all row''s minus the published ones lies between 0 and the births of the NULL ones (their num_births,
+      or where the race mask NULLs it, the all row''s births less the published parts''), in every place
+      and year; exactly 0 where every one is published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN payer = 'all' THEN num_births_tobacco_use
+      END) AS total, MAX(CASE WHEN payer = 'all' THEN num_births END) AS total_b, COALESCE(SUM(CASE WHEN
+      payer IN ('medicaid', 'medicare', 'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown')
+      THEN num_births_tobacco_use END), 0) AS shown, COALESCE(SUM(CASE WHEN payer IN ('medicaid', 'medicare',
+      'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown') AND num_births_tobacco_use IS
+      NULL THEN num_births END), 0) AS hidden_b, COALESCE(SUM(CASE WHEN payer IN ('medicaid', 'medicare',
+      'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown') THEN num_births END), 0) AS parts_b
+      FROM {object} WHERE demographic = 'all' AND mother_age = 'all' AND (year >= 2008) GROUP BY year,
+      county_fips) WHERE total IS NOT NULL AND (total_b IS NULL OR total - shown < 0 OR total - shown
+      > hidden_b + total_b - parts_b)
+    mustBe: 0
+  - type: sql
+    name: counties_bounded_by_georgia_num_births_tobacco_use
+    description: 'County num_births_tobacco_use: where our masks NULL some counties'', Georgia''s row
+      minus the published counties'' lies between 0 and the births of the NULL county rows (their num_births,
+      or where the race mask NULLs it, the county-year''s births of known race: all minus race_unknown);
+      exactly 0 where every county''s is published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, f.mother_age, f.payer, SUM(CASE WHEN f.county_fips
+      IS NULL THEN f.num_births_tobacco_use END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT
+      NULL THEN f.num_births_tobacco_use END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT
+      NULL AND f.num_births_tobacco_use IS NULL THEN COALESCE(f.num_births, k.known) END), 0) AS hidden,
+      COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_births_tobacco_use IS NULL AND COALESCE(f.num_births,
+      k.known) IS NULL THEN 1 END) AS open FROM {object} f LEFT JOIN (SELECT year, county_fips, MAX(CASE
+      WHEN demographic = 'all' THEN num_births END) - MAX(CASE WHEN demographic = 'race_unknown' THEN
+      num_births END) AS known FROM {object} WHERE county_fips IS NOT NULL AND mother_age = 'all' AND
+      payer = 'all' GROUP BY year, county_fips) k ON f.year = k.year AND f.county_fips = k.county_fips
+      GROUP BY f.year, f.demographic, f.mother_age, f.payer) WHERE state IS NOT NULL AND (open > 0 OR
+      state - shown < 0 OR state - shown > hidden)
+    mustBe: 0
+  - type: sql
+    name: counties_bounded_by_georgia_num_births
+    description: 'County num_births: where our masks NULL some counties'', Georgia''s row minus the published
+      counties'' lies between 0 and the births of the NULL county rows (their num_births, or where the
+      race mask NULLs it, the county-year''s births of known race: all minus race_unknown); exactly 0
+      where every county''s is published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, f.mother_age, f.payer, SUM(CASE WHEN f.county_fips
+      IS NULL THEN f.num_births END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL THEN f.num_births
+      END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.num_births IS NULL THEN
+      COALESCE(f.num_births, k.known) END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND
+      f.num_births IS NULL AND COALESCE(f.num_births, k.known) IS NULL THEN 1 END) AS open FROM {object}
+      f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic = 'all' THEN num_births END) -
+      MAX(CASE WHEN demographic = 'race_unknown' THEN num_births END) AS known FROM {object} WHERE county_fips
+      IS NOT NULL AND mother_age = 'all' AND payer = 'all' GROUP BY year, county_fips) k ON f.year = k.year
+      AND f.county_fips = k.county_fips GROUP BY f.year, f.demographic, f.mother_age, f.payer) WHERE state
+      IS NOT NULL AND (open > 0 OR state - shown < 0 OR state - shown > hidden)
+    mustBe: 0
+  - type: sql
+    name: payer_recording_eras
+    description: No payer rows before 2008, the revised birth certificate's first full year; medicare
+      rows only in 2013, 2014 and peachcare only in 2013, 2014, 2016, the years either has births.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE payer <> 'all' AND (year < 2008 OR (payer = 'medicare'
+      AND year NOT IN (2013, 2014)) OR (payer = 'peachcare' AND year NOT IN (2013, 2014, 2016)))
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: 'Every year has 160 places x its slices x 1 measure: 2,880-4,000 rows (payers served
+      from 2008; medicare and peachcare only in their years).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS k FROM {object} GROUP BY year) WHERE k <> CASE
+      WHEN year IN (2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007) THEN 2880 WHEN year IN (2016) THEN
+      3840 WHEN year IN (2013, 2014) THEN 4000 ELSE 3680 END
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2000
+    description: No health topic goes back before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+  - type: sql
+    name: masked_where_over_20_percent_unknown
+    description: Where more than 20% of a row's births have an unknown value for the measure (num_births
+      minus num_births_tobacco_use / pct_births_tobacco_use), pct_births_tobacco_use and num_births_tobacco_use
+      are NULL (our mask, OASIS's own threshold); a published pct_births_tobacco_use always has its num_births_tobacco_use.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (pct_births_tobacco_use > 0 AND num_births_tobacco_use
+      IS NOT NULL AND (num_births - ROUND(num_births_tobacco_use / pct_births_tobacco_use)) * 5 > num_births)
+      OR (num_births_tobacco_use IS NULL AND pct_births_tobacco_use IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: masked_where_bound_proves_over_20_percent_unknown
+    description: 'A 0% or withheld row (1-4 events) keeps pct_births_tobacco_use and num_births_tobacco_use
+      only where OASIS''s other rows cannot prove over 20% of its births of unknown value: its births
+      of known status are at most the place''s (count / percent of its total row) less the breakdown''s
+      other groups'' lower bounds (count / percent where positive, else the count; a count our masks NULL
+      counts 0, which only loosens the bound). Our mask NULLs the rest.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT r.p, r.b, r.k, r.d, t.known - s.lower_sum AS bound FROM (SELECT
+      year AS y, COALESCE(county_fips, 'state') AS place, CASE WHEN demographic <> 'all' THEN 'demographic'
+      WHEN mother_age <> 'all' THEN 'mother_age' WHEN payer <> 'all' THEN 'payer' END AS bd, 'x' AS c,
+      pct_births_tobacco_use AS p, num_births AS b, num_births_tobacco_use AS k, demographic AS d FROM
+      {object}) r JOIN (SELECT year AS y, COALESCE(county_fips, 'state') AS place, CASE WHEN demographic
+      <> 'all' THEN 'demographic' WHEN mother_age <> 'all' THEN 'mother_age' WHEN payer <> 'all' THEN
+      'payer' END AS bd, 'x' AS c, SUM(CASE WHEN pct_births_tobacco_use > 0 THEN ROUND(num_births_tobacco_use
+      / pct_births_tobacco_use) ELSE COALESCE(num_births_tobacco_use, 0) END) AS lower_sum FROM {object}
+      WHERE CASE WHEN demographic <> 'all' THEN 'demographic' WHEN mother_age <> 'all' THEN 'mother_age'
+      WHEN payer <> 'all' THEN 'payer' END IS NOT NULL GROUP BY 1, 2, 3) s ON r.y = s.y AND r.place =
+      s.place AND r.bd = s.bd AND r.c = s.c LEFT JOIN (SELECT year AS y, COALESCE(county_fips, 'state')
+      AS place, 'x' AS c, CASE WHEN pct_births_tobacco_use > 0 THEN ROUND(num_births_tobacco_use / pct_births_tobacco_use)
+      END AS known FROM {object} WHERE demographic = 'all' AND mother_age = 'all' AND payer = 'all') t
+      ON r.y = t.y AND r.place = t.place AND r.c = t.c) WHERE b > 0 AND d <> 'race_unknown' AND bound
+      IS NOT NULL AND ((p = 0 AND k = 0 AND (b - bound) * 5 > b) OR (p IS NULL AND k BETWEEN 1 AND 4 AND
+      (b - k - bound) * 5 > b))
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_race_mostly_unknown
+    description: No race group's percent, count or num_births where the mother's race or ethnicity is
+      unknown for more than 20% of the place-year's births (race_unknown / all num_births; our mask, the
+      births topic's rule).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_births END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_births
+      END) AS t_unknown FROM {object} WHERE mother_age = 'all' AND payer = 'all' GROUP BY year, county_fips)
+      t ON f.year = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE t.t_all > 0 AND
+      t.t_unknown > 0.2 * t.t_all AND f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') AND (f.pct_births_tobacco_use IS NOT NULL OR f.num_births_tobacco_use
+      IS NOT NULL OR f.num_births IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: births_null_only_where_race_masked
+    description: num_births is NULL only on a race group's row of a place-year whose births are more than
+      20% race_unknown (our race mask); OASIS publishes every other birth count.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year AS t_year, county_fips AS t_fips, MAX(CASE
+      WHEN demographic = 'all' THEN num_births END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown'
+      THEN num_births END) AS t_unknown FROM {object} WHERE mother_age = 'all' AND payer = 'all' GROUP
+      BY year, county_fips) t ON f.year = t.t_year AND f.county_fips IS NOT DISTINCT FROM t.t_fips WHERE
+      f.num_births IS NULL AND NOT (f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') AND t.t_all > 0 AND t.t_unknown * 5 > t.t_all)
+    mustBe: 0
+  - type: sql
+    name: count_null_only_where_masked
+    description: 'num_births_tobacco_use is NULL only where a mask applies: on race groups where over
+      20% of the place-year''s births have unknown race (the race mask), on the 236 rows with births and
+      no percent where over 20% of the row''s births have an unknown value (the 20%-missing mask), and
+      on the 43 race_unknown rows where an input of it is NULL under that mask.'
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year AS t_year, county_fips AS t_fips,
+      MAX(CASE WHEN demographic = 'all' THEN num_births END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown'
+      THEN num_births END) AS t_unknown FROM {object} WHERE mother_age = 'all' AND payer = 'all' GROUP
+      BY year, county_fips) t ON f.year = t.t_year AND f.county_fips IS NOT DISTINCT FROM t.t_fips WHERE
+      f.num_births_tobacco_use IS NULL AND f.demographic <> 'race_unknown' AND NOT (f.demographic IN ('hispanic',
+      'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') AND t.t_all > 0
+      AND t.t_unknown * 5 > t.t_all) AND NOT (FALSE) AND (f.pct_births_tobacco_use IS NOT NULL OR COALESCE(f.num_births,
+      0) = 0)) + ABS((SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year AS t_year, county_fips AS
+      t_fips, MAX(CASE WHEN demographic = 'all' THEN num_births END) AS t_all, MAX(CASE WHEN demographic
+      = 'race_unknown' THEN num_births END) AS t_unknown FROM {object} WHERE mother_age = 'all' AND payer
+      = 'all' GROUP BY year, county_fips) t ON f.year = t.t_year AND f.county_fips IS NOT DISTINCT FROM
+      t.t_fips WHERE f.num_births_tobacco_use IS NULL AND f.demographic <> 'race_unknown' AND NOT (f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      AND t.t_all > 0 AND t.t_unknown * 5 > t.t_all) AND NOT (FALSE)) - 236) + ABS((SELECT COUNT(*) FROM
+      {object} WHERE demographic = 'race_unknown' AND num_births_tobacco_use IS NULL AND NOT (FALSE))
+      - 43)
+    mustBe: 0
+  - type: sql
+    name: percent_zero_exactly_without_reported_use
+    description: Where published, the percent is 0 exactly when no birth had reported tobacco use.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_births_tobacco_use IS NOT NULL AND ((pct_births_tobacco_use
+      = 0) <> (num_births_tobacco_use = 0))
+    mustBe: 0
+customProperties:
+- property: title
+  value: Tobacco Use During Pregnancy
+- property: summary
+  value: Percent of births whose mother reported using tobacco during pregnancy, by the mother's race
+    and age and the payer, Georgia and its counties, 2000-2025 (DPH OASIS).
+- property: source
+  value: Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS Data
+    Table Tool, Births (births to mothers that used tobacco during pregnancy and their percent; birth
+    certificates)
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/birth
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: 7d500f7223a510d481aff13041c4285c3bf7ccc91664cdafdb7aacd9a293ee78
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

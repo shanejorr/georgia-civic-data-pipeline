@@ -5,115 +5,110 @@
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: Current gold output is fresh, validator-passing, and reconciles to the 21 bronze files with the documented 2004 and 2008 aggregation/merge exceptions.
+Summary: The 2025 refresh preserves every source school and state row, correctly re-keys three charter schools, and accounts for the one additional gold district row. No bronze-to-gold accuracy defect was found.
 
 ## Summary
 
-- Review date: 2026-06-12
-- Review mode: Contract-and-manifest-first
-- Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH — `scripts/check_bronze_freshness.py education gosa hope_eligible_graduates` passed for all 21 files; manifest generated at `2026-06-12T02:26:29.256814+00:00`; validation generated at `2026-06-12T02:26:29.319111+00:00`.
+- Review date: 2026-10-24 (America/New_York)
+- Review mode: Contract-and-manifest-first; full 2025 key-and-value reconciliation, with cross-era checks.
+- Scope: bronze → `transform.py` → ODCS contract → generic validator → gold Parquet.
+- Artifact freshness: FRESH. All 22 bronze file SHA-256 values match the current structure report. The transform mtime (2026-10-25 03:05:08 UTC) precedes the manifest (03:06:00 UTC); validation passed at 03:06:59 UTC. The contract was emitted between manifest and validation.
+- Assumption: The documented 2025 charter identity mapping is valid. The same three seven-digit keys occur with the same school codes in 2024 gold, and all 2025 keys resolve in the dimensions. The other 2025 GOEWS topics cited by the transform were not independently audited.
 
 ## Files Reviewed
 
-- Transform: `src/etl/education/gosa/hope_eligible_graduates/transform.py`
-- Contract: `contracts/education/hope_eligible_graduates.odcs.yaml`
-- Bronze files: 21 files, `hope_eligible_graduates_2004.csv` through `hope_eligible_graduates_2024.csv`
-- Gold files: 63 parquet files, `year=2004` through `year=2024`, each with `schools.parquet`, `districts.parquet`, and `states.parquet`
-- Manifest: `data/gold/education/hope_eligible_graduates/_transform_manifest.json`
-- Validation report: `data/gold/education/hope_eligible_graduates/_validation.json`
-- Supporting docs: `docs/contract-creation.md`, `docs/codex-review-contract.md`, `data/bronze/education/gosa/hope_eligible_graduates/bronze-data-structure.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `src/etl/education/CLAUDE.md`, `AGENTS.md`, `CLAUDE.md`
+- Transform: `src/etl/education/gosa/hope_eligible_graduates/transform.py` (including the 2025 re-key path at lines 454–623).
+- Contract: `contracts/education/hope_eligible_graduates.odcs.yaml`.
+- Bronze: all 22 files in `data/bronze/education/gosa/hope_eligible_graduates/`, 2004–2025; direct row comparison for 2025 and the 19 ordinary years, with separate accounting for 2004 and 2008.
+- Gold: all 66 `year=*` Parquet files in `data/gold/education/hope_eligible_graduates/`, three detail levels for each of 22 years.
+- Manifest: `data/gold/education/hope_eligible_graduates/_transform_manifest.json`.
+- Validation report: `data/gold/education/hope_eligible_graduates/_validation.json`.
+- Supporting docs: `docs/codex-review-contract.md`, `docs/contract-creation.md`, the data-cleaning standards and review checklist, `src/etl/education/CLAUDE.md`, and `data/bronze/education/gosa/hope_eligible_graduates/bronze-data-structure.md`. Prior review reports were not consulted.
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS — validator checked all 63 parquet files; actual columns are `year`, `district_code`, `school_code`, `graduate_count`, `hope_eligible_count`, `hope_eligible_rate`, matching contract order.
-- Column roles and grain: PASS — contract grain is `year`, `district_code`, `school_code`; transform `NATURAL_KEYS` matches; no duplicate gold grain tuples found.
-- Metric units and derived quality checks: PASS — count metrics are `unit: count`; `hope_eligible_rate` is `unit: proportion`; contract enforces non-negative counts, rate in `[0, 1]`, eligible count not exceeding graduates, rate/count reconciliation, suppression co-null structure, and exactly one state row per year.
-- Categorical enums: PASS — only runtime categorical is `detail_level`, which is exported as filenames; manifest maps `STATE/DISTRICT/SCHOOL` to `state/district/school` with `unmapped_count: 0`.
-- Detail levels and layout metadata: PASS — contract lists `schools`, `districts`, `states`; gold has exactly those files for every year.
-- Foreign-key descriptors: PASS — contract describes `district_code -> districts` and composite `school_code -> schools`; validator reports all 203 district keys and all 623 school keys resolve.
-- Schema hash/version consistency: PASS — contract `version: 1.0.0`, `year_range: 2004-2024`, and schema hash `9e0a478cd9c2089ec4bd5fd9e951cbbc796901bda917559f97cae6f40e3e85ef` are coherent with current gold layout.
+- Schema/parquet column match: PASS — all 66 files have, in order, `year`, `district_code`, `school_code`, `num_graduates`, `num_hope_eligible`, `hope_eligible_rate` with Int32/String/String/Int64/Int64/Float64 types.
+- Column roles and grain: PASS — year, two geography FKs, then three metrics; natural key `(year, district_code, school_code)` is unique across detail levels. `hope_eligible_rate` is the key metric; eligible and graduate counts are its numerator and denominator.
+- Metric units and derived quality checks: PASS — counts use `count`, rate uses `proportion`; contract quality SQL checks nonnegative counts, the [0,1] rate range, eligible ≤ graduates, rate/count reconciliation, geographic containment, derived sums, suppression co-nulls, one state row, and charter-key structure. All 13 passed.
+- Categorical enums: N/A — the only recode is `DETAIL_LVL_DESC` → internal `detail_level`, which selects files and is intentionally excluded from the fact schema. Its three source labels and outputs match the manifest.
+- Detail levels and layout metadata: PASS — `schools`, `districts`, `states`; default `schools`; year-partitioned path and local/S3 servers match actual layout; available years are 2004–2025 without gaps.
+- Foreign-key descriptors: PASS — district FK and composite `(district_code, school_code)` school FK agree with the dimension contracts and validation.
+- Schema hash/version consistency: PASS — version remains 1.0.0 and schema hash `09bef34719e284141e0b1b30494b268f25cc91bf4d8295935c38624d7e371346` is unchanged from the pre-refresh contract; only coverage/prose changed.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS — validation timestamp is later than manifest timestamp and `passed: true`.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — 21 checks passed, 0 failed, 0 warnings.
-- Validator warnings explained: N/A — validation reported no warnings.
-- §15b quality-check coverage (cross-column invariants authored): PASS — authored SQL covers non-empty output, metric ranges, eligible <= graduates, rate formula tolerance, suppression co-null behavior, and one state row per year.
+- `_validation.json` fresh + passing: PASS — manifest 2026-10-25 03:06:00 UTC; validator 03:06:59 UTC; `passed: true`.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — 24 passes, zero fails or warnings; all 66 schemas match; all 13 quality checks pass; 204 district and 625 school keys resolve.
+- Validator warnings explained: N/A — zero warnings. The 2025 nulls are source `TFS` cells, not an era rename failure.
+- §15b quality-check coverage: PASS — authored checks cover the count subset, rate formula, co-null suppression rule, parent/child geographic relations, and 2025 charter shape. There is no partition-of-categories or demographic invariant for this topic.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS — manifest records all 21 bronze files and all expected years 2004-2024.
-- Categorical and recode coverage: PASS — `detail_level` recode saw all three expected bronze values and no unmapped values.
-- Row-count reconciliation: PASS — manifest `total_bronze: 12432`, `total_gold: 12771`; expansion is explained by 2004 derived district rows and 2008 derived district/state rows, with 11 explicitly recorded merge/drop dispositions.
-- Metric stats sanity: PASS — counts are non-negative, rates are 0-1, eligible never exceeds graduates, and rate reconciliation over gold has 0 rows over the 0.005 tolerance.
+- Files processed coverage: PASS — one manifest entry for each of the 22 current bronze files; each recorded source row count matches a fresh read, including 660 rows in the new `hope_eligible_graduates_2025.csv`. No unacknowledged `read_loss` event.
+- Categorical and recode coverage: PASS — actual 2023–2025 labels are exactly `DISTRICT`, `SCHOOL`, `STATE`, mapped to `district`, `school`, `state`; `unmapped_count: 0`.
+- Row-count reconciliation: PASS — 13,092 source rows and 13,432 gold rows. Changes are 2004 +165, 2008 +174, and 2025 +1; every other year is one-to-one. Manifest totals and actual Parquet counts agree.
+- Metric stats sanity: PASS — 2025 gold has 22 null graduate counts, 58 null eligible counts, and 58 null rates, matching source `TFS` counts. The 2025 rate range is 0.0275–0.971; all 22 source years have zero negative counts, eligible > graduates, out-of-range rates, or rate/count deviations above 0.005.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS — every bronze file is processed exactly once; filename/in-file school-year checks are implemented for `LONG_SCHOOL_YEAR` files.
-- Filter accounting: PASS — 2004 drops 1 junk footer row and sums 8 trailing-`x` subtally rows; 2008 drops 1 fully orphaned null-ID row and sums 1 duplicate school-key pair. These 11 explicit dispositions are recorded in the manifest.
-- Join accounting: N/A — the transform performs no enrichment joins; FK validation against dimensions passes after export.
-- Deduplication accounting: PASS — era-specific duplicate groups are summed before the global collision guard; post-transform gold has 0 duplicate natural-key tuples.
-- Aggregation/unpivot accounting: PASS — no wide-to-long unpivot is needed; 2004 district aggregates and 2008 district/state aggregates recompute `sum(eligible) / sum(graduates)` and reconcile to tested examples.
+| Year or era | Source rows | Gold rows | Disposition |
+| --- | ---: | ---: | --- |
+| 2025, state | 1 | 1 | Published state row preserved: 124,881 graduates, 62,509 eligible, 0.5005 rate. |
+| 2025, schools | 466 | 466 | Every source school retained; three parent-coded charters re-keyed to seven-digit district codes. |
+| 2025, districts | 193 | 194 | 191 ordinary rows retained; two charter parent rows replaced by three per-charter rows after count reconciliation. |
+| 2004 | 348 | 513 | One all-null footer removed; eight trailing-`x` sub-tallies summed into sibling school rows; 174 district rows derived from schools; published state row retained. |
+| 2008 | 382 | 556 | 377 keyed school rows become 376 after the Westside pair is summed; four unkeyed school rows contribute to 179 district and one state aggregates; one fully orphaned row is excluded, matching the published State Level sheet. |
+| Other 19 years | 11,702 | 11,702 | Each source key and all three metric values reconciled to gold; no duplicate or extra key. |
+
+- Bronze file/year disposition: PASS — all 22 files were read. The 2025 `LONG_SCHOOL_YEAR` is `2024-25` in all 660 rows and maps to spring 2025; `#RPT_NAME` is constant `HOPE Eligible`. The composite-key eras, the 2008 workbook, and the 2023–2025 explicit-level era were inspected directly.
+- Filter accounting: PASS — 2004 one null footer plus eight merged-away sub-tally rows; 2008 one orphan and one duplicate school key merged; no 2025 observation is discarded. The 2025 parent district rows are replaced by their constituent charter district rows.
+- Join accounting: PASS — the 2025 parent-district/school full join has two distinct parent keys on each side and zero unmatched keys. Parent 782 is 334/57 = its one school; parent 783 is 65/44 = 27/16 + 38/28. The 2004 semi/anti duplicate-key split uses eight unique keys and eight two-row groups; no multiplication. Other paths have no data joins.
+- Deduplication accounting: PASS — source 2025 `(level, district, school)` keys are unique, the re-keyed final natural keys are unique, and the post-concatenation collision guard found none. Across 2005–2007 and 2009–2024, every source key maps to exactly one gold key; the global defensive dedup has nothing to remove.
+- Aggregation/unpivot accounting: PASS — 2004 has 338 final school rows and 174 derived districts; all district counts equal their constituent school sums (school totals 68,029/42,146), while the separately published state total 68,163/42,233 is preserved. The 2008 source Westside 241/61 + 140/30 becomes one 381/91 gold school row at 91/381 = 0.2388451444; four unkeyed rows add 226/42 only to aggregates, yielding district/state totals 81,569/31,443. There is no unpivot.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS — bronze checksums match the structure report; manifest, contract, validation, and parquet are from the current successful transform run.
-- Contract freshness: PASS — contract is emitted by `write_data_dictionary()` from transform lines 884-1005 and validation confirms parquet schema match; no `_metadata.json` dependency.
-- Year coverage: PASS — gold years are exactly 2004-2024.
-- Row preservation: PASS — direct years preserve bronze row counts; row-changing years reconcile: 2004 `348 -> 513` via footer drop, 8 merges, and 174 derived districts; 2008 `382 -> 556` via 376 school rows, 179 derived districts, 1 derived state, 4 folded null-school rows, 1 orphan exclusion, and 1 duplicate-key merge.
-- Column coverage: PASS — fact keys and metrics in the bronze structure report are represented; names, report labels, in-file year labels, and composite raw IDs are validly excluded or split.
-- Recode accuracy: PASS — geography sentinel nulling, 4-digit school-code padding, 3-digit district-code padding, and 0-100 to 0-1 rate scaling match bronze and standards.
-- Asian-family demographic recodes (§5b): N/A — the topic has no demographic breakdowns.
-- Demographic mutual exclusivity (§5a — no rollup row alongside split source rows in the same category): N/A — no demographic column.
-- Demographic collision aggregation before dedup (§5): N/A — no demographic column.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, §1): PASS — parquet order is `year`, `district_code`, `school_code`, then metrics.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS — parquet has no forbidden columns; `detail_level` is encoded by filename.
-- Canonical column vocabulary (§16 — `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS — `graduate_count`, `hope_eligible_count`, and `hope_eligible_rate` are semantically clear; no redundant `_pct` column is emitted.
-- Shared categorical utilities applied (§10a — `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): N/A — no grade or subject column.
-- Tidy long format (§9 — no demographics/years/components as column names): PASS — one observation per year/geography row; no year or category values are encoded as columns.
-- FK keys present in dimension tables (§13 — `district_code`, `school_code`, `demographic`): PASS — direct checks found 0 unmatched district keys and 0 unmatched composite school keys.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS — row grain is natural-key based; no user-facing categoricals beyond geography; FK descriptors match dimensions.
-- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS — IDs remain strings with leading zeros, rates are proportions, suppression markers are null, and aggregate geography nulling is correct for all files.
+- Artifact and contract freshness: PASS — current checksums, matching inventories, current timestamps, unchanged schema hash, and a passing validator. No legacy `_metadata.json` dependency.
+- Year coverage and row preservation: PASS — 22 contiguous years, 2004–2025. For 2025 an independently built expected map has 661 unique keys; gold has exactly those 661 keys, with no missing, extra, or metric-mismatched row, including nulls and rates to floating-point tolerance.
+- Column coverage and recode accuracy: PASS — each source key and metric has explicit lineage to gold. Year comes from the filename and is checked against the in-file school year; geography codes are padded and `ALL` becomes null; source 0–100 percentages divide by 100. Names and report labels are dimension/metadata fields and are excluded. All observed level labels map correctly.
+- Asian-family recodes (§5b), demographic mutual exclusivity (§5a), and collision aggregation (§5): N/A — no era publishes demographic rows or columns.
+- Fact-table order, forbidden columns, canonical vocabulary, and tidy format: PASS — only natural keys and the three same-family metrics are present; no report labels, names, `topic`, or `detail_level` columns. `num_graduates` and `hope_eligible_rate` follow the canonical vocabulary.
+- Shared categorical utilities (§10a): N/A — no grade or subject column.
+- FK keys present in dimensions (§13): PASS — generic validator resolved every district and composite school key, including the three re-keyed 2025 charters.
+- Contract-driven API semantics: PASS — declared grain, key metric, geography FKs, and detail-file layout match gold; no filterable topic categorical exists.
+- Standards compliance (§1–§16): PASS — required types, geography nulling, suppression-to-null, percent scale, year partitioning, manifest accounting, and gold-only fact fields were observed.
 
 ## Spot Checks
 
-### Check 1
+### Check 1: New-year ordinary school
 
-- Bronze: `data/bronze/education/gosa/hope_eligible_graduates/hope_eligible_graduates_2024.csv`, Ware County High School row: `SCHOOL_DISTRCT_CD=748`, `INSTN_NUMBER=0195`, `NUMBER_OF_GRADUATES=335`, `HOPE_ELIGIBLE=170`, `HOPE_ELIGIBLE_PCT=50.75`.
-- Transform path: `_transform_era1()` lines 412-441; `DETAIL_LVL_DESC` recode, geography formatting, metric casting, and percent division by 100.
-- Gold: `data/gold/education/hope_eligible_graduates/year=2024/schools.parquet`, `district_code=748`, `school_code=0195`, `graduate_count=335`, `hope_eligible_count=170`, `hope_eligible_rate=0.5075`.
-- Result: MATCH
+- Bronze: 2025 CSV, `SCHOOL` 601/0103, 242 graduates, 99 eligible, 40.91 percent.
+- Transform path: `_transform_era1` (lines 588–623) and `_cast_metrics` (lines 348–366).
+- Gold: `year=2025/schools.parquet`, 601/0103, 242, 99, 0.4091.
+- Result: MATCH — preserved with 0–100 to 0–1 scaling.
 
-### Check 2
+### Check 2: New-year suppression
 
-- Bronze: `data/bronze/education/gosa/hope_eligible_graduates/hope_eligible_graduates_2010.xls`, `Sysschoolid=ALL:ALL`, `Number of Graduates=89851`, `Number Eligible=34285`, `Percent Eligible=38.2`.
-- Transform path: `_transform_era3()` lines 478-485 via `_transform_composite_key_era()` lines 457-475; `ALL:ALL` becomes state-level NULL geography and rate is divided by 100.
-- Gold: `data/gold/education/hope_eligible_graduates/year=2010/states.parquet`, `district_code=NULL`, `school_code=NULL`, `graduate_count=89851`, `hope_eligible_count=34285`, `hope_eligible_rate=0.382`.
-- Result: MATCH
+- Bronze: 2025 CSV, `SCHOOL` 604/0183, all three metric cells `TFS`.
+- Transform path: `read_bronze_file` followed by `_cast_metrics` and `_transform_era1`.
+- Gold: `year=2025/schools.parquet`, 604/0183, all three metrics null.
+- Result: MATCH — row retained; suppressed values did not become zero.
 
-### Check 3
+### Check 3: New-year charter re-key and parent collapse
 
-- Bronze: `data/bronze/education/gosa/hope_eligible_graduates/hope_eligible_graduates_2004.csv`, duplicate/subtally pair `622:2052` and `622:2052x`: graduates `181 + 176`, eligible `112 + 113`.
-- Transform path: `_transform_era7_2004_2005()` lines 647-736; strips trailing `x`, groups duplicate natural keys, sums counts, and recomputes rate only for merged groups.
-- Gold: `data/gold/education/hope_eligible_graduates/year=2004/schools.parquet`, `district_code=622`, `school_code=2052`, `graduate_count=357`, `hope_eligible_count=225`, `hope_eligible_rate=0.630252`.
-- Result: MATCH
+- Bronze: 2025 CSV, 783/0103 = 27/16/59.26, 783/0210 = 38/28/73.68; parent `DISTRICT` 783/ALL = 65/44/67.69.
+- Transform path: `_assert_parent_rows_equal_school_sums` and `_rekey_parent_coded_charters` (lines 454–584).
+- Gold: 7830103/0103 and 7830210/0210 school rows at 0.5926 and 0.7368; matching one-school district rows under 7830103 and 7830210; no 783 parent row. The 2024 school and district rows already used these seven-digit keys.
+- Result: MATCH — 27+38=65 and 16+28=44; two source parent rows become three source-backed charter rows across 782/783 without duplicating a student count.
 
-### Check 4
+### Check 4: Earlier merge and derived rollup
 
-- Bronze: `data/bronze/education/gosa/hope_eligible_graduates/hope_eligible_graduates_2008.xls`, five null-school rows: four valid-district rows total 226 graduates / 42 eligible; one fully orphaned Renaissance Academy row has 28 graduates / 0 eligible and is excluded by the bronze state sheet.
-- Transform path: `_transform_era4_2008()` lines 488-624; valid-district null-school rows are folded into district/state aggregates only; orphan row is manifest-recorded as excluded; district/state aggregates are derived from school rows plus the fold rows.
-- Gold: `data/gold/education/hope_eligible_graduates/year=2008/states.parquet` has `graduate_count=81569`, `hope_eligible_count=31443`, `hope_eligible_rate=0.385477`; school-level sums are 81343 / 31401 and district-level sums are 81569 / 31443.
-- Result: MATCH
-
-### Check 5
-
-- Bronze: `data/bronze/education/gosa/hope_eligible_graduates/hope_eligible_graduates_2008.xls`, duplicate key `721/2574`: Westside High School `241/61` plus Westside Comprehensive High School `140/30`.
-- Transform path: `_transform_era4_2008()` lines 573-604; duplicate school key group is summed and rate is recomputed as `91 / 381`.
-- Gold: `data/gold/education/hope_eligible_graduates/year=2008/schools.parquet`, `district_code=721`, `school_code=2574`, `graduate_count=381`, `hope_eligible_count=91`, `hope_eligible_rate=0.238845`.
-- Result: MATCH
+- Bronze: 2008 `School Level`, two 721/2574 Westside rows 241/61 and 140/30. Four rows with a district but no school ID total 226/42; the fully orphaned Renaissance row is 28/0.
+- Transform path: `_transform_era4_2008` (lines 669–805) and `_derive_aggregates` (lines 388–437).
+- Gold: Westside 381/91 and 0.2388451444; state 81,569/31,443, equal to the source `State Level` sheet and district sum. Renaissance is absent.
+- Result: MATCH — real duplicate cohorts are summed, and the source's own state-total exclusion is reproduced.
 
 ## Notes
 
-- I did not read any prior `data-review-claude.md` or `data-review-codex.md` before completing the independent review.
-- No required fixes were identified.
+- The source's 2004 state row is higher than the itemized school sum by 134 graduates and 87 eligible graduates. This is a documented source discrepancy; both published and derived levels remain faithful to their inputs.
+- The 2008 published `System Level` and `State Level` sheets are pre-aggregations, not additional atomic input; the independently computed state total matches `State Level`.

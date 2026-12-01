@@ -1,11 +1,14 @@
 """File reading utilities for bronze data files.
 
 This module provides unified file reading for CSV, XLS, and XLSX formats,
-with automatic format detection and consistent output handling.
+and for one of those files inside a ZIP archive, with automatic format
+detection and consistent output handling.
 """
 
 import logging
 import re
+import tempfile
+import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -29,6 +32,12 @@ SUPPRESSION_VALUES = {
     "-",
 }
 
+# Zip members are extracted here (on disk, not the small /tmp tmpfs) and
+# removed once read.
+_ZIP_EXTRACT_ROOT = (
+    Path(__file__).resolve().parents[2] / "data" / "_scratch" / "zip_members"
+)
+
 
 def _detect_file_type(path: Path) -> str:
     """Detect actual file type by checking magic bytes.
@@ -40,7 +49,7 @@ def _detect_file_type(path: Path) -> str:
         path: Path to the file.
 
     Returns:
-        One of: "csv", "xls", "xlsx"
+        One of: "csv", "xls", "xlsx", "zip"
     """
     with open(path, "rb") as f:
         header = f.read(8)
@@ -49,12 +58,45 @@ def _detect_file_type(path: Path) -> str:
     if header[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
         return "xls"
 
-    # XLSX (ZIP archive) magic bytes: PK (50 4B)
+    # ZIP magic bytes: PK (50 4B). An XLSX workbook is a ZIP holding xl/;
+    # any other ZIP is an archive of bronze files (read one member).
     if header[:2] == b"PK":
-        return "xlsx"
+        return "xlsx" if _is_xlsx_zip(path) else "zip"
 
     # Default to CSV for text files
     return "csv"
+
+
+def _is_xlsx_zip(path: Path) -> bool:
+    """True for an XLSX workbook (a ZIP with ``xl/`` parts); an unreadable
+    ZIP keeps the old XLSX route so its reader reports the error."""
+    try:
+        with zipfile.ZipFile(path) as zf:
+            names = zf.namelist()
+    except zipfile.BadZipFile:
+        return True
+    return any(n.startswith("xl/") for n in names)
+
+
+def _zip_member_name(path: Path, member: str | None) -> str:
+    """The archive member to read: ``member`` (exact, or a unique
+    case-insensitive file-name match), else the only CSV/TXT member."""
+    with zipfile.ZipFile(path) as zf:
+        names = [n for n in zf.namelist() if not n.endswith("/")]
+    if member is None:
+        tables = [n for n in names if Path(n).suffix.lower() in {".csv", ".txt"}]
+        if len(tables) == 1:
+            return tables[0]
+        raise ValueError(
+            f"{path.name} holds {len(tables)} CSV/TXT members; pass zip_member= "
+            f"one of {names}"
+        )
+    if member in names:
+        return member
+    folded = [n for n in names if Path(n).name.lower() == Path(member).name.lower()]
+    if len(folded) == 1:
+        return folded[0]
+    raise ValueError(f"{path.name} has no single member {member!r}; members: {names}")
 
 
 def _count_raw_csv_rows(path: Path) -> int:
@@ -79,8 +121,13 @@ def read_bronze_file(
     infer_schema_length: int = 10000,
     return_loss: bool = False,
     encoding: str = "utf8",
+    zip_member: str | None = None,
 ) -> pl.DataFrame | tuple[pl.DataFrame, dict]:
     """Read a bronze data file (CSV, XLS, or XLSX) into a Polars DataFrame.
+
+    A ZIP archive (not an XLSX workbook) is read through one member, kept as
+    served in bronze: the member is extracted under ``data/_scratch/``, read
+    with the same rules, and deleted.
 
     Automatically detects file format based on magic bytes (not just extension)
     and uses appropriate reader. Handles common data suppression values as nulls.
@@ -104,13 +151,21 @@ def read_bronze_file(
             placements file) so invalid sequences decode to U+FFFD instead of
             failing the polars read and falling back to the slow pandas
             latin-1 path (which would mis-decode those bytes).
+        zip_member: For a ZIP archive, the member to read (its path in the
+            archive, or a unique case-insensitive file name such as
+            ``"accident.csv"``). Optional when the archive holds exactly one
+            CSV/TXT member. ``loss["format"]`` is then ``"zip:<format>"`` and
+            ``loss["member"]`` names the member.
 
     Returns:
-        Polars DataFrame, or ``(DataFrame, loss_dict)`` when ``return_loss``.
+        Polars DataFrame (always a single chunk, so downstream float results
+        do not depend on the polars thread count), or
+        ``(DataFrame, loss_dict)`` when ``return_loss``.
 
     Raises:
         FileNotFoundError: If the file does not exist.
-        ValueError: If the file format is not supported.
+        ValueError: If the file format is not supported, or a ZIP member is
+            missing or ambiguous (or ``zip_member`` is given for a non-ZIP).
 
     Examples:
         >>> df = read_bronze_file(Path("data/bronze/education/act_scores_2024.csv"))
@@ -130,6 +185,28 @@ def read_bronze_file(
     file_type = _detect_file_type(path)
     declared_suffix = path.suffix.lower()
 
+    if file_type == "zip":
+        name = _zip_member_name(path, zip_member)
+        _ZIP_EXTRACT_ROOT.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=_ZIP_EXTRACT_ROOT) as tmp:
+            with zipfile.ZipFile(path) as zf:
+                member_path = Path(zf.extract(name, tmp))
+            result = read_bronze_file(
+                member_path,
+                null_values=null_values,
+                infer_schema_length=infer_schema_length,
+                return_loss=return_loss,
+                encoding=encoding,
+            )
+        if not return_loss:
+            return result
+        df, loss = result
+        loss["format"] = f"zip:{loss['format']}"
+        loss["member"] = name
+        return df, loss
+    if zip_member is not None:
+        raise ValueError(f"zip_member given, but {path.name} is not a ZIP archive")
+
     if file_type != declared_suffix.lstrip("."):
         logger.warning(
             "File %s has extension %s but is actually %s format",
@@ -146,6 +223,17 @@ def read_bronze_file(
         df = _read_xlsx(path, all_null_values)
     else:
         raise ValueError(f"Unsupported file format: {file_type}")
+
+    # One chunk, whatever the thread count, so gold is byte-reproducible.
+    # Polars' parallel CSV reader cuts a file into a number of chunks that
+    # depends on POLARS_MAX_THREADS, and two polars kernels give
+    # chunk-dependent float results: a column sum adds per-chunk partial
+    # sums, and ``col / literal`` on a one-row chunk is a true division where
+    # every longer chunk multiplies by the reciprocal (1 ulp apart, e.g.
+    # 3.1 / 100). A GOSA file's trailing state row sitting alone in the last
+    # chunk at some thread counts made attendance gold differ between runs.
+    # Excel reads arrive from pandas as one chunk, so this is then a no-op.
+    df = df.rechunk()
 
     if not return_loss:
         return df

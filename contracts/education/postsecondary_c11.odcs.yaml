@@ -1,4 +1,4 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.postsecondary_c11
 name: postsecondary_c11
@@ -9,27 +9,52 @@ tenant: georgia-public-data
 description:
   purpose: 'Postsecondary enrollment outcomes (GOSA C11 report) for Georgia public high school graduating
     cohorts: the number of high school graduates and the number of those graduates who enrolled in any
-    postsecondary institution (in-state or out-of-state, 2-year or 4-year, tracked roughly one year after
-    graduation), by demographic subgroup, for every Georgia public high school plus official district
-    and state rollups. Covers HS graduating cohorts 2010-2022 (published 2012-2024). No rates are published
-    — consumers derive the enrollment rate as num_enrolled_in_college / num_graduates.'
+    postsecondary institution (in-state or out-of-state, 2-year or 4-year) within 16 months of graduation,
+    by demographic subgroup, for every Georgia public high school plus official district and state rollups.
+    Covers HS graduating cohorts 2010-2023 (published 2012-2025). No rates are published — consumers derive
+    the enrollment rate as num_enrolled_in_college / num_graduates.'
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code; the demographics dimension on demographic. Read directly with DuckDB
     over Parquet.
   limitations: 'Suppressed cells are NULL (not zero): GOSA suppresses any metric cell below the n=10 reporting
-    threshold (TFS), which blanks ~51-53% of metric cells in every file — small subgroups (Migrant, Pacific
-    Islander, American Indian/Alaskan Native, LEP) are almost entirely suppressed at school level, and
-    summing only published subgroup counts undercounts true totals (use district or state rows for official
-    aggregates). Suppression is per metric cell, so num_enrolled_in_college can be NULL while num_graduates
-    is published. year is the HS graduating-cohort year, not the publication year (cohort + 2). The 2010
-    cohort has no pacific_islander rows and its race buckets undercount the total by ~1.1%. State rows
-    have NULL district_code and school_code; district rows have NULL school_code. The race axis uses the
-    split asian / pacific_islander convention — not comparable row-for-row with combined-convention topics
-    without aggregating these rows at query time.'
+    threshold (TFS), which blanks 49.4-53.7% of metric cells per file — small subgroups (Migrant, Pacific
+    Islander, American Indian/Alaskan Native, LEP, and students_with_disabilities in the early cohorts:
+    91.5% suppressed in 2010) are almost entirely suppressed at school level, and summing only published
+    subgroup counts undercounts true totals (use district or state rows for official aggregates). Suppression
+    is per metric cell, so num_enrolled_in_college can be NULL while num_graduates is published. year
+    is the HS graduating-cohort year, not the publication year (cohort + 2). The 2010 cohort has no pacific_islander
+    rows and its race buckets undercount the total by ~1.1%. State rows have NULL district_code and school_code;
+    district rows have NULL school_code. The race axis uses the split asian / pacific_islander convention
+    — not comparable row-for-row with combined-convention topics without aggregating these rows at query
+    time. Non-race, non-gender subgroup counts are not comparable across the whole series. The 2010 cohort''s
+    economically_disadvantaged, students_with_disabilities, english_learners and migrant counts are on
+    a different (much narrower) basis than 2011 onward — statewide they jump x1.9 to x3.6 from cohort
+    2010 to 2011 while the total graduate count is flat. economically_disadvantaged (free/reduced lunch)
+    breaks again from the class of 2020: its statewide share of graduates is 49-50% in 2015-2019, then
+    35% (2020), 38% (2021), 26% (2022) and 37% (2023). Through 2019 that share is within about 3 points
+    of the group''s share of the same class''s four-year graduates in GOEWS''s graduation-rate file; from
+    2020 it is 14-17 points lower (2020: 35% vs 53%). District coding diverges too: Cobb County reports
+    all 7,868 of its 2021 graduates in the group (33-34% in 2015-2020 and 2023, 14% in 2022, under 1%
+    in 2011, 2012 and 2014), while Bibb, Clarke and Richmond, which the graduation-rate file counts as
+    94-100% economically disadvantaged, report 3-6% in 2021 or suppress the group; districts with 100+
+    graduates that report 10% or less or suppress it rise from at most 5 a year in 2015-2019 to 34, 23
+    and 41 in 2020-2022 (11 in 2023). GOEWS does not document the change. An economically_disadvantaged
+    trend (count or college-going rate) across the class of 2020 is not like-for-like, and district comparisons
+    of the group in 2020-2023 are unreliable. Compare the other subgroups within an era. Furlow Charter
+    School changes key: it is school 0396 of district 729 (Sumter County, whose district total includes
+    it) for the class of 2020 and its own charter district 7830626 (school 0626) for 2021-2023, so a Furlow
+    trend must join both keys. The 2023 cohort omits four single-school state charters that reported for
+    2022 (district codes 7820108 Mountain Education, 7830210 Pataula Charter Academy, 7830103 Statesboro
+    STEAM Academy, 7830310 Fulton Leadership Academy; 502 graduates combined in the 2022 cohort): the
+    source file has no district or school rows for them and its state total leaves their graduates out
+    too, so they have no 2023 rows and the 2023 statewide counts are short by their graduates. They still
+    appear in other 2024-25 GOEWS reports; this is a source omission, not a transform filter.'
 tags:
 - education
-- gosa
+- governor's office of education and workforce strategy
 - postsecondary_c11
+- goews
+- gosa
 servers:
 - server: s3_gold
   type: s3
@@ -103,10 +128,29 @@ schema:
       scope: global
   - property: example_queries
     value:
-    - description: Latest year (2022), schools detail
-      query: SELECT * FROM postsecondary_c11 WHERE year = 2022 LIMIT 100
-    - description: District 601 in 2022
-      query: SELECT * FROM postsecondary_c11 WHERE district_code = '601' AND year = 2022 LIMIT 100
+    - description: Latest year (2023), schools detail
+      query: SELECT * FROM postsecondary_c11 WHERE year = 2023 LIMIT 100
+    - description: District 601 in 2023
+      query: SELECT * FROM postsecondary_c11 WHERE district_code = '601' AND year = 2023 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - college-going
+      - college enrollment
+      - going to college
+      - college after high school
+      - out-of-state college
+      - nationwide college enrollment
+      - college-bound graduates
+      - college-going by race
+      es:
+      - ir a la universidad
+      - matrícula universitaria
+      - inscripción en la universidad
+      - graduados a la universidad
+      - universidad fuera del estado
+      - estudiantes universitarios
+      - ingreso a la universidad
   properties:
   - name: year
     logicalType: integer
@@ -176,20 +220,20 @@ schema:
     relationships:
     - to: demographics.demographic
     enum:
-    - 'all'
-    - 'asian'
-    - 'black'
-    - 'economically_disadvantaged'
-    - 'english_learners'
-    - 'female'
-    - 'hispanic'
-    - 'male'
-    - 'migrant'
-    - 'multiracial'
-    - 'native_american'
-    - 'pacific_islander'
-    - 'students_with_disabilities'
-    - 'white'
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'economically_disadvantaged'
+    - value: 'english_learners'
+    - value: 'female'
+    - value: 'hispanic'
+    - value: 'male'
+    - value: 'migrant'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'students_with_disabilities'
+    - value: 'white'
     customProperties:
     - property: column_role
       value: fk_demographic
@@ -204,6 +248,80 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2010
+        last_year: 2023
+        rows: 8355
+      - value: 'asian'
+        first_year: 2010
+        last_year: 2023
+        rows: 1610
+      - value: 'black'
+        first_year: 2010
+        last_year: 2023
+        rows: 6898
+      - value: 'economically_disadvantaged'
+        first_year: 2010
+        last_year: 2023
+        rows: 7387
+      - value: 'english_learners'
+        first_year: 2010
+        last_year: 2023
+        rows: 361
+      - value: 'female'
+        first_year: 2010
+        last_year: 2023
+        rows: 8143
+      - value: 'hispanic'
+        first_year: 2010
+        last_year: 2023
+        rows: 3582
+      - value: 'male'
+        first_year: 2010
+        last_year: 2023
+        rows: 7942
+      - value: 'migrant'
+        first_year: 2010
+        last_year: 2023
+        rows: 22
+      - value: 'multiracial'
+        first_year: 2010
+        last_year: 2023
+        rows: 1508
+      - value: 'native_american'
+        first_year: 2010
+        last_year: 2023
+        rows: 45
+      - value: 'pacific_islander'
+        first_year: 2011
+        last_year: 2023
+        rows: 22
+      - value: 'students_with_disabilities'
+        first_year: 2010
+        last_year: 2023
+        rows: 2373
+      - value: 'white'
+        first_year: 2010
+        last_year: 2023
+        rows: 6795
+    - property: total_row_years
+      value:
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
     primaryKey: true
     primaryKeyPosition: 4
   - name: num_graduates
@@ -212,8 +330,8 @@ schema:
     required: false
     description: Number of students in the demographic subgroup who graduated high school in the cohort
       year. Published values are always >= 10 because GOSA suppresses smaller cells per metric (TFS);
-      ~51-53% of metric cells are suppressed in every file, concentrated in small subgroups (Migrant,
-      Pacific Islander, American Indian/Alaskan Native, LEP) at school level. If num_graduates is suppressed,
+      49.4-53.7% of metric cells are suppressed per file, concentrated in small subgroups (Migrant, Pacific
+      Islander, American Indian/Alaskan Native, LEP) at school level. If num_graduates is suppressed,
       num_enrolled_in_college is always suppressed too (enrolled <= graduates).
     examples:
     - 162
@@ -232,10 +350,10 @@ schema:
     physicalType: bigint
     required: false
     description: Of the subgroup's high school graduates, the number who enrolled in any postsecondary
-      institution (in-state or out-of-state, 2-year or 4-year), tracked roughly one year after graduation.
-      Never exceeds num_graduates where both are published (enforced by a quality check). Named to match
-      the postsecondary_c12 sibling for cross-topic comparability. Published values are always >= 10 (GOSA's
-      per-cell suppression threshold).
+      institution (in-state or out-of-state, 2-year or 4-year) within 16 months of graduation, as GOEWS
+      defines the C11 report. Never exceeds num_graduates where both are published (enforced by a quality
+      check). Named to match the postsecondary_c12 sibling for cross-topic comparability. Published values
+      are always >= 10 (GOSA's per-cell suppression threshold).
     examples:
     - 100
     customProperties:
@@ -244,8 +362,8 @@ schema:
     - property: label
       value: Number Enrolled in College
     - property: short_description
-      value: Count of the cohort's graduates who enrolled in any US college within about a year; divide
-        by num_graduates for the college-going rate.
+      value: Count of the cohort's graduates who enrolled in any US college within 16 months of graduation;
+        divide by num_graduates for the college-going rate.
     - property: unit
       value: count
     - property: null_meaning
@@ -285,7 +403,7 @@ schema:
   - type: sql
     name: enrolled_never_exceeds_graduates
     description: 'num_enrolled_in_college counts a subset of the row''s graduates, so it can never exceed
-      num_graduates where both are published (verified: zero violations across all 13 bronze files).'
+      num_graduates where both are published (verified: zero violations across all 14 bronze files).'
     dimension: accuracy
     query: SELECT COUNT(*) FROM {object} WHERE num_graduates IS NOT NULL AND num_enrolled_in_college IS
       NOT NULL AND num_enrolled_in_college > num_graduates
@@ -312,7 +430,7 @@ schema:
   - type: sql
     name: state_rows_never_suppressed
     description: 'GOSA publishes unsuppressed statewide aggregates for every subgroup in every year (verified
-      across all 13 files): state-level rows (district_code and school_code both NULL) must carry both
+      across all 14 files): state-level rows (district_code and school_code both NULL) must carry both
       metrics.'
     dimension: completeness
     query: SELECT COUNT(*) FROM {object} WHERE district_code IS NULL AND school_code IS NULL AND (num_graduates
@@ -321,7 +439,7 @@ schema:
   - type: sql
     name: state_gender_partition_sums_to_all
     description: At the state level male + female sums exactly to the 'all' total for both metrics in
-      every cohort year (verified in bronze for all 13 years; state rows are never suppressed, so the
+      every cohort year (verified in bronze for all 14 years; state rows are never suppressed, so the
       sums are NULL-safe).
     dimension: consistency
     query: SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_graduates
@@ -335,9 +453,9 @@ schema:
     name: state_race_partition_sums_to_all_2011_onward
     description: 'From 2011 the seven mutually exclusive race buckets (split Asian/PI convention, §5b)
       partition each state-level total for both metrics within a residue of at most 8 (exact in 2011-2018,
-      2020, 2022; off by 8 in 2019 and 1 in 2021 — a handful of graduates without a reported race, preserved
-      as published). 2010 is excluded: its six buckets undercount by ~1.1%% (no Pacific Islander group;
-      race-reporting transition year).'
+      2020, 2022 and 2023; off by 8 in 2019 and 1 in 2021 — a handful of graduates without a reported
+      race, preserved as published). 2010 is excluded: its six buckets undercount by ~1.1% (no Pacific
+      Islander group; race-reporting transition year).'
     dimension: consistency
     query: SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN demographic IN ('asian', 'black', 'hispanic',
       'multiracial', 'native_american', 'pacific_islander', 'white') THEN num_graduates ELSE 0 END) AS
@@ -369,15 +487,15 @@ customProperties:
   value: Postsecondary Enrollment of HS Graduates (C11, Nationwide)
 - property: summary
   value: How many Georgia public high school graduates enrolled in college anywhere in the US, by school,
-    district, and demographic subgroup, 2010-2022 cohorts.
+    district, and demographic subgroup, 2010-2023 cohorts.
 - property: source
-  value: GOSA
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - property: source_url
-  value: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2010-2022
+  value: 2010-2023
 - property: schema_hash
   value: fefe20f103fc68dec4568063837984ab90785e1fe39416526a59b20e4bc02d7e
 - property: available_years
@@ -395,5 +513,6 @@ customProperties:
   - 2020
   - 2021
   - 2022
+  - 2023
 - property: year_gaps
   value: []

@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.high_school_completers
 name: high_school_completers
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -12,7 +12,8 @@ description:
     College Prep and Vocational Endorsements, Special Education Diplomas, Certificates of Attendance)
     and completer type (graduates vs. other completers), broken out by 9 demographic subgroups (gender,
     race/ethnicity, and the all-students total), with each demographic's share of the credential's completers.
-    School, district, and state levels, school years 2010-11 through 2023-24, published by GOSA.
+    School, district, and state levels, school years 2010-11 through 2024-25, published by GOEWS (formerly
+    GOSA).
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code; the demographics dimension on demographic. Read directly with DuckDB
     over Parquet.
@@ -24,11 +25,21 @@ description:
     share — do not sum it across credentials. State rows have NULL district_code and school_code; district
     rows have NULL school_code. The race axis uses the combined asian_pacific_islander bucket — not comparable
     row-for-row with split-convention topics without aggregating those topics'' asian + pacific_islander
-    rows at query time. year=2011 lacks the general_education_diplomas credential (it did not exist yet).'
+    rows at query time. year=2011 lacks the general_education_diplomas credential (it did not exist yet).
+    Some districts have school rows but no district rows in the source file. For a single-school state
+    or commission charter (7-digit district code) the district row is then a copy of its one school row
+    (1 charter in 2018, 4 in 2023, 7 in 2024, 10 in 2025); where the source does publish such a charter''s
+    district row, it equals the school row. From 2023, 799 (State Schools) and 891 (Department of Juvenile
+    Justice) have school rows but no district rows (several schools, suppressed cells), so a district-level
+    query returns nothing for them in those years, and a sum over district rows leaves their completers
+    out (the state row includes them; 2025 general education diplomas: 125,477 summed over district rows
+    vs 125,516 statewide). Use their school rows, or the state row for statewide totals.'
 tags:
 - education
-- gosa
+- governor's office of education and workforce strategy
 - high_school_completers
+- goews
+- gosa
 servers:
 - server: s3_gold
   type: s3
@@ -105,13 +116,34 @@ schema:
       scope: global
   - property: example_queries
     value:
-    - description: Latest year (2024), schools detail
-      query: SELECT * FROM high_school_completers WHERE year = 2024 LIMIT 100
-    - description: District 601 in 2024
-      query: SELECT * FROM high_school_completers WHERE district_code = '601' AND year = 2024 LIMIT 100
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM high_school_completers WHERE year = 2025 LIMIT 100
+    - description: District 601 in 2025
+      query: SELECT * FROM high_school_completers WHERE district_code = '601' AND year = 2025 LIMIT 100
     - description: Filter by completer_type = graduates
-      query: SELECT * FROM high_school_completers WHERE completer_type = 'graduates' AND year = 2024 LIMIT
+      query: SELECT * FROM high_school_completers WHERE completer_type = 'graduates' AND year = 2025 LIMIT
         100
+  - property: search_aliases
+    value:
+      en:
+      - diploma types
+      - certificate of attendance
+      - special education diploma
+      - college prep diploma
+      - vocational diploma
+      - number of graduates
+      - diploma recipients
+      - graduates by race
+      - finishing high school
+      es:
+      - tipos de diploma
+      - certificado de asistencia
+      - diploma de educación especial
+      - diploma preuniversitario
+      - diploma vocacional
+      - número de graduados
+      - graduación por raza
+      - terminar la secundaria
   properties:
   - name: year
     logicalType: integer
@@ -180,15 +212,15 @@ schema:
     relationships:
     - to: demographics.demographic
     enum:
-    - 'all'
-    - 'asian_pacific_islander'
-    - 'black'
-    - 'female'
-    - 'hispanic'
-    - 'male'
-    - 'multiracial'
-    - 'native_american'
-    - 'white'
+    - value: 'all'
+    - value: 'asian_pacific_islander'
+    - value: 'black'
+    - value: 'female'
+    - value: 'hispanic'
+    - value: 'male'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'white'
     customProperties:
     - property: column_role
       value: fk_demographic
@@ -203,6 +235,61 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2011
+        last_year: 2025
+        rows: 13394
+      - value: 'asian_pacific_islander'
+        first_year: 2011
+        last_year: 2025
+        rows: 7454
+      - value: 'black'
+        first_year: 2011
+        last_year: 2025
+        rows: 11540
+      - value: 'female'
+        first_year: 2011
+        last_year: 2025
+        rows: 12117
+      - value: 'hispanic'
+        first_year: 2011
+        last_year: 2025
+        rows: 9364
+      - value: 'male'
+        first_year: 2011
+        last_year: 2025
+        rows: 12402
+      - value: 'multiracial'
+        first_year: 2011
+        last_year: 2025
+        rows: 7868
+      - value: 'native_american'
+        first_year: 2011
+        last_year: 2025
+        rows: 6381
+      - value: 'white'
+        first_year: 2011
+        last_year: 2025
+        rows: 11299
+    - property: total_row_years
+      value:
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
     primaryKey: true
     primaryKeyPosition: 4
   - name: completer_type
@@ -218,8 +305,8 @@ schema:
     examples:
     - 'graduates'
     enum:
-    - 'graduates'
-    - 'other_completers'
+    - value: 'graduates'
+    - value: 'other_completers'
     customProperties:
     - property: column_role
       value: categorical
@@ -232,6 +319,16 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'graduates'
+        first_year: 2011
+        last_year: 2025
+        rows: 77131
+      - value: 'other_completers'
+        first_year: 2011
+        last_year: 2025
+        rows: 14688
     primaryKey: true
     primaryKeyPosition: 5
   - name: credential_type
@@ -245,12 +342,12 @@ schema:
     examples:
     - 'general_education_diplomas'
     enum:
-    - 'certificates_of_attendance'
-    - 'diplomas_college_prep'
-    - 'diplomas_college_prep_and_vocational'
-    - 'diplomas_vocational'
-    - 'general_education_diplomas'
-    - 'special_education_diplomas'
+    - value: 'certificates_of_attendance'
+    - value: 'diplomas_college_prep'
+    - value: 'diplomas_college_prep_and_vocational'
+    - value: 'diplomas_vocational'
+    - value: 'general_education_diplomas'
+    - value: 'special_education_diplomas'
     customProperties:
     - property: column_role
       value: categorical
@@ -263,6 +360,34 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'certificates_of_attendance'
+        first_year: 2011
+        last_year: 2025
+        rows: 8344
+      - value: 'diplomas_college_prep'
+        first_year: 2011
+        last_year: 2017
+        rows: 4019
+      - value: 'diplomas_college_prep_and_vocational'
+        first_year: 2011
+        last_year: 2013
+        rows: 2275
+      - value: 'diplomas_vocational'
+        first_year: 2011
+        last_year: 2017
+        rows: 3779
+        missing_years:
+        - 2016
+      - value: 'general_education_diplomas'
+        first_year: 2012
+        last_year: 2025
+        rows: 67058
+      - value: 'special_education_diplomas'
+        first_year: 2011
+        last_year: 2025
+        rows: 6344
     primaryKey: true
     primaryKeyPosition: 6
   - name: num_completers
@@ -271,7 +396,7 @@ schema:
     required: false
     description: Number of completers in this demographic who earned this credential during the school
       year at this school/district/state. Literal 0 is a real published value (appears only in 2012-2017
-      and 2021-2022); NULL is suppression. In 2023-2024 every published count is >= 10; earlier years
+      and 2021-2022); NULL is suppression. In 2023-2025 every published count is >= 10; earlier years
       publish smaller values.
     examples:
     - 114359
@@ -287,7 +412,7 @@ schema:
       value: count
     - property: null_meaning
       value: Suppressed by GOSA (small cell). Blank cells in the 2011-2021 sources and/or 'TFS' (Too Few
-        Students) literals in 2011, 2018-2020, and 2022-2024 — all become NULL.
+        Students) literals in 2011, 2018-2020, and 2022-2025 — all become NULL.
     - property: key_metric
       value: true
   - name: pct_of_credential_type
@@ -299,7 +424,14 @@ schema:
       is the credential''s own demographic=''all'' total at the same geography, NOT the completer_type
       cohort total: rows with demographic=''all'' are always exactly 1.0 where published, gender pairs
       sum to ~1, and the six race buckets sum to ~1 within a credential (all pinned as quality checks).
-      Credentials do NOT sum to 1 within a completer_type.'
+      Credentials do NOT sum to 1 within a completer_type. Which rows carry a share depends on the year''s
+      suppression pattern, so an average of this column over many rows is not comparable across a change
+      of pattern, above all between 2022 and 2023: in 2021-2022 a share is published only where its count
+      is (counts under 10 included), while from 2023 counts under 10 are suppressed and 1,962 (2023),
+      1,873 (2024) and 1,888 (2025) rows keep a share without a count; the mean published share rises
+      from 0.337 in 2022 to 0.432 in 2023. 2011 (10,339 rows) and 2018-2020 (2,323 / 2,230 / 2,130) also
+      publish shares on count-suppressed rows; 2012-2017 and 2021-2022 publish none. Compare one entity,
+      demographic and credential across years, not averages over all published rows.'
     examples:
     - 0.488
     customProperties:
@@ -310,7 +442,7 @@ schema:
     - property: unit
       value: proportion
     - property: null_meaning
-      value: Suppressed by GOSA. In 2011, 2018-2020, and 2023-2024 the source publishes this share for
+      value: Suppressed by GOSA. In 2011, 2018-2020, and 2023-2025 the source publishes this share for
         some rows whose num_completers is suppressed, so it can be non-NULL while num_completers is NULL
         — never the reverse.
   quality:
@@ -357,6 +489,22 @@ schema:
       < 0 OR pct_of_credential_type > 1)
     mustBe: 0
   - type: sql
+    name: pct_matches_count_over_credential_total
+    description: 'Per-row denominator identity: pct_of_credential_type equals num_completers divided by
+      the credential''s own demographic=''all'' total at the same geography, within the source''s one-decimal
+      rounding (0.001; observed max 0.0005 on 91,819 testable rows). The only check that catches a within-group
+      share transposition (the group-aggregate checks all pass on a male/female swap).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT f.num_completers, f.pct_of_credential_type, t.total FROM {object}
+      f JOIN (SELECT year, district_code, school_code, completer_type, credential_type, MAX(CASE WHEN
+      demographic = 'all' THEN num_completers END) AS total FROM {object} GROUP BY year, district_code,
+      school_code, completer_type, credential_type) t ON f.year = t.year AND f.district_code IS NOT DISTINCT
+      FROM t.district_code AND f.school_code IS NOT DISTINCT FROM t.school_code AND f.completer_type =
+      t.completer_type AND f.credential_type = t.credential_type) WHERE num_completers IS NOT NULL AND
+      pct_of_credential_type IS NOT NULL AND total IS NOT NULL AND total > 0 AND ABS(pct_of_credential_type
+      - (CAST(num_completers AS DOUBLE) / total)) > 0.001
+    mustBe: 0
+  - type: sql
     name: credential_type_determines_completer_type
     description: 'Functional dependency: each credential_type maps to exactly one completer_type (graduates
       = the four diploma credentials; other_completers = Special Education Diplomas + Certificates of
@@ -368,8 +516,8 @@ schema:
   - type: sql
     name: count_present_implies_pct_present
     description: 'In every bronze year a published num_completers comes with a published pct_of_credential_type
-      (verified: 0 violations across all 14 files); the reverse does not hold (percent survives count
-      suppression in 2011, 2018-2020, 2023-2024).'
+      (verified: 0 violations across all 15 files); the reverse does not hold (percent survives count
+      suppression in 2011, 2018-2020, 2023-2025).'
     dimension: consistency
     query: SELECT COUNT(*) FROM {object} WHERE num_completers IS NOT NULL AND pct_of_credential_type IS
       NULL
@@ -377,8 +525,8 @@ schema:
   - type: sql
     name: all_demographic_share_is_one
     description: 'pct_of_credential_type is the demographic''s share of the credential''s total, so demographic=''all''
-      rows are exactly 100%% (1.0) wherever published — the source publishes them as the literal 100 (verified:
-      0 violations across all 14 files).'
+      rows are exactly 100% (1.0) wherever published — the source publishes them as the literal 100 (verified:
+      0 violations across all 15 files).'
     dimension: accuracy
     query: SELECT COUNT(*) FROM {object} WHERE demographic = 'all' AND pct_of_credential_type IS NOT NULL
       AND ABS(pct_of_credential_type - 1.0) > 1e-9
@@ -386,7 +534,7 @@ schema:
   - type: sql
     name: gender_count_partition_exact
     description: 'male + female num_completers equals the ''all'' total exactly in every group where all
-      three are published (verified: 11,214 complete groups across all years, 0 violations). Pivot with
+      three are published (verified: 11,844 complete groups across all years, 0 violations). Pivot with
       conditional aggregation — GROUP BY treats NULL geography keys as equal, scoping each detail level
       correctly.'
     dimension: consistency
@@ -400,7 +548,7 @@ schema:
     name: race_count_partition_exact
     description: 'The six race buckets partition each credential''s completers: their num_completers values
       sum exactly to the ''all'' total in every group where all six and the total are published (verified:
-      6,369 complete groups across all years, 0 violations — the §5b math test proving the combined Asian/Pacific
+      6,376 complete groups across all years, 0 violations — the §5b math test proving the combined Asian/Pacific
       Islander convention).'
     dimension: consistency
     query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code, completer_type, credential_type,
@@ -435,20 +583,45 @@ schema:
       NULL THEN 1 END) AS race_nn FROM {object} GROUP BY year, district_code, school_code, completer_type,
       credential_type) WHERE race_nn = 6 AND ABS(race_sum - 1.0) > 0.004
     mustBe: 0
+  - type: sql
+    name: single_school_charter_district_rows_equal_school_rows
+    description: A single-school state charter (7-digit district code starting 782 or 783 whose rows carry
+      one school code that year) has a district row for every school row, on the same demographic, completer_type
+      and credential_type, with the same num_completers and pct_of_credential_type (floats to 1e-9 times
+      the larger of 1 and the value), and no other district row; checked in every year 2011-2025. It covers
+      the district rows the source publishes (the evidence that copying is exact) and the ones copied
+      from the school row where the source omits them (2018 on).
+    dimension: consistency
+    query: WITH codes AS (SELECT year, district_code FROM {object} WHERE school_code IS NOT NULL AND LENGTH(district_code)
+      = 7 AND SUBSTR(district_code, 1, 3) IN ('782', '783') GROUP BY year, district_code HAVING COUNT(DISTINCT
+      school_code) = 1), d AS (SELECT o.* FROM {object} o JOIN codes c ON o.year = c.year AND o.district_code
+      = c.district_code WHERE o.school_code IS NULL), s AS (SELECT o.* FROM {object} o JOIN codes c ON
+      o.year = c.year AND o.district_code = c.district_code WHERE o.school_code IS NOT NULL) SELECT (SELECT
+      COUNT(*) FROM d LEFT JOIN s ON s.year = d.year AND s.district_code = d.district_code AND s.demographic
+      IS NOT DISTINCT FROM d.demographic AND s.completer_type IS NOT DISTINCT FROM d.completer_type AND
+      s.credential_type IS NOT DISTINCT FROM d.credential_type WHERE s.district_code IS NULL OR (s.district_code
+      IS NOT NULL AND (s.num_completers IS DISTINCT FROM d.num_completers OR ((s.pct_of_credential_type
+      IS NULL) <> (d.pct_of_credential_type IS NULL) OR ABS(s.pct_of_credential_type - d.pct_of_credential_type)
+      > 1e-9 * GREATEST(1, ABS(d.pct_of_credential_type)))))) + (SELECT COUNT(*) FROM s JOIN (SELECT DISTINCT
+      year, district_code FROM d) dy ON s.year = dy.year AND s.district_code = dy.district_code LEFT JOIN
+      d ON s.year = d.year AND s.district_code = d.district_code AND s.demographic IS NOT DISTINCT FROM
+      d.demographic AND s.completer_type IS NOT DISTINCT FROM d.completer_type AND s.credential_type IS
+      NOT DISTINCT FROM d.credential_type WHERE d.district_code IS NULL)
+    mustBe: 0
 customProperties:
 - property: title
   value: High School Completers
 - property: summary
   value: Counts of Georgia high school completers by diploma or certificate type, by school, district,
-    and state and demographic subgroup, 2011-2024.
+    and state and demographic subgroup, 2011-2025.
 - property: source
-  value: GOSA
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - property: source_url
-  value: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2011-2024
+  value: 2011-2025
 - property: schema_hash
   value: eaad9877ebafbad56cb0001268d4a0ef14cea222bcc9270c439aae86f6ecc975
 - property: available_years
@@ -467,5 +640,6 @@ customProperties:
   - 2022
   - 2023
   - 2024
+  - 2025
 - property: year_gaps
   value: []

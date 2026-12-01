@@ -42,6 +42,8 @@ PHYSICAL_TYPE_TO_POLARS: dict[str, pl.DataType] = {
 }
 
 # Percentage units: the only two units the percentage-scale check cares about.
+# Every other unit (rate_per_population, rate_per_area and area among them) is
+# exempt, so a density in the thousands never reads as un-divided 0-100 values.
 PERCENTAGE_UNITS: frozenset[str] = frozenset({"proportion", "ratio"})
 
 
@@ -157,6 +159,26 @@ def pct_classification(contract: dict) -> tuple[list[str], list[str]]:
         elif unit == "ratio":
             ratio.append(prop["name"])
     return bounded, ratio
+
+
+def count_columns(contract: dict) -> list[str]:
+    """Column names whose ``unit`` is ``count``.
+
+    These are the columns a disclosure-control rule applies to: a count is a
+    number of people (or of events involving people), so a published value of 1
+    can identify someone. Rates and averages derived from counts are covered
+    indirectly — suppressing the components blanks the derived column too.
+
+    ``signed_count`` is deliberately NOT included: a signed count is a net flow
+    (arrivals minus departures), not a headcount, and the rule's ``[1, n)``
+    small-cell test has no meaning for it. No disclosure-controlled topic
+    publishes one; if one ever does, the rule needs its own signed test.
+    """
+    return [
+        prop["name"]
+        for prop in _properties(contract)
+        if property_custom_value(prop, "unit") == "count"
+    ]
 
 
 def grain_columns(contract: dict) -> list[str]:

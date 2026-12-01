@@ -1,0 +1,591 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.chronic_conditions
+name: chronic_conditions
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'CDC PLACES model-based estimates of the share of adults with each of 12 chronic conditions
+    and health outcomes, for every Georgia county and census tract: arthritis, high blood pressure, cancer
+    (other than non-melanoma skin cancer), current asthma, coronary heart disease, COPD, depression, diagnosed
+    diabetes, high cholesterol (among adults ever screened), obesity, stroke, and all teeth lost (among
+    adults 65 and older). Crude prevalence with its 95% confidence interval for counties and tracts, and
+    age-adjusted prevalence with its interval for counties, from CDC''s 2025 release (BRFSS 2023 survey
+    data; 2022 for teeth lost). Estimates from a statistical model, not survey counts.'
+  usage: 'Star-schema fact table at county and census-tract grain (each row carries exactly one of county_fips
+    and tract_geoid; no state row). Join the counties dimension on county_fips and the tracts dimension
+    on tract_geoid (it carries each tract''s county_fips, name and 2020 population). Pick one measure:
+    measures have no total and never add. Filter by measure, not by year (year=2023 leaves out the measure
+    with an earlier BRFSS year; see year_meaning). pct_adults (crude prevalence) is the estimated share
+    of the measure''s adults in the area: the actual burden, and the only statistic CDC publishes for
+    tracts. Tract and county figures come from separate models, so compare a tract with its county only
+    with both intervals in view. To compare counties whose populations differ in age, use pct_adults_age_adjusted
+    (counties only). Read every figure with its 95% confidence interval: these are model-based estimates,
+    and two places whose intervals overlap may not differ. Never average tract figures into a county or
+    county figures into Georgia. Read directly with DuckDB over Parquet.'
+  limitations: 'Model-based estimates, not survey counts: CDC PLACES (2025 release) estimates each county''s
+    and census tract''s share of adults for each measure from BRFSS 2023 and 2022 survey answers with
+    multilevel regression and post-stratification on Census population data and American Community Survey
+    estimates, so a figure is not a survey result for that tract or county. CDC cautions against using
+    them to evaluate programs or policies (the model cannot detect the effects of local interventions).
+    Releases are not comparable year to year: each is a new model, so a future release is not a trend
+    point against this one. County rows: all 159 counties, each of the 12 measures, with crude and age-adjusted
+    prevalence. Tract rows: 2,784 of Georgia''s 2,796 2020 census tracts, crude prevalence only (CDC publishes
+    age-adjusted prevalence for counties only, so those columns are NULL on tract rows); the 12 special-use
+    and water tracts (13029980000, 13039990000, 13051980000, 13051990000, 13063980000, 13089980000, 13121980000,
+    13127990000, 13179990000, 13183980000, 13191980000, 13191990000) have no estimates and no rows. Tract
+    13053020206 (Fort Benning area, Chattahoochee County) has no all_teeth_lost estimate: a missing estimate
+    (no row), never a zero. No state row: the source publishes none, and modeled shares are never added
+    or averaged into one here; never average tract figures into a county (use the county row) or county
+    figures into Georgia. Measures never add up: each is a different estimate, one adult can count in
+    several, and each covers its own adults (high_cholesterol: adults who have ever had their cholesterol
+    checked; all_teeth_lost: adults 65 and older; every other measure: adults 18 and older), so denominators
+    differ by measure. Estimates and their 95% confidence intervals are CDC''s, rounded to 0.1 percentage
+    point (0.001 here). CDC models counties and tracts separately (counties on Census 2023 county population
+    estimates, tracts on the 2020 Census), so a county''s estimate can fall outside the range of its own
+    tracts'' estimates (117 of 1,908 county figures here): compare a tract with its county only with both
+    intervals in view. CDC publishes no counts of adults: a share times a population is only an approximation
+    (the tracts dimension''s population_2020 counts all ages).'
+tags:
+- health
+- centers for disease control and prevention
+- chronic_conditions
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/chronic_conditions/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/chronic_conditions/**/*.parquet
+  format: parquet
+schema:
+- name: chronic_conditions
+  logicalType: object
+  physicalType: parquet
+  physicalName: chronic_conditions
+  description: chronic_conditions fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, measure (geography columns are
+    NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: cdc_places
+  - property: detail_levels
+    value:
+    - counties
+    - tracts
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - measure
+  - property: key_metric
+    value: pct_adults
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/chronic_conditions/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Every county's estimate for one measure (arthritis), highest first; no year filter
+        (each measure has one BRFSS year, see year_meaning)
+      query: SELECT * FROM chronic_conditions WHERE measure = 'arthritis' AND county_fips IS NOT NULL
+        ORDER BY pct_adults DESC
+    - description: Every measure for one county (Fulton, 13121), no year filter
+      query: SELECT * FROM chronic_conditions WHERE county_fips = '13121' ORDER BY measure
+    - description: 'Tract estimates for one measure (arthritis) in one county (Fulton: tract GEOIDs start
+        with its county FIPS, 13121)'
+      query: SELECT * FROM chronic_conditions WHERE measure = 'arthritis' AND tract_geoid LIKE '13121%'
+        ORDER BY tract_geoid
+  - property: non_additive
+    value:
+    - column: measure
+      reason: 'Each measure is a different estimate, and one adult can count in several (an adult can
+        have two conditions), so shares summed across measures count people more than once and are not
+        the share with any of them; the measures also cover different adults (high_cholesterol: adults
+        who have ever had their cholesterol checked; all_teeth_lost: adults 65 and older; every other
+        measure: adults 18 and older). There is no total: pick one measure.'
+  - property: year_meaning
+    value: 'year is the Behavioral Risk Factor Surveillance System (BRFSS) survey year each estimate is
+      modeled from, as CDC serves it in its 2025 PLACES release (the only release here): 2023 for 11 measures
+      and 2022 for all_teeth_lost (a question BRFSS asks every other year). Every row comes from that
+      one release and each measure has exactly one year, so the years are not a trend. To compare measures,
+      filter by measure, not by year: year=2023 leaves out all_teeth_lost.'
+  - property: search_aliases
+    value:
+      en:
+      - chronic disease
+      - diabetes
+      - hypertension
+      - obesity
+      - asthma
+      - COPD
+      - heart disease
+      - stroke
+      - adults with cancer
+      - CDC PLACES
+      es:
+      - enfermedades crónicas
+      - diabetes
+      - hipertensión
+      - obesidad
+      - asma
+      - EPOC
+      - enfermedad del corazón
+      - derrame cerebral
+      - cáncer en adultos
+      - CDC PLACES
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: BRFSS survey year the estimate is modeled from, as CDC serves it (2022 for all_teeth_lost;
+      2023 for every other measure). Every row is from CDC's 2025 PLACES release and each measure has
+      one year (see year_meaning).
+    examples:
+    - 2023
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit county FIPS code (FK to the counties dimension), set on county rows. NULL on
+      tract rows: the tracts dimension gives each tract''s county.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    - property: null_meaning
+      value: Tract row (the row's geography is tract_geoid).
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 11-digit 2020 census tract GEOID (FK to the tracts dimension), set on tract rows. NULL
+      on county rows. The 12 special-use and water tracts of the dimension have no estimates.
+    examples:
+    - '13121000100'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    - property: null_meaning
+      value: County row (the row's geography is county_fips).
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: measure
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'PLACES measure in CDC''s Health Outcomes category (CDC''s measureid and full measure
+      name, which names the adults the share is of, in parentheses): arthritis (ARTHRITIS: Arthritis among
+      adults; BRFSS 2023); high_blood_pressure (BPHIGH: High blood pressure among adults; BRFSS 2023);
+      cancer_non_skin_or_melanoma (CANCER: Cancer (non-skin) or melanoma among adults; BRFSS 2023); current_asthma
+      (CASTHMA: Current asthma among adults; BRFSS 2023); coronary_heart_disease (CHD: Coronary heart
+      disease among adults; BRFSS 2023); copd (COPD: Chronic obstructive pulmonary disease among adults;
+      BRFSS 2023); depression (DEPRESSION: Depression among adults; BRFSS 2023); diagnosed_diabetes (DIABETES:
+      Diagnosed diabetes among adults; BRFSS 2023); high_cholesterol (HIGHCHOL: High cholesterol among
+      adults who have ever been screened; BRFSS 2023); obesity (OBESITY: Obesity among adults; BRFSS 2023);
+      stroke (STROKE: Stroke among adults; BRFSS 2023); all_teeth_lost (TEETHLOST: All teeth lost among
+      adults aged >=65 years; BRFSS 2022). Every measure rests on BRFSS respondents'' own answers; CDC''s
+      measure definitions: https://www.cdc.gov/places/measure-definitions/index.html. No total value:
+      pick one measure; measures never add (one adult can count in several, and they cover different adults).'
+    examples:
+    - 'arthritis'
+    enum:
+    - value: 'arthritis'
+    - value: 'high_blood_pressure'
+    - value: 'cancer_non_skin_or_melanoma'
+    - value: 'current_asthma'
+    - value: 'coronary_heart_disease'
+    - value: 'copd'
+    - value: 'depression'
+    - value: 'diagnosed_diabetes'
+    - value: 'high_cholesterol'
+    - value: 'obesity'
+    - value: 'stroke'
+    - value: 'all_teeth_lost'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Measure
+    - property: short_description
+      value: CDC PLACES health outcomes measure; pick one (measures never add).
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'arthritis'
+        first_year: 2023
+        last_year: 2023
+        rows: 2943
+      - value: 'high_blood_pressure'
+        first_year: 2023
+        last_year: 2023
+        rows: 2943
+      - value: 'cancer_non_skin_or_melanoma'
+        first_year: 2023
+        last_year: 2023
+        rows: 2943
+      - value: 'current_asthma'
+        first_year: 2023
+        last_year: 2023
+        rows: 2943
+      - value: 'coronary_heart_disease'
+        first_year: 2023
+        last_year: 2023
+        rows: 2943
+      - value: 'copd'
+        first_year: 2023
+        last_year: 2023
+        rows: 2943
+      - value: 'depression'
+        first_year: 2023
+        last_year: 2023
+        rows: 2943
+      - value: 'diagnosed_diabetes'
+        first_year: 2023
+        last_year: 2023
+        rows: 2943
+      - value: 'high_cholesterol'
+        first_year: 2023
+        last_year: 2023
+        rows: 2943
+      - value: 'obesity'
+        first_year: 2023
+        last_year: 2023
+        rows: 2943
+      - value: 'stroke'
+        first_year: 2023
+        last_year: 2023
+        rows: 2943
+      - value: 'all_teeth_lost'
+        first_year: 2022
+        last_year: 2022
+        rows: 2942
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: pct_adults
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Crude prevalence: CDC PLACES'' model-based estimate of the share of adults in the county
+      or tract with the measure, among the adults the measure covers (18 and older unless its name gives
+      a narrower group, such as adults 65 and older), as a proportion (CDC''s percent divided by 100;
+      0.313 = 31.3%). It estimates the actual burden among the area''s adults and is the only statistic
+      CDC publishes for tracts, so it is on every row; tract and county figures come from separate models,
+      so compare a tract with its county only with both intervals in view. An estimate, not a survey count:
+      modeled from BRFSS answers with multilevel regression and post-stratification; read it with its
+      95% confidence interval. Never add across measures or average across places.'
+    examples:
+    - 0.313
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Adults (Crude Prevalence)
+    - property: short_description
+      value: Estimated share of the measure's adults in the county or tract (CDC model-based crude prevalence).
+    - property: unit
+      value: proportion
+    - property: key_metric
+      value: true
+  - name: pct_adults_ci_lower
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Lower bound of the 95% confidence interval of pct_adults, as CDC publishes it (a proportion,
+      rounded to 0.001): the range CDC''s model gives for the estimate. A wide interval is an uncertain
+      estimate; two places whose intervals overlap may not differ.'
+    examples:
+    - 0.278
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Crude Prevalence 95% CI Lower Bound
+    - property: unit
+      value: proportion
+  - name: pct_adults_ci_upper
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Upper bound of the 95% confidence interval of pct_adults, as CDC publishes it (a proportion,
+      rounded to 0.001): the range CDC''s model gives for the estimate. A wide interval is an uncertain
+      estimate; two places whose intervals overlap may not differ.'
+    examples:
+    - 0.348
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Crude Prevalence 95% CI Upper Bound
+    - property: unit
+      value: proportion
+  - name: pct_adults_age_adjusted
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Age-adjusted prevalence, county rows only: CDC''s model-based estimate of the share
+      the county would have with a standard U.S. adult age distribution, as a proportion. Use it to compare
+      counties whose populations differ in age (a county with more older adults shows a higher crude share
+      of age-related conditions); use pct_adults for the actual share. NULL on tract rows: CDC publishes
+      it for counties only.'
+    examples:
+    - 0.265
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Adults (Age-Adjusted Prevalence)
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Tract row: CDC publishes age-adjusted prevalence for counties only (use pct_adults on tract
+        rows).'
+  - name: pct_adults_age_adjusted_ci_lower
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Lower bound of the 95% confidence interval of pct_adults_age_adjusted (county rows only),
+      as CDC publishes it (a proportion, rounded to 0.001): the range CDC''s model gives for the estimate.
+      A wide interval is an uncertain estimate; two places whose intervals overlap may not differ.'
+    examples:
+    - 0.234
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Age-Adjusted Prevalence 95% CI Lower Bound
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Tract row: CDC publishes age-adjusted prevalence for counties only (use pct_adults on tract
+        rows).'
+  - name: pct_adults_age_adjusted_ci_upper
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Upper bound of the 95% confidence interval of pct_adults_age_adjusted (county rows only),
+      as CDC publishes it (a proportion, rounded to 0.001): the range CDC''s model gives for the estimate.
+      A wide interval is an uncertain estimate; two places whose intervals overlap may not differ.'
+    examples:
+    - 0.297
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Age-Adjusted Prevalence 95% CI Upper Bound
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Tract row: CDC publishes age-adjusted prevalence for counties only (use pct_adults on tract
+        rows).'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: measure_in_allowed_values
+    description: measure is one of the 12 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE measure IS NOT NULL AND measure NOT IN ('arthritis', 'high_blood_pressure',
+      'cancer_non_skin_or_melanoma', 'current_asthma', 'coronary_heart_disease', 'copd', 'depression',
+      'diagnosed_diabetes', 'high_cholesterol', 'obesity', 'stroke', 'all_teeth_lost')
+    mustBe: 0
+  - type: sql
+    name: pct_adults_within_unit_interval
+    description: pct_adults is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_adults IS NOT NULL AND (pct_adults < 0 OR pct_adults
+      > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_adults_ci_lower_within_unit_interval
+    description: pct_adults_ci_lower is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_adults_ci_lower IS NOT NULL AND (pct_adults_ci_lower
+      < 0 OR pct_adults_ci_lower > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_adults_ci_upper_within_unit_interval
+    description: pct_adults_ci_upper is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_adults_ci_upper IS NOT NULL AND (pct_adults_ci_upper
+      < 0 OR pct_adults_ci_upper > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_adults_age_adjusted_within_unit_interval
+    description: pct_adults_age_adjusted is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_adults_age_adjusted IS NOT NULL AND (pct_adults_age_adjusted
+      < 0 OR pct_adults_age_adjusted > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_adults_age_adjusted_ci_lower_within_unit_interval
+    description: pct_adults_age_adjusted_ci_lower is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_adults_age_adjusted_ci_lower IS NOT NULL AND (pct_adults_age_adjusted_ci_lower
+      < 0 OR pct_adults_age_adjusted_ci_lower > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_adults_age_adjusted_ci_upper_within_unit_interval
+    description: pct_adults_age_adjusted_ci_upper is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_adults_age_adjusted_ci_upper IS NOT NULL AND (pct_adults_age_adjusted_ci_upper
+      < 0 OR pct_adults_age_adjusted_ci_upper > 1)
+    mustBe: 0
+  - type: sql
+    name: crude_prevalence_inside_its_confidence_interval
+    description: 'pct_adults_ci_lower <= pct_adults <= pct_adults_ci_upper on every row: CDC''s 95% interval
+      brackets its estimate (all rounded to 0.001, so equality is allowed).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_adults IS NOT NULL AND pct_adults_ci_lower IS NOT NULL
+      AND pct_adults_ci_upper IS NOT NULL AND (pct_adults_ci_lower > pct_adults OR pct_adults > pct_adults_ci_upper)
+    mustBe: 0
+  - type: sql
+    name: age_adjusted_prevalence_inside_its_confidence_interval
+    description: pct_adults_age_adjusted_ci_lower <= pct_adults_age_adjusted <= pct_adults_age_adjusted_ci_upper
+      wherever published (county rows).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_adults_age_adjusted IS NOT NULL AND pct_adults_age_adjusted_ci_lower
+      IS NOT NULL AND pct_adults_age_adjusted_ci_upper IS NOT NULL AND (pct_adults_age_adjusted_ci_lower
+      > pct_adults_age_adjusted OR pct_adults_age_adjusted > pct_adults_age_adjusted_ci_upper)
+    mustBe: 0
+  - type: sql
+    name: age_adjusted_on_county_rows_only
+    description: The age-adjusted estimate and both bounds are NULL on every tract row (CDC publishes
+      them for counties only) and present on every county row.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (tract_geoid IS NOT NULL AND (pct_adults_age_adjusted IS
+      NOT NULL OR pct_adults_age_adjusted_ci_lower IS NOT NULL OR pct_adults_age_adjusted_ci_upper IS
+      NOT NULL)) OR (county_fips IS NOT NULL AND (pct_adults_age_adjusted IS NULL OR pct_adults_age_adjusted_ci_lower
+      IS NULL OR pct_adults_age_adjusted_ci_upper IS NULL))
+    mustBe: 0
+  - type: sql
+    name: crude_prevalence_and_interval_on_every_row
+    description: 'pct_adults and both bounds are published on every row: CDC suppresses no Georgia estimate
+      in the 2025 release (a footnoted or blank estimate stops the transform).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE pct_adults IS NULL OR pct_adults_ci_lower IS NULL OR pct_adults_ci_upper
+      IS NULL
+    mustBe: 0
+  - type: sql
+    name: one_geography_key_per_row_no_state_row
+    description: Each row is a county (county_fips set, tract_geoid NULL) or a tract (the reverse); PLACES
+      publishes no state row.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (county_fips IS NULL) = (tract_geoid IS NULL)
+    mustBe: 0
+  - type: sql
+    name: expected_brfss_year_per_measure
+    description: 'Each measure carries its BRFSS year in the 2025 release (2023: arthritis, high_blood_pressure,
+      cancer_non_skin_or_melanoma, current_asthma, coronary_heart_disease, copd, depression, diagnosed_diabetes,
+      high_cholesterol, obesity and stroke; 2022: all_teeth_lost).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE NOT ((measure IN ('arthritis', 'high_blood_pressure', 'cancer_non_skin_or_melanoma',
+      'current_asthma', 'coronary_heart_disease', 'copd', 'depression', 'diagnosed_diabetes', 'high_cholesterol',
+      'obesity', 'stroke') AND year = 2023) OR (measure IN ('all_teeth_lost') AND year = 2022))
+    mustBe: 0
+  - type: sql
+    name: every_county_has_every_measure
+    description: All 159 counties, each with one row per measure (12).
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM (SELECT county_fips, COUNT(*) AS n FROM {object} WHERE county_fips
+      IS NOT NULL GROUP BY county_fips) WHERE n <> 12) + (SELECT ABS(COUNT(DISTINCT county_fips) - 159)
+      FROM {object})
+    mustBe: 0
+  - type: sql
+    name: every_tract_has_every_measure_but_documented_gaps
+    description: '2,784 tracts, none of them the 12 special-use and water tracts CDC does not estimate,
+      each with one row per measure (12); documented gaps: tract 13053020206 has no all_teeth_lost.'
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM (SELECT tract_geoid, COUNT(*) AS n FROM {object} WHERE tract_geoid
+      IS NOT NULL GROUP BY tract_geoid) WHERE n <> CASE WHEN tract_geoid = '13053020206' THEN 11 ELSE
+      12 END) + (SELECT ABS(COUNT(DISTINCT tract_geoid) - 2784) FROM {object}) + (SELECT COUNT(*) FROM
+      {object} WHERE tract_geoid IN ('13029980000', '13039990000', '13051980000', '13051990000', '13063980000',
+      '13089980000', '13121980000', '13127990000', '13179990000', '13183980000', '13191980000', '13191990000')
+      OR (tract_geoid = '13053020206' AND measure IN ('all_teeth_lost')))
+    mustBe: 0
+  - type: sql
+    name: year_not_before_2000
+    description: Health topics start in calendar year 2000 (the domain floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+customProperties:
+- property: title
+  value: Chronic Conditions Among Adults
+- property: summary
+  value: CDC PLACES estimates of the share of adults with diabetes, obesity, high blood pressure and 9
+    other chronic conditions, by Georgia county and census tract.
+- property: source
+  value: 'Centers for Disease Control and Prevention (CDC), National Center for Chronic Disease Prevention
+    and Health Promotion, Division of Population Health, in partnership with the Robert Wood Johnson Foundation
+    (PLACES'' funder) and the CDC Foundation: PLACES: Local Data for Better Health, 2025 release, census
+    tract (cwsq-ngmh) and county (swc5-untb) data on data.cdc.gov; model-based estimates from the Behavioral
+    Risk Factor Surveillance System (BRFSS 2023 and 2022), Census Bureau population data and American
+    Community Survey estimates; Georgia rows as retrieved 2026-10-24'
+- property: source_url
+  value: https://www.cdc.gov/places/
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2022-2023
+- property: schema_hash
+  value: 0ca1c7a7f7c03917998c40e24bb54474ddec90d8e2ee2aa5c00c3e1dbb6d9b14
+- property: available_years
+  value:
+  - 2022
+  - 2023
+- property: year_gaps
+  value: []

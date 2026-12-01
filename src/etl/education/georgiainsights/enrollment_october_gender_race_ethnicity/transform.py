@@ -4,28 +4,29 @@ Source: Georgia Insights (GaDOE) "FTE Enrollment by Race/Ethnicity and
 Gender" — the October Cycle 1 (``-1``) FTE headcount of Georgia public school
 students, cross-classified by gender (Female / Male) and by seven mutually
 exclusive race/ethnicity buckets, for every school, district, and the state,
-fiscal years 2010-2026. The companion topic
+fiscal years 2010-2027. The companion topic
 ``enrollment_march_gender_race_ethnicity`` reports the same breakdown from
 the March Cycle 3 count; the race/gender vocabulary both topics share lives
 in ``src/etl/education/georgiainsights/_enrollment_race_lookups.py``.
 
-Design decisions (every invariant re-verified against THIS topic's 34 bronze
-CSVs during authoring — see bronze-data-structure.md):
+Design decisions (every invariant verified against THIS topic's 36 bronze
+CSVs: the 34 files of 2010-2026 during authoring, the FY2027-1 pair at the
+November 2026 refresh — see bronze-data-structure.md):
 
 - **Single era, two files per year.** District and School counts live in
-  separate CSVs per year; all 34 files share one post-strip column set
+  separate CSVs per year; all 36 files share one post-strip column set
   (School files add only ``School ID``). Bronze headers carry inconsistent
   leading/trailing whitespace — every header is ``.strip()``-ed at read
   (notably ``Gender`` has 1 leading space in District files but 2 in School
   files). Each CSV opens with a 4-line preamble; the reader skips it,
   verifies the line-2 title, and cross-checks the preamble's
-  ``Fiscal Year YYYY-1`` against the filename year (all 34 agree). Year
+  ``Fiscal Year YYYY-1`` against the filename year (all 36 agree). Year
   exists ONLY there — there is no year column in the data.
 
 - **Read loss is measured, not assumed.** The local CSV reader counts the
   raw data lines (total lines minus 4 preamble minus 1 header — no quoted
   multi-line fields exist in this source) and records raw vs parsed per
-  file. Verified raw == parsed for all 34 files.
+  file. Verified raw == parsed for all 36 files.
 
 - **Race x gender two-column convention** (education CLAUDE.md): bronze
   publishes a true cross-classification, so each axis is its own fact
@@ -38,27 +39,30 @@ CSVs during authoring — see bronze-data-structure.md):
   file, so gold publishes the split ``asian`` / ``pacific_islander`` keys
   and never a combined rollup. ``Ethnic Hispanic`` is a non-overlapping
   ethnicity bucket (GaDOE FTE coding gives Hispanic ethnicity precedence
-  over race) — the seven buckets partition total enrollment (October 2026
-  state Total: 1,379,097 across the six race buckets + 335,934 Hispanic =
-  1,715,031, matching Georgia's published FTE October 2025 enrollment).
+  over race) — the seven buckets partition total enrollment (fiscal 2026,
+  the October 2025 count, state Total: 1,379,097 across the six race
+  buckets + 335,934 Hispanic = 1,715,031, matching Georgia's published FTE
+  October 2025 enrollment; fiscal 2027, October 2026: 1,345,462 + 327,189
+  = 1,672,651, equal to the state total of GaDOE's FY2027-1 FTE
+  enrollment-by-grade file).
   Decision encoded once for both sibling topics in the shared lookups
   module.
 
 - **Gender ``Total`` rows are dropped** before unpivot: ``Total`` equals
-  ``Female + Male`` on every fully published cell (verified on all 123,666
-  complete (geography, race) triples across 34 files — 0 violations), so
+  ``Female + Male`` on every fully published cell (verified on all 131,646
+  complete (geography, race) triples across 36 files — 0 violations), so
   keeping it would force every consumer to filter it out to avoid
   double-counting. Recorded per file via ``manifest.record_filtered``.
 
 - **State rows are published twice per year** — both the District and the
   School file carry the same 3 state-aggregate rows (verified identical for
-  all 17 years). The natural-key collision guard proves the twins agree,
+  all 18 years). The natural-key collision guard proves the twins agree,
   then ``deduplicate_by_detail_level`` keeps one copy (tie-break
   ``sort_col="num_students"`` is irrelevant for identical twins but stated
   explicitly). The drop is recorded per year via ``record_filtered``.
 
 - **Suppression**: ``*`` is the only marker in any of the seven count
-  columns across all 34 files (verified); it becomes NULL via the reader's
+  columns across all 36 files (verified); it becomes NULL via the reader's
   ``null_values`` list. Suppression is column-by-column, not row-by-row.
   The observed floor is exactly 15 — no non-null count below 15 exists
   anywhere in bronze — and state-level cells are never suppressed; both
@@ -197,14 +201,14 @@ def _read_bronze_csv(path: Path, year: int) -> tuple[pl.DataFrame, dict]:
     means a misnamed or mis-filled file — fail loudly), reads everything as
     Utf8 (``infer_schema_length=0`` — preserves the empty-string state
     sentinel and zero-padded codes), and registers ``*`` (the source's only
-    suppression marker, verified across all 34 files) as a null value.
+    suppression marker, verified across all 36 files) as a null value.
 
     Returns:
         ``(df, loss)`` — the all-Utf8 frame with stripped headers and a
         read-loss dict. Raw rows are counted from the file's data lines
         (total lines minus preamble minus header); this source has no
         quoted multi-line fields, so raw == parsed is expected (verified
-        for all 34 files).
+        for all 36 files).
     """
     raw_bytes = path.read_bytes()
     lines = raw_bytes.decode("utf-8").splitlines()
@@ -250,7 +254,7 @@ def _transform_file_frame(
 ) -> pl.DataFrame:
     """Transform one bronze file (District or School) for one year.
 
-    Single-era topic: all 34 files share one post-strip column set; the only
+    Single-era topic: all 36 files share one post-strip column set; the only
     structural difference is the School files' extra ``School ID`` column,
     which maps 1:1 to the caller's ``detail_level_source``.
     """
@@ -272,7 +276,7 @@ def _transform_file_frame(
     # raw CSV; null-or-empty handled defensively). Everything else in a
     # District file is a district row; everything else in a School file is a
     # school row — School files carry no district-aggregate rows (verified 0
-    # across all 17 years; guarded below).
+    # across all 18 years; guarded below).
     is_state = pl.col("System ID").is_null() | (pl.col("System ID") == "")
     if detail_level_source == "school":
         district_aggregates = df.filter(
@@ -345,7 +349,7 @@ def _transform_file_frame(
         district_code.alias("district_code"),
         school_code.alias("school_code"),
         # The reader already nulled `*`; strict=False is belt-and-braces for
-        # any stray non-numeric value (none observed across 34 files).
+        # any stray non-numeric value (none observed across 36 files).
         *[
             pl.col(c).cast(pl.Int64, strict=False).alias(c)
             for c in RACE_ETHNICITY_COLUMNS
@@ -400,7 +404,7 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame | No
     manifest.record_read_loss(year, path.name, loss["raw_rows"], loss["parsed_rows"])
     # Single-era topic; the era name documents why there is no dispatch.
     manifest.record_file(
-        path, year, "era_1_2010_2026_fte_cycle1", df.height, df.columns
+        path, year, "era_1_2010_2027_fte_cycle1", df.height, df.columns
     )
     manifest.record_bronze(year, df.height)
 
@@ -442,7 +446,7 @@ def main() -> None:
 
     # 3. Collision guard BEFORE dedup: the only expected duplicate keys are
     # the state-row twins (each year's District and School file both carry
-    # the 3 state rows — verified identical for all 17 years). The guard
+    # the 3 state rows — verified identical for all 18 years). The guard
     # tolerates identical twins and raises on divergent values, so a future
     # mismatch between the two files surfaces instead of being deduped away.
     assert_no_natural_key_collisions(
@@ -527,6 +531,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     check) follow it.
     """
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -536,7 +541,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "mutually exclusive race/ethnicity buckets (Hispanic, American "
             "Indian, Asian, Black, Pacific Islander, White, Two or more "
             "Races), for every school, district, and the state, fiscal "
-            "years 2010-2026. This is the fall snapshot; the companion "
+            "years 2010-2027. This is the fall snapshot; the companion "
             "topic enrollment_march_gender_race_ethnicity reports the "
             "March Cycle 3 count. Source gender `Total` rows are dropped "
             "(redundant with Female + Male)."
@@ -545,7 +550,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         summary=(
             "Public school student headcounts by race/ethnicity and gender "
             "from the October FTE count, per school, district, and state, "
-            "2010-2026."
+            "2010-2027."
         ),
         columns=[
             {
@@ -566,8 +571,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": "601",
                 "description": (
                     "3-digit GOSA district code (zero-padded) for standard "
-                    "districts; 7-digit code for state charters. NULL for "
-                    "state-level rows. FK to districts dimension."
+                    "districts; 7-digit code for single-school charters (782xxxx state "
+                    "charters, 783xxxx State Charter Schools Commission "
+                    "charters) and the 799xxxx state schools. NULL "
+                    "for state-level rows. FK to districts dimension."
                 ),
             },
             {
@@ -618,7 +625,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Student gender (`female` / `male`). The source's "
                     "third value, `Total`, equals Female + Male on every "
-                    "fully published cell and is dropped during transform."
+                    "fully published cell and is dropped during transform: "
+                    "add the two gender rows for a total, which falls short "
+                    "of the true total when either cell is suppressed."
                 ),
             },
             {
@@ -630,7 +639,11 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "null_meaning": (
                     "Suppressed by GaDOE (bronze `*` marker) — small cells "
                     "below the 15-student floor. Suppression is per "
-                    "race/ethnicity cell, not per row."
+                    "race/ethnicity cell, not per row. American Indian and "
+                    "Pacific Islander cells are almost all suppressed at "
+                    "the school level (over 99.8% of school cells in every "
+                    "year; no school-level Pacific Islander cell is "
+                    "published in 2010, 2011, 2017-2021 or 2023)."
                 ),
                 "short_description": (
                     "FTE student headcount for the race x gender cell; NULL "
@@ -640,7 +653,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "FTE student headcount for the (year, geography, race, "
                     "gender) cell. Raw count, not scaled. NULL when "
                     "suppressed in source; every non-null value is >= 15 "
-                    "(the observed suppression floor across all 34 bronze "
+                    "(the observed suppression floor across all 36 bronze "
                     "files). State-level cells are never suppressed."
                 ),
             },
@@ -650,45 +663,64 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Hispanic is a separate, non-overlapping ethnicity bucket "
-                "— not a Hispanic-of-any-race overlay. The six race buckets "
-                "are non-Hispanic. Verified for October 2026 state totals: "
-                "1,379,097 (six race buckets) + 335,934 (Hispanic) = "
-                "1,715,031 = published statewide FTE enrollment."
-            ),
-            (
-                "Source `Total` gender rows are dropped (Total = Female + "
-                "Male on all 123,666 fully published cells across 34 bronze "
-                "files — 0 violations). Sum the two gold gender rows to "
-                "reconstruct totals, modulo NULL suppression."
-            ),
-            (
-                "Suppression marker `*` becomes NULL. Suppression is "
-                "column-by-column per race/ethnicity bucket — a geography "
-                "can have some buckets suppressed and others published. "
-                "American Indian and Pacific Islander are heavily "
-                "suppressed at the school level (~99.9%% in 2026); the "
-                "observed floor is 15 (no non-null count below 15 exists "
-                "anywhere in bronze)."
-            ),
-            (
-                "Both the District and the School bronze CSV for each year "
-                "publish identical copies of the 3 state-aggregate rows "
-                "(verified equal for all 17 years); the transform keeps "
-                "one copy, so gold state rows are unique per (year, race, "
-                "gender)."
-            ),
-        ],
         quality_checks=[
+            {
+                "name": "state_cell_not_below_district_sum",
+                "description": (
+                    "Cross-level feasibility: per (year, race, gender) the state cell "
+                    "is at least the sum of the published district cells (suppressed "
+                    "children only lower the sum, so the check is one-sided)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, race, gender, MAX(CASE WHEN "
+                    "district_code IS NULL THEN num_students END) AS s, SUM(CASE WHEN "
+                    "district_code IS NOT NULL AND school_code IS NULL THEN "
+                    "num_students END) AS d FROM {object} GROUP BY year, race, gender "
+                    "HAVING s < d) t"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "district_cell_not_below_school_sum",
+                "description": (
+                    "Cross-level feasibility: per (year, district_code, race, gender) "
+                    "the district cell is at least the sum of the published school "
+                    "cells (one-sided; suppression-robust)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, district_code, race, gender, "
+                    "MAX(CASE WHEN school_code IS NULL THEN num_students END) AS d, "
+                    "SUM(CASE WHEN school_code IS NOT NULL THEN num_students END) AS s "
+                    "FROM {object} WHERE district_code IS NOT NULL GROUP BY year, "
+                    "district_code, race, gender HAVING d < s) t"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "race_gender_partition_complete_every_geography",
+                "description": (
+                    "Every (year, district_code, school_code) group carries the full "
+                    "race x gender partition: exactly 14 rows (2 genders x 7 races) - "
+                    "the district/school generalization of the state-level check."
+                ),
+                "dimension": "completeness",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, district_code, school_code "
+                    "FROM {object} GROUP BY year, district_code, school_code HAVING "
+                    "COUNT(*) <> 14 OR COUNT(DISTINCT race) <> 7 OR COUNT(DISTINCT "
+                    "gender) <> 2) t"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "num_students_above_suppression_floor",
                 "description": (
                     "Every non-null num_students is at or above 15 — the "
                     "observed GaDOE small-cell suppression floor (verified: "
-                    "the minimum non-null value across all 34 bronze files "
-                    "2010-2026 is exactly 15; smaller cells are suppressed "
+                    "the minimum non-null value across all 36 bronze files "
+                    "2010-2027 is exactly 15; smaller cells are suppressed "
                     "to `*`)."
                 ),
                 "dimension": "accuracy",
@@ -704,7 +736,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "State-level cells are never suppressed: every "
                     "(year, race, gender) state row carries a non-null "
                     "num_students (verified: 0 suppressed state cells "
-                    "across all 34 bronze files)."
+                    "across all 36 bronze files)."
                 ),
                 "dimension": "completeness",
                 "query": (
@@ -732,6 +764,29 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "fall headcount",
+                "october count",
+                "students by race",
+                "boys and girls",
+                "hispanic students",
+                "black students",
+                "latino students",
+                "asian students",
+                "student demographics",
+            ],
+            "es": [
+                "conteo de octubre",
+                "conteo de otoño",
+                "estudiantes por raza",
+                "niños y niñas",
+                "estudiantes hispanos",
+                "estudiantes afroamericanos",
+                "estudiantes asiáticos",
+                "matrícula por raza",
+            ],
+        },
     )
 
 

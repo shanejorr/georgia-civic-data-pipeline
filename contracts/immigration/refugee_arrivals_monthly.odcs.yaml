@@ -1,0 +1,747 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.refugee_arrivals_monthly
+name: refugee_arrivals_monthly
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: Refugees resettled in Georgia by calendar month of admission and nationality, October 2020
+    through August 2026, from the U.S. Department of State Refugee Processing Center's 'Refugee Arrivals
+    by State and Nationality' reports (FY2021-FY2025 year-end and FY2026 year to date). One row per calendar
+    month and nationality, plus Georgia's total (nationality = 'all') and calendar-year totals (month
+    = 'all').
+  usage: Star-schema fact table of Georgia statewide rows (county_fips always NULL). Filter nationality
+    = 'all' for Georgia's total; month = 'all' gives calendar-year totals (partial in the first and last
+    years), '01'-'12' the months - never sum 'all' with the parts. For RPC's fiscal-year figures use refugee_arrivals.
+    Read directly with DuckDB over Parquet.
+  limitations: 'year is the CALENDAR year and month the calendar month of admission - the reverse of the
+    sibling refugee_arrivals topic, whose year is the federal fiscal year (October-September) that RPC
+    publishes. A calendar year here spans two fiscal-year reports, so its total will not match RPC''s
+    or refugee_arrivals''s figure for the same-numbered year; summed from October to September, the months
+    do reproduce RPC''s fiscal-year totals exactly. Coverage: 2020-10 through 2026-08 - the months of
+    RPC''s FY2021+ reports, the first to print months. PARTIAL YEARS: 2020 holds October-December only
+    and 2026 January-August only (FY2026 is year to date, 2025-10-01 through 2026-08-31), so their month
+    = ''all'' rows are partial sums; never compare them with a full year. month = ''all'' is this platform''s
+    sum of the months (RPC publishes no calendar-year totals). The FY2012-FY2020 reports give fiscal-year
+    totals only; they are in refugee_arrivals. Each month comes from the report of its fiscal year as
+    archived: the FY2021-FY2025 year-end reports (FY2024 is RPC''s `_updated` re-issue) and the FY2026
+    year-to-date report. RPC notes that historical monthly arrivals are subject to change due to reconciliation,
+    so a later report can move an arrival between months; the FY2026 months will be replaced by the year-end
+    report. Data-pull timestamps printed on the reports: FY2021 10/5/2021 12:47:17 PM; FY2022 10/4/2022
+    4:49:48 PM; FY2023 10/7/2023 2:05:00 AM; FY2024 11/13/2024 3:38:18 PM; FY2025 11/18/2025 7:38:09 PM;
+    FY2026 9/3/2026 10:56:36 AM. The state concept changes: FY2021-FY2023 reports (through September 2023)
+    count arrivals by affiliate state (the resettlement agency affiliate''s state), FY2024 onward (from
+    October 2023) by actual destination state, which RPC defines as the placement state for Virtual R&P
+    cases and the affiliate state otherwise; for conventionally placed refugees they coincide. Refugees
+    only: Special Immigrant Visa (SIV) recipients who receive resettlement benefits are excluded, so Afghans
+    counted here are refugees, not SIV holders. nationality holds 50 nationalities (every one with a Georgia
+    arrival in these reports) plus ''all'' = Georgia''s total, in refugee_arrivals''s vocabulary. The
+    nationality is the principal (primary) applicant''s nationality: RPC counts every arriving refugee,
+    family members included, under the nationality of the principal applicant on the case, so a family
+    member of another nationality is counted under the principal''s. The FY2021+ reports head the column
+    ''PA Nationality'' and the FY2012-FY2020 spreadsheets ''Nationality'', but RPC describes the whole
+    series (FY2012 onward) as broken down by primary applicant nationality, and the reports show no change
+    of basis at FY2021: both eras count every individual (the national totals are RPC''s admissions totals),
+    and the national spread of nationalities tracks arrival volume across the change (55 nationalities
+    in FY2020 and 50 in FY2021; 77 in FY2017 and 75 in FY2023). RPC does not state the basis inside the
+    FY2012-FY2020 files themselves. Every month here is from the ''PA Nationality'' reports. A 0 is a
+    real zero: RPC prints blank cells and omits nationalities and months with no arrivals, and every row
+    reconciles, so a zero month had no Georgia arrivals. RPC publishes exact counts down to 1 with no
+    suppression. Statewide only: county_fips is always NULL. The FY2022 (page images) and FY2024 (fonts
+    with no text mapping) reports were read by OCR. Every Georgia row''s months sum to its total, and
+    Georgia''s rows sum month by month to Georgia''s Total row in every report that prints one (all but
+    FY2025). In the text-layer reports (FY2021, FY2023, FY2025, FY2026) every state''s rows also sum month
+    by month to the national total, which confirms each count sits under its own month.'
+tags:
+- immigration
+- u.s. department of state, bureau of population, refugees, and migration, refugee processing center -
+  refugee arrivals by state and nationality
+- refugee_arrivals_monthly
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/refugee_arrivals_monthly/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/refugee_arrivals_monthly/**/*.parquet
+  format: parquet
+schema:
+- name: refugee_arrivals_monthly
+  logicalType: object
+  physicalType: parquet
+  physicalName: refugee_arrivals_monthly
+  description: refugee_arrivals_monthly fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, month, county_fips, nationality.
+  customProperties:
+  - property: sub_topic
+    value: state_rpc
+  - property: detail_levels
+    value:
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - month
+    - county_fips
+    - nationality
+  - property: key_metric
+    value: num_arrivals
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/refugee_arrivals_monthly/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM refugee_arrivals_monthly WHERE year = 2026 LIMIT 100
+    - description: Filter by month = 03
+      query: SELECT * FROM refugee_arrivals_monthly WHERE month = '03' AND year = 2026 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - refugee resettlement
+      - resettled refugees
+      - refugee admissions
+      - newly arrived refugees
+      - humanitarian arrivals
+      - refugees by month
+      - monthly resettlement
+      - refugees and migrants
+      - immigrants and refugees
+      - refugee immigration
+      es:
+      - reasentamiento de refugiados
+      - refugiados reasentados
+      - admisión de refugiados
+      - refugiados recién llegados
+      - llegadas humanitarias
+      - refugiados por mes
+      - reasentamiento mensual
+      - refugiados y migrantes
+      - inmigrantes y refugiados
+      - inmigración de refugiados
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Calendar year of the refugee''s admission (January-December) - NOT the federal fiscal
+      year refugee_arrivals uses. Coverage 2020-10 through 2026-08: the first and last years are partial.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    - property: short_description
+      value: Calendar year of admission (not the fiscal year).
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: month
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Calendar month of admission, '01'-'12'; 'all' = the calendar-year total, the sum of the
+      year's months inside the coverage window (partial for the first and last years).
+    examples:
+    - '03'
+    enum:
+    - value: 'all'
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Month
+    - property: short_description
+      value: Month of admission (01-12); 'all' = the year.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2026
+        rows: 357
+      - value: '01'
+        first_year: 2021
+        last_year: 2026
+        rows: 306
+      - value: '02'
+        first_year: 2021
+        last_year: 2026
+        rows: 306
+      - value: '03'
+        first_year: 2021
+        last_year: 2026
+        rows: 306
+      - value: '04'
+        first_year: 2021
+        last_year: 2026
+        rows: 306
+      - value: '05'
+        first_year: 2021
+        last_year: 2026
+        rows: 306
+      - value: '06'
+        first_year: 2021
+        last_year: 2026
+        rows: 306
+      - value: '07'
+        first_year: 2021
+        last_year: 2026
+        rows: 306
+      - value: '08'
+        first_year: 2021
+        last_year: 2026
+        rows: 306
+      - value: '09'
+        first_year: 2021
+        last_year: 2025
+        rows: 255
+      - value: '10'
+        first_year: 2020
+        last_year: 2025
+        rows: 306
+      - value: '11'
+        first_year: 2020
+        last_year: 2025
+        rows: 306
+      - value: '12'
+        first_year: 2020
+        last_year: 2025
+        rows: 306
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: RPC reports arrivals by state only. Kept for the immigration domain''s
+      shared key shape.'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: nationality
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The principal (primary) applicant''s nationality, which RPC applies to every family
+      member on the case, in refugee_arrivals''s vocabulary: every nationality with a Georgia arrival
+      in these reports; ''all'' = every arrival in Georgia. congo is the Republic of the Congo and dem_rep_congo
+      the Democratic Republic of the Congo; burma is Myanmar. The nationality rows partition the ''all''
+      row.'
+    examples:
+    - 'afghanistan'
+    enum:
+    - value: 'all'
+    - value: 'afghanistan'
+    - value: 'belarus'
+    - value: 'bhutan'
+    - value: 'burma'
+    - value: 'burundi'
+    - value: 'cambodia'
+    - value: 'cameroon'
+    - value: 'central_african_republic'
+    - value: 'chad'
+    - value: 'china'
+    - value: 'colombia'
+    - value: 'congo'
+    - value: 'cuba'
+    - value: 'dem_rep_congo'
+    - value: 'egypt'
+    - value: 'el_salvador'
+    - value: 'eritrea'
+    - value: 'ethiopia'
+    - value: 'gambia'
+    - value: 'guatemala'
+    - value: 'guinea'
+    - value: 'haiti'
+    - value: 'honduras'
+    - value: 'iran'
+    - value: 'iraq'
+    - value: 'ivory_coast'
+    - value: 'jamaica'
+    - value: 'kazakhstan'
+    - value: 'kyrgyzstan'
+    - value: 'liberia'
+    - value: 'mali'
+    - value: 'moldova'
+    - value: 'nepal'
+    - value: 'nicaragua'
+    - value: 'niger'
+    - value: 'pakistan'
+    - value: 'palestine'
+    - value: 'republic_of_south_sudan'
+    - value: 'rwanda'
+    - value: 'senegal'
+    - value: 'somalia'
+    - value: 'south_africa'
+    - value: 'sri_lanka'
+    - value: 'sudan'
+    - value: 'syria'
+    - value: 'uganda'
+    - value: 'ukraine'
+    - value: 'venezuela'
+    - value: 'vietnam'
+    - value: 'yemen'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Nationality
+    - property: short_description
+      value: Principal applicant's nationality; 'all' = total.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'afghanistan'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'belarus'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'bhutan'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'burma'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'burundi'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'cambodia'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'cameroon'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'central_african_republic'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'chad'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'china'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'colombia'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'congo'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'cuba'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'dem_rep_congo'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'egypt'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'el_salvador'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'eritrea'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'ethiopia'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'gambia'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'guatemala'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'guinea'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'haiti'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'honduras'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'iran'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'iraq'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'ivory_coast'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'jamaica'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'kazakhstan'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'kyrgyzstan'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'liberia'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'mali'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'moldova'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'nepal'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'nicaragua'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'niger'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'pakistan'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'palestine'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'republic_of_south_sudan'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'rwanda'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'senegal'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'somalia'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'south_africa'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'sri_lanka'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'sudan'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'syria'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'uganda'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'ukraine'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'venezuela'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'vietnam'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+      - value: 'yemen'
+        first_year: 2020
+        last_year: 2026
+        rows: 78
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: num_arrivals
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Refugees admitted to the United States in the month (or calendar year, month = 'all')
+      and resettled in Georgia (affiliate state through September 2023, actual destination state from
+      October 2023), from RPC's Refugee Arrivals by State and Nationality reports. Excludes Special Immigrant
+      Visa recipients. A 0 is a real zero.
+    examples:
+    - 247
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Refugee Arrivals
+    - property: short_description
+      value: Refugees resettled in Georgia in the month.
+    - property: unit
+      value: count
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: month_in_allowed_values
+    description: month is one of the 13 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NOT NULL AND month NOT IN ('all', '01', '02',
+      '03', '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: nationality_in_allowed_values
+    description: nationality is one of the 51 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE nationality IS NOT NULL AND nationality NOT IN ('all',
+      'afghanistan', 'belarus', 'bhutan', 'burma', 'burundi', 'cambodia', 'cameroon', 'central_african_republic',
+      'chad', 'china', 'colombia', 'congo', 'cuba', 'dem_rep_congo', 'egypt', 'el_salvador', 'eritrea',
+      'ethiopia', 'gambia', 'guatemala', 'guinea', 'haiti', 'honduras', 'iran', 'iraq', 'ivory_coast',
+      'jamaica', 'kazakhstan', 'kyrgyzstan', 'liberia', 'mali', 'moldova', 'nepal', 'nicaragua', 'niger',
+      'pakistan', 'palestine', 'republic_of_south_sudan', 'rwanda', 'senegal', 'somalia', 'south_africa',
+      'sri_lanka', 'sudan', 'syria', 'uganda', 'ukraine', 'venezuela', 'vietnam', 'yemen')
+    mustBe: 0
+  - type: sql
+    name: num_arrivals_non_negative
+    description: num_arrivals is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_arrivals IS NOT NULL AND num_arrivals < 0
+    mustBe: 0
+  - type: sql
+    name: state_rows_only
+    description: 'Structural: county_fips is NULL on every row - RPC reports arrivals by state, with no
+      county or city.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: months_inside_coverage_window
+    description: 'Every month row lies inside the reports'' coverage (2020-10 through 2026-08), and every
+      month in that window is present: no month is invented outside it or dropped inside it.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT e.y AS ey, g.y AS gy FROM (VALUES (2020, '10'), (2020, '11'),
+      (2020, '12'), (2021, '01'), (2021, '02'), (2021, '03'), (2021, '04'), (2021, '05'), (2021, '06'),
+      (2021, '07'), (2021, '08'), (2021, '09'), (2021, '10'), (2021, '11'), (2021, '12'), (2022, '01'),
+      (2022, '02'), (2022, '03'), (2022, '04'), (2022, '05'), (2022, '06'), (2022, '07'), (2022, '08'),
+      (2022, '09'), (2022, '10'), (2022, '11'), (2022, '12'), (2023, '01'), (2023, '02'), (2023, '03'),
+      (2023, '04'), (2023, '05'), (2023, '06'), (2023, '07'), (2023, '08'), (2023, '09'), (2023, '10'),
+      (2023, '11'), (2023, '12'), (2024, '01'), (2024, '02'), (2024, '03'), (2024, '04'), (2024, '05'),
+      (2024, '06'), (2024, '07'), (2024, '08'), (2024, '09'), (2024, '10'), (2024, '11'), (2024, '12'),
+      (2025, '01'), (2025, '02'), (2025, '03'), (2025, '04'), (2025, '05'), (2025, '06'), (2025, '07'),
+      (2025, '08'), (2025, '09'), (2025, '10'), (2025, '11'), (2025, '12'), (2026, '01'), (2026, '02'),
+      (2026, '03'), (2026, '04'), (2026, '05'), (2026, '06'), (2026, '07'), (2026, '08')) AS e(y, m) FULL
+      OUTER JOIN (SELECT DISTINCT year AS y, month AS m FROM {object} WHERE month <> 'all') AS g ON e.y
+      = g.y AND e.m = g.m) WHERE ey IS NULL OR gy IS NULL
+    mustBe: 0
+  - type: sql
+    name: complete_grid
+    description: 'Structural: every (year, month) present - the months and each year''s ''all'' - carries
+      one row per nationality value (zero-filled).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, month, COUNT(*) AS n FROM {object} GROUP BY year, month)
+      WHERE n <> (SELECT COUNT(DISTINCT nationality) FROM {object})
+    mustBe: 0
+  - type: sql
+    name: month_all_equals_sum_of_months
+    description: Per calendar year and nationality, the month = 'all' row equals the sum of that year's
+      month rows (RPC publishes no calendar totals; the partial first and last years sum only the months
+      covered).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, nationality, MAX(CASE WHEN month = 'all' THEN num_arrivals
+      END) AS t, SUM(CASE WHEN month <> 'all' THEN num_arrivals END) AS p FROM {object} GROUP BY year,
+      nationality) WHERE t IS NULL OR p IS NULL OR t <> p
+    mustBe: 0
+  - type: sql
+    name: nationality_all_equals_sum_of_nationalities
+    description: 'Per year and month, the nationality = ''all'' row equals the sum of the nationality
+      rows: nationalities partition Georgia''s arrivals.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, month, MAX(CASE WHEN nationality = 'all' THEN num_arrivals
+      END) AS t, SUM(CASE WHEN nationality <> 'all' THEN num_arrivals END) AS p FROM {object} GROUP BY
+      year, month) WHERE t IS NULL OR p IS NULL OR t <> p
+    mustBe: 0
+  - type: sql
+    name: num_arrivals_never_null
+    description: RPC publishes every count and no Georgia row is a doubtful OCR read (the transform stops
+      on one), so no value is NULL.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_arrivals IS NULL
+    mustBe: 0
+  - type: sql
+    name: georgia_monthly_totals_match_rpc
+    description: Georgia's nationality = 'all' row for each of the 71 months equals the monthly total
+      RPC printed (Georgia's Total row; FY2025, which prints none, the sum of Georgia's rows), and no
+      other month is present. Catches a count placed under the wrong month, which the fiscal-year sums
+      cannot.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT e.y AS ey, g.year AS gy, e.n AS en, g.num_arrivals AS gn FROM
+      (VALUES (2020, '10', 0), (2020, '11', 16), (2020, '12', 11), (2021, '01', 5), (2021, '02', 13),
+      (2021, '03', 6), (2021, '04', 7), (2021, '05', 46), (2021, '06', 65), (2021, '07', 44), (2021, '08',
+      34), (2021, '09', 138), (2021, '10', 5), (2021, '11', 73), (2021, '12', 59), (2022, '01', 38), (2022,
+      '02', 36), (2022, '03', 87), (2022, '04', 71), (2022, '05', 71), (2022, '06', 65), (2022, '07',
+      94), (2022, '08', 58), (2022, '09', 161), (2022, '10', 85), (2022, '11', 109), (2022, '12', 119),
+      (2023, '01', 80), (2023, '02', 80), (2023, '03', 269), (2023, '04', 191), (2023, '05', 189), (2023,
+      '06', 262), (2023, '07', 172), (2023, '08', 240), (2023, '09', 431), (2023, '10', 247), (2023, '11',
+      320), (2023, '12', 198), (2024, '01', 278), (2024, '02', 426), (2024, '03', 267), (2024, '04', 194),
+      (2024, '05', 263), (2024, '06', 177), (2024, '07', 215), (2024, '08', 234), (2024, '09', 408), (2024,
+      '10', 307), (2024, '11', 334), (2024, '12', 440), (2025, '01', 339), (2025, '02', 0), (2025, '03',
+      7), (2025, '04', 0), (2025, '05', 0), (2025, '06', 0), (2025, '07', 5), (2025, '08', 0), (2025,
+      '09', 10), (2025, '10', 0), (2025, '11', 0), (2025, '12', 11), (2026, '01', 26), (2026, '02', 12),
+      (2026, '03', 29), (2026, '04', 32), (2026, '05', 14), (2026, '06', 34), (2026, '07', 46), (2026,
+      '08', 82)) AS e(y, m, n) FULL OUTER JOIN (SELECT year, month, num_arrivals FROM {object} WHERE nationality
+      = 'all' AND month <> 'all') AS g ON e.y = g.year AND e.m = g.month) WHERE ey IS NULL OR gy IS NULL
+      OR en <> gn
+    mustBe: 0
+  - type: sql
+    name: fiscal_year_sums_match_rpc_totals
+    description: Summed by federal fiscal year (October-September), Georgia's monthly 'all' rows equal
+      the totals RPC published for FY2021-FY2025 and FY2026 to date - the values refugee_arrivals serves
+      - and no other fiscal year has months.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT e.fy AS efy, g.fy AS gfy, e.n AS en, g.n AS gn FROM (VALUES (2021,
+      385), (2022, 818), (2023, 2227), (2024, 3227), (2025, 1442), (2026, 286)) AS e(fy, n) FULL OUTER
+      JOIN (SELECT CASE WHEN CAST(month AS INTEGER) >= 10 THEN year + 1 ELSE year END AS fy, SUM(num_arrivals)
+      AS n FROM {object} WHERE nationality = 'all' AND month <> 'all' GROUP BY 1) AS g ON e.fy = g.fy)
+      WHERE efy IS NULL OR gfy IS NULL OR en <> gn
+    mustBe: 0
+customProperties:
+- property: title
+  value: Monthly Refugee Arrivals in Georgia by Nationality
+- property: summary
+  value: Refugees resettled in Georgia each calendar month since October 2020, by nationality, from the
+    State Department's arrival reports.
+- property: source
+  value: U.S. Department of State, Bureau of Population, Refugees, and Migration, Refugee Processing Center
+    - Refugee Arrivals by State and Nationality (fiscal-year reports, by month of admission); analyzed
+    by Georgia Civic Data
+- property: source_url
+  value: https://www.rpc.state.gov/archives
+- property: update_frequency
+  value: monthly
+- property: year_range
+  value: 2020-2026
+- property: schema_hash
+  value: 0df0c7f6ff6e0945ce73f0769e67c39e74ed80c32a7acfe44b28a6a75a8c1f49
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

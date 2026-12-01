@@ -4,28 +4,36 @@
 
 - Topic: hope_eligible_graduates
 - Source: gosa
-- Files: 21 files spanning 2004–2024
+- Files: 22 files spanning 2004–2025
 - Unreadable files: none (2005 file is delivered with a `.csv` extension but is actually a legacy Excel `.xls` binary; it is readable via `xlrd`)
 - Year representation:
   - 2004–2008: Year is only in the filename (no `LONG_SCHOOL_YEAR` column). The 2008 Excel additionally carries integer `Data Year` / `Report Card Year` columns equal to 2008.
-  - 2009–2024: Year is in a `LONG_SCHOOL_YEAR` column formatted as `YYYY-YY` (e.g., `2023-24`).
+  - 2009–2025: Year is in a `LONG_SCHOOL_YEAR` column formatted as `YYYY-YY` (e.g., `2024-25`).
 - Filename-to-data year offset:
   - 2004, 2006–2008: Filename year equals the spring graduation year represented in the data.
   - 2005: Filename is `2005` but the data column header is stale (`Number of 2004 Graduates`); numeric values differ from the 2004 file, so the data represents spring 2005 graduates — the header label is a leftover from the prior file.
-  - 2009–2024: Filename year equals the end year of the `YYYY-YY` school year in the file (e.g., `2024.csv` carries `2023-24`, i.e., spring-2024 graduates).
+  - 2009–2025: Filename year equals the end year of the `YYYY-YY` school year in the file (e.g., `2025.csv` carries `2024-25`, i.e., spring-2025 graduates).
 - Detail levels: state, district, school (varies by era — see notes below).
-- Percentage scale: 0–100 throughout (e.g., `50.75`, `42.758621`). Older eras generally report one decimal place; 2008–2024 report two to six decimal places depending on whether the source formatted or raw-divided the value.
-- Checksums generated: 2026-05-22
+- Percentage scale: 0–100 throughout (e.g., `50.75`, `42.758621`). Older eras generally report one decimal place; 2008–2025 report two to six decimal places depending on whether the source formatted or raw-divided the value.
+- Checksums generated: 2026-10-24
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+- **2004–2024 files**
+  - **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page; now redirects to the GOEWS page below)
+  - **Retrieved**: unknown — predates provenance tracking
+  - **Method**: manual download (assumed; not recorded at acquisition time)
+  - The held `hope_eligible_graduates_2024.csv` was compared with the publisher's current 2023-24 file on 2026-10-24 and matches it (no revision; checksum unchanged).
+- **2025 file (`hope_eligible_graduates_2025.csv`, 2024-25)**
+  - **Publisher**: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
+  - **Source page**: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
+  - **File URL**: https://download.gosa.ga.gov/2025/HOPE_ELIGIBLE_2024-25_2026-02-19_00_27_20.csv (renamed to the dir's `hope_eligible_graduates_{year}.csv` pattern)
+  - **Retrieved**: 2026-10-24
+  - **Method**: scripted fetch (curl) of the publisher's download link, read from the download page that day
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-24
 
 | File | SHA-256 |
 |------|---------|
@@ -50,6 +58,7 @@ Generated: 2026-05-22
 | hope_eligible_graduates_2022.csv | e8c57c9400a4cb13cf658a2842334dd4d667cf27137076107940a1e4fb07046c |
 | hope_eligible_graduates_2023.csv | 8c33838e5de64700d887a0575ee6fbc83b0f6b582526581c73897b5ed798d962 |
 | hope_eligible_graduates_2024.csv | 4df19cc23f5d401952fe29a054190e0de45344da20050147a6b2a26856b49194 |
+| hope_eligible_graduates_2025.csv | 99014fe80a77bab805aa84332b1e0b0916418f2842ecda38ca91cd2a53d29528 |
 
 ## Excel Sheet Structure
 
@@ -68,16 +77,29 @@ No file requires concatenating multiple data sheets — each era has exactly one
 
 Dataset reports, per high school, the count of graduating seniors who met academic eligibility criteria for Georgia's HOPE scholarship program. The three metrics in every era are: (1) **number of graduates**, (2) **number HOPE-eligible**, and (3) **percent HOPE-eligible**. There are no demographic breakdowns, test scores, or subject-level splits — the grain is purely institution × year. A notable substantive break occurs at 2006 → 2007: 2004–2006 files report "Percent Eligible" of ~62% (state-level), while 2007 and later report ~38%. This is consistent with the HOPE eligibility methodology tightening in the late-2000s (Zell Miller-era reforms) rather than a data-processing artifact, and should be treated as a real definitional change, not a bug.
 
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (re-checked 2026-10-24 with the 2025 file: same three metrics, no new columns)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | High-school graduation, and whether the graduate met HOPE academic eligibility | `NUMBER_OF_GRADUATES` (denominator component), `HOPE_ELIGIBLE` (numerator component, a subset of graduates), `HOPE_ELIGIBLE_PCT` (the rate) | `hope_eligible_rate` | — (single topic: `hope_eligible_graduates`) |
+
+All three columns describe the same graduating cohort: the eligible count is a subset of the graduate count, and the percent is their ratio (§2a: key metric + its numerator/denominator components).
+
 ## Eras
 
-### Era 1: 2023-2024 (CSV, schema with `#RPT_NAME` + `DETAIL_LVL_DESC`)
+### Era 1: 2023-2025 (CSV, schema with `#RPT_NAME` + `DETAIL_LVL_DESC`)
+
+The 2025 file (`2024-25`) has exactly the same 10 column names as 2023 and 2024, so Era 1 is extended to 2025. What changes in 2025 is the **geography keying of three charter schools** (see "2025 charter keying" below and ETL consideration 20).
 
 | Column | Description |
 |--------|-------------|
 | `#RPT_NAME` | Constant "HOPE Eligible" — report identifier (likely the GOSA DownloadableData report name). |
 | `LONG_SCHOOL_YEAR` | School year in `YYYY-YY` format (e.g., `2023-24`). Single value per file. |
 | `DETAIL_LVL_DESC` | Aggregation level: `STATE`, `DISTRICT`, or `SCHOOL`. |
-| `SCHOOL_DISTRCT_CD` | GOSA district code (3-digit), zero-padded. `ALL` for state-level rows. |
+| `SCHOOL_DISTRCT_CD` | GOSA district code: 3-digit for standard districts, 7-digit for single-school state/commission charters and state schools (e.g., `7820412`, `7991894`). `ALL` for state-level rows. In 2025 three charters are keyed under the 3-digit parent `782` / `783` instead of their 7-digit code (see below). |
 | `SCHOOL_DSTRCT_NM` | District name (title case). `All Systems` for state-level rows. |
 | `INSTN_NUMBER` | School institution number, usually 4 digits with leading zeros (e.g., `0103`). `ALL` for district- and state-level rows. |
 | `INSTN_NAME` | School name (mixed case). `All Schools` for district- and state-level rows. |
@@ -106,19 +128,56 @@ All columns are stored as strings in Era 1; `describe()` therefore shows count/n
 - `HOPE_ELIGIBLE_PCT`: 667 non-null values, lexicographic min = `11.35`, max = `TFS`.
 - `DETAIL_LVL_DESC` breakdown: 1 STATE + 196 DISTRICT + 470 SCHOOL (2024); 1 + 196 + 468 (2023).
 
-#### Null Counts (2024)
+#### Sample Data (2025)
 
-All 10 columns have 0 nulls.
+```
+#RPT_NAME     LONG_SCHOOL_YEAR DETAIL_LVL_DESC SCHOOL_DISTRCT_CD SCHOOL_DSTRCT_NM                                   INSTN_NUMBER INSTN_NAME                             NUMBER_OF_GRADUATES HOPE_ELIGIBLE HOPE_ELIGIBLE_PCT
+HOPE Eligible 2024-25          DISTRICT        612               Bleckley County                                    ALL          All Schools                            168                 83            49.4
+HOPE Eligible 2024-25          SCHOOL          631               Clayton County                                     2052         North Clayton High School              214                 67            31.31
+HOPE Eligible 2024-25          SCHOOL          721               Richmond County                                    4060         Academy of Richmond County High School 234                 85            36.32
+HOPE Eligible 2024-25          DISTRICT        666               Greene County                                      ALL          All Schools                            73                  58            79.45
+HOPE Eligible 2024-25          DISTRICT        7830630           State Charter Schools II- Baconton Community Chart ALL          All Schools                            53                  40            75.47
+```
+
+#### Statistics (2025)
+
+660 rows, 0 nulls and 0 empty-string cells in every column. `DETAIL_LVL_DESC`: 1 STATE + 193 DISTRICT + 466 SCHOOL. Key lengths: 183 district rows and 456 school rows carry a 3-digit district code, 10 + 10 a 7-digit code (2023 and 2024: 181 + 453/455 3-digit, 15 + 15 7-digit; the shift is the charter keying change below).
+
+- After casting non-`TFS` values: `NUMBER_OF_GRADUATES` 12 to 124,881 (state row); `HOPE_ELIGIBLE` 10 to 62,509; `HOPE_ELIGIBLE_PCT` 2.75 to 97.1.
+- State row: `ALL / All Systems / ALL / All Schools`, 124,881 graduates, 62,509 eligible, 50.05% (2024: 119,530 / 59,349 / 49.65%; +4.5% graduates).
+- Sum of the 193 district rows (non-`TFS`): 124,877 / 62,458; sum of the 466 school rows: 124,813 / 62,384. Both sit just below the state row, as in 2024 (119,526 and 119,455 graduates), because `TFS` cells drop out of the sums.
+- `HOPE_ELIGIBLE` never exceeds `NUMBER_OF_GRADUATES` (0 violations). `HOPE_ELIGIBLE_PCT / 100` matches `HOPE_ELIGIBLE / NUMBER_OF_GRADUATES` within 0.00005 (2-decimal rounding). 14 percent cells are written without a decimal point (e.g., `60`); none use a leading dot.
+- Co-null structure holds: no row has `TFS` graduates with a non-`TFS` eligible count or percent. 36 rows have a published graduate count but `TFS` eligible count and percent (partial suppression).
+
+#### Null Counts (2024, 2025)
+
+All 10 columns have 0 nulls in both files.
 
 #### Categorical Columns
 
 | Column | Distinct Values |
 |--------|----------------|
 | `#RPT_NAME` | Constant `HOPE Eligible` (1 distinct). |
-| `LONG_SCHOOL_YEAR` | Single value per file (`2022-23` in 2023.csv, `2023-24` in 2024.csv). |
-| `DETAIL_LVL_DESC` | `DISTRICT`, `SCHOOL`, `STATE` (3 distinct). |
-| `SCHOOL_DSTRCT_NM` | 197 distinct (2024) — 196 districts plus the sentinel `All Systems`. |
-| `INSTN_NAME` | 462 distinct (2024); includes the sentinel `All Schools` used on district and state rollup rows. |
+| `LONG_SCHOOL_YEAR` | Single value per file (`2022-23` in 2023.csv, `2023-24` in 2024.csv, `2024-25` in 2025.csv). |
+| `DETAIL_LVL_DESC` | `DISTRICT`, `SCHOOL`, `STATE` (3 distinct, all three years; no new label in 2025). |
+| `SCHOOL_DSTRCT_NM` | 197 distinct (2024) — 196 districts plus the sentinel `All Systems`. 194 distinct (2025). Values new in 2025 (not in 2023-2024): `State Charter Schools`, `State Charter Schools II` (the parent names on the parent-keyed charter rows), `State Specialty Schools I- Discovery Regional High` (new charter `7820620`). Two 7-digit district names were re-spelled in 2025 (`7820613` Foothills Regional High Sch → Foothills Charter High Scho; `7820618` Coastal Plains High School → Coastal Plains Charter High). |
+| `INSTN_NAME` | 462 distinct (2024), 458 distinct (2025); includes the sentinel `All Schools` used on district and state rollup rows. Values new in 2025: `Baker County High School`, `CCAT High School`, `Davidson Fine Arts Magnet`, `Discovery Regional High School`, `Johnson Health Science and Engineering Magnet School`, `Mountain Education Center School`, `Terrell County High School`, `Thomas County Academy`, `Utopian Academy for the Arts High School`. Five are renames of schools whose key is unchanged (604/0105, 721/3556, 721/4562, 735/0105, 736/0100); names are dimension attributes and do not reach the fact table. |
+
+Entities that appear or disappear between 2024 and 2025 (on the published keys): new school rows 631/0383 (Utopian Academy for the Arts High School), 734/0202 (Telfair Alternative Preparation School), 891/0104 (Atlanta Youth Development Campus), 7820620/0620 (Discovery Regional High School, plus its district row), the three parent-keyed charters and 799/1894; school rows no longer published: 741/0207, 761/0207, 781/0207, 891/0298, 891/0405, 891/4199, 7830310/0310 (Fulton Leadership Academy), 7830634/0634 (Georgia Fugees Academy), 7991894/1894, and the three charters' 7-digit keys. All new keys exist in the rebuilt schools dimension.
+
+#### 2025 charter keying (new in this file)
+
+Every earlier file (2010–2024) keys each state or commission charter under its own 7-digit "district" code (parent code + school code: `782` + `0108` → `7820108`) with one SCHOOL row and one DISTRICT row carrying identical figures. The 2025 file keys **three** charters under the 3-digit parent code instead and publishes a parent-level DISTRICT row in place of their 7-digit DISTRICT rows:
+
+| 2025 bronze row | Graduates / eligible / pct | Same entity in earlier years and in other 2025 GOEWS files |
+|---|---|---|
+| SCHOOL `782` / `0108` "Mountain Education Center School" | 334 / 57 / 17.07 | `7820108` / `0108` (Mountain Education High School, 2011–2024). 2025 attendance, ACT, SAT, graduation-rate and HS-completer files key it `7820108` with district name "State Charter Schools- Mountain Education Center School". |
+| SCHOOL `783` / `0103` "CCAT High School" | 27 / 16 / 59.26 | `7830103` / `0103` (2010–2024; named Statesboro STEAM Academy in 2024, and "CCAT School" / district "Commission Charter Schools- CCAT School" in older GOSA files). 2025 attendance, SAT, graduation-rate and HS-completer files key it `7830103`. |
+| SCHOOL `783` / `0210` "Pataula Charter Academy" | 38 / 28 / 73.68 | `7830210` / `0210` (2017–2024). 2025 attendance, graduation-rate and HS-completer files key it `7830210`. |
+| DISTRICT `782` / `ALL` "State Charter Schools" | 334 / 57 / 17.07 | Equals the single 782-keyed school row exactly. |
+| DISTRICT `783` / `ALL` "State Charter Schools II" | 65 / 44 / 67.69 | Equals the sum of the two 783-keyed school rows (27 + 38, 16 + 28). |
+
+There are **no** 2025 DISTRICT rows for `7820108`, `7830103` or `7830210`, so the parent rows do not double count inside the file: they stand in for the missing per-charter rows. Codes `782` and `783` never appear as fact keys in any earlier year of this topic. The other 10 charters and state schools with 7-digit codes in 2025 keep the earlier keying. See ETL consideration 20.
 
 #### Suppression Markers
 
@@ -126,9 +185,11 @@ All 10 columns have 0 nulls.
 |--------|-------------------|
 | `SCHOOL_DISTRCT_CD` | `ALL` (on state rows; functions as a level marker, not suppression). |
 | `INSTN_NUMBER` | `ALL` (on district/state rows; level marker, not suppression). |
-| `NUMBER_OF_GRADUATES` | `TFS` (= "Too Few to Score/Student"; suppression when graduates ≤ 9). |
-| `HOPE_ELIGIBLE` | `TFS`. |
-| `HOPE_ELIGIBLE_PCT` | `TFS`. |
+| `NUMBER_OF_GRADUATES` | `TFS` (= "Too Few to Score/Student"; suppression when graduates ≤ 9). Counts: 22 (2023), 21 (2024), 22 (2025: 20 school + 2 district rows). |
+| `HOPE_ELIGIBLE` | `TFS`. Counts: 68 (2023), 62 (2024), 58 (2025). |
+| `HOPE_ELIGIBLE_PCT` | `TFS`. Counts: 68 (2023), 62 (2024), 58 (2025). |
+
+No new suppression marker appears in 2025 (`TFS` only; no empty cells).
 
 ### Era 2: 2009, 2011–2022 (long-school-year schema, no `DETAIL_LVL_DESC` column)
 
@@ -465,20 +526,22 @@ None — metrics are native-numeric in both years.
 7. **`INSTN_NUMBER` zero-padding (Era 2).** 2009, 2014, 2020, 2021, 2022 deliver `INSTN_NUMBER` with 4-digit zero-padding (`0103`), but 2011, 2012, 2013, 2015, 2016, 2017, 2018, 2019 deliver it without padding (`103`, `2050`, etc.). Normalize all years to consistent padding (likely 4-digit zero-padded strings) to allow joins across years to the schools dimension.
 8. **`School ID` zero-padding (Era 4).** (Corrected 2026-06-11.) The 2008 `School ID` cells are MIXED types in the raw workbook: most are numeric cells (xlrd ctype 2, e.g. `103.0`) that surface as unpadded strings (`103`) through the all-string reader, while a minority are text cells that preserve zero-padding (`0105`, `0193`). Apply `zfill(4)` after the all-string read — do not assume the column arrives uniformly padded.
 9. **Detail level derivation.**
-   - Era 1 (2023–2024): use `DETAIL_LVL_DESC` directly (values `STATE`, `DISTRICT`, `SCHOOL`).
+   - Era 1 (2023–2025): use `DETAIL_LVL_DESC` directly (values `STATE`, `DISTRICT`, `SCHOOL`).
    - Era 2 (2009, 2011–2022), Era 4 (2008), and Era 3 (2010): derive level from sentinels. In Era 2/3, row is STATE iff `district_code == 'ALL'`, DISTRICT iff `district_code != 'ALL'` and `instn_number == 'ALL'`, SCHOOL otherwise. In Era 4 it is atomic school-level only; district and state must be derived by aggregation.
    - Eras 5, 6, 7: same sentinel logic against the split composite key.
    - Era 8 (2004): no district rollups exist in the source — if gold expects district aggregates for 2004, derive them via SUM.
-10. **`TFS` suppression marker (Era 2 and Era 1).** Convert `TFS` → null when parsing `NUMBER_OF_GRADUATES`, `HOPE_ELIGIBLE`, `HOPE_ELIGIBLE_PCT` for 2009, 2011–2013, 2015–2019, 2021, 2022, 2023, 2024. The 2009 source SQL confirms `TFS` is applied when `NUMBER_OF_GRADUATES <= 9`. The pre-2008 eras and 2010 have no suppression markers at all.
+10. **`TFS` suppression marker (Era 2 and Era 1).** Convert `TFS` → null when parsing `NUMBER_OF_GRADUATES`, `HOPE_ELIGIBLE`, `HOPE_ELIGIBLE_PCT` for 2009, 2011–2013, 2015–2019, 2021, 2022, 2023, 2024, 2025. The 2009 source SQL confirms `TFS` is applied when `NUMBER_OF_GRADUATES <= 9`. The pre-2008 eras and 2010 have no suppression markers at all.
 11. **Real-zero rows in 2008.** `Percent Eligible = 0.0` is legitimate in 2008 (e.g., `RENAISSANCE ACADEMY` with 28 graduates and 0 eligible). Do not mistake these for missing data.
 12. **2008 null-id rows.** (Corrected 2026-06-11.) Five rows in the 2008 School Level sheet have null `School ID`, four of which still have a valid `System ID` / `System Name` / `School Name`. One row (`RENAISSANCE ACADEMY`) has nulls in System ID, School ID, and System Name. Decide per-row whether to attach to a district via name match or drop. The four valid-district rows contribute 22+19+0+1 = 42 eligible and 93+123+3+7 = 226 graduates; Renaissance adds 28 graduates / 0 eligible but is excluded from the bronze State Level total (81,569 / 31,443), so folding the four into district/state aggregates and dropping Renaissance reproduces the official totals exactly.
-13. **Pre-2007 definition change.** Percent eligible ≈ 62% in 2004–2006 but drops to ≈ 38% in 2007 and stays in the 37–50% range through 2024. This is a substantive definitional change in the HOPE program (tightening of GPA / course requirements), not a data-processing artifact. Do not correct it; note it in gold metadata so downstream users are aware of the series break.
+13. **Pre-2007 definition change.** Percent eligible ≈ 62% in 2004–2006 but drops to ≈ 38% in 2007 and stays in the 37–50% range through 2025 (2025 state: 50.05%). This is a substantive definitional change in the HOPE program (tightening of GPA / course requirements), not a data-processing artifact. Do not correct it; note it in gold metadata so downstream users are aware of the series break.
 14. **Skip pre-aggregated sheets in the 2008 file.** The `System Level` and `State Level` sheets are exact aggregations of the `School Level` sheet (verified by matching the state rollup total 31,443 / 81,569 / 38.55%). Reading only `School Level` and computing aggregates keeps the transform era-uniform.
 15. **Skip the `SQL` sheet in the 2009 file.** It is Oracle SQL source, not data. Keep as documentation only.
 16. **Percent scale is uniform (0–100).** Every era reports percent as 0–100, with one-decimal rounding in older years and two-to-six decimal precision in 2008+. Preserve the value as-is if the gold schema expects 0–100; divide by 100 if the gold schema expects 0–1.
 17. **District-name drift / casing.** `State of Georgia` (2004, 2006, 2010) vs `State Of Georgia` (2005) vs `All Systems` (2008+). The sentinel text differs; do not rely on it for level classification — use the code/number sentinels instead.
-18. **Row-count sanity check.** Expected state-level graduate counts: ~68K (2004), ~71K (2005), ~74K (2006), ~78K (2007), ~82K (2008), ~86K (2009), ~90K (2010), ~120K (2024). Numbers should grow gradually with population; a jump or drop >10% year-over-year (outside 2004→2008) likely indicates a data issue.
+18. **Row-count sanity check.** Expected state-level graduate counts: ~68K (2004), ~71K (2005), ~74K (2006), ~78K (2007), ~82K (2008), ~86K (2009), ~90K (2010), ~120K (2024), ~125K (2025). Numbers should grow gradually with population; a jump or drop >10% year-over-year (outside 2004→2008) likely indicates a data issue.
 19. **`#RPT_NAME` and `DETAIL_LVL_DESC` (Era 1) should not leak into gold.** `#RPT_NAME` is a constant report label; `DETAIL_LVL_DESC` should be folded into the gold `detail_level` enum (after normalizing the sentinel derivation logic from other eras to match). Neither column needs to land in gold as-is.
+20. **2025 charter keying: re-key the parent-coded charter rows to their 7-digit codes.** (Added 2026-10-24.) The 2025 file keys three charters under the parent code (`782` / `0108`, `783` / `0103`, `783` / `0210`) and replaces their 7-digit DISTRICT rows with two parent-level DISTRICT rows (`782` ALL = the one 782 school; `783` ALL = the two 783 schools summed). Evidence that these are the same entities as the earlier 7-digit keys: the school codes and names match (`0108` Mountain Education, `0103` CCAT / Statesboro STEAM Academy, `0210` Pataula Charter Academy); the 2025 attendance, SAT, ACT, graduation-rate and HS-completer files key all three under `7820108`, `7830103`, `7830210`; and every one of the 137 seven-digit district-years in 2010–2024 gold (112 charter, 25 state-school) is a single-school "district" whose code is parent + school code and whose DISTRICT row equals its SCHOOL row on all three metrics. To stay consistent with earlier years: set `district_code = parent + school_code` on the three SCHOOL rows (all three 7-digit codes and school keys exist in the districts and schools dimensions); drop the two parent DISTRICT rows and emit one DISTRICT row per re-keyed charter carrying that school's figures (assert first that each parent row equals the sum of its re-keyed schools: 334/57 and 65/44 — nothing is lost and nothing is counted twice). Keeping `782` / `783` as district rows would add aggregate entities that exist in no other year and would split the charters' series. Record the re-keying on the manifest. The schools dimension, built partly from this file, picks up the keys `(782, 0108)`, `(783, 0103)` and `(783, 0210)` (inactive duplicates of the 7-digit keys) with the 2025 names; that belongs to the dimension build, not this topic.
+21. **State schools (`799`) flip between the parent and 7-digit codes across years (pre-existing, not new in 2025).** Georgia Academy for the Blind is keyed `799` / `1894` in 2021, 2022 and 2025 and `7991894` / `1894` in 2020, 2023 and 2024; the deaf schools flip the same way. Unlike `782` / `783`, `799` "State Schools" is a published district entity with its own DISTRICT row (often covering several schools) in 17 of the 18 years 2007–2024 and in 2025, and existing gold keeps each year as published. The 2025 rows follow that precedent and are left as published; a cross-year series for one state school must combine both keys.
 
 ## Gold Schema Classification
 
@@ -491,11 +554,11 @@ Applied across all eras; columns that only exist in certain eras are aligned to 
 | `Data Year`, `Report Card Year` (Era 4) | not_in_gold | — | Constant 2008; filename year wins. |
 | `Data Type`, `Report Card Section` (Era 4) | not_in_gold | — | Constants (`HOPE`, `Indicators`). |
 | `DETAIL_LVL_DESC` (Era 1) | fact_categorical | `detail_level` | Values STATE / DISTRICT / SCHOOL. For other eras, derive from `ALL` sentinels on district/institution keys (or, in Era 4, from the School-Level-only grain + aggregation). |
-| `SCHOOL_DISTRCT_CD` / `System ID` / first half of `SYSSCHOOLID` / first half of `Sysschoolid` / first half of `SysSchoolID` | fact_key | `district_code` | Zero-padded 3-digit string; `ALL` is replaced with the state-rollup handling done in the `detail_level` classification. FK to the districts dimension. |
+| `SCHOOL_DISTRCT_CD` / `System ID` / first half of `SYSSCHOOLID` / first half of `Sysschoolid` / first half of `SysSchoolID` | fact_key | `district_code` | Zero-padded 3-digit string (7-digit charter / state-school codes pass through); `ALL` is replaced with the state-rollup handling done in the `detail_level` classification. 2025 rows keyed under the charter parents `782` / `783` are re-keyed to the 7-digit code (ETL consideration 20). FK to the districts dimension. |
 | `SCHOOL_DSTRCT_NM` / `System Name` / `SchoolNme` when row is a district rollup | dimension_attribute | — | `district_name` lives in the districts dimension only. |
-| `INSTN_NUMBER` / `School ID` / second half of `SYSSCHOOLID` / second half of `Sysschoolid` / second half of `SysSchoolID` | fact_key | `instn_number` | Zero-padded 4-digit string; `ALL` removed after detail-level classification. FK to the schools dimension. |
+| `INSTN_NUMBER` / `School ID` / second half of `SYSSCHOOLID` / second half of `Sysschoolid` / second half of `SysSchoolID` | fact_key | `school_code` | Zero-padded 4-digit string; `ALL` removed after detail-level classification. FK to the schools dimension (composite key with `district_code`). |
 | `INSTN_NAME` / `School Name` / `SchoolNme` when row is a school | dimension_attribute | — | `school_name` lives in the schools dimension only. |
-| `NUMBER_OF_GRADUATES` / `Number of Graduates` / `Number of 2004 Graduates` / `Total Graduates` / `Number of Regular Graduates - Report Card` | fact_metric | `graduate_count` | Int64 after `TFS` → null. |
-| `HOPE_ELIGIBLE` / `Number Eligible` / `# Eligible for HOPE 2008` | fact_metric | `hope_eligible_count` | Int64 after `TFS` → null. |
-| `HOPE_ELIGIBLE_PCT` / `Percent Eligible` / `% Eligible` | fact_metric | `hope_eligible_pct` | Float64 after `TFS` → null; scale 0–100 preserved. |
-| `SYSSCHOOLID` / `Sysschoolid` / `SysSchoolID` (as a whole) | not_in_gold | — | Composite key is split into `district_code` + `instn_number` (see above); the composite itself is not retained. |
+| `NUMBER_OF_GRADUATES` / `Number of Graduates` / `Number of 2004 Graduates` / `Total Graduates` / `Number of Regular Graduates - Report Card` | fact_metric | `num_graduates` | Int64 after `TFS` → null. Denominator component of the key metric. |
+| `HOPE_ELIGIBLE` / `Number Eligible` / `# Eligible for HOPE 2008` | fact_metric | `num_hope_eligible` | Int64 after `TFS` → null. Numerator component of the key metric. |
+| `HOPE_ELIGIBLE_PCT` / `Percent Eligible` / `% Eligible` | fact_metric | `hope_eligible_rate` | Float64 after `TFS` → null; bronze 0–100 divided by 100 onto the 0–1 proportion scale. Key metric. |
+| `SYSSCHOOLID` / `Sysschoolid` / `SysSchoolID` (as a whole) | not_in_gold | — | Composite key is split into `district_code` + `school_code` (see above); the composite itself is not retained. |

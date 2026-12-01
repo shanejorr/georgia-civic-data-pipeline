@@ -1,0 +1,501 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.food_access_2019
+name: food_access_2019
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How many Georgians lived far from a supermarket, supercenter or large grocery store, for Georgia
+    and each of its 159 counties, from the U.S. Department of Agriculture Economic Research Service''s
+    2019 Large Retailer Access Map (formerly the Food Access Research Atlas): the residents (2010 Census)
+    living more than a set straight-line distance from the nearest such store on ERS''s 2019 store list,
+    and their share of the population. USDA''s main definition counts people more than 1 mile from a store
+    in urban census tracts and more than 10 miles in rural tracts; two other urban/rural thresholds and
+    four single distances (half a mile to 20 miles) are also served. County and state figures are our
+    sums of ERS''s 2010 census-tract counts.'
+  usage: 'Star-schema fact table at state and county grain, one release (year 2019). Join the counties
+    dimension on county_fips (NULL on the Georgia row); tract_geoid is always NULL. Always pin distance_threshold:
+    1_mile_urban_10_miles_rural is USDA''s main low-access definition. The thresholds nest (people beyond
+    1 mile are also beyond half a mile), so never add rows across them. For several counties, pool as
+    SUM(num_population_low_access) / SUM(num_population) within one threshold, never an average of county
+    shares. num_population repeats on every threshold row of a place: never add it across thresholds.
+    County rows add up exactly to the Georgia row. County and state figures are our calculation, sums
+    of ERS''s 2010 census-tract counts. Read directly with DuckDB over Parquet.'
+  limitations: 'One release, not a series: where Georgia''s 2010 Census population lived relative to the
+    supermarkets, supercenters and large grocery stores of 2019 (year 2019 labels the store list; see
+    year_meaning). A resident has low access when the nearest such store is more than a set straight-line
+    distance away: by USDA''s main definition (distance_threshold 1_mile_urban_10_miles_rural) more than
+    1 mile in an urban census tract and more than 10 miles in a rural one. The thresholds nest: pick one.
+    Not USDA''s ''food desert'' (low-income and low-access tract) designation: this counts everyone beyond
+    the distance, at any income and in any tract. County and state figures are our calculation: ERS publishes
+    2010 census tracts, which do not match the 2020 tracts, so each county row sums its tracts'' counts
+    and 2010 populations (Georgia''s 159 counties did not change between 2010 and 2020) and the share
+    is the summed count over the summed population. Distance is straight-line, from the center of each
+    half-kilometer grid cell where ERS placed the population (from 2010 census blocks) to the center of
+    the cell with the nearest store: not travel distance, and blind to roads, vehicles, transit, prices
+    and store quality. Other food sources (convenience and dollar stores, small grocers, farmers'' markets)
+    do not count. A county''s figure at the urban/rural thresholds mixes its urban tracts (the 1-mile
+    or half-mile rule) and its rural tracts (10 or 20 miles); ERS calls a tract rural when its population-weighted
+    center is outside any urban area of 2,500 or more people. Where nobody lives beyond the distance,
+    ERS writes NULL (no value) in place of a tract''s count; those tracts count as 0 here (ERS flags none
+    of them as low access at that distance, and none has anyone at a farther distance). Tract counts are
+    ERS''s whole-number estimates, so a 0, a tract''s or a county''s, can be a fraction of a person rounded
+    down rather than nobody (a few tracts show a count of 0 beside a positive share), and sums can differ
+    by a few people from ERS''s own unrounded county figures. Residents of group quarters (dormitories,
+    barracks, prisons, nursing homes: 253,199 Georgians in ERS''s file) count where they live, though
+    many have food provided on site; ERS marks 10 Georgia tracts where at least 67% of residents live
+    in group quarters. Not comparable with USDA''s 2025 SNAP-authorized Retailer Access Map (SRAM): it
+    counts any SNAP-authorized store (including convenience and dollar stores), on 2020 tracts with 2020
+    population, so never splice the two or read a trend between them. ERS expects a new version of this
+    map in winter 2026-27, which would be a separate release. ERS''s file lists 1,957 Georgia tracts;
+    the 2010 tracts it leaves out have no residents (its population adds up to Georgia''s 2010 Census
+    count, 9,687,653). ERS suppresses nothing, and there are no NULLs; a 0 means nobody, or by ERS''s
+    estimate less than one person, lives beyond the distance. Not served: ERS''s counts for low-income
+    people, children, seniors, race and ethnicity groups and households without a vehicle, its tract flags,
+    and tract rows. tract_geoid is always NULL.'
+tags:
+- health
+- 'u.s. department of agriculture, economic research service: food access research atlas, 2019 large retailer
+  access map'
+- food_access_2019
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/food_access_2019/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/food_access_2019/**/*.parquet
+  format: parquet
+schema:
+- name: food_access_2019
+  logicalType: object
+  physicalType: parquet
+  physicalName: food_access_2019
+  description: food_access_2019 fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, distance_threshold (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: usda
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - distance_threshold
+  - property: key_metric
+    value: pct_population_low_access
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: false
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/food_access_2019/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2019), counties detail
+      query: SELECT * FROM food_access_2019 WHERE year = 2019 LIMIT 100
+    - description: Filter by distance_threshold = 1_mile_urban_10_miles_rural
+      query: SELECT * FROM food_access_2019 WHERE distance_threshold = '1_mile_urban_10_miles_rural' AND
+        year = 2019 LIMIT 100
+  - property: non_additive
+    value:
+    - column: distance_threshold
+      reason: 'The thresholds count the same residents at different distances: everyone beyond 1 mile
+        is also beyond half a mile, and the urban/rural definitions overlap the single distances they
+        are built from. num_population is the place''s whole 2010 population, repeated on every threshold
+        row. A sum across thresholds is not a total: pick one threshold.'
+  - property: year_meaning
+    value: 'year 2019 is the year of ERS''s store list: the supermarkets, supercenters and large grocery
+      stores located as of 2019 (USDA''s list of SNAP-authorized stores merged with the TDLinx store directory).
+      The people counted are the 2010 Census population, so each figure says how many 2010 residents lived
+      far from a 2019 store, not how many Georgians lived far from a store in 2019. ERS''s low-income
+      measures, which use incomes from the 2014-2018 American Community Survey, are not in this table.
+      ERS released the map in April 2021; it is one release, not a series, and no other year is in this
+      table.'
+  - property: search_aliases
+    value:
+      en:
+      - supermarket access
+      - distance to supermarket
+      - far from groceries
+      - large grocery stores
+      - supercenters
+      - food access atlas
+      - healthy food access
+      - grocery store access
+      es:
+      - acceso a supermercados
+      - distancia al supermercado
+      - lejos del supermercado
+      - supermercados grandes
+      - supercentros
+      - atlas de acceso alimentario
+      - acceso a alimentos saludables
+      - acceso a comestibles
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 2019, the year of ERS's supermarket list; the population is from the 2010 Census (see
+      year_meaning). One release.
+    examples:
+    - 2019
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit county FIPS code (FK to the counties dimension): the first five digits of ERS''s
+      2010 census tract codes. NULL on the Georgia (state) row.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    - property: null_meaning
+      value: Statewide row (Georgia as a whole).
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: ERS publishes 2010 census tracts, which do not join the 2020 tracts dimension,
+      so figures are summed to counties. Kept for the health domain''s standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    - property: null_meaning
+      value: Always NULL (no tract rows).
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: distance_threshold
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The straight-line distance to the nearest supermarket, supercenter or large grocery
+      store beyond which a resident counts as having low access. USDA''s urban/rural definitions: 1_mile_urban_10_miles_rural
+      (USDA''s main definition: more than 1 mile in urban tracts, more than 10 miles in rural tracts),
+      half_mile_urban_10_miles_rural and 1_mile_urban_20_miles_rural. One distance for every tract, urban
+      or rural: all_tracts_half_mile, all_tracts_1_mile, all_tracts_10_miles and all_tracts_20_miles.
+      ERS calls a tract rural when its population-weighted center is outside any urban area of 2,500 or
+      more people. The thresholds nest (a resident beyond 1 mile is also beyond half a mile): pick one,
+      never add across them.'
+    examples:
+    - '1_mile_urban_10_miles_rural'
+    enum:
+    - value: '1_mile_urban_10_miles_rural'
+    - value: 'half_mile_urban_10_miles_rural'
+    - value: '1_mile_urban_20_miles_rural'
+    - value: 'all_tracts_half_mile'
+    - value: 'all_tracts_1_mile'
+    - value: 'all_tracts_10_miles'
+    - value: 'all_tracts_20_miles'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Distance Threshold
+    - property: short_description
+      value: How far from a supermarket counts as low access; 1_mile_urban_10_miles_rural is USDA's main
+        definition.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: '1_mile_urban_10_miles_rural'
+        first_year: 2019
+        last_year: 2019
+        rows: 160
+      - value: 'half_mile_urban_10_miles_rural'
+        first_year: 2019
+        last_year: 2019
+        rows: 160
+      - value: '1_mile_urban_20_miles_rural'
+        first_year: 2019
+        last_year: 2019
+        rows: 160
+      - value: 'all_tracts_half_mile'
+        first_year: 2019
+        last_year: 2019
+        rows: 160
+      - value: 'all_tracts_1_mile'
+        first_year: 2019
+        last_year: 2019
+        rows: 160
+      - value: 'all_tracts_10_miles'
+        first_year: 2019
+        last_year: 2019
+        rows: 160
+      - value: 'all_tracts_20_miles'
+        first_year: 2019
+        last_year: 2019
+        rows: 160
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: num_population_low_access
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Residents (2010 Census) living beyond the distance threshold from the nearest supermarket,
+      supercenter or large grocery store on ERS''s 2019 list: the sum of ERS''s 2010 census-tract counts
+      in the county (or Georgia), a tract count ERS writes as NULL (no value) counted as 0. Our calculation.
+      ERS''s tract counts are whole-number estimates, so a 0 can be less than one person rounded down.
+      The numerator of pct_population_low_access.'
+    examples:
+    - 271723
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Residents with Low Access
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: ERS suppresses nothing, and a tract count ERS writes as NULL (no value: nobody
+        beyond the distance) is summed as 0.'
+    - property: metric_component
+      value: numerator
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'The county''s (or Georgia''s) 2010 Census population: the sum of ERS''s 2010 census-tract
+      populations (Georgia 9,687,653, the 2010 Census count). The same on every distance_threshold row
+      of a place: never add it across thresholds. The denominator of pct_population_low_access.'
+    examples:
+    - 920581
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population (2010 Census)
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: every Georgia tract in ERS''s file has a 2010 Census population.'
+    - property: metric_component
+      value: denominator
+  - name: pct_population_low_access
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Share of residents (2010 Census) living beyond the distance threshold, straight-line,
+      from the nearest supermarket, supercenter or large grocery store on ERS''s 2019 list: our calculation,
+      num_population_low_access / num_population, on the 0-1 scale (0.309 = 30.9%). Georgia: 30.9% at
+      USDA''s main definition (1 mile urban / 10 miles rural), 55.8% at half a mile urban / 10 miles rural,
+      29.8% at 1 mile urban / 20 miles rural; 82.6% beyond half a mile and 54.8% beyond 1 mile in every
+      tract, 1.1% beyond 10 miles and 452 people beyond 20 miles. Low access, not USDA''s low-income and
+      low-access (''food desert'') tract designation. For several counties, pool as SUM(num_population_low_access)
+      / SUM(num_population) within one threshold. Chattahoochee County''s 97.6% at the main definition
+      (the highest) is preserved as published: 29% of its residents live in group quarters, and the share
+      is the same without them; food sources on the Army post may not be on ERS''s 2019 store list.'
+    examples:
+    - 0.2952
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Residents with Low Access to a Supermarket
+    - property: short_description
+      value: Share of residents living beyond the distance threshold from the nearest supermarket, supercenter
+        or large grocery store.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Never NULL: ERS suppresses nothing, and a tract count ERS writes as NULL (no value: nobody
+        beyond the distance) is summed as 0.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: distance_threshold_in_allowed_values
+    description: distance_threshold is one of the 7 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE distance_threshold IS NOT NULL AND distance_threshold NOT
+      IN ('1_mile_urban_10_miles_rural', 'half_mile_urban_10_miles_rural', '1_mile_urban_20_miles_rural',
+      'all_tracts_half_mile', 'all_tracts_1_mile', 'all_tracts_10_miles', 'all_tracts_20_miles')
+    mustBe: 0
+  - type: sql
+    name: num_population_low_access_non_negative
+    description: num_population_low_access is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_low_access IS NOT NULL AND num_population_low_access
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: pct_population_low_access_within_unit_interval
+    description: pct_population_low_access is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_population_low_access IS NOT NULL AND (pct_population_low_access
+      < 0 OR pct_population_low_access > 1)
+    mustBe: 0
+  - type: sql
+    name: key_metric_is_low_access_over_population
+    description: 'pct_population_low_access equals num_population_low_access / num_population on every
+      row (within 1e-09): our calculation from the summed tract counts. The population is at least 1.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_low_access IS NOT NULL AND num_population
+      IS NOT NULL AND pct_population_low_access IS NOT NULL AND (num_population < 1 OR ABS(pct_population_low_access
+      - num_population_low_access::DOUBLE / num_population) > 1e-09)
+    mustBe: 0
+  - type: sql
+    name: distance_thresholds_nest
+    description: 'For every place, the low-access counts nest: half a mile >= 1 mile >= 10 miles >= 20
+      miles for the single distances; half mile urban / 10 miles rural >= 1 mile urban / 10 miles rural
+      >= 1 mile urban / 20 miles rural; and each combined definition lies between the single-distance
+      totals it is built from (a tract counts its urban or its rural distance).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN distance_threshold = '1_mile_urban_10_miles_rural'
+      THEN num_population_low_access END) AS u1r10, MAX(CASE WHEN distance_threshold = 'half_mile_urban_10_miles_rural'
+      THEN num_population_low_access END) AS uhr10, MAX(CASE WHEN distance_threshold = '1_mile_urban_20_miles_rural'
+      THEN num_population_low_access END) AS u1r20, MAX(CASE WHEN distance_threshold = 'all_tracts_half_mile'
+      THEN num_population_low_access END) AS d_half, MAX(CASE WHEN distance_threshold = 'all_tracts_1_mile'
+      THEN num_population_low_access END) AS d1, MAX(CASE WHEN distance_threshold = 'all_tracts_10_miles'
+      THEN num_population_low_access END) AS d10, MAX(CASE WHEN distance_threshold = 'all_tracts_20_miles'
+      THEN num_population_low_access END) AS d20 FROM {object} GROUP BY year, county_fips) WHERE d_half
+      < d1 OR d1 < d10 OR d10 < d20 OR uhr10 < u1r10 OR u1r10 < u1r20 OR u1r10 > d1 OR u1r10 < d10 OR
+      uhr10 > d_half OR uhr10 < d10 OR u1r20 > d1 OR u1r20 < d20
+    mustBe: 0
+  - type: sql
+    name: one_population_per_place
+    description: 'num_population is the same on every distance_threshold row of a county (or the state):
+      one 2010 population divides every threshold, so it never adds across thresholds.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips FROM {object} GROUP BY year, county_fips HAVING
+      MIN(num_population) <> MAX(num_population))
+    mustBe: 0
+  - type: sql
+    name: counties_sum_to_state_row
+    description: 'For every distance_threshold, the 159 county rows sum exactly to the state row, for
+      both num_population_low_access and num_population: both are sums of the same 1,957 tracts.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, distance_threshold, SUM(CASE WHEN county_fips IS NOT NULL
+      THEN num_population_low_access END) AS cn, MAX(CASE WHEN county_fips IS NULL THEN num_population_low_access
+      END) AS sn, SUM(CASE WHEN county_fips IS NOT NULL THEN num_population END) AS cp, MAX(CASE WHEN
+      county_fips IS NULL THEN num_population END) AS sp FROM {object} GROUP BY year, distance_threshold)
+      WHERE cn IS DISTINCT FROM sn OR cp IS DISTINCT FROM sp
+    mustBe: 0
+  - type: sql
+    name: state_row_and_159_county_rows_per_threshold
+    description: Every year has all seven distance thresholds, and each has exactly one state row and
+      one row for each of Georgia's 159 counties (every county has 2010 tracts in ERS's file).
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM (SELECT year, distance_threshold, COUNT(*) FILTER (WHERE county_fips
+      IS NULL) AS n_state, COUNT(DISTINCT county_fips) AS n_counties, COUNT(*) FILTER (WHERE county_fips
+      IS NOT NULL) AS n_county_rows FROM {object} GROUP BY year, distance_threshold) WHERE n_state <>
+      1 OR n_counties <> 159 OR n_county_rows <> 159) + (SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT
+      distance_threshold) AS n FROM {object} GROUP BY year) WHERE n <> 7)
+    mustBe: 0
+  - type: sql
+    name: state_population_is_2010_census_count
+    description: 'The state row''s num_population is 9,687,653, Georgia''s 2010 Census population: ERS''s
+      tracts cover every resident (the 2010 tracts absent from its file have none).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND num_population IS DISTINCT FROM
+      9687653
+    mustBe: 0
+  - type: sql
+    name: metrics_never_null
+    description: ERS suppresses nothing, and a NULL tract count is nobody beyond the distance (summed
+      as 0), so a NULL metric can only be a transform defect.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE NOT (num_population_low_access IS NOT NULL AND num_population
+      IS NOT NULL AND pct_population_low_access IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: single_release_year_2019
+    description: 'One release: every row has year 2019 (the store-list year; at or after the health domain
+      floor, 2000).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year <> 2019
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: ERS''s tracts are 2010 tracts, which do not join the platform''s 2020
+      tracts dimension, so every row is a county row or the state row and tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Low Access to Supermarkets (USDA 2019 Map)
+- property: summary
+  value: 'Share of residents living far from a supermarket or large grocery store, by county: USDA''s
+    2019 store list and 2010 Census population.'
+- property: source
+  value: 'U.S. Department of Agriculture, Economic Research Service: Food Access Research Atlas, 2019
+    Large Retailer Access Map (LRAM) data download (released April 2021; 2010 census tracts, 2010 Census
+    population, 2019 store list), retrieved 2026-10-24. Citation: Rhone, Alana, et al., Food Access Research
+    Atlas.'
+- property: source_url
+  value: https://www.ers.usda.gov/data-products/food-access-research-atlas/download-the-data
+- property: update_frequency
+  value: irregular
+- property: year_range
+  value: 2019-2019
+- property: schema_hash
+  value: 7ec2e12494bc15b0c0fc6383971744a23b3d0544477b5e5aa30bfa0af5fc75a9
+- property: available_years
+  value:
+  - 2019
+- property: year_gaps
+  value: []

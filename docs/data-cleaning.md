@@ -120,7 +120,7 @@ process to your own domain, this is the file you rewrite the most.
 **Not a skill — a plain Python `download.py` per source.**
 
 Each data source has a small `download.py` (e.g.
-`src/etl/criminal_justice/cdc/download.py`) whose only job is to fetch the raw
+`src/etl/census/acs/population_by_age/download.py`) whose only job is to fetch the raw
 files exactly as the publisher serves them and drop them, unmodified, into the
 bronze directory. Downloaders range from a trivial "GET these URLs" loop to a
 scripted drive of a stateful HTML form (the CDC WONDER downloader replays a
@@ -212,8 +212,19 @@ does not warn — if:
 - bronze checksums changed since Stage 1, or
 - there are **unanalyzed** bronze files (new files Stage 1 never saw).
 
+A topic built from shared bronze (a source that feeds several topics, landed
+once in its own directory) has no bronze directory of its own. Its
+`topic-status.yaml` entry lists the directories it reads in a `bronze:` field,
+and the gate checks every one of them (`src/utils/bronze_dirs.py`).
+
 Unanalyzed files can never be overridden. New source data *must* go back through
 Stage 1 before any transform ingests it.
+
+A derived topic (one split from a shared source, with no bronze directory of its
+own, such as `per_pupil_expenditure` or the `certified_personnel_*` topics) is
+checked against the bronze directory its transform's `BRONZE_DIR` names. The
+gate reads that from the transform's source without importing it, and says
+which directory it checked.
 
 ### Authoring the transform
 
@@ -243,7 +254,7 @@ shape (`main()`):
 6. **Emit the contract** — `write_data_dictionary()` projects the in-code column
    declaration into the ODCS contract. The author hand-writes only a few things
    per metric column: its `unit` (`count | proportion | ratio | score | rating |
-   currency | percentile`, with optional bounds), which single column is the
+   currency | percentile | rate_per_population | signed_count | signed_rate_per_population | rate_per_area | area`, with optional bounds), which single column is the
    `key_metric` (the headline number most users want), and `metric_component`
    (`numerator`/`denominator`) on the counts that compose a rate/average. The
    emitter **auto-derives** everything else: the row grain, foreign keys,

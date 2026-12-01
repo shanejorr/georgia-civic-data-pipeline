@@ -1,0 +1,1177 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.birth_outcomes
+name: birth_outcomes
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Low birthweight (under 2,500 grams), very low birthweight (under 1,500 grams, a subset of
+    low birthweight) and preterm (under 37 weeks'' gestation) births to Georgia-resident mothers, by the
+    mother''s county of residence, Georgia and each of its 159 counties, 2000-2025: overall, by the mother''s
+    race and ethnicity, by the mother''s age and by the payer for the delivery (never crossed), from Georgia
+    DPH''s OASIS. Key metric: OASIS''s percent of the group''s births with the outcome, as a proportion,
+    with the births with the outcome and all births beside it. Georgia 2025: 10.02% of births were low
+    birthweight (12,542 of 125,143); 15.7% for black mothers and 7.0% for white mothers; 12.3% of Medicaid-paid
+    births and 8.6% of privately insured ones. Use it for low birthweight and preterm birth by county,
+    race, mother''s age or payer and over time. The births topic counts the same births (its num_births
+    equals this topic''s, NULLs included); prenatal care, tobacco use, breastfeeding and infant deaths
+    are other topics.'
+  usage: Pin one outcome (there is no total; low_birthweight is the usual headline), then demographic
+    = 'all', mother_age = 'all' and payer = 'all' for totals; the three breakdowns are never crossed,
+    so filter one and leave the others at 'all'. Compare places, groups or years with pct_of_births. Combine
+    places, years or groups within one outcome as SUM(num_births_with_outcome) / SUM(num_births) over
+    rows where both are published, never an average of percents (in the years OASIS leaves births of unknown
+    value out, this is a hair below OASIS's own figure); a race group's pool across counties in 2000-2012
+    leaves out the 97 county-years our race mask NULLs (both counts NULL there), so it covers fewer places
+    than asked. Never add num_births_with_outcome or num_births across outcomes. The birthweight figures
+    of Catoosa, Dade and Walker in 2008-2010 and 2012 are inflated (limitations). Compare preterm from
+    2008, race groups from 2010 (Georgia) or 2013 (counties), payers from 2008. Read directly with DuckDB
+    over Parquet.
+  limitations: 'OASIS''s percent of a group''s live births that are low birthweight (under 2,500 g), very
+    low birthweight (under 1,500 g, inside low) or preterm (under 37 weeks), not a rate per resident.
+    The outcomes overlap: never add them. NULL on 1-4 such births. Preterm breaks in 2008 (Georgia 14.1%
+    to 11.9%): compare from 2008. Compare race groups from 2010 (Georgia) or 2013 (counties); NULL where
+    over 20% lack race (our mask). Birthweight in Catoosa, Dade and Walker is inflated in 2008-2010 and
+    2012. Live births to mothers who live in Georgia, placed by the mother''s county of residence (not
+    where the birth happened); OASIS counts births, not pregnancies, so twins are two births. Each percent
+    divides by the group''s own births: a mother''s age group, race group or payer by its births, not
+    by all births in the place. demographic, mother_age and payer are never crossed: a row breaks down
+    by one of them, the others at ''all'' (OASIS''s requests never cross them). OASIS publishes every
+    count, however small, and withholds the percent on 1-4 births with the measure (NULL here); the platform
+    adds no small-cell suppression of its own (its masks, below, are quality masks) and never recomputes
+    a withheld percent. 31% of rows with births have no percent, mostly small counties and groups. Where
+    a group had no births in a place (num_births 0) the percent is NULL: OASIS shows 0, but a percent
+    of no births is undefined (our mask; the counts stay 0). That covers 50,844 rows over all outcomes,
+    mostly small race and age groups and payers. Our mask for rows with more than 20% of their births
+    of unknown value for the measure (OASIS''s own threshold, which it applies only to whole years) NULLs
+    no row here: no row leaves that many births out of its denominator. In some years OASIS leaves births
+    with an unknown birthweight or gestational age out of the percent''s denominator: low_birthweight
+    and very_low_birthweight in 2021 (Georgia: 32 births); preterm in 2008-2014 (Georgia: 65-132 births
+    a year) and 2021 (Georgia: 32 births). There the percent is slightly above num_births_with_outcome
+    / num_births, by at most 0.01 percentage points for Georgia and up to 4.5 points in groups of a few
+    births; in every other year the two are equal (proved on every row). In Catoosa, Dade and Walker (the
+    Tennessee border) in 2008-2010 and 2012, OASIS''s birthweight figures are inflated by births with
+    no recorded race or ethnicity (47%-78% of each county''s births in those years; probably records of
+    births in Tennessee hospitals, our reading): 7.4%-14.7% of those births are very low birthweight,
+    against 2.2%-3.2% in 2011. So the counties'' very low birthweight percents are 4.9%-8.4% in those
+    years (at most 3.1% in any other year), among them the four highest of any county-year with 100+ births,
+    and their low birthweight percents run high too; the all, mother''s age and payer rows carry it, the
+    race groups do not (the excess is in race_unknown, which has no percent). Georgia''s very low birthweight
+    percent runs about 0.05-0.06 percentage points high in those years (our estimate). The preterm break:
+    Georgia''s preterm percent was 14.2% in 2006 and 14.1% in 2007, then 11.9% in 2008, while low birthweight
+    held (9.5% and 9.6%); our reading is that the revised birth certificate (mid-2007) changed how gestational
+    age is recorded, so preterm figures before 2008 are not comparable with later ones. The race groups''
+    series break in 2007-2008, which looks like a change in how the mother''s race was recorded (our reading;
+    OASIS documents none): multiracial births rose from 648 in 2006 to 3,538 in 2007 and 6,961 in 2008,
+    then held between 2,487 and 3,499 a year from 2010, so multiracial figures of 2007-2009 are not comparable
+    with other years; white births fell from 66,940 to 57,568 and native_american births from 215 to 91
+    in 2008. race_unknown (unknown ethnicity, and in 2008-2016 also births recorded with no race) peaks
+    at 5.1% of Georgia''s births in 2009 (0.6% in 2025), so the race groups run that much low. Counties
+    break harder and for longer: in 84 county-years of 2000-2012 (none since; 17 counties) more than 25%
+    of births have no recorded race or ethnicity, up to 78%, most often in Catoosa, Dade and Walker (the
+    Tennessee border) and in Tift and nearby counties from 2007, so OASIS''s race groups for those county-years
+    run far low (Tift: 414 of its births in 2011 had no recorded race or ethnicity, and OASIS counts its
+    black births as 16 in 2011 and 199 in 2015). Hispanic births spiked in Sumter, Walton and Macon in
+    2008-2009 (Sumter: 92, 336, 290 and 56 in 2007-2010). Compare a county''s race groups over time from
+    2013 only (its race_unknown share has been at most 17% since). Those county-years, and the others
+    with more than 20% of births of unknown race, have their race groups NULL here (our mask), Tift''s
+    2011 black births among them. Where the mother''s race or ethnicity is unknown for more than 20% of
+    a place-year''s births (race_unknown / all num_births, the births topic''s rule on the same births),
+    every race group''s percent, count and num_births for that place and year are NULL (our mask, OASIS''s
+    own 20% threshold for missing items): each group''s figures would rest only on the births whose race
+    was recorded. The all, mother''s age, payer and race_unknown rows are kept, so the unknown share stays
+    visible. That covers 97 county-years (2000-2012, 19 counties; never Georgia), 2,037 race-group rows.
+    Race groups are the mother''s race and ethnicity in the platform convention: hispanic is Hispanic
+    of any race; white, black, asian, native_american (American Indian or Alaska Native), pacific_islander
+    (Native Hawaiian or Other Pacific Islander) and multiracial are non-Hispanic. race_unknown is our
+    calculation, the total minus those seven (unknown ethnicity, or non-Hispanic of unknown race), so
+    the race groups'' counts add up to all where every one is published (our masks NULL some, below);
+    it has no percent: OASIS publishes one only for its unknown-ethnicity cell, which equals race_unknown
+    except in 2008-2016 (when race_unknown also holds non-Hispanic births of unknown race), so none is
+    served, keeping one definition. mother_age is the mother''s age at the birth in OASIS''s groups (10_14,
+    15_17, 18_19, then five-year groups to 40_44, and 45_55); the groups'' counts add up to all. Payer
+    rows start in 2008, as in births_by_payer: before the revised birth certificate (mid-2007, per OASIS)
+    the payer was recorded only as medicaid or unknown (2000-2004) or not at all (2005-2006), and 2007
+    is the transition. medicare rows exist only in 2013 and 2014 and peachcare rows only in 2013, 2014
+    and 2016, the years either has births (the revised certificate has no box for either, our reading);
+    in other years no birth could carry them, so those rows are not served. Small groups give extreme
+    percents (up to 100% of 5 births), preserved as published. Counties with 1,000+ births range from
+    5.5% low birthweight (county 13139, 2000) to 17.2% (county 13095, 2019). 2025, the newest year, was
+    added to OASIS on 2026-04-30; OASIS marks no year provisional. Counties add up to Georgia, and the
+    race groups (with race_unknown), mother''s ages and payers to all, in both counts, wherever every
+    count is published. Our masks NULL some (the race mask 2,037 race-group counts and their num_births
+    in 97 county-years), so a sum across counties or groups falls short where they apply; never rebuild
+    a masked count by subtraction. Not served: OASIS''s SES-vulnerability rows (their percents are valid,
+    each dividing by the SES group''s own births, but the platform has no SES group yet) and the mother''s
+    education. tract_geoid is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- birth_outcomes
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/birth_outcomes/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/birth_outcomes/**/*.parquet
+  format: parquet
+schema:
+- name: birth_outcomes
+  logicalType: object
+  physicalType: parquet
+  physicalName: birth_outcomes
+  description: birth_outcomes fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, mother_age, payer,
+    outcome (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - mother_age
+    - payer
+    - outcome
+  - property: key_metric
+    value: pct_of_births
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/birth_outcomes/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM birth_outcomes WHERE year = 2025 LIMIT 100
+    - description: Filter by mother_age = all
+      query: SELECT * FROM birth_outcomes WHERE mother_age = 'all' AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: outcome
+      reason: 'The outcomes overlap: every very low birthweight birth is also a low birthweight birth
+        and many preterm births are low birthweight, so num_births_with_outcome summed across outcomes
+        counts the same births two or three times; num_births is every birth of the place and group, repeated
+        on every outcome row.'
+  - property: pooled_min_count
+    value:
+      count: 5
+      reason: OASIS withholds percents based on 1-4 births with the outcome (shown as * on OASIS), so
+        no figure combined from fewer than 5 births with the outcome is given.
+  - property: search_aliases
+    value:
+      en:
+      - low birth weight
+      - preterm births
+      - premature babies
+      - preemies
+      - very low birthweight
+      - pregnancy outcomes
+      - maternal health
+      - infant health
+      - medicaid births
+      es:
+      - bajo peso al nacer
+      - nacimientos prematuros
+      - bebés prematuros
+      - bebés pequeños
+      - parto prematuro
+      - resultados del embarazo
+      - salud materna
+      - salud infantil
+      - nacimientos con medicaid
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of birth, 2000-2025.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the mother's county of residence (FK to the counties dimension); NULL
+      on Georgia's statewide row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The mother''s race and ethnicity: all; hispanic (any race) and non-Hispanic white, black,
+      asian, native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian or
+      Other Pacific Islander) and multiracial, plus race_unknown (our calculation: all minus those seven;
+      unknown ethnicity, or non-Hispanic of unknown race; counts only, no percent). The race groups''
+      counts add up to all where every group''s is published (our masks NULL some: limitations). A race
+      group''s row has mother_age and payer = ''all'' (never crossed).'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'hispanic'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'race_unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 97298
+      - value: 'asian'
+        first_year: 2000
+        last_year: 2025
+        rows: 6686
+      - value: 'black'
+        first_year: 2000
+        last_year: 2025
+        rows: 8597
+      - value: 'hispanic'
+        first_year: 2000
+        last_year: 2025
+        rows: 7652
+      - value: 'multiracial'
+        first_year: 2000
+        last_year: 2025
+        rows: 6249
+      - value: 'native_american'
+        first_year: 2000
+        last_year: 2025
+        rows: 3383
+      - value: 'pacific_islander'
+        first_year: 2000
+        last_year: 2025
+        rows: 2275
+      - value: 'white'
+        first_year: 2000
+        last_year: 2025
+        rows: 9103
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: mother_age
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The mother''s age at the birth, OASIS''s groups: all, 10_14, 15_17, 18_19, 20_24, 25_29,
+      30_34, 35_39, 40_44 and 45_55 (to 55 inclusive). The groups'' counts add up to all. A mother''s
+      age row has demographic and payer = ''all'' (never crossed).'
+    examples:
+    - 'all'
+    enum:
+    - value: '10_14'
+    - value: '15_17'
+    - value: '18_19'
+    - value: '20_24'
+    - value: '25_29'
+    - value: '30_34'
+    - value: '35_39'
+    - value: '40_44'
+    - value: '45_55'
+    - value: 'all'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Mother Age
+    - property: short_description
+      value: Mother's age group at the birth
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: '10_14'
+        first_year: 2000
+        last_year: 2025
+        rows: 4004
+      - value: '15_17'
+        first_year: 2000
+        last_year: 2025
+        rows: 7199
+      - value: '18_19'
+        first_year: 2000
+        last_year: 2025
+        rows: 6959
+      - value: '20_24'
+        first_year: 2000
+        last_year: 2025
+        rows: 8472
+      - value: '25_29'
+        first_year: 2000
+        last_year: 2025
+        rows: 8370
+      - value: '30_34'
+        first_year: 2000
+        last_year: 2025
+        rows: 7776
+      - value: '35_39'
+        first_year: 2000
+        last_year: 2025
+        rows: 7230
+      - value: '40_44'
+        first_year: 2000
+        last_year: 2025
+        rows: 7356
+      - value: '45_55'
+        first_year: 2000
+        last_year: 2025
+        rows: 3158
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 80719
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: payer
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The primary payer for the delivery recorded on the birth certificate (OASIS: the primary
+      entity responsible for payment): all (every one, OASIS''s All Payors, the total); medicaid (Medicaid
+      (Title XIX)); medicare (Medicare: people 65 and older, some disabled people under 65, and people
+      with end-stage kidney disease); private_insurance (OASIS: Private Insurance, which includes Blue
+      Cross/Blue Shield, HMO and other managed care, commercial insurance, PPO and POS plans and the State
+      Health Benefit Plan); self_pay (OASIS: Self-Pay: no proof of insurance, patients filing their own
+      claims or paying their own bills, Hill-Burton and charity cases); peachcare (PeachCare for Kids,
+      Georgia''s Children''s Health Insurance Program, for children through 18 who do not qualify for
+      Medicaid); other (OASIS: All other payors (all other plans)); unknown (OASIS: Unknown payors (no
+      payer recorded)). The seven payers never overlap; their counts add up to all. Definitions: https://oasis.state.ga.us/dtt/content/DefBirth.html.
+      Payer rows have demographic and mother_age = ''all'' (never crossed). A payer''s percent divides
+      by that payer''s own births. Payer rows start in 2008, the revised birth certificate''s first full
+      year (as births_by_payer); medicare rows exist only in 2013 and 2014 and peachcare rows only in
+      2013, 2014 and 2016, the years either has births.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'medicaid'
+    - value: 'medicare'
+    - value: 'private_insurance'
+    - value: 'self_pay'
+    - value: 'peachcare'
+    - value: 'other'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Payer
+    - property: short_description
+      value: Payer for the delivery (Medicaid, private, ...)
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 114969
+      - value: 'medicaid'
+        first_year: 2008
+        last_year: 2025
+        rows: 6665
+      - value: 'medicare'
+        first_year: 2013
+        last_year: 2014
+        rows: 20
+      - value: 'private_insurance'
+        first_year: 2008
+        last_year: 2025
+        rows: 5641
+      - value: 'self_pay'
+        first_year: 2008
+        last_year: 2025
+        rows: 5088
+      - value: 'peachcare'
+        first_year: 2013
+        last_year: 2016
+        rows: 89
+        missing_years:
+        - 2015
+      - value: 'other'
+        first_year: 2008
+        last_year: 2025
+        rows: 5296
+      - value: 'unknown'
+        first_year: 2008
+        last_year: 2025
+        rows: 3475
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: outcome
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The birth outcome: low_birthweight (birthweight under 2,500 grams), very_low_birthweight
+      (under 1,500 grams, so every very low birthweight birth is also a low birthweight birth) and preterm
+      (under 37 completed weeks of gestation; OASIS''s Premature Births). The outcomes overlap (many preterm
+      births are low birthweight) and have no total: never add them. Definitions: https://oasis.state.ga.us/dtt/content/DefBirth.html.'
+    examples:
+    - 'low_birthweight'
+    enum:
+    - value: 'low_birthweight'
+    - value: 'very_low_birthweight'
+    - value: 'preterm'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Outcome
+    - property: short_description
+      value: Birth outcome (low / very low birthweight, preterm)
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'low_birthweight'
+        first_year: 2000
+        last_year: 2025
+        rows: 46849
+      - value: 'very_low_birthweight'
+        first_year: 2000
+        last_year: 2025
+        rows: 46720
+      - value: 'preterm'
+        first_year: 2000
+        last_year: 2025
+        rows: 47674
+    primaryKey: true
+    primaryKeyPosition: 7
+  - name: pct_of_births
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s percent of the group''s live births with the outcome (low birthweight, very
+      low birthweight or preterm), as a proportion: num_births_with_outcome / num_births, the same place,
+      year and group in both (a mother''s age group, race group or payer divides by its own births). Combine
+      places, years or groups as SUM(num_births_with_outcome) / SUM(num_births) over rows where both are
+      published, never an average of percents; a race group''s pool across counties in 2000-2012 leaves
+      out the 97 county-years our race mask NULLs (both counts NULL there), so it covers fewer places
+      than asked. Georgia 2025, low_birthweight: 0.1002 (12,542 of 125,143 births). In preterm 2008-2014
+      and every outcome in 2021 OASIS''s denominator leaves out births of unknown gestational age or birthweight,
+      so the percent is slightly above the counts'' ratio there (limitations).'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent of Births
+    - property: short_description
+      value: Share of births with the outcome (low birthweight, preterm, ...)
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: OASIS withholds the percent on 1-4 births with the measure (code -5, 64,768 rows over all
+        years); where the group had no births at all in the place (num_births 0), OASIS shows 0 but a
+        percent of no births is undefined (our mask, 50,844 rows); race_unknown has no percent (our residual;
+        OASIS publishes one only for its unknown-ethnicity cell, not served, see limitations). Never recompute
+        a withheld percent from the counts. Our mask for rows with more than 20% of their births of unknown
+        value NULLs no row here. NULL on every race group's row of a place-year whose births are more
+        than 20% race_unknown (our mask, the births topic's rule; 97 place-years).
+    - property: key_metric
+      value: true
+  - name: num_births_with_outcome
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Live births with the outcome to mothers resident in the place, in the group (low birthweight,
+      very low birthweight or preterm). Very low birthweight births are also counted as low birthweight;
+      never sum across outcomes. OASIS publishes every count, however small. race_unknown is our subtraction
+      from OASIS's counts.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Births with Outcome
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Our mask for rows with more than 20% of their births of unknown value NULLs no row here.
+        race_unknown's count (all minus the race groups) is NULL where the all row's or a race group's
+        is under that mask. NULL on every race group's row of a place-year whose births are more than
+        20% race_unknown (our mask, the births topic's rule; 97 place-years).
+    - property: metric_component
+      value: numerator
+  - name: num_births
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Every live birth to mothers resident in the place, in the group (OASIS's Births), the
+      percent's denominator, repeated on every outcome row, so never sum it across outcome values. The
+      same figures as the births topic's num_births (its demographic and mother_age rows, NULL on the
+      same race-group rows) and births_by_payer's payer counts (this topic's payer rows and births_by_payer
+      both start in 2008). race_unknown is our subtraction. It is the percent's denominator except where
+      OASIS's own leaves out a few births of unknown birthweight or gestational age (preterm 2008-2014
+      and every outcome in 2021; at most 0.011 percentage points for Georgia, see limitations).
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Births
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL on every race group's row of a place-year whose births are more than 20% race_unknown
+        (our mask, the births topic's rule; 97 place-years). The all, mother's age, payer and race_unknown
+        rows always carry it.
+    - property: metric_component
+      value: denominator
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian', 'black', 'hispanic', 'multiracial', 'native_american', 'pacific_islander', 'race_unknown',
+      'white')
+    mustBe: 0
+  - type: sql
+    name: mother_age_in_allowed_values
+    description: mother_age is one of the 10 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE mother_age IS NOT NULL AND mother_age NOT IN ('10_14',
+      '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55', 'all')
+    mustBe: 0
+  - type: sql
+    name: payer_in_allowed_values
+    description: payer is one of the 8 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE payer IS NOT NULL AND payer NOT IN ('all', 'medicaid',
+      'medicare', 'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: outcome_in_allowed_values
+    description: outcome is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE outcome IS NOT NULL AND outcome NOT IN ('low_birthweight',
+      'very_low_birthweight', 'preterm')
+    mustBe: 0
+  - type: sql
+    name: pct_of_births_within_unit_interval
+    description: pct_of_births is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_births IS NOT NULL AND (pct_of_births < 0 OR pct_of_births
+      > 1)
+    mustBe: 0
+  - type: sql
+    name: num_births_with_outcome_non_negative
+    description: num_births_with_outcome is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_births_with_outcome IS NOT NULL AND num_births_with_outcome
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_births_non_negative
+    description: num_births is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_births IS NOT NULL AND num_births < 0
+    mustBe: 0
+  - type: sql
+    name: percent_is_count_over_births
+    description: 'pct_of_births = num_births_with_outcome / num_births wherever published (OASIS''s percent
+      / 100; proved on every bronze row), except where OASIS''s denominator leaves out births of unknown
+      value (low_birthweight in 2021; very_low_birthweight in 2021; preterm in 2008, 2009, 2010, 2011,
+      2012, 2013, 2014, 2021): there the percent is at least num_births_with_outcome / num_births and
+      its denominator at most the measure''s widest gap below births.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_births IS NOT NULL AND (num_births = 0 OR (((outcome
+      = 'low_birthweight' AND year NOT IN (2021)) OR (outcome = 'very_low_birthweight' AND year NOT IN
+      (2021)) OR (outcome = 'preterm' AND year NOT IN (2008, 2009, 2010, 2011, 2012, 2013, 2014, 2021)))
+      AND ABS(pct_of_births - num_births_with_outcome * 1.0 / num_births) > 1e-9 * GREATEST(1, pct_of_births))
+      OR (outcome = 'low_birthweight' AND year IN (2021) AND (pct_of_births < num_births_with_outcome
+      * 1.0 / num_births - 1e-12 OR (pct_of_births > 0 AND num_births_with_outcome / pct_of_births < num_births
+      - 32 - 1e-6))) OR (outcome = 'very_low_birthweight' AND year IN (2021) AND (pct_of_births < num_births_with_outcome
+      * 1.0 / num_births - 1e-12 OR (pct_of_births > 0 AND num_births_with_outcome / pct_of_births < num_births
+      - 32 - 1e-6))) OR (outcome = 'preterm' AND year IN (2008, 2009, 2010, 2011, 2012, 2013, 2014, 2021)
+      AND (pct_of_births < num_births_with_outcome * 1.0 / num_births - 1e-12 OR (pct_of_births > 0 AND
+      num_births_with_outcome / pct_of_births < num_births - 132 - 1e-6))))
+    mustBe: 0
+  - type: sql
+    name: percent_withheld_on_1_to_4_births
+    description: 'OASIS withholds the percent on 1-4 births: NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_births_with_outcome BETWEEN 1 AND 4 AND pct_of_births
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: percent_published_otherwise
+    description: Every row with births and a published count, other than 1-4 events, has the percent (race_unknown,
+      our residual, has none; our masks NULL the percent with its count).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_births > 0 AND num_births_with_outcome IS NOT NULL
+      AND (num_births_with_outcome = 0 OR num_births_with_outcome >= 5) AND demographic <> 'race_unknown'
+      AND pct_of_births IS NULL
+    mustBe: 0
+  - type: sql
+    name: no_percent_without_births
+    description: Where the group had no births (num_births 0) the percent is NULL (OASIS shows 0; our
+      mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_births = 0 AND pct_of_births IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: race_unknown_has_no_percent
+    description: race_unknown carries counts only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'race_unknown' AND pct_of_births IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: count_never_exceeds_births
+    description: num_births_with_outcome <= num_births on every row.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_births_with_outcome > num_births
+    mustBe: 0
+  - type: sql
+    name: one_breakdown_per_row
+    description: 'OASIS''s breakdowns are never crossed: at most one of demographic, mother_age, payer
+      is not ''all''.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE CASE WHEN demographic <> 'all' THEN 1 ELSE 0 END + CASE
+      WHEN mother_age <> 'all' THEN 1 ELSE 0 END + CASE WHEN payer <> 'all' THEN 1 ELSE 0 END > 1
+    mustBe: 0
+  - type: sql
+    name: births_same_on_every_outcome
+    description: 'num_births is the group''s every birth, the same on each outcome row (or NULL on all
+      of them: the race mask), and every outcome is present.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, mother_age, payer, COUNT(DISTINCT
+      num_births) AS k, COUNT(num_births) AS nb, COUNT(*) AS rows_ FROM {object} GROUP BY year, county_fips,
+      demographic, mother_age, payer) WHERE k > 1 OR nb NOT IN (0, rows_) OR rows_ <> 3
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all_num_births_with_outcome
+    description: 'num_births_with_outcome: the demographic values hispanic, white, black, asian, native_american,
+      pacific_islander, multiracial, race_unknown add up to all in every place and year (where the total
+      and every part are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, outcome, SUM(CASE WHEN demographic = 'all'
+      THEN num_births_with_outcome END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black',
+      'asian', 'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_births_with_outcome
+      END) AS parts_, COUNT(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial',
+      'race_unknown') THEN num_births_with_outcome END) AS k FROM {object} WHERE mother_age = 'all' AND
+      payer = 'all' GROUP BY year, county_fips, outcome) WHERE n <> 8 OR (k = n AND total IS NOT NULL
+      AND total <> parts_)
+    mustBe: 0
+  - type: sql
+    name: mother_ages_add_to_all_num_births_with_outcome
+    description: 'num_births_with_outcome: the mother_age values 10_14, 15_17, 18_19, 20_24, 25_29, 30_34,
+      35_39, 40_44, 45_55 add up to all in every place and year (where the total and every part are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, outcome, SUM(CASE WHEN mother_age = 'all' THEN
+      num_births_with_outcome END) AS total, SUM(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24',
+      '25_29', '30_34', '35_39', '40_44', '45_55') THEN num_births_with_outcome END) AS parts_, COUNT(CASE
+      WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55')
+      THEN 1 END) AS n, COUNT(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34',
+      '35_39', '40_44', '45_55') THEN num_births_with_outcome END) AS k FROM {object} WHERE demographic
+      = 'all' AND payer = 'all' GROUP BY year, county_fips, outcome) WHERE n <> 9 OR (k = n AND total
+      IS NOT NULL AND total <> parts_)
+    mustBe: 0
+  - type: sql
+    name: payers_add_to_all_num_births_with_outcome
+    description: 'num_births_with_outcome: the payer values medicaid, medicare, private_insurance, self_pay,
+      peachcare, other, unknown add up to all in every place and year (where the total and every part
+      are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, outcome, SUM(CASE WHEN payer = 'all' THEN num_births_with_outcome
+      END) AS total, SUM(CASE WHEN payer IN ('medicaid', 'medicare', 'private_insurance', 'self_pay',
+      'peachcare', 'other', 'unknown') THEN num_births_with_outcome END) AS parts_, COUNT(CASE WHEN payer
+      IN ('medicaid', 'medicare', 'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown') THEN
+      1 END) AS n, COUNT(CASE WHEN payer IN ('medicaid', 'medicare', 'private_insurance', 'self_pay',
+      'peachcare', 'other', 'unknown') THEN num_births_with_outcome END) AS k FROM {object} WHERE demographic
+      = 'all' AND mother_age = 'all' GROUP BY year, county_fips, outcome) WHERE n <> CASE WHEN year IN
+      (2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007) THEN 0 WHEN year IN (2016) THEN 6 WHEN year IN
+      (2013, 2014) THEN 7 ELSE 5 END OR (k = n AND total IS NOT NULL AND total <> parts_)
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia_num_births_with_outcome
+    description: County num_births_with_outcome adds up to Georgia's row (where Georgia's and every county's
+      are published).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, mother_age, payer, outcome, SUM(CASE WHEN county_fips
+      IS NULL THEN num_births_with_outcome END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_births_with_outcome
+      END) AS counties, COUNT(CASE WHEN county_fips IS NOT NULL THEN num_births_with_outcome END) AS k
+      FROM {object} GROUP BY year, demographic, mother_age, payer, outcome) WHERE k = 159 AND state IS
+      NOT NULL AND state <> counties
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all_num_births
+    description: 'num_births: the demographic values hispanic, white, black, asian, native_american, pacific_islander,
+      multiracial, race_unknown add up to all in every place and year (where the total and every part
+      are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, outcome, SUM(CASE WHEN demographic = 'all'
+      THEN num_births END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_births END) AS parts_,
+      COUNT(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial', 'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic IN ('hispanic', 'white',
+      'black', 'asian', 'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_births
+      END) AS k FROM {object} WHERE mother_age = 'all' AND payer = 'all' GROUP BY year, county_fips, outcome)
+      WHERE n <> 8 OR (k = n AND total IS NOT NULL AND total <> parts_)
+    mustBe: 0
+  - type: sql
+    name: mother_ages_add_to_all_num_births
+    description: 'num_births: the mother_age values 10_14, 15_17, 18_19, 20_24, 25_29, 30_34, 35_39, 40_44,
+      45_55 add up to all in every place and year (where the total and every part are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, outcome, SUM(CASE WHEN mother_age = 'all' THEN
+      num_births END) AS total, SUM(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29',
+      '30_34', '35_39', '40_44', '45_55') THEN num_births END) AS parts_, COUNT(CASE WHEN mother_age IN
+      ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55') THEN 1 END) AS
+      n, COUNT(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39',
+      '40_44', '45_55') THEN num_births END) AS k FROM {object} WHERE demographic = 'all' AND payer =
+      'all' GROUP BY year, county_fips, outcome) WHERE n <> 9 OR (k = n AND total IS NOT NULL AND total
+      <> parts_)
+    mustBe: 0
+  - type: sql
+    name: payers_add_to_all_num_births
+    description: 'num_births: the payer values medicaid, medicare, private_insurance, self_pay, peachcare,
+      other, unknown add up to all in every place and year (where the total and every part are published).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, outcome, SUM(CASE WHEN payer = 'all' THEN num_births
+      END) AS total, SUM(CASE WHEN payer IN ('medicaid', 'medicare', 'private_insurance', 'self_pay',
+      'peachcare', 'other', 'unknown') THEN num_births END) AS parts_, COUNT(CASE WHEN payer IN ('medicaid',
+      'medicare', 'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown') THEN 1 END) AS n,
+      COUNT(CASE WHEN payer IN ('medicaid', 'medicare', 'private_insurance', 'self_pay', 'peachcare',
+      'other', 'unknown') THEN num_births END) AS k FROM {object} WHERE demographic = 'all' AND mother_age
+      = 'all' GROUP BY year, county_fips, outcome) WHERE n <> CASE WHEN year IN (2000, 2001, 2002, 2003,
+      2004, 2005, 2006, 2007) THEN 0 WHEN year IN (2016) THEN 6 WHEN year IN (2013, 2014) THEN 7 ELSE
+      5 END OR (k = n AND total IS NOT NULL AND total <> parts_)
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia_num_births
+    description: County num_births adds up to Georgia's row (where Georgia's and every county's are published).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, mother_age, payer, outcome, SUM(CASE WHEN county_fips
+      IS NULL THEN num_births END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_births END)
+      AS counties, COUNT(CASE WHEN county_fips IS NOT NULL THEN num_births END) AS k FROM {object} GROUP
+      BY year, demographic, mother_age, payer, outcome) WHERE k = 159 AND state IS NOT NULL AND state
+      <> counties
+    mustBe: 0
+  - type: sql
+    name: race_groups_bounded_by_all_num_births_with_outcome
+    description: 'num_births_with_outcome: where our masks NULL some of the demographic values'' counts,
+      the all row''s minus the published ones lies between 0 and the births of the NULL ones (their num_births,
+      or where the race mask NULLs it, the all row''s births less the published parts''), in every place
+      and year; exactly 0 where every one is published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, outcome, SUM(CASE WHEN demographic = 'all'
+      THEN num_births_with_outcome END) AS total, MAX(CASE WHEN demographic = 'all' THEN num_births END)
+      AS total_b, COALESCE(SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN num_births_with_outcome END), 0) AS shown,
+      COALESCE(SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') AND num_births_with_outcome IS NULL THEN num_births
+      END), 0) AS hidden_b, COALESCE(SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_births END), 0) AS
+      parts_b FROM {object} WHERE mother_age = 'all' AND payer = 'all' AND (TRUE) GROUP BY year, county_fips,
+      outcome) WHERE total IS NOT NULL AND (total_b IS NULL OR total - shown < 0 OR total - shown > hidden_b
+      + total_b - parts_b)
+    mustBe: 0
+  - type: sql
+    name: mother_ages_bounded_by_all_num_births_with_outcome
+    description: 'num_births_with_outcome: where our masks NULL some of the mother_age values'' counts,
+      the all row''s minus the published ones lies between 0 and the births of the NULL ones (their num_births,
+      or where the race mask NULLs it, the all row''s births less the published parts''), in every place
+      and year; exactly 0 where every one is published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, outcome, SUM(CASE WHEN mother_age = 'all' THEN
+      num_births_with_outcome END) AS total, MAX(CASE WHEN mother_age = 'all' THEN num_births END) AS
+      total_b, COALESCE(SUM(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34',
+      '35_39', '40_44', '45_55') THEN num_births_with_outcome END), 0) AS shown, COALESCE(SUM(CASE WHEN
+      mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55')
+      AND num_births_with_outcome IS NULL THEN num_births END), 0) AS hidden_b, COALESCE(SUM(CASE WHEN
+      mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55')
+      THEN num_births END), 0) AS parts_b FROM {object} WHERE demographic = 'all' AND payer = 'all' AND
+      (TRUE) GROUP BY year, county_fips, outcome) WHERE total IS NOT NULL AND (total_b IS NULL OR total
+      - shown < 0 OR total - shown > hidden_b + total_b - parts_b)
+    mustBe: 0
+  - type: sql
+    name: payers_bounded_by_all_num_births_with_outcome
+    description: 'num_births_with_outcome: where our masks NULL some of the payer values'' counts, the
+      all row''s minus the published ones lies between 0 and the births of the NULL ones (their num_births,
+      or where the race mask NULLs it, the all row''s births less the published parts''), in every place
+      and year; exactly 0 where every one is published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, outcome, SUM(CASE WHEN payer = 'all' THEN num_births_with_outcome
+      END) AS total, MAX(CASE WHEN payer = 'all' THEN num_births END) AS total_b, COALESCE(SUM(CASE WHEN
+      payer IN ('medicaid', 'medicare', 'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown')
+      THEN num_births_with_outcome END), 0) AS shown, COALESCE(SUM(CASE WHEN payer IN ('medicaid', 'medicare',
+      'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown') AND num_births_with_outcome IS
+      NULL THEN num_births END), 0) AS hidden_b, COALESCE(SUM(CASE WHEN payer IN ('medicaid', 'medicare',
+      'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown') THEN num_births END), 0) AS parts_b
+      FROM {object} WHERE demographic = 'all' AND mother_age = 'all' AND (year >= 2008) GROUP BY year,
+      county_fips, outcome) WHERE total IS NOT NULL AND (total_b IS NULL OR total - shown < 0 OR total
+      - shown > hidden_b + total_b - parts_b)
+    mustBe: 0
+  - type: sql
+    name: counties_bounded_by_georgia_num_births_with_outcome
+    description: 'County num_births_with_outcome: where our masks NULL some counties'', Georgia''s row
+      minus the published counties'' lies between 0 and the births of the NULL county rows (their num_births,
+      or where the race mask NULLs it, the county-year''s births of known race: all minus race_unknown);
+      exactly 0 where every county''s is published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, f.mother_age, f.payer, f.outcome, SUM(CASE
+      WHEN f.county_fips IS NULL THEN f.num_births_with_outcome END) AS state, COALESCE(SUM(CASE WHEN
+      f.county_fips IS NOT NULL THEN f.num_births_with_outcome END), 0) AS shown, COALESCE(SUM(CASE WHEN
+      f.county_fips IS NOT NULL AND f.num_births_with_outcome IS NULL THEN COALESCE(f.num_births, k.known)
+      END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_births_with_outcome IS NULL
+      AND COALESCE(f.num_births, k.known) IS NULL THEN 1 END) AS open FROM {object} f LEFT JOIN (SELECT
+      year, county_fips, MAX(CASE WHEN demographic = 'all' THEN num_births END) - MAX(CASE WHEN demographic
+      = 'race_unknown' THEN num_births END) AS known FROM {object} WHERE county_fips IS NOT NULL AND mother_age
+      = 'all' AND payer = 'all' GROUP BY year, county_fips) k ON f.year = k.year AND f.county_fips = k.county_fips
+      GROUP BY f.year, f.demographic, f.mother_age, f.payer, f.outcome) WHERE state IS NOT NULL AND (open
+      > 0 OR state - shown < 0 OR state - shown > hidden)
+    mustBe: 0
+  - type: sql
+    name: counties_bounded_by_georgia_num_births
+    description: 'County num_births: where our masks NULL some counties'', Georgia''s row minus the published
+      counties'' lies between 0 and the births of the NULL county rows (their num_births, or where the
+      race mask NULLs it, the county-year''s births of known race: all minus race_unknown); exactly 0
+      where every county''s is published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, f.mother_age, f.payer, f.outcome, SUM(CASE
+      WHEN f.county_fips IS NULL THEN f.num_births END) AS state, COALESCE(SUM(CASE WHEN f.county_fips
+      IS NOT NULL THEN f.num_births END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL
+      AND f.num_births IS NULL THEN COALESCE(f.num_births, k.known) END), 0) AS hidden, COUNT(CASE WHEN
+      f.county_fips IS NOT NULL AND f.num_births IS NULL AND COALESCE(f.num_births, k.known) IS NULL THEN
+      1 END) AS open FROM {object} f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_births END) - MAX(CASE WHEN demographic = 'race_unknown' THEN num_births END) AS
+      known FROM {object} WHERE county_fips IS NOT NULL AND mother_age = 'all' AND payer = 'all' GROUP
+      BY year, county_fips) k ON f.year = k.year AND f.county_fips = k.county_fips GROUP BY f.year, f.demographic,
+      f.mother_age, f.payer, f.outcome) WHERE state IS NOT NULL AND (open > 0 OR state - shown < 0 OR
+      state - shown > hidden)
+    mustBe: 0
+  - type: sql
+    name: payer_recording_eras
+    description: No payer rows before 2008, the revised birth certificate's first full year; medicare
+      rows only in 2013, 2014 and peachcare only in 2013, 2014, 2016, the years either has births.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE payer <> 'all' AND (year < 2008 OR (payer = 'medicare'
+      AND year NOT IN (2013, 2014)) OR (payer = 'peachcare' AND year NOT IN (2013, 2014, 2016)))
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: 'Every year has 160 places x its slices x 3 measures: 8,640-12,000 rows (payers served
+      from 2008; medicare and peachcare only in their years).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS k FROM {object} GROUP BY year) WHERE k <> CASE
+      WHEN year IN (2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007) THEN 8640 WHEN year IN (2016) THEN
+      11520 WHEN year IN (2013, 2014) THEN 12000 ELSE 11040 END
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2000
+    description: No health topic goes back before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+  - type: sql
+    name: masked_where_over_20_percent_unknown
+    description: Where more than 20% of a row's births have an unknown value for the measure (num_births
+      minus num_births_with_outcome / pct_of_births), pct_of_births and num_births_with_outcome are NULL
+      (our mask, OASIS's own threshold); a published pct_of_births always has its num_births_with_outcome.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (pct_of_births > 0 AND num_births_with_outcome IS NOT NULL
+      AND (num_births - ROUND(num_births_with_outcome / pct_of_births)) * 5 > num_births) OR (num_births_with_outcome
+      IS NULL AND pct_of_births IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_race_mostly_unknown
+    description: No race group's percent, count or num_births where the mother's race or ethnicity is
+      unknown for more than 20% of the place-year's births (race_unknown / all num_births; our mask, the
+      births topic's rule).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_births END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_births
+      END) AS t_unknown FROM {object} WHERE mother_age = 'all' AND payer = 'all' GROUP BY year, county_fips)
+      t ON f.year = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE t.t_all > 0 AND
+      t.t_unknown > 0.2 * t.t_all AND f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') AND (f.pct_of_births IS NOT NULL OR f.num_births_with_outcome
+      IS NOT NULL OR f.num_births IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: births_null_only_where_race_masked
+    description: num_births is NULL only on a race group's row of a place-year whose births are more than
+      20% race_unknown (our race mask); OASIS publishes every other birth count.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year AS t_year, county_fips AS t_fips, MAX(CASE
+      WHEN demographic = 'all' THEN num_births END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown'
+      THEN num_births END) AS t_unknown FROM {object} WHERE mother_age = 'all' AND payer = 'all' GROUP
+      BY year, county_fips) t ON f.year = t.t_year AND f.county_fips IS NOT DISTINCT FROM t.t_fips WHERE
+      f.num_births IS NULL AND NOT (f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') AND t.t_all > 0 AND t.t_unknown * 5 > t.t_all)
+    mustBe: 0
+  - type: sql
+    name: count_null_only_where_masked
+    description: 'num_births_with_outcome is NULL only where a mask applies: on race groups where over
+      20% of the place-year''s births have unknown race (the race mask), on the 0 rows with births and
+      no percent where over 20% of the row''s births have an unknown value (the 20%-missing mask), and
+      on the 0 race_unknown rows where an input of it is NULL under that mask.'
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year AS t_year, county_fips AS t_fips,
+      MAX(CASE WHEN demographic = 'all' THEN num_births END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown'
+      THEN num_births END) AS t_unknown FROM {object} WHERE mother_age = 'all' AND payer = 'all' GROUP
+      BY year, county_fips) t ON f.year = t.t_year AND f.county_fips IS NOT DISTINCT FROM t.t_fips WHERE
+      f.num_births_with_outcome IS NULL AND f.demographic <> 'race_unknown' AND NOT (f.demographic IN
+      ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') AND
+      t.t_all > 0 AND t.t_unknown * 5 > t.t_all) AND NOT (FALSE) AND (f.pct_of_births IS NOT NULL OR COALESCE(f.num_births,
+      0) = 0)) + ABS((SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year AS t_year, county_fips AS
+      t_fips, MAX(CASE WHEN demographic = 'all' THEN num_births END) AS t_all, MAX(CASE WHEN demographic
+      = 'race_unknown' THEN num_births END) AS t_unknown FROM {object} WHERE mother_age = 'all' AND payer
+      = 'all' GROUP BY year, county_fips) t ON f.year = t.t_year AND f.county_fips IS NOT DISTINCT FROM
+      t.t_fips WHERE f.num_births_with_outcome IS NULL AND f.demographic <> 'race_unknown' AND NOT (f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      AND t.t_all > 0 AND t.t_unknown * 5 > t.t_all) AND NOT (FALSE)) - 0) + ABS((SELECT COUNT(*) FROM
+      {object} WHERE demographic = 'race_unknown' AND num_births_with_outcome IS NULL AND NOT (FALSE))
+      - 0)
+    mustBe: 0
+  - type: sql
+    name: very_low_birthweight_within_low_birthweight
+    description: 'Very low birthweight births are a subset of low birthweight births: never more num_births_with_outcome
+      on the very_low_birthweight row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, tract_geoid, demographic, mother_age, payer,
+      MAX(CASE WHEN outcome = 'low_birthweight' THEN num_births_with_outcome END) AS low, MAX(CASE WHEN
+      outcome = 'very_low_birthweight' THEN num_births_with_outcome END) AS very_low FROM {object} GROUP
+      BY year, county_fips, tract_geoid, demographic, mother_age, payer) WHERE very_low > low
+    mustBe: 0
+customProperties:
+- property: title
+  value: Birth Outcomes (Low Birthweight and Preterm Births)
+- property: summary
+  value: Percent of live births that are low birthweight, very low birthweight or preterm, by the mother's
+    race and age and the payer, Georgia and its counties, 2000-2025 (DPH OASIS).
+- property: source
+  value: Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS Data
+    Table Tool, Births (low and very low birthweight and premature births and their percents; birth certificates)
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/birth
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: 4a5680d16f5e8df1bff4f276133726ade64734f44611282e4bbbc191de57be9d
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

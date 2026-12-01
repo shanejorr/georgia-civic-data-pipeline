@@ -1,18 +1,29 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education._dimensions.schools
 name: schools
-version: 1.0.0
+version: 1.2.0
 status: active
 domain: education
 tenant: georgia-public-data
 description:
   purpose: Education schools dimension. One row per (district_code, school_code) pair with the school's
-    latest name.
+    latest name and directory attributes (school level, grade span, county, address, phone, website, coordinates,
+    locale, charter/active flags, directory_year) from the NCES CCD.
   usage: Join from an education fact table on BOTH district_code AND school_code (the composite key) to
     attach school_name. Joining on school_code alone is incorrect -- school codes are not globally unique.
-  limitations: Latest name only (no slowly-changing history). school_code is not globally unique; always
-    join on the composite key.
+    The school_level and locale enums are also fact-query filters on every school-grain topic.
+  limitations: 'Latest name only (no slowly-changing history). Names the source cut at a fixed width are
+    completed from a longer GOSA or NCES spelling of the same school; a few with no full spelling on record
+    remain cut. school_code is not globally unique; always join on the composite key. Directory attributes
+    come from the NCES CCD school directory, SY 2025-26 (website reported for roughly 4 in 10 Georgia
+    schools), with coordinates, county and locale from the NCES EDGE school geocodes, SY 2024-25: a school
+    new since that EDGE year has NULL coordinates, county and locale. A school the snapshot does not list
+    as operating carries its last-known attributes from an earlier NCES year (directory_year, SY 2003-04
+    on), so they can be years old: files before SY 2015-16 publish no website and files before SY 2006-07
+    no urban-centric locale, and older addresses are in capitals. Schools no NCES file lists (mostly ones
+    that closed before SY 2003-04 or whose GOSA code NCES never carried) keep NULL attributes. active
+    reflects the snapshot only.'
 tags:
 - education
 - dimension
@@ -44,6 +55,30 @@ schema:
   - property: composite_key_note
     value: school_code is NOT globally unique -- the same 4-digit code (e.g. 0101) recurs across districts.
       The primary key is the (district_code, school_code) pair.
+  - property: search_aliases
+    value:
+      en:
+      - school directory
+      - list of schools
+      - school addresses
+      - school codes
+      - school phone numbers
+      - school websites
+      - charter schools
+      - NCES school ID
+      - former school names
+      - school locations
+      es:
+      - directorio de escuelas
+      - lista de escuelas
+      - direcciones de escuelas
+      - códigos de escuela
+      - teléfonos de escuelas
+      - sitios web escolares
+      - escuelas chárter
+      - ubicación de escuelas
+      - nombres anteriores
+      - nivel escolar
   properties:
   - name: district_code
     logicalType: string
@@ -83,6 +118,272 @@ schema:
     customProperties:
     - property: column_role
       value: attribute
+  - name: former_names
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Earlier names published under this school''s code, joined with ''; '', most recent first:
+      the name a GaDOE registry rename replaced (SCHOOL_NAME_OVERRIDES in build_dimensions.py), then every
+      other name the source files gave the code in any year, except the current name written another way
+      (case, punctuation, a cut, an abbreviation), a 2014-2015 Georgia Insights 15-character short name,
+      a placeholder, and a name another open school in the same district has now. Usually a rename; sometimes
+      the school the code belonged to before GaDOE reused it, whose earlier-year figures are under this
+      code. NULL when there is none. Name lookups (MCP resolve_entity, Data Talk) match each name. Not
+      joined into fact output.'
+    examples:
+    - Royston Elementary School
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: school_level
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'School level, from the CCD''s own school-level classification mapped as: Elementary
+      -> elementary, Middle -> middle, High -> high; any CCD level is overridden to k12 when the grade
+      span covers at least grade 3 down (incl. pk/k) through grade 11 up; every other CCD level (Other,
+      Prekindergarten, Ungraded, Adult Education, Secondary; the numeric codes of files before SY 2017-18:
+      1 Primary, 2 Middle, 3 High, 4 Other) -> other; NULL when the CCD reports the level as not reported
+      or not applicable in the school''s directory_year, or no NCES file lists the school. Sourced from
+      the NCES Common Core of Data (CCD) directory files, SY 2025-26, with coordinates, county and locale
+      from the NCES EDGE geocode files, SY 2024-25 (data/bronze/education/nces/ccd_directory/). An entity
+      the latest snapshot does not list as operating carries its last-known attributes from an earlier
+      NCES year (SY 2003-04 on; directory_year says which); one no NCES file lists keeps NULL directory
+      attributes. Declared as an enum, so it is also a fact-query filter on every topic that joins this
+      dimension (filters to school-level rows).'
+    examples:
+    - high
+    enum:
+    - value: elementary
+    - value: middle
+    - value: high
+    - value: k12
+    - value: other
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: grade_low
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Lowest grade offered, in the repo''s canonical grade codes: pk, k, 01-12 (strings because
+      of pk/k; matches the grade_level vocabulary used by fact tables).'
+    examples:
+    - pk
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: grade_high
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Highest grade offered, in the repo''s canonical grade codes: pk, k, 01-12.'
+    examples:
+    - '05'
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS of the school's location county (validated against the global counties
+      dimension). Sourced from the NCES Common Core of Data (CCD) directory files, SY 2025-26, with coordinates,
+      county and locale from the NCES EDGE geocode files, SY 2024-25 (data/bronze/education/nces/ccd_directory/).
+      An entity the latest snapshot does not list as operating carries its last-known attributes from
+      an earlier NCES year (SY 2003-04 on; directory_year says which); one no NCES file lists keeps NULL
+      directory attributes.
+    examples:
+    - '13285'
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: nces_school_id
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 12-digit NCES school id (CCD ncessch) -- the federal link key for joining to NCES/EDGE
+      datasets.
+    examples:
+    - '130000100593'
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: street_address
+    logicalType: string
+    physicalType: string
+    required: false
+    description: Physical/location street address of the school (state implicit -- all Georgia). Sourced
+      from the NCES Common Core of Data (CCD) directory files, SY 2025-26, with coordinates, county and
+      locale from the NCES EDGE geocode files, SY 2024-25 (data/bronze/education/nces/ccd_directory/).
+      An entity the latest snapshot does not list as operating carries its last-known attributes from
+      an earlier NCES year (SY 2003-04 on; directory_year says which); one no NCES file lists keeps NULL
+      directory attributes.
+    examples:
+    - 101 S Shannon Dr
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: city
+    logicalType: string
+    physicalType: string
+    required: false
+    description: City of the school's physical address.
+    examples:
+    - LaGrange
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: zip
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit ZIP code of the school's physical address (string; leading zeros preserved).
+    examples:
+    - '30241'
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: phone
+    logicalType: string
+    physicalType: string
+    required: false
+    description: School phone number, as published.
+    examples:
+    - (706)883-1535
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: website
+    logicalType: string
+    physicalType: string
+    required: false
+    description: School website URL, as published in the NCES CCD directory file. Sparsely populated (roughly
+      4 in 10 Georgia schools report one).
+    examples:
+    - http://www.statesborosteam.org
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: latitude
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Latitude of the school (decimal degrees, WGS84).
+    examples:
+    - 33.068221
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: longitude
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Longitude of the school (decimal degrees, WGS84).
+    examples:
+    - -84.984392
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: locale
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'NCES urban-centric locale, collapsed to its major class: codes 11-13 -> city, 21-23
+      -> suburb, 31-33 -> town, 41-43 -> rural. NULL when unassigned, when the school''s directory_year
+      is before 2007 (SY 2006-07 introduced the urban-centric scheme), or no NCES file lists the school.
+      Declared as an enum, so it is also a fact-query filter on every topic that joins this dimension
+      (filters to school-level rows).'
+    examples:
+    - rural
+    enum:
+    - value: city
+    - value: suburb
+    - value: town
+    - value: rural
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: charter
+    logicalType: boolean
+    physicalType: boolean
+    required: false
+    description: CCD charter-school flag. NULL when no NCES file lists the school. Boolean by design --
+      not a fact-query filter.
+    examples:
+    - false
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: active
+    logicalType: boolean
+    physicalType: boolean
+    required: false
+    description: 'True when the school appears in the latest CCD directory snapshot (SY 2025-26) with
+      an open operational status (Open/New/Added/Changed agency/Reopened); False otherwise (a school the
+      snapshot lists as Closed or Future, and closed/historical school codes absent from it). Directory
+      attributes do not follow active: an inactive school carries its last-known attributes (directory_year).
+      Exception: for schools absent from the snapshot under state-operated district types the CCD universe
+      structurally excludes (state_school / state_special), absence is structural, so active is NULL.'
+    examples:
+    - true
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: directory_year
+    logicalType: integer
+    physicalType: int
+    required: false
+    description: NCES school year the school's directory attributes describe, as its ending calendar year
+      (2026 = SY 2025-26, the convention of the fact tables' year). The latest snapshot's year (SY 2025-26)
+      when the snapshot lists the school as operating; otherwise the last year an NCES CCD file listed
+      it as operating and recorded a school level (a school's last operating year often reports no grades),
+      else its last operating year (or, for one NCES never listed as operating, such as one scheduled
+      to open, the last year it listed it at all). All of a row's directory attributes come from that
+      one year. Coordinates, county and locale come from the same year's NCES EDGE geocodes from SY 2014-15
+      on (the snapshot year uses SY 2024-25) and from the CCD universe file itself before; locale is NULL
+      before SY 2006-07, when NCES used a metro-centric locale scheme that does not map onto city/suburb/town/rural.
+      NULL when no NCES file from SY 2003-04 on lists the entity. Not tied to active, which reflects the
+      latest snapshot only.
+    examples:
+    - 2026
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
   quality:
   - type: sql
     name: non_empty
@@ -90,6 +391,20 @@ schema:
     dimension: completeness
     query: SELECT COUNT(*) FROM {object}
     mustBeGreaterThan: 0
+  - type: sql
+    name: school_level_in_allowed_values
+    description: school_level is one of the 5 canonical values.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE school_level IS NOT NULL AND school_level NOT IN ('elementary',
+      'middle', 'high', 'k12', 'other')
+    mustBe: 0
+  - type: sql
+    name: locale_in_allowed_values
+    description: locale is one of the 4 canonical values.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE locale IS NOT NULL AND locale NOT IN ('city', 'suburb',
+      'town', 'rural')
+    mustBe: 0
   - type: sql
     name: district_code_not_null
     description: Primary-key column district_code is never NULL.
@@ -115,6 +430,54 @@ schema:
     dimension: conformity
     query: SELECT COUNT(*) FROM {object} WHERE school_code IS NOT NULL AND LENGTH(school_code) != 4
     mustBe: 0
+  - type: sql
+    name: grade_span_in_vocabulary
+    description: grade_low / grade_high use the canonical grade codes (pk, k, 01-12). Not a contract enum
+      on purpose -- an enum would auto-become a fact-query filter, and the grade span is not meant to
+      be one.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE (grade_low IS NOT NULL AND grade_low NOT IN ('pk', 'k',
+      '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12')) OR (grade_high IS NOT NULL
+      AND grade_high NOT IN ('pk', 'k', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11',
+      '12'))
+    mustBe: 0
+  - type: sql
+    name: directory_attributes_have_a_year
+    description: A school with an NCES id has the directory_year its attributes come from, and one without
+      has none.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (nces_school_id IS NULL) != (directory_year IS NULL)
+    mustBe: 0
+  - type: sql
+    name: county_fips_is_5_digit_ga
+    description: Every non-null county_fips is a 5-digit Georgia county FIPS (prefix 13). Membership in
+      the counties dimension is a hard gate in the dimension build.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND NOT regexp_matches(county_fips,
+      '^13[0-9]{3}$')
+    mustBe: 0
+  - type: sql
+    name: directory_year_in_range
+    description: 'Every non-null directory_year is an NCES year the build reads: 2004 (SY 2003-04) through
+      the latest snapshot.'
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE directory_year IS NOT NULL AND directory_year NOT BETWEEN
+      2004 AND 2026
+    mustBe: 0
+  - type: sql
+    name: zip_is_5_digit
+    description: Every non-null zip is a 5-digit string.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE zip IS NOT NULL AND NOT regexp_matches(zip, '^[0-9]{5}$')
+    mustBe: 0
+  - type: sql
+    name: lat_long_inside_georgia
+    description: Every non-null school coordinate falls in a loose Georgia bounding box (lat 30-36, lon
+      -86..-80).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE (latitude IS NOT NULL AND latitude NOT BETWEEN 30 AND 36)
+      OR (longitude IS NOT NULL AND longitude NOT BETWEEN -86 AND -80)
+    mustBe: 0
 customProperties:
 - property: schema_hash
-  value: 48c440af45efb5a196a6f65bee03829d0d47f9570392c0138f0e9b37c614b43f
+  value: c79e74aba4aeeaccca9dbef41ec050f137ba7180422b510b77669cbe1c9a576a

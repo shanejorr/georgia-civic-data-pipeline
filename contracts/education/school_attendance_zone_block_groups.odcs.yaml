@@ -1,0 +1,664 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.school_attendance_zone_block_groups
+name: school_attendance_zone_block_groups
+version: 1.0.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'A crosswalk between Georgia public school attendance zones (the school_attendance_zones geometry
+    topic) and 2020 census block groups. One row per school, grade and block group its zone covers at
+    that grade. Weights are 2020 Census P.L. 94-171 block populations and households (occupied housing
+    units), assigned to zones block by block exactly as in the tract crosswalk (school_attendance_zone_tracts):
+    a block goes to the zone holding its interior point, or is split by area where a zone line or an unzoned
+    gap crosses it. Use pct_of_block_group_households to roll block-group household data (ACS household
+    tables) up to a zone, pct_of_block_group_population for person data. year is the school year the zones
+    are in effect for (2027 = 2026-27). Zones are not official enrollment determinations; each zone''s
+    source and accuracy are on the zones topic.'
+  usage: 'Pin one grade_level: each row holds for that grade only, and a block group''s zones at one grade
+    split its people and households without overlap (across levels and districts). zone_level follows
+    from the grade, so pin a grade of the level wanted. To roll a block-group household count (an ACS
+    household table) up to a zone at that grade, multiply it by pct_of_block_group_households and add
+    over the zone''s rows; for a person count use pct_of_block_group_population. Never add the num_block_group_*
+    totals across rows.'
+  limitations: 'A zone is a school''s default assignment area, not its enrollment: students living in
+    it can attend elsewhere by transfer or at charter, magnet and other choice schools, so these shares
+    describe residents. Covers the districts whose zones were collected: a block group in a district without
+    zones at a grade, or in a gap, has no rows there or rows whose shares add to less than 1 (gaps include
+    withheld new schools'' areas, placement areas and closed schools'' former areas; see the zones topic''s
+    coverage table). Some zones predate an adopted boundary change (currency_status stale_known_changes
+    on the zones topic) and carry that error here. Weights are the 2020 census: the share of a block group
+    in each zone is frozen at April 2020, so it misses growth and new housing since. A block that a zone
+    line or a gap''s edge crosses is split by area, assuming its people and households are spread evenly
+    over its land. Household counts carry the Census''s disclosure-avoidance noise (a block can show households
+    and no people), which shrinks as blocks are summed. A block counts toward the district whose current
+    TIGER/Line outline holds its interior point. The same blocks and rules as the tract crosswalk (school_attendance_zone_tracts):
+    summed to tracts, the people match it exactly. Rows are school rows.'
+tags:
+- education
+- school attendance zones
+- school_attendance_zone_block_groups
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/school_attendance_zone_block_groups/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/school_attendance_zone_block_groups/**/*.parquet
+  format: parquet
+schema:
+- name: school_attendance_zone_block_groups
+  logicalType: object
+  physicalType: parquet
+  physicalName: school_attendance_zone_block_groups
+  description: school_attendance_zone_block_groups fact table, year-partitioned Parquet (split by detail
+    level where present).
+  dataGranularityDescription: One row per year, district_code, school_code, grade_level, block_group_geoid.
+  customProperties:
+  - property: sub_topic
+    value: school_zones
+  - property: detail_levels
+    value:
+    - schools
+  - property: default_detail
+    value: schools
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - grade_level
+    - block_group_geoid
+  - property: key_metric
+    value: pct_of_block_group_population
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/school_attendance_zone_block_groups/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+    - column: block_group_geoid
+      target_object: block_groups
+      target_columns:
+      - block_group_geoid
+      attribute_columns:
+      - block_group_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2027), schools detail
+      query: SELECT * FROM school_attendance_zone_block_groups WHERE year = 2027 LIMIT 100
+    - description: District 667 in 2027
+      query: SELECT * FROM school_attendance_zone_block_groups WHERE district_code = '667' AND year =
+        2027 LIMIT 100
+    - description: Filter by zone_level = elementary
+      query: SELECT * FROM school_attendance_zone_block_groups WHERE zone_level = 'elementary' AND year
+        = 2027 LIMIT 100
+  - property: dependent_filter
+    value:
+    - primary: grade_level
+      dependent: zone_level
+      note: 'zone_level follows from grade_level: pin a grade of the level wanted.'
+  - property: non_additive
+    value:
+    - column: grade_level
+      reason: Every grade's rows assign the same 2020 residents and households again (a block group's
+        people are counted once per grade), so a count summed across grade_level counts them up to 13
+        times. Pin one grade.
+    - column: school_code
+      reason: num_block_group_population and num_block_group_households are the block group's whole 2020
+        counts, repeated on each zone's row for it, so summed across schools or districts they count the
+        block group again for every zone that touches it.
+      metrics:
+      - num_block_group_population
+      - num_block_group_households
+    - column: district_code
+      reason: num_block_group_population and num_block_group_households are the block group's whole 2020
+        counts, repeated on each zone's row for it, so summed across schools or districts they count the
+        block group again for every zone that touches it.
+      metrics:
+      - num_block_group_population
+      - num_block_group_households
+  - property: year_meaning
+    value: 'Year 2027 is the 2026-27 school year these attendance zones are in effect for, not when the
+      people were counted: the population, household and area figures come from the 2020 Census and its
+      2020 blocks.'
+  - property: search_aliases
+    value:
+      en:
+      - census block groups
+      - block group crosswalk
+      - ACS data by zone
+      - households in zone
+      - census crosswalk
+      - zone household shares
+      - neighborhoods in zone
+      - census geography
+      es:
+      - grupos de bloques censales
+      - censo por zona
+      - hogar por zona
+      - correspondencia censal
+      - datos del censo
+      - barrios de la zona
+      - geografía censal
+      - población por zona
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: School year the zones are in effect for, as its ending calendar year (2027 = 2026-27).
+      The weights are 2020 census counts.
+    examples:
+    - 2027
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: GOSA district code (FK to the districts dimension).
+    examples:
+    - '667'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '4-digit GOSA school code (composite FK to the schools dimension with district_code):
+      the zone''s school.'
+    examples:
+    - '0177'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: zone_level
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The level of the school''s zone at this grade on the zones topic: elementary, middle
+      or high. It follows from the grade and the school, so pin grade_level first.'
+    examples:
+    - 'elementary'
+    enum:
+    - value: 'elementary'
+    - value: 'middle'
+    - value: 'high'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Zone Level
+    - property: short_description
+      value: Elementary, middle or high zone.
+    - property: has_total
+      value: false
+  - name: grade_level
+    logicalType: string
+    physicalType: string
+    required: true
+    description: The grade the row's shares hold for (k, 01-12; pre-K is not zoned).
+    examples:
+    - 'k'
+    enum:
+    - value: 'k'
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Grade Level
+    - property: short_description
+      value: Grade (k, 01-12).
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'k'
+        first_year: 2027
+        last_year: 2027
+        rows: 12007
+      - value: '01'
+        first_year: 2027
+        last_year: 2027
+        rows: 12007
+      - value: '02'
+        first_year: 2027
+        last_year: 2027
+        rows: 12006
+      - value: '03'
+        first_year: 2027
+        last_year: 2027
+        rows: 11999
+      - value: '04'
+        first_year: 2027
+        last_year: 2027
+        rows: 11999
+      - value: '05'
+        first_year: 2027
+        last_year: 2027
+        rows: 11979
+      - value: '06'
+        first_year: 2027
+        last_year: 2027
+        rows: 9816
+      - value: '07'
+        first_year: 2027
+        last_year: 2027
+        rows: 9822
+      - value: '08'
+        first_year: 2027
+        last_year: 2027
+        rows: 9822
+      - value: '09'
+        first_year: 2027
+        last_year: 2027
+        rows: 9387
+      - value: '10'
+        first_year: 2027
+        last_year: 2027
+        rows: 9387
+      - value: '11'
+        first_year: 2027
+        last_year: 2027
+        rows: 9387
+      - value: '12'
+        first_year: 2027
+        last_year: 2027
+        rows: 9387
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: block_group_geoid
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 12-digit 2020 census block group GEOID (FK to the block_groups dimension), as ACS 5-year
+      tables publish.
+    examples:
+    - '131210111001'
+    relationships:
+    - to: block_groups.block_group_geoid
+    customProperties:
+    - property: column_role
+      value: fk_block_group
+    - property: label
+      value: Block Group GEOID
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 2020 census population of the block group living in the zone (whole persons).
+    examples:
+    - 812
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population
+    - property: unit
+      value: count
+    - property: metric_component
+      value: numerator
+  - name: num_block_group_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'The block group''s 2020 census population (all of its blocks), repeated on each of its
+      rows: never add it across rows.'
+    examples:
+    - 1532
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Block Group Population
+    - property: unit
+      value: count
+    - property: metric_component
+      value: denominator
+  - name: pct_of_block_group_population
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Share of the block group's 2020 population living in this zone at this grade (num_population
+      / num_block_group_population).
+    examples:
+    - 0.53
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent of Block Group Population
+    - property: short_description
+      value: Share of the block group's 2020 population living in this zone.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: The block group had no 2020 census population.
+    - property: key_metric
+      value: true
+  - name: pct_of_block_group_area
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Share of the block group's 2020 land area in this zone.
+    examples:
+    - 0.48
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent of Block Group Area
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: The block group has no land area (water only).
+  - name: pct_of_zone_population
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Share of the zone's 2020 population at this grade living in this block group (adds to
+      1 over the zone's block groups).
+    examples:
+    - 0.04
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent of Zone Population
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: The zone had no 2020 census population.
+  - name: num_households
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 2020 census households (occupied housing units, P.L. 94-171 H1_002N) of the block group
+      in the zone, apportioned with the same block weights as the population (whole households).
+    examples:
+    - 301
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Households
+    - property: unit
+      value: count
+  - name: num_block_group_households
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'The block group''s 2020 households (all of its blocks; equals the block_groups dimension''s
+      households_2020), repeated on each of its rows: never add it across rows.'
+    examples:
+    - 598
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Block Group Households
+    - property: unit
+      value: count
+  - name: pct_of_block_group_households
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Share of the block group''s 2020 households in this zone at this grade (num_households
+      / num_block_group_households): the weight for household data.'
+    examples:
+    - 0.503
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent of Block Group Households
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: The block group had no 2020 households.
+  - name: is_largest_zone_for_block_group
+    logicalType: boolean
+    physicalType: boolean
+    required: false
+    description: 'True for the zone holding the most of the block group''s 2020 population at this grade
+      (ties: more land, then the lower district and school code): one row per block group and grade.'
+    examples:
+    - true
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Is Largest Zone for Block Group
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: zone_level_in_allowed_values
+    description: zone_level is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE zone_level IS NOT NULL AND zone_level NOT IN ('elementary',
+      'middle', 'high')
+    mustBe: 0
+  - type: sql
+    name: grade_level_in_allowed_values
+    description: grade_level is one of the 13 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE grade_level IS NOT NULL AND grade_level NOT IN ('k', '01',
+      '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: num_block_group_population_non_negative
+    description: num_block_group_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_block_group_population IS NOT NULL AND num_block_group_population
+      < 0
+    mustBe: 0
+  - type: sql
+    name: pct_of_block_group_population_within_unit_interval
+    description: pct_of_block_group_population is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_block_group_population IS NOT NULL AND (pct_of_block_group_population
+      < 0 OR pct_of_block_group_population > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_of_block_group_area_within_unit_interval
+    description: pct_of_block_group_area is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_block_group_area IS NOT NULL AND (pct_of_block_group_area
+      < 0 OR pct_of_block_group_area > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_of_zone_population_within_unit_interval
+    description: pct_of_zone_population is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_zone_population IS NOT NULL AND (pct_of_zone_population
+      < 0 OR pct_of_zone_population > 1)
+    mustBe: 0
+  - type: sql
+    name: num_households_non_negative
+    description: num_households is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_households IS NOT NULL AND num_households < 0
+    mustBe: 0
+  - type: sql
+    name: num_block_group_households_non_negative
+    description: num_block_group_households is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_block_group_households IS NOT NULL AND num_block_group_households
+      < 0
+    mustBe: 0
+  - type: sql
+    name: pct_of_block_group_households_within_unit_interval
+    description: pct_of_block_group_households is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_block_group_households IS NOT NULL AND (pct_of_block_group_households
+      < 0 OR pct_of_block_group_households > 1)
+    mustBe: 0
+  - type: sql
+    name: block_group_population_shares_sum_to_one
+    description: Where a block group's zones hold all of its 2020 population at a grade, pct_of_block_group_population
+      adds to 1 (1e-6), per (block group, grade).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT block_group_geoid, grade_level, SUM(num_population) AS pop, MAX(num_block_group_population)
+      AS total, SUM(pct_of_block_group_population) AS share FROM {object} GROUP BY block_group_geoid,
+      grade_level) WHERE total > 0 AND pop = total AND ABS(share - 1) > 1e-6
+    mustBe: 0
+  - type: sql
+    name: block_group_household_shares_sum_to_one
+    description: 'Where a block group''s zones hold all of its 2020 households at a grade, pct_of_block_group_households
+      adds to 1 (1e-6), per (block group, grade): the shares school_zone_income weights by.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT block_group_geoid, grade_level, SUM(num_households) AS hh, MAX(num_block_group_households)
+      AS total, SUM(pct_of_block_group_households) AS share FROM {object} GROUP BY block_group_geoid,
+      grade_level) WHERE total > 0 AND hh = total AND ABS(share - 1) > 1e-6
+    mustBe: 0
+  - type: sql
+    name: block_group_never_over_assigned
+    description: 'No (block group, grade) assigns more people or households than the block group has:
+      each block''s people and households go to at most one zone per grade, across levels and districts.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT block_group_geoid, grade_level FROM {object} GROUP BY block_group_geoid,
+      grade_level HAVING SUM(num_population) > MAX(num_block_group_population) OR SUM(num_households)
+      > MAX(num_block_group_households))
+    mustBe: 0
+  - type: sql
+    name: zone_population_shares_sum_to_one
+    description: pct_of_zone_population adds to 1 over each populated zone's block groups at a grade (1e-6).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT district_code, school_code, grade_level, SUM(pct_of_zone_population)
+      AS s, SUM(num_population) AS p FROM {object} GROUP BY district_code, school_code, grade_level) WHERE
+      p > 0 AND ABS(s - 1) > 1e-6
+    mustBe: 0
+  - type: sql
+    name: share_identities
+    description: pct_of_block_group_population = num_population / num_block_group_population and pct_of_block_group_households
+      = num_households / num_block_group_households wherever the denominator is positive, NULL where it
+      is 0; counts never NULL.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NULL OR num_block_group_population IS
+      NULL OR num_households IS NULL OR num_block_group_households IS NULL OR (num_block_group_population
+      > 0 AND (pct_of_block_group_population IS NULL OR ABS(pct_of_block_group_population - num_population::DOUBLE
+      / num_block_group_population) > 1e-9)) OR (num_block_group_population = 0 AND pct_of_block_group_population
+      IS NOT NULL) OR (num_block_group_households > 0 AND (pct_of_block_group_households IS NULL OR ABS(pct_of_block_group_households
+      - num_households::DOUBLE / num_block_group_households) > 1e-9)) OR (num_block_group_households =
+      0 AND pct_of_block_group_households IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: zone_share_identity
+    description: pct_of_zone_population is num_population over the zone's total at the row's year and
+      grade (its rows summed) wherever the zone has people, and NULL where it has none (the tract crosswalk's
+      check).
+    dimension: accuracy
+    query: WITH z AS (SELECT year, district_code, school_code, grade_level, SUM(num_population) AS zp
+      FROM {object} GROUP BY year, district_code, school_code, grade_level) SELECT COUNT(*) FROM {object}
+      o JOIN z USING (year, district_code, school_code, grade_level) WHERE (z.zp > 0 AND (o.pct_of_zone_population
+      IS NULL OR ABS(o.pct_of_zone_population - o.num_population::DOUBLE / z.zp) > 1e-9)) OR (z.zp = 0
+      AND o.pct_of_zone_population IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: households_within_block_group
+    description: num_households never exceeds num_block_group_households.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_households > num_block_group_households
+    mustBe: 0
+  - type: sql
+    name: one_largest_zone_per_block_group_grade
+    description: Exactly one row per (block group, grade) has is_largest_zone_for_block_group true.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT block_group_geoid, grade_level, SUM(CASE WHEN is_largest_zone_for_block_group
+      THEN 1 ELSE 0 END) AS n FROM {object} GROUP BY block_group_geoid, grade_level) WHERE n <> 1
+    mustBe: 0
+customProperties:
+- property: title
+  value: School Attendance Zone Block Groups
+- property: summary
+  value: Which 2020 census block groups each Georgia school attendance zone covers at each grade, with
+    population, household and land-area shares.
+- property: source
+  value: School attendance zones (this platform's school_attendance_zones topic); U.S. Census Bureau 2020
+    Census P.L. 94-171 block populations and occupied housing units, TIGER/Line 2020 blocks, and TIGER/Line
+    school district outlines.
+- property: source_url
+  value: https://www.census.gov/programs-surveys/decennial-census/about/rdo/summary-files.html
+- property: update_frequency
+  value: as zones change
+- property: year_range
+  value: 2027-2027
+- property: schema_hash
+  value: 58174ac48ecb9e3690fd18b0ed91a77df355be2469fcd64eead74aa8edfe53ce
+- property: available_years
+  value:
+  - 2027
+- property: year_gaps
+  value: []

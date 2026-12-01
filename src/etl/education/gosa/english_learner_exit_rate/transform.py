@@ -1,7 +1,8 @@
 """Transform bronze english_learner_exit_rate files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — annual English
-Learner (EL) program exit activity, FY2019-FY2024 (FY2024 = the 2023-24
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — annual English
+Learner (EL) program exit activity, FY2019-FY2025 (FY2025 = the 2024-25
 school year). For every Georgia LEA (standard districts, state/commission
 charter LEAs, and state-agency systems) plus one statewide aggregate row per
 fiscal year, three metrics are published:
@@ -10,47 +11,57 @@ fiscal year, three metrics are published:
     - ``num_el_students`` — total EL enrollment for the fiscal year.
     - ``el_exit_rate``     — exit rate, 0-1 scale (bronze 0-100, /100 per §4).
 
-Bronze layout: 12 CSVs — ``district_FY{YYYY}.csv`` + ``state_FY{YYYY}.csv``
-for each of FY2019-FY2024. The bronze is the merged product of two legacy
-GOSA topics (``_district_level`` + ``_state_level``); a third legacy topic
-(``_3yr_for_report_card``, FY2021-FY2024) republished identical values and
-was dropped during the merge (row-by-row diff: zero mismatches — see
-bronze-data-structure.md "Provenance").
+Bronze layout: 14 CSVs — ``district_FY{YYYY}.csv`` + ``state_FY{YYYY}.csv``
+for each of FY2019-FY2025. The FY2019-FY2024 bronze is the merged product of
+two legacy GOSA topics (``_district_level`` + ``_state_level``); a third
+legacy topic (``_3yr_for_report_card``, FY2021-FY2024) republished identical
+values and was dropped during the merge (row-by-row diff: zero mismatches —
+see bronze-data-structure.md "Provenance"). The FY2025 pair was fetched
+after the merge straight from the publisher's download page (renamed into
+the same ``{detail_level}_FY{YYYY}.csv`` pattern).
 
 Design decisions (from bronze-data-structure.md and data-cleaning-standards;
 authored non-interactively — judgment calls recorded here):
 
 - **Filename-prefix routing is mandatory, era detection within each group.**
-  The district FY2023 file and the state FY2023 file carry IDENTICAL column
+  The district and state files for FY2023 and FY2025 carry IDENTICAL column
   sets (#RPT_NAME, FISCAL_YEAR, SYSTEM_ID, SYSTEM_NAME + the three metrics),
   so column-only routing cannot distinguish them. Files route by the
   ``district_`` / ``state_`` filename prefix; within each group the era is
-  detected by column signature (resilient to a republication that adds or
-  drops ``#RPT_NAME`` for a different year):
+  detected by column signature, never by year — the eras alternate
+  (FY2024 dropped ``#RPT_NAME``, FY2025 re-added it with the exact FY2023
+  headers):
     - District Era 1 (FY2019-2022, FY2024): 6 columns, no ``#RPT_NAME``.
-    - District Era 2 (FY2023): Era 1 + a constant ``#RPT_NAME`` column.
+    - District Era 2 (FY2023, FY2025): Era 1 + a constant ``#RPT_NAME``
+      column.
     - State Era 1 (FY2019-2021): ``STATE_``-prefixed metric columns.
     - State Era 2 (FY2022, FY2024): unprefixed metric columns.
-    - State Era 3 (FY2023): Era 2 + constant ``#RPT_NAME`` / ``SYSTEM_ID`` /
-      ``SYSTEM_NAME`` columns (all ``"State of Georgia"`` or the report
-      name) — dropped; the state role is encoded by detail_level + NULL keys.
+    - State Era 3 (FY2023, FY2025): Era 2 + constant ``#RPT_NAME`` /
+      ``SYSTEM_ID`` / ``SYSTEM_NAME`` columns (all ``"State of Georgia"`` or
+      the report name) — dropped; the state role is encoded by detail_level
+      + NULL keys.
 - **Suppression**: the literal ``TFS`` ("too few students") in district
   files only; ``read_bronze_file`` nulls it via SUPPRESSION_VALUES. State
   rows are never suppressed (statewide EL enrollment >100k). Verified
   suppression hierarchy: EL_STUDENT_COUNT is suppressed only when
   EL_EXIT_COUNT is too (zero rows with a count and no enrollment) — pinned
   by student_count_null_implies_exit_count_null.
-- **FY2024 EL_EXIT_RATE quirk (§4b-adjacent mask).** In FY2019-2023 the
-  rate is co-suppressed with the counts (all three cells read ``TFS``
-  together). In FY2024 GOSA published a numeric EL_EXIT_RATE for every
+- **FY2024 EL_EXIT_RATE quirk (§4b-adjacent mask).** In FY2019-2023 and
+  FY2025 the rate is co-suppressed with the counts (all three cells read
+  ``TFS`` together; FY2025 returned to this after the one-year quirk).
+  In FY2024 GOSA published a numeric EL_EXIT_RATE for every
   district row — including 130 rows where EL_EXIT_COUNT is TFS. The
   published rates on those 130 rows span 0-100 (65 read ``0``); 57 of the
   130 also suppress EL_STUDENT_COUNT, among them Ivy Preparatory Academy
   (SYSTEM_ID 7820612) with both counts TFS and the rate reading ``100``.
-  Those rates are not derivable from suppressed counts and cannot
-  be verified, so they are treated as suppressed: ``_null_unverifiable_rates``
-  NULLs ``el_exit_rate`` wherever either count is NULL (a no-op in
-  2019-2023, 130 cells masked in 2024 — recorded via
+  On the 73 rows that publish EL_STUDENT_COUNT, every rate matches a whole
+  number of exits from 0 to 9 (rate x students, within one-decimal
+  rounding), so the rates look genuine, but beside the student count they
+  disclose the exit count GOSA suppressed. Why GOSA printed them is not
+  known. They are treated as suppressed:
+  ``_null_rates_beside_suppressed_counts`` NULLs ``el_exit_rate`` wherever
+  either count is NULL (a no-op in
+  2019-2023 and 2025, 130 cells masked in 2024 — recorded via
   ``manifest.record_masked``). This pins one uniform suppression invariant
   across all years: rate present <=> both counts present (quality checks
   el_exit_rate_requires_counts + el_exit_rate_present_when_counts_present).
@@ -67,7 +78,8 @@ authored non-interactively — judgment calls recorded here):
   state-school codes unchanged; never truncate. Charter LEAs (782xxxx /
   783xxxx), the combined State Schools row (799, FY2021+), the individual
   ``State Schools-…`` rows (7991893-7991895, FY2019 only — FY2020
-  publishes no State Schools rows at all), and state agencies (890) are
+  publishes no State Schools rows at all), and state agencies (890
+  FY2021+, 891 every year; fully suppressed) are
   all first-class district rows — preserve bronze granularity, no
   cross-era synthesis of either State Schools representation.
 - **District 890 (Dept. of Corrections) has a NULL SYSTEM_NAME in FY2023**
@@ -88,7 +100,10 @@ authored non-interactively — judgment calls recorded here):
   check 5, which forbids the column in fact tables).
 - **No state-vs-district-sum reconciliation check**: most district rows are
   suppressed (54-62%% of exit counts per year), so non-suppressed district
-  sums cannot reconstruct the state total — the shape does not apply.
+  sums cannot reconstruct the state total — the shape does not apply. The
+  published district rows fall short of the state row by 190-293 exits and
+  0-177 EL students a year (FY2025: 293 and 177); the contract limitations
+  say so.
 - **Dedup tie-break**: one bronze file per (file group, fiscal year) with
   unique SYSTEM_IDs in every district file (verified: zero duplicates), so
   no duplicate keys are expected; ``sort_col="num_el_exits"`` is the
@@ -105,6 +120,7 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.utils.metadata import write_data_dictionary
 from src.utils.readers import (
     extract_year_from_filename,
@@ -141,7 +157,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "english_learner_exit_rate"
 BRONZE_DIR = Path("data/bronze/education/gosa/english_learner_exit_rate")
 GOLD_DIR = Path("data/gold/education/english_learner_exit_rate")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # District-group era signatures, most-specific first: Era 2's signature
 # (presence of #RPT_NAME) is a strict superset of Era 1's, so it must lead.
@@ -315,7 +330,7 @@ def _prepare_for_era(df: pl.DataFrame, era: str) -> pl.DataFrame:
     Returns:
         Frame with the canonical uppercase metric columns and no constants.
     """
-    # #RPT_NAME (district 2023 + state 2023) is a constant report-name
+    # #RPT_NAME (district + state, FY2023 and FY2025) is a constant report-name
     # string with no analytic signal; State Era 3 additionally carries
     # SYSTEM_ID / SYSTEM_NAME both constant "State of Georgia" — the state
     # role is encoded via detail_level + NULL geography keys instead.
@@ -338,8 +353,8 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame | No
     """Read one bronze file, route it, detect its era, and transform it.
 
     Routing is by filename prefix (``district_`` / ``state_``) because the
-    district FY2023 and state FY2023 files carry identical column sets —
-    column-only routing would be ambiguous. Era detection within each group
+    district and state files for FY2023 and FY2025 carry identical column
+    sets — column-only routing would be ambiguous. Era detection within each group
     is by column signature.
 
     Args:
@@ -362,7 +377,8 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame | No
     else:
         raise ValueError(
             f"{path.name}: filename must start with 'district_' or 'state_' "
-            f"(the FY2023 files are column-identical across groups, so the "
+            f"(the FY2023 and FY2025 files are column-identical across "
+            f"groups, so the "
             f"prefix is the only reliable routing key)"
         )
 
@@ -408,32 +424,35 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame | No
 
 
 # =============================================================================
-# FY2024 unverifiable-rate mask
+# FY2024 mask: rates published beside suppressed counts
 # =============================================================================
 
 
-def _null_unverifiable_rates(
+def _null_rates_beside_suppressed_counts(
     df: pl.DataFrame, manifest: TransformManifest
 ) -> pl.DataFrame:
     """NULL el_exit_rate wherever either underlying count is suppressed.
 
-    In FY2019-2023 the bronze co-suppresses the rate with the counts (all
-    three cells read TFS together), so this rule is a no-op there. In FY2024
+    In FY2019-2023 and FY2025 the bronze co-suppresses the rate with the
+    counts (all three cells read TFS together), so this rule is a no-op
+    there — the FY2024 quirk did not recur in FY2025. In FY2024
     GOSA published a numeric EL_EXIT_RATE for every district row, including
     130 rows whose EL_EXIT_COUNT is TFS — the published rates span 0-100
     (65 read 0); 57 of the 130 also suppress EL_STUDENT_COUNT, among them
     SYSTEM_ID 7820612 / Ivy Preparatory Academy with both counts TFS and a
-    rate of 100. Those values cannot be
-    derived from — or verified against — the suppressed counts, so they are
-    treated as suppressed too. Applying the rule uniformly across all years
-    pins one consistent invariant: rate present <=> both counts present.
+    rate of 100. On the other 73 rows each rate times the published student
+    count is a whole number of exits from 0 to 9, so the rates look genuine
+    but disclose the suppressed exit count; the counts themselves cannot be
+    checked. They are treated as suppressed too. Applying the rule uniformly
+    across all years pins one consistent invariant: rate present <=> both
+    counts present.
 
     Args:
         df: Combined post-dedup / post-geography-nulling DataFrame.
         manifest: Manifest to record the masked cells against.
 
     Returns:
-        DataFrame with the unverifiable rates NULLed.
+        DataFrame with the rates beside suppressed counts NULLed.
     """
     mask = pl.col("el_exit_rate").is_not_null() & (
         pl.col("num_el_exits").is_null() | pl.col("num_el_students").is_null()
@@ -445,8 +464,9 @@ def _null_unverifiable_rates(
             column="el_exit_rate",
             count=affected.height,
             reason=(
-                "Numeric bronze EL_EXIT_RATE published alongside TFS-suppressed "
-                "counts (FY2024 quirk); unverifiable, treated as suppressed"
+                "Numeric bronze EL_EXIT_RATE published beside a TFS-suppressed "
+                "count (FY2024 quirk); with the student count it discloses the "
+                "suppressed exit count, so it is treated as suppressed"
             ),
             years=years,
         )
@@ -504,13 +524,13 @@ def main() -> None:
     # 4. Geography nulling via the shared domain rules (state rows already
     # carry NULL keys from _to_gold; the shared helper keeps transform and
     # validator on the single EDUCATION_DOMAIN_CONFIG rule source), then the
-    # FY2024 unverifiable-rate mask.
+    # FY2024 mask of rates published beside suppressed counts.
     combined = null_aggregate_geography(
         combined,
         detail_level_col="detail_level",
         geography_rules=EDUCATION_DOMAIN_CONFIG["detail_level_geography_rules"],
     )
-    combined = _null_unverifiable_rates(combined, manifest)
+    combined = _null_rates_beside_suppressed_counts(combined, manifest)
 
     # Pre-export sanity. The per-year NULL rate of every metric tracks the
     # underlying TFS suppression rate (54-62%% of district exit counts per
@@ -556,14 +576,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
-            "Governor's Office of Student Achievement (GOSA) annual English "
+            "Governor's Office of Education and Workforce Strategy (GOEWS, "
+            "formerly GOSA) annual English "
             "Learner (EL) program exit activity. For every Georgia LEA — "
             "standard county/city districts, state and commission charter "
             "schools, State Schools, and state-agency systems — plus a "
             "single statewide aggregate row, reports the number of EL "
             "students who exited EL services, the total EL enrollment used "
             "as the denominator, and the resulting exit rate per fiscal "
-            "year. Coverage is fiscal years 2019-2024 (FY2024 = the 2023-24 "
+            "year. Coverage is fiscal years 2019-2025 (FY2025 = the 2024-25 "
             "school year) at the district and state detail levels; no "
             "school-level detail is published. District cells below the "
             "privacy threshold are suppressed in bronze as TFS and are NULL "
@@ -572,12 +593,13 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "(english_learners_el_exit_rate_district_level, _state_level, "
             "and _3yr_for_report_card) that published the same metric set; "
             "the report-card edition duplicated the district/state values "
-            "exactly and was dropped during the merge."
+            "exactly and was dropped during the merge. The FY2025 files "
+            "come directly from the publisher's download page."
         ),
         title="English Learner Program Exit Rate",
         summary=(
             "Rate at which Georgia English Learner students exit EL "
-            "services by district and statewide, fiscal years 2019-2024."
+            "services by district and statewide, fiscal years 2019-2025."
         ),
         columns=[
             {
@@ -605,7 +627,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "783xxxx charter LEAs, the combined State Schools row "
                     "(799, FY2021+; individual State Schools rows 7991893-"
                     "7991895 in FY2019 only — none in FY2020), and the "
-                    "Dept. of Corrections (890)."
+                    "state agencies Dept. of Corrections (890, FY2021+) and "
+                    "Dept. of Juvenile Justice (891, every year), whose rows "
+                    "are fully suppressed."
                 ),
             },
             {
@@ -665,19 +689,25 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "EL program exit rate on the 0-1 scale (0.064 = 6.4%%; "
                     "bronze publishes 0-100 and is divided by 100 per "
                     "data-cleaning-standards §4). NULL whenever either "
-                    "num_el_exits or num_el_students is suppressed: in "
-                    "FY2019-2023 the bronze co-suppresses all three cells, "
-                    "and in FY2024 GOSA published numeric rates "
-                    "even for the 130 district rows with suppressed counts — "
-                    "those rates are unverifiable and are NULLed by the "
-                    "transform (recorded in the manifest). Where published, "
+                    "num_el_exits or num_el_students is suppressed. In "
+                    "FY2019-2023 and FY2025 the source suppresses the rate "
+                    "together with the counts. In FY2024 only, it printed a "
+                    "rate on 130 district rows whose exit count is "
+                    "suppressed (fewer than 10 exits). On the 73 of them "
+                    "that show the EL student count, each rate matches a "
+                    "whole number of exits from 0 to 9, so the rates look "
+                    "real, but next to the student count they reveal the "
+                    "exit count the source withheld; the other 57 rows "
+                    "suppress both counts. Those 130 rates are NULL here, so "
+                    "FY2024 follows the same rule as every other year. "
+                    "Where published, "
                     "the rate reconciles with num_el_exits / "
                     "num_el_students within 0.0006 (enforced by a quality "
                     "check)."
                 ),
             },
         ],
-        source="GOSA",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
@@ -690,81 +720,45 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "always >= 10. A row may carry num_el_students while "
             "num_el_exits and el_exit_rate are NULL (the exit cohort is "
             "below the threshold even though total EL enrollment is not). "
-            "State totals are never suppressed. el_exit_rate is NULL "
-            "whenever either count is suppressed — including 130 FY2024 "
-            "district rows where GOSA published unverifiable numeric rates "
-            "alongside suppressed counts (treated as suppressed). The State "
+            "State totals are never suppressed. Summing district rows "
+            "undercounts the state, because suppressed district cells are "
+            "NULL: in FY2025 the published district rows add up to 293 "
+            "fewer exits and 177 fewer EL students than the state row "
+            "(190-251 fewer exits and 0-155 fewer students in "
+            "FY2019-2024), so use the state row for statewide figures. "
+            "el_exit_rate is NULL whenever either count is suppressed. That "
+            "includes 130 FY2024 district rows where the source printed a "
+            "rate beside a suppressed exit count: the rates are consistent "
+            "with exit counts under 10, but showing them would reveal the "
+            "counts the source withheld, so they are NULL as in every other "
+            "year. No demographic breakdown is published: every row covers "
+            "all EL students. The State "
             "Schools representation changes across years: individual "
             "7-digit rows (7991893-7991895) in FY2019 only, no State "
             "Schools rows at all in FY2020, one combined 799 row from "
             "FY2021 — a long-run State Schools series requires handling "
             "both representations and the FY2020 gap."
         ),
-        notes=[
-            (
-                "Two detail levels: district (one row per LEA per fiscal "
-                "year) and state (one statewide aggregate row per fiscal "
-                "year). Files are split per year into districts.parquet and "
-                "states.parquet; the detail level is encoded in the filename "
-                "and is not a column in the parquet output. No "
-                "schools.parquet is emitted."
-            ),
-            (
-                "el_exit_rate is on the 0-1 scale (0.064 = 6.4%). Bronze "
-                "publishes 0-100 (district files to one decimal, state files "
-                "to two); the transform divides by 100 per "
-                "data-cleaning-standards §4."
-            ),
-            (
-                "Suppression: district cells below the privacy threshold "
-                "carry the literal 'TFS' (Too Few Students) in bronze and "
-                "are NULL in gold. Published counts are always >= 10. State "
-                "rows are never suppressed (statewide EL enrollment exceeds "
-                "100k students)."
-            ),
-            (
-                "FY2024 EL_EXIT_RATE anomaly (district rows only): in "
-                "FY2019-2023 the rate is co-suppressed with the counts (all "
-                "three cells read TFS together); in FY2024 GOSA published a "
-                "numeric rate for every district row, including 130 rows "
-                "with a TFS-suppressed exit count — rates spanning 0-100 "
-                "(65 read 0; 57 of the 130 also suppress the student "
-                "count, among them Ivy Preparatory Academy / 7820612 with "
-                "a rate of 100). These are "
-                "unverifiable and treated as suppressed — the transform "
-                "NULLs el_exit_rate whenever either count is NULL, recorded "
-                "in the transform manifest as a masked-value event."
-            ),
-            (
-                "No demographic column: the source publishes no race, "
-                "gender, or economic-status breakdowns — every row is the "
-                "all-EL-students total."
-            ),
-            (
-                "District 890 (Dept. of Corrections) has a NULL SYSTEM_NAME "
-                "in the FY2023 bronze with all metrics suppressed; the row "
-                "is emitted with NULL metrics and the districts dimension "
-                "resolves the name."
-            ),
-            (
-                "State Schools representation: FY2019 publishes individual "
-                "'State Schools-…' rows (7991893-7991895: Atlanta Area "
-                "School for the Deaf, Georgia Academy for the Blind, "
-                "Georgia School for the Deaf); FY2020 publishes no State "
-                "Schools rows at all; from FY2021 a single combined 799 "
-                "row appears. Both representations are preserved verbatim "
-                "— no cross-era synthesis."
-            ),
-            (
-                "This topic supersedes three legacy GOSA topics "
-                "(english_learners_el_exit_rate_district_level, "
-                "_state_level, _3yr_for_report_card). A row-by-row diff "
-                "showed the report-card edition duplicated the "
-                "district/state values exactly for FY2021-2024, so it was "
-                "dropped during the bronze merge."
-            ),
-        ],
+        tags=SOURCE_TAGS,
         quality_checks=[
+            {
+                "name": "published_counts_meet_suppression_floor",
+                "description": (
+                    "Suppression floor: GOSA suppresses any cell below 10 as TFS, so a "
+                    "published count is never 1-9 (verified: zero rows below 10 in all "
+                    "seven years; observed minima 10, except num_el_exits 11 in "
+                    "FY2021). "
+                    "A published value under 10 means the suppression regime changed "
+                    "and the contract's '>= 10' claim must be restated."
+                ),
+                "dimension": "accuracy",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE (num_el_exits IS NOT NULL AND "
+                    "num_el_exits < 10) OR (num_el_students IS NOT NULL AND "
+                    "num_el_students < 10)"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "school_code_always_null",
                 "description": (
@@ -800,7 +794,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "state_metrics_never_null",
                 "description": (
                     "State totals are never suppressed (statewide EL "
-                    "enrollment >100k; verified across all six state "
+                    "enrollment >100k; verified across all seven state "
                     "files). A NULL on a state row means a parsing "
                     "regression or a new suppression regime — either must "
                     "be analyzed."
@@ -819,7 +813,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "Students who exit the EL program are a subset of EL "
                     "enrollment, so the exit count can never exceed the "
                     "student count where both are published (verified: zero "
-                    "violations in all six district files)."
+                    "violations in all seven district files)."
                 ),
                 "dimension": "accuracy",
                 "query": (
@@ -835,7 +829,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "Suppression hierarchy: if total EL enrollment is below "
                     "the privacy threshold, the (smaller) exit cohort must "
                     "be too — no row carries an exit count without an "
-                    "enrollment count (verified in all six district files)."
+                    "enrollment count (verified in all seven district files)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -847,10 +841,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             {
                 "name": "el_exit_rate_requires_counts",
                 "description": (
-                    "Co-null rule pinning the FY2024 quirk mask: a "
-                    "published rate with either underlying count suppressed "
-                    "is unverifiable and must be NULL — el_exit_rate is "
-                    "non-NULL only where both counts are non-NULL."
+                    "Co-null rule pinning the FY2024 mask: a rate beside a "
+                    "suppressed count would reveal that count, so it must "
+                    "be NULL — el_exit_rate is non-NULL only where both "
+                    "counts are non-NULL."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -865,7 +859,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Converse co-null rule: every bronze row that publishes "
                     "both counts also publishes the rate (verified: zero "
-                    "exceptions in all 12 files), so a NULL rate alongside "
+                    "exceptions in all 14 files), so a NULL rate alongside "
                     "two non-NULL counts means a cast or mask regression."
                 ),
                 "dimension": "completeness",
@@ -899,6 +893,29 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "ESOL exit",
+                "EL exit",
+                "ELL exit",
+                "exiting ESOL",
+                "reclassified english learners",
+                "english language learners",
+                "ELL students",
+                "language program exit",
+                "ESOL students",
+            ],
+            "es": [
+                "salida de ESOL",
+                "aprendices de inglés",
+                "estudiantes de inglés",
+                "reclasificación de inglés",
+                "salir del programa",
+                "estudiantes ELL",
+                "programa de inglés",
+                "dominio del inglés",
+            ],
+        },
     )
 
 

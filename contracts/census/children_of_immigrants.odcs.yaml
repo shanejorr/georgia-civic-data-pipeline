@@ -1,0 +1,903 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.children_of_immigrants
+name: children_of_immigrants
+version: 1.1.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'Own children under 18 living in families and subfamilies by the nativity of their parents
+    and their own nativity, from the American Community Survey 5-year estimates (detailed table B05009,
+    Age and Nativity of Own Children Under 18 Years in Families and Subfamilies by Number and Nativity
+    of Parents), for Georgia at state, county, school district, and census tract geography, vintages 2020-2024:
+    children by age band (under 6 / 6 to 17), living arrangement (two parents / one parent), whether at
+    least one co-resident parent is foreign-born (for two-parent families: both parents or one of them),
+    and whether the child is native or foreign-born, each with its 90 percent margin of error.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the counties dimension
+    on county_fips; the tracts dimension on tract_geoid. Read directly with DuckDB over Parquet.
+  limitations: 'Universe: OWN children under 18 living in families and subfamilies - excludes children
+    living with non-parent relatives (e.g. with grandparents and no parent present), foster and other
+    unrelated children, and children in group quarters; parents'' nativity refers to the co-resident parent(s)
+    only, and a foreign-born parent may be a naturalized citizen. parent_nativity and child_nativity are
+    two overlapping partitions of the same children: each is a complete breakdown when the other is pinned
+    to ''all'', and adding across both double-counts. The child_nativity split exists only under parent_nativity
+    ''all'' and ''any_foreign_born_parent''; under ''no_foreign_born_parent'' the only row is child_nativity
+    ''all'' (the source has no such cell and none is derived). The three published subtotals (all ages
+    / all arrangements, and each age band at all arrangements) carry published margins; every other age_band
+    ''all'' or living_arrangement ''all'' row, and every two_parents x any_foreign_born_parent row at
+    parent_nativity_detail ''all'' (007 + 010, 025 + 028, ...), is derived as the exact sum of published
+    B05009 cells with a Census sqrt-sum-of-squares margin under the zero-estimate rule (non-integer, served
+    as a float) - including the headline all-ages, all-arrangements count of children with at least one
+    foreign-born parent (the parent_nativity_detail rows at a specific age band are the published cells
+    007-012 / 025-030 with published margins). parent_nativity_detail splits any_foreign_born_parent under
+    two_parents into both_foreign_born and one_native_one_foreign_born; its values other than ''all''
+    exist only at living_arrangement ''two_parents'' and parent_nativity ''any_foreign_born_parent'',
+    where they partition it (a lone parent is simply foreign-born). B05009 publishes no annotation sentinels
+    in vintages 2020-2024, so no margin is NULL. ACS 5-year period estimates: the year column is the vintage
+    END year and each estimate pools five years of survey responses (2024 = 2020-2024). Consecutive vintages
+    share about 80% of their sample, so the series is heavily smoothed - never difference overlapping
+    vintages as if they were annual change. Estimates are survey-based and carry 90% margins of error
+    (the *_moe columns); tract-level margins can be large relative to the estimate. All levels serve vintages
+    2020-2024 only, on 2020-vintage tract boundaries. State rows have NULL county_fips, district_code,
+    and tract_geoid; county rows carry only county_fips, district rows only district_code, tract rows
+    only tract_geoid. District rows cover the ~180 standard (city/county) districts only: the Census publishes
+    school-district estimates at unified school district geography, which has no codes for charter schools,
+    RESAs, or state agencies, and its few Census-only districts (e.g. the Fort Stewart military district)
+    have no GCD district code and are dropped.'
+tags:
+- census
+- u.s. census bureau, american community survey 5-year estimates
+- children_of_immigrants
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/children_of_immigrants/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/children_of_immigrants/**/*.parquet
+  format: parquet
+schema:
+- name: children_of_immigrants
+  logicalType: object
+  physicalType: parquet
+  physicalName: children_of_immigrants
+  description: children_of_immigrants fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid, age_band, living_arrangement,
+    parent_nativity, parent_nativity_detail, child_nativity (geography columns are NULL at higher aggregation
+    levels).
+  customProperties:
+  - property: sub_topic
+    value: acs
+  - property: detail_levels
+    value:
+    - districts
+    - counties
+    - tracts
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+    - age_band
+    - living_arrangement
+    - parent_nativity
+    - parent_nativity_detail
+    - child_nativity
+  - property: key_metric
+    value: children_count
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/children_of_immigrants/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM children_of_immigrants WHERE year = 2024 LIMIT 100
+    - description: District 667 in 2024
+      query: SELECT * FROM children_of_immigrants WHERE district_code = '667' AND year = 2024 LIMIT 100
+    - description: Filter by age_band = under_6
+      query: SELECT * FROM children_of_immigrants WHERE age_band = 'under_6' AND year = 2024 LIMIT 100
+  - property: dependent_filter
+    value:
+    - primary: parent_nativity
+      dependent: parent_nativity_detail
+      note: parent_nativity_detail values other than 'all' exist only under parent_nativity any_foreign_born_parent
+        (with living_arrangement two_parents) - pin both before breaking down by detail; under the default
+        'all' pins the only detail row is 'all'.
+    - primary: living_arrangement
+      dependent: parent_nativity_detail
+      note: parent_nativity_detail values other than 'all' exist only under living_arrangement two_parents
+        (with parent_nativity any_foreign_born_parent) - a lone parent is simply foreign-born, so there
+        is no detail under one_parent or at living_arrangement 'all'.
+  - property: search_aliases
+    value:
+      en:
+      - immigrant children
+      - immigrant families
+      - immigrant parents
+      - immigrants
+      - immigration
+      - foreign-born parents
+      - second generation
+      - kids of immigrants
+      - children born abroad
+      - children with foreign-born parents
+      es:
+      - hijos de inmigrantes
+      - niños inmigrantes
+      - familias inmigrantes
+      - padres inmigrantes
+      - inmigrantes
+      - inmigrante
+      - padres extranjeros
+      - segunda generación
+      - niños extranjeros
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'ACS 5-year vintage END year: 2024 covers the pooled 2020-2024 survey period. Consecutive
+      vintages overlap.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county-level rows.
+    examples:
+    - '13135'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: GCD school district code (FK to the education districts dimension). Populated only on
+      district-level rows - Census unified-school-district estimates mapped onto the ~180 standard districts
+      via the dimension's district_census_id.
+    examples:
+    - '667'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 11-digit census tract GEOID (2020 boundaries). Populated only on tract-level rows.
+    examples:
+    - '13135050440'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: age_band
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Age of the child: under_6 (under 6 years) or 6_17 (6 to 17 years); ''all'' is all own
+      children under 18. A partition: under_6 + 6_17 = all on every row combination. The ''all'' row at
+      living_arrangement ''all'' with both nativity axes at ''all'' is the published B05009 total (cell
+      001); under_6 and 6_17 at that pin are the published subtotals 002 and 020; every other age_band
+      ''all'' row is the derived exact sum of its under_6 and 6_17 cells.'
+    examples:
+    - 'under_6'
+    enum:
+    - value: 'all'
+    - value: 'under_6'
+    - value: '6_17'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Age Band
+    - property: short_description
+      value: Under 6 or 6 to 17; 'all' is every own child under 18.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 423360
+      - value: 'under_6'
+        first_year: 2020
+        last_year: 2024
+        rows: 423360
+      - value: '6_17'
+        first_year: 2020
+        last_year: 2024
+        rows: 423360
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: living_arrangement
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Whether the child lives with two parents or one parent (the Census family / subfamily
+      structure); ''all'' is both together. A partition: two_parents + one_parent = all on every row combination.
+      Rows at ''all'' with either nativity axis away from ''all'' are derived exact sums of the two arrangement
+      cells.'
+    examples:
+    - 'two_parents'
+    enum:
+    - value: 'all'
+    - value: 'two_parents'
+    - value: 'one_parent'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Living Arrangement
+    - property: short_description
+      value: Lives with two parents or with one parent.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 329280
+      - value: 'two_parents'
+        first_year: 2020
+        last_year: 2024
+        rows: 611520
+      - value: 'one_parent'
+        first_year: 2020
+        last_year: 2024
+        rows: 329280
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: parent_nativity
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Nativity of the child''s co-resident parent(s), collapsed to the pair defined in both
+      living arrangements: any_foreign_born_parent (two parents: both foreign-born or one native and one
+      foreign-born, B05009 cells 007 + 010; one parent: foreign-born parent, cell 017) vs no_foreign_born_parent
+      (both parents native, cell 006; native parent, cell 016), and their 6-17 counterparts. ''all'' is
+      the arrangement subtotal. A partition: any + no = all at child_nativity ''all''. any_foreign_born_parent
+      is the headline ''children of immigrants'' measure; foreign-born includes naturalized citizens.
+      Under two_parents, any_foreign_born_parent splits further on parent_nativity_detail. Under no_foreign_born_parent
+      the only child_nativity row is ''all''.'
+    examples:
+    - 'any_foreign_born_parent'
+    enum:
+    - value: 'all'
+    - value: 'any_foreign_born_parent'
+    - value: 'no_foreign_born_parent'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Parent Nativity
+    - property: short_description
+      value: Whether at least one co-resident parent was born abroad; pin to any_foreign_born_parent for
+        children of immigrants.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 423360
+      - value: 'any_foreign_born_parent'
+        first_year: 2020
+        last_year: 2024
+        rows: 705600
+      - value: 'no_foreign_born_parent'
+        first_year: 2020
+        last_year: 2024
+        rows: 141120
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 7
+  - name: parent_nativity_detail
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The two-parent split of any_foreign_born_parent (added in contract 1.1.0): both_foreign_born
+      (both co-resident parents foreign-born; B05009 cells 007 under 6 / 025 aged 6-17) vs one_native_one_foreign_born
+      (one native and one foreign-born parent; 010 / 028), each with its child_nativity split (008/009,
+      011/012; 026/027, 029/030). ''all'' is the parent total and the only value on every other row: values
+      other than ''all'' exist only at living_arrangement = ''two_parents'' and parent_nativity = ''any_foreign_born_parent'',
+      where they partition it (a lone parent is simply foreign-born, so there is no split under one_parent
+      or at living_arrangement ''all''). The age_band ''all'' rows are the exact sum of the under_6 and
+      6_17 cells.'
+    examples:
+    - 'both_foreign_born'
+    enum:
+    - value: 'all'
+    - value: 'both_foreign_born'
+    - value: 'one_native_one_foreign_born'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Parent Nativity Detail
+    - property: short_description
+      value: 'Two-parent families: both parents foreign-born, or one native and one foreign-born; pin
+        living_arrangement to two_parents and parent_nativity to any_foreign_born_parent to use it.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 987840
+      - value: 'both_foreign_born'
+        first_year: 2020
+        last_year: 2024
+        rows: 141120
+      - value: 'one_native_one_foreign_born'
+        first_year: 2020
+        last_year: 2024
+        rows: 141120
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 8
+  - name: child_nativity
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The child''s own nativity: native (born in the U.S., Puerto Rico, a U.S. Island Area,
+      or abroad to a U.S.-citizen parent) or foreign_born; ''all'' is the subtotal. A partition where
+      published: native + foreign_born = all under parent_nativity ''all'' and ''any_foreign_born_parent''.
+      The source has no child-nativity split for children with no foreign-born parent, so under no_foreign_born_parent
+      only ''all'' exists (nothing is derived). Most children of immigrants are native: pin parent_nativity
+      to any_foreign_born_parent and read the native / foreign_born rows.'
+    examples:
+    - 'native'
+    enum:
+    - value: 'all'
+    - value: 'native'
+    - value: 'foreign_born'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Child Nativity
+    - property: short_description
+      value: Whether the child was born in the U.S. or abroad.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 517440
+      - value: 'native'
+        first_year: 2020
+        last_year: 2024
+        rows: 376320
+      - value: 'foreign_born'
+        first_year: 2020
+        last_year: 2024
+        rows: 376320
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 9
+  - name: children_count
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'ACS 5-year estimate of the number of own children under 18 in families and subfamilies
+      in the (age_band, living_arrangement, parent_nativity, child_nativity) cell: the published B05009
+      cell where one exists (the three subtotals and the finest age x arrangement rows, the two-parent
+      parent_nativity_detail rows included), else the exact sum of the published member cells (two-parent
+      any_foreign_born_parent rows at parent_nativity_detail ''all'' and every other rollup to an ''all''
+      age band or arrangement). Survey estimate, not a full count - see children_count_moe.'
+    examples:
+    - 244629
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Children Count
+    - property: short_description
+      value: Estimated own children under 18 in the age / arrangement / parent-nativity / child-nativity
+        category.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL would mean the Census published an annotation code instead of an estimate for the cell
+        or for a member cell of a derived row; no cell is masked in vintages 2020-2024 (B05009 publishes
+        no sentinels).
+    - property: key_metric
+      value: true
+  - name: children_count_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 90 percent margin of error for children_count. Published margins are served as-is (cast
+      to float, never rounded); derived rows carry the Census sqrt-sum-of-squares approximation over the
+      published member-cell margins under the zero-estimate rule (of member cells whose estimate is 0
+      only the largest margin enters; non-integer). Never the headline metric.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Children Count Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL would mean a Census annotation code (controlled or suppressed cell) on the cell or on
+        a member cell of a derived row; no margin is NULL in vintages 2020-2024 - B05009 publishes no
+        sentinels.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: age_band_in_allowed_values
+    description: age_band is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE age_band IS NOT NULL AND age_band NOT IN ('all', 'under_6',
+      '6_17')
+    mustBe: 0
+  - type: sql
+    name: living_arrangement_in_allowed_values
+    description: living_arrangement is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE living_arrangement IS NOT NULL AND living_arrangement NOT
+      IN ('all', 'two_parents', 'one_parent')
+    mustBe: 0
+  - type: sql
+    name: parent_nativity_in_allowed_values
+    description: parent_nativity is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE parent_nativity IS NOT NULL AND parent_nativity NOT IN
+      ('all', 'any_foreign_born_parent', 'no_foreign_born_parent')
+    mustBe: 0
+  - type: sql
+    name: parent_nativity_detail_in_allowed_values
+    description: parent_nativity_detail is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE parent_nativity_detail IS NOT NULL AND parent_nativity_detail
+      NOT IN ('all', 'both_foreign_born', 'one_native_one_foreign_born')
+    mustBe: 0
+  - type: sql
+    name: child_nativity_in_allowed_values
+    description: child_nativity is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE child_nativity IS NOT NULL AND child_nativity NOT IN ('all',
+      'native', 'foreign_born')
+    mustBe: 0
+  - type: sql
+    name: children_count_non_negative
+    description: children_count is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE children_count IS NOT NULL AND children_count < 0
+    mustBe: 0
+  - type: sql
+    name: children_count_moe_non_negative
+    description: children_count_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE children_count_moe IS NOT NULL AND children_count_moe <
+      0
+    mustBe: 0
+  - type: sql
+    name: age_bands_partition_to_all
+    description: 'age_band is a partition: for every year x geography x living_arrangement x parent_nativity
+      x parent_nativity_detail x child_nativity the under_6 and 6_17 counts sum exactly to the ''all''
+      count. At the published subtotals this is the source identity 001 = 002 + 020; everywhere else it
+      guards the derived age rollups, which are built as exactly that sum (NULL-guarded, no tolerance).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, living_arrangement,
+      parent_nativity,    parent_nativity_detail, child_nativity,    MAX(CASE WHEN age_band = 'all' THEN
+      children_count END) AS total,    MAX(CASE WHEN age_band = 'under_6' THEN children_count END) AS
+      a,    MAX(CASE WHEN age_band = '6_17' THEN children_count END) AS b  FROM {object}  GROUP BY year,
+      county_fips, district_code, tract_geoid, living_arrangement, parent_nativity,    parent_nativity_detail,
+      child_nativity) WHERE total IS NOT NULL AND a IS NOT NULL AND b IS NOT NULL  AND total <> a + b
+    mustBe: 0
+  - type: sql
+    name: living_arrangements_partition_to_all
+    description: 'living_arrangement is a partition: for every year x geography x age_band x parent_nativity
+      x child_nativity the two_parents and one_parent counts sum exactly to the ''all'' count. At the
+      published subtotals this is the source identity 002 = 003 + 013 (020 = 021 + 031); everywhere else
+      it guards the derived arrangement rollups (NULL-guarded, no tolerance). Read at parent_nativity_detail
+      = ''all'': the detail exists only under two_parents, so it has no arrangement rollup.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, age_band, parent_nativity,
+      child_nativity,    MAX(CASE WHEN living_arrangement = 'all'        THEN children_count END) AS total,    MAX(CASE
+      WHEN living_arrangement = 'two_parents'        THEN children_count END) AS a,    MAX(CASE WHEN living_arrangement
+      = 'one_parent'        THEN children_count END) AS b  FROM {object}  WHERE parent_nativity_detail
+      = 'all'  GROUP BY year, county_fips, district_code, tract_geoid, age_band, parent_nativity, child_nativity)
+      WHERE total IS NOT NULL AND a IS NOT NULL AND b IS NOT NULL  AND total <> a + b
+    mustBe: 0
+  - type: sql
+    name: child_nativity_partitions_subtotal
+    description: 'child_nativity is a partition of its subtotal wherever the source publishes the split:
+      for every year x geography x age_band x living_arrangement at parent_nativity ''all'' and ''any_foreign_born_parent'',
+      native + foreign_born equals the child_nativity ''all'' count exactly (source identities 003 = 004
+      + 005, 007 + 010 = 008 + 011 + 009 + 012, 017 = 018 + 019, and their 6-17 and rollup counterparts),
+      and at each parent_nativity_detail (007 = 008 + 009, 010 = 011 + 012, ...; NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, age_band, living_arrangement,
+      parent_nativity,    parent_nativity_detail,    MAX(CASE WHEN child_nativity = 'all'        THEN
+      children_count END) AS total,    MAX(CASE WHEN child_nativity = 'native'        THEN children_count
+      END) AS a,    MAX(CASE WHEN child_nativity = 'foreign_born'        THEN children_count END) AS b  FROM
+      {object}  WHERE parent_nativity IN ('all', 'any_foreign_born_parent')  GROUP BY year, county_fips,
+      district_code, tract_geoid, age_band, living_arrangement, parent_nativity,    parent_nativity_detail)
+      WHERE total IS NOT NULL AND a IS NOT NULL AND b IS NOT NULL  AND total <> a + b
+    mustBe: 0
+  - type: sql
+    name: parent_nativity_partitions_subtotal
+    description: 'parent_nativity is a partition of its subtotal: for every year x geography x age_band
+      x living_arrangement at child_nativity ''all'', any_foreign_born_parent + no_foreign_born_parent
+      equals the parent_nativity ''all'' count exactly (source identities 003 = 006 + 007 + 010 and 013
+      = 016 + 017, their 6-17 counterparts, and the derived rollups; NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, age_band, living_arrangement,    MAX(CASE
+      WHEN parent_nativity = 'all'        THEN children_count END) AS total,    MAX(CASE WHEN parent_nativity
+      = 'any_foreign_born_parent'        THEN children_count END) AS a,    MAX(CASE WHEN parent_nativity
+      = 'no_foreign_born_parent'        THEN children_count END) AS b  FROM {object}  WHERE child_nativity
+      = 'all' AND parent_nativity_detail = 'all'  GROUP BY year, county_fips, district_code, tract_geoid,
+      age_band, living_arrangement) WHERE total IS NOT NULL AND a IS NOT NULL AND b IS NOT NULL  AND total
+      <> a + b
+    mustBe: 0
+  - type: sql
+    name: no_child_split_under_no_foreign_born_parent
+    description: 'Structural fact of the sparse cross: under parent_nativity ''no_foreign_born_parent''
+      the only child_nativity row is ''all'' - the source publishes no child-nativity split for children
+      whose co-resident parents are all native (cells 006/024, 016/034), and none is derived or fabricated.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE parent_nativity = 'no_foreign_born_parent'   AND child_nativity
+      <> 'all'
+    mustBe: 0
+  - type: sql
+    name: parent_nativity_detail_only_under_two_parent_foreign_born
+    description: 'Structural fact of the nested detail axis: a parent_nativity_detail other than ''all''
+      appears only at living_arrangement = ''two_parents'' and parent_nativity = ''any_foreign_born_parent''
+      - the only place B05009 splits both-parents-foreign-born (007/025) from one native and one foreign-born
+      parent (010/028). A lone parent is simply foreign-born (017/035), so no detail row exists under
+      one_parent or at living_arrangement ''all'', and none is fabricated.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE parent_nativity_detail <> 'all'   AND NOT (living_arrangement
+      = 'two_parents'            AND parent_nativity = 'any_foreign_born_parent')
+    mustBe: 0
+  - type: sql
+    name: parent_nativity_detail_partitions_two_parent_foreign_born
+    description: 'parent_nativity_detail IS a partition of its parent: at living_arrangement = ''two_parents''
+      and parent_nativity = ''any_foreign_born_parent'', both_foreign_born + one_native_one_foreign_born
+      equals the detail ''all'' count exactly per year x geography x age_band x child_nativity (source
+      identities 007 + 010 under 6, 025 + 028 for 6-17, and the child-nativity cells 008 + 011, 009 +
+      012, ...; the age_band ''all'' rows are the one-step sums; NULL-guarded, no tolerance).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, age_band, child_nativity,    MAX(CASE
+      WHEN parent_nativity_detail = 'all'        THEN children_count END) AS total,    MAX(CASE WHEN parent_nativity_detail
+      = 'both_foreign_born'        THEN children_count END) AS a,    MAX(CASE WHEN parent_nativity_detail
+      =        'one_native_one_foreign_born' THEN children_count END) AS b  FROM {object}  WHERE living_arrangement
+      = 'two_parents'    AND parent_nativity = 'any_foreign_born_parent'  GROUP BY year, county_fips,
+      district_code, tract_geoid, age_band, child_nativity) WHERE total IS NOT NULL AND a IS NOT NULL
+      AND b IS NOT NULL  AND total <> a + b
+    mustBe: 0
+  - type: sql
+    name: age_rollup_moe_is_sqrt_sum_of_squares
+    description: 'Derived age_band ''all'' rows at a specific living_arrangement are the one-step sum
+      of the under_6 and 6_17 cells, so their margin is the Census sqrt-sum-of-squares of the two member
+      margins under the zero-estimate rule (both members zero -> the larger margin). Checked wherever
+      both members are themselves served published cells: every such row except two_parents x any_foreign_born_parent
+      at parent_nativity_detail ''all'', whose members are already two-cell sums (its both_foreign_born
+      and one_native_one_foreign_born rows ARE checked here). NULL-guarded; tolerance 1e-6 on the Float64
+      column.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, living_arrangement,
+      parent_nativity,    parent_nativity_detail, child_nativity,    MAX(CASE WHEN age_band = 'all' THEN
+      children_count_moe END)      AS all_m,    MAX(CASE WHEN age_band = 'under_6' THEN children_count
+      END) AS a_c,    MAX(CASE WHEN age_band = 'under_6' THEN children_count_moe END)      AS a_m,    MAX(CASE
+      WHEN age_band = '6_17' THEN children_count END) AS b_c,    MAX(CASE WHEN age_band = '6_17' THEN
+      children_count_moe END) AS b_m  FROM {object}  WHERE living_arrangement <> 'all'    AND NOT (living_arrangement
+      = 'two_parents'             AND parent_nativity = 'any_foreign_born_parent'             AND parent_nativity_detail
+      = 'all')  GROUP BY year, county_fips, district_code, tract_geoid, living_arrangement, parent_nativity,    parent_nativity_detail,
+      child_nativity) WHERE all_m IS NOT NULL AND a_m IS NOT NULL AND b_m IS NOT NULL  AND a_c IS NOT
+      NULL AND b_c IS NOT NULL  AND ABS(all_m - CASE WHEN a_c = 0 AND b_c = 0 THEN GREATEST(a_m, b_m)
+      ELSE SQRT(a_m * a_m + b_m * b_m) END) > 1e-6
+    mustBe: 0
+  - type: sql
+    name: arrangement_rollup_moe_is_sqrt_sum_of_squares
+    description: 'Derived living_arrangement ''all'' rows at a specific age_band are the one-step sum
+      of the two_parents and one_parent cells, so their margin is the Census sqrt-sum-of-squares of the
+      two member margins under the zero-estimate rule. Checked wherever both members are served published
+      cells: every such row except any_foreign_born_parent (its two-parent member is a two-cell sum) and
+      the (all, all) subtotal, which is the published cell 002/020 with its own published margin. NULL-guarded;
+      tolerance 1e-6 on the Float64 column.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, age_band, parent_nativity,
+      child_nativity,    MAX(CASE WHEN living_arrangement = 'all'        THEN children_count_moe END)
+      AS all_m,    MAX(CASE WHEN living_arrangement = 'two_parents'        THEN children_count END) AS
+      a_c,    MAX(CASE WHEN living_arrangement = 'two_parents'        THEN children_count_moe END) AS
+      a_m,    MAX(CASE WHEN living_arrangement = 'one_parent'        THEN children_count END) AS b_c,    MAX(CASE
+      WHEN living_arrangement = 'one_parent'        THEN children_count_moe END) AS b_m  FROM {object}  WHERE
+      age_band <> 'all'    AND parent_nativity <> 'any_foreign_born_parent'    AND parent_nativity_detail
+      = 'all'    AND NOT (parent_nativity = 'all' AND child_nativity = 'all')  GROUP BY year, county_fips,
+      district_code, tract_geoid, age_band, parent_nativity, child_nativity) WHERE all_m IS NOT NULL AND
+      a_m IS NOT NULL AND b_m IS NOT NULL  AND a_c IS NOT NULL AND b_c IS NOT NULL  AND ABS(all_m - CASE
+      WHEN a_c = 0 AND b_c = 0 THEN GREATEST(a_m, b_m) ELSE SQRT(a_m * a_m + b_m * b_m) END) > 1e-6
+    mustBe: 0
+  - type: sql
+    name: total_rollup_moe_is_sqrt_sum_of_squares
+    description: 'The three derived rows at age_band = ''all'' AND living_arrangement = ''all'' whose
+      four finest members are all served published cells - (all, native), (all, foreign_born), and (no_foreign_born_parent,
+      all) as (parent_nativity, child_nativity), at parent_nativity_detail ''all'' - carry the one-step
+      four-member Census margin: the square root of the sum of the squared margins of the members with
+      a non-zero estimate plus the square of the LARGEST margin among the zero-estimate members (the zero-estimate
+      rule, _acs.moe_sum with estimates=), over the under_6 / 6_17 x two_parents / one_parent cells (e.g.
+      004 + 014 + 022 + 032). NULL-guarded; tolerance 1e-6 on the Float64 column.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, parent_nativity,
+      child_nativity,    MAX(CASE WHEN age_band = 'all' AND living_arrangement = 'all'        THEN children_count_moe
+      END) AS all_m,    MAX(CASE WHEN age_band = 'under_6'        AND living_arrangement = 'two_parents'        THEN
+      children_count END) AS c1,    MAX(CASE WHEN age_band = 'under_6'        AND living_arrangement =
+      'two_parents'        THEN children_count_moe END) AS m1,    MAX(CASE WHEN age_band = 'under_6'        AND
+      living_arrangement = 'one_parent'        THEN children_count END) AS c2,    MAX(CASE WHEN age_band
+      = 'under_6'        AND living_arrangement = 'one_parent'        THEN children_count_moe END) AS
+      m2,    MAX(CASE WHEN age_band = '6_17'        AND living_arrangement = 'two_parents'        THEN
+      children_count END) AS c3,    MAX(CASE WHEN age_band = '6_17'        AND living_arrangement = 'two_parents'        THEN
+      children_count_moe END) AS m3,    MAX(CASE WHEN age_band = '6_17'        AND living_arrangement
+      = 'one_parent'        THEN children_count END) AS c4,    MAX(CASE WHEN age_band = '6_17'        AND
+      living_arrangement = 'one_parent'        THEN children_count_moe END) AS m4  FROM {object}  WHERE
+      parent_nativity_detail = 'all'    AND ((parent_nativity = 'all' AND child_nativity <> 'all')         OR
+      parent_nativity = 'no_foreign_born_parent')  GROUP BY year, county_fips, district_code, tract_geoid,
+      parent_nativity, child_nativity) WHERE all_m IS NOT NULL  AND m1 IS NOT NULL AND m2 IS NOT NULL  AND
+      m3 IS NOT NULL AND m4 IS NOT NULL  AND c1 IS NOT NULL AND c2 IS NOT NULL  AND c3 IS NOT NULL AND
+      c4 IS NOT NULL  AND ABS(all_m - SQRT(    CASE WHEN c1 <> 0 THEN m1 * m1 ELSE 0 END    + CASE WHEN
+      c2 <> 0 THEN m2 * m2 ELSE 0 END    + CASE WHEN c3 <> 0 THEN m3 * m3 ELSE 0 END    + CASE WHEN c4
+      <> 0 THEN m4 * m4 ELSE 0 END    + POWER(COALESCE(GREATEST(        CASE WHEN c1 = 0 THEN m1 END,
+      CASE WHEN c2 = 0 THEN m2 END,        CASE WHEN c3 = 0 THEN m3 END, CASE WHEN c4 = 0 THEN m4 END      ),
+      0), 2))) > 1e-6
+    mustBe: 0
+  - type: sql
+    name: every_derived_moe_is_one_step_zero_rule_sum
+    description: 'Every derived row''s margin, from its finest published member rows: each finest row
+      (age_band under_6 / 6_17, living_arrangement two_parents / one_parent, and under two_parents x any_foreign_born_parent
+      a parent_nativity_detail other than ''all'') is fanned out to every rollup it belongs to - age_band
+      and/or living_arrangement and/or parent_nativity_detail set to ''all'', parent_nativity and child_nativity
+      kept - and each served rollup with two or more members must carry the one-step zero-estimate-rule
+      margin over them (non-zero members squared plus the largest zero-member margin squared, square-rooted).
+      Covers all 44 derived rows per geography, the headline all-ages any_foreign_born_parent six-cell
+      sum included; the three published subtotals (every axis but age_band at ''all'') keep their published
+      margins and are excluded. One scan fanned out against a 7-row constant table (no self-join); NULL-guarded;
+      tolerance 1e-6.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, ta, tr, tp, td,
+      tc,    MAX(CASE WHEN is_self THEN m END) AS self_m,    SUM(CASE WHEN NOT is_self AND c <> 0 THEN
+      m * m ELSE 0 END)      AS nz_sq,    MAX(CASE WHEN NOT is_self AND c = 0 THEN m END) AS z_max,    COUNT(CASE
+      WHEN NOT is_self THEN 1 END) AS n_members,    COUNT(CASE WHEN NOT is_self AND (c IS NULL OR m IS
+      NULL)          THEN 1 END) AS null_members  FROM (    SELECT year, county_fips, district_code, tract_geoid,
+      age_band AS ta, living_arrangement AS tr,      parent_nativity AS tp, parent_nativity_detail AS
+      td,      child_nativity AS tc, TRUE AS is_self,      children_count AS c, children_count_moe AS
+      m    FROM {object}    UNION ALL    SELECT year, county_fips, district_code, tract_geoid,      CASE
+      WHEN r.ra THEN 'all' ELSE age_band END,      CASE WHEN r.rr THEN 'all' ELSE living_arrangement END,      parent_nativity,      CASE
+      WHEN r.rd THEN 'all' ELSE parent_nativity_detail END,      child_nativity, FALSE, children_count,
+      children_count_moe    FROM {object} CROSS JOIN (VALUES      (TRUE, FALSE, FALSE), (FALSE, TRUE,
+      FALSE),      (TRUE, TRUE, FALSE), (FALSE, FALSE, TRUE),      (TRUE, FALSE, TRUE), (FALSE, TRUE,
+      TRUE),      (TRUE, TRUE, TRUE)) AS r(ra, rr, rd)    WHERE age_band <> 'all' AND living_arrangement
+      <> 'all'      AND NOT (living_arrangement = 'two_parents'               AND parent_nativity = 'any_foreign_born_parent'               AND
+      parent_nativity_detail = 'all')      AND NOT (r.rd AND parent_nativity_detail = 'all')  )  WHERE
+      NOT (tr = 'all' AND tp = 'all' AND td = 'all' AND tc = 'all')  GROUP BY year, county_fips, district_code,
+      tract_geoid, ta, tr, tp, td, tc) WHERE self_m IS NOT NULL AND n_members >= 2 AND null_members =
+      0  AND ABS(self_m - SQRT(nz_sq + POWER(COALESCE(z_max, 0), 2)))      > 1e-6
+    mustBe: 0
+  - type: sql
+    name: eighty_one_rows_per_geography
+    description: 'Shape the partition checks assume: every year x geography carries exactly 81 rows (9
+      age x arrangement combinations x 7 nativity rows, plus 3 age bands x 6 two-parent parent_nativity_detail
+      rows) and exactly one (all, all, all, all, all) total row with a non-NULL count, so a missing or
+      masked total surfaces as a failure instead of a silently skipped group.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, COUNT(*) AS n,    COUNT(CASE
+      WHEN age_band = 'all' AND living_arrangement = 'all'          AND parent_nativity = 'all'          AND
+      parent_nativity_detail = 'all'          AND child_nativity = 'all'          AND children_count IS
+      NOT NULL THEN 1 END) AS n_total  FROM {object}  GROUP BY year, county_fips, district_code, tract_geoid)
+      WHERE n <> 81 OR n_total <> 1
+    mustBe: 0
+  - type: sql
+    name: one_hundred_eighty_districts_per_year
+    description: 'Completeness at district grain: every year serves exactly 180 distinct district_code
+      values - the 182 Census unified school districts less the two Census-only entries that have no standard
+      district (00003 Fort Stewart, 99999 Remainder of Georgia). District rows are excluded from the additivity
+      checks (those two SDUs drop), so this is the guard against a districts-dimension regression silently
+      dropping a district (the SDU map''s hard-fail cap allows up to 5 drops). Counted over every row
+      of the year, so a year whose district rows are missing entirely counts 0 and fails.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year, COUNT(DISTINCT district_code) AS n FROM {object}  GROUP
+      BY year) WHERE n <> 180
+    mustBe: 0
+  - type: sql
+    name: no_null_margins
+    description: 'Co-null rule: B05009 publishes no annotation sentinel in vintages 2020-2024 (no controlled
+      or suppressed cell), so no children_count_moe is NULL. A NULL margin means a new sentinel in a future
+      vintage - it must be looked at, not passed.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE children_count_moe IS NULL
+    mustBe: 0
+  - type: sql
+    name: county_rows_sum_to_state
+    description: 'Geographic additivity: for every year x age_band x living_arrangement x parent_nativity
+      x parent_nativity_detail x child_nativity the 159 county counts sum exactly to the state count -
+      ACS counts at nested geographies of one vintage come from the same weighted microdata. A dropped
+      or duplicated county or a mis-assembled FIPS breaks this. District rows are excluded on purpose:
+      the Census-only SDUs are dropped, so district rows are not additive to the state (NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, age_band, living_arrangement, parent_nativity,    parent_nativity_detail,
+      child_nativity,    MAX(CASE WHEN county_fips IS NULL AND district_code IS NULL          AND tract_geoid
+      IS NULL THEN children_count END)      AS state_total,    SUM(CASE WHEN county_fips IS NOT NULL          THEN
+      children_count END) AS county_sum,    COUNT(CASE WHEN county_fips IS NOT NULL          AND children_count
+      IS NULL THEN 1 END) AS null_parts  FROM {object}  GROUP BY year, age_band, living_arrangement, parent_nativity,    parent_nativity_detail,
+      child_nativity) WHERE state_total IS NOT NULL AND null_parts = 0  AND county_sum IS NOT NULL AND
+      county_sum <> state_total
+    mustBe: 0
+  - type: sql
+    name: tract_rows_sum_to_state
+    description: 'Geographic additivity at tract grain: for every year x age_band x living_arrangement
+      x parent_nativity x parent_nativity_detail x child_nativity the 2,796 tract counts sum exactly to
+      the state count (the 2020-vintage tracts tile the state). A dropped or duplicated tract or a mis-assembled
+      GEOID breaks this (NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, age_band, living_arrangement, parent_nativity,    parent_nativity_detail,
+      child_nativity,    MAX(CASE WHEN county_fips IS NULL AND district_code IS NULL          AND tract_geoid
+      IS NULL THEN children_count END)      AS state_total,    SUM(CASE WHEN tract_geoid IS NOT NULL          THEN
+      children_count END) AS tract_sum,    COUNT(CASE WHEN tract_geoid IS NOT NULL          AND children_count
+      IS NULL THEN 1 END) AS null_parts  FROM {object}  GROUP BY year, age_band, living_arrangement, parent_nativity,    parent_nativity_detail,
+      child_nativity) WHERE state_total IS NOT NULL AND null_parts = 0  AND tract_sum IS NOT NULL AND
+      tract_sum <> state_total
+    mustBe: 0
+  - type: sql
+    name: at_most_one_geography_fk_per_row
+    description: 'Structural fact: a row carries at most one geography FK (state rows none; county/district/tract
+      rows exactly their own).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (CASE WHEN county_fips IS NOT NULL THEN 1 ELSE 0 END  +
+      CASE WHEN district_code IS NOT NULL THEN 1 ELSE 0 END  + CASE WHEN tract_geoid IS NOT NULL THEN
+      1 ELSE 0 END) > 1
+    mustBe: 0
+customProperties:
+- property: title
+  value: Children of Immigrants (ACS)
+- property: summary
+  value: How many children in each Georgia community live with at least one foreign-born parent, and how
+    many were themselves born abroad - ACS 5-year estimates down to the census tract.
+- property: source
+  value: U.S. Census Bureau, American Community Survey 5-Year Estimates
+- property: source_url
+  value: https://data.census.gov/table/ACSDT5Y2024.B05009?g=040XX00US13
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2024
+- property: schema_hash
+  value: 196580c375ec6fbdc35b0483bc8f61fd557e701ef86ecd4c51db3fb16cf8fbb2
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

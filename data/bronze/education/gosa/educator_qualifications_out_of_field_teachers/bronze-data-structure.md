@@ -4,23 +4,30 @@
 
 - Topic: educator_qualifications_out_of_field_teachers
 - Source: gosa
-- Files: 7 CSV files spanning 2018–2024
+- Files: 8 CSV files spanning 2018–2025
 - Unreadable files: none
-- Year representation: `LONG_SCHOOL_YEAR` column in format `YYYY-YY` (e.g., `2023-24`); school year spanning two calendar years
-- Filename-to-data year offset: filename year = ending calendar year of the school year (e.g., file `2024.csv` → school year `2023-24`, ending calendar year 2024)
+- Year representation: `LONG_SCHOOL_YEAR` column in format `YYYY-YY` (e.g., `2024-25`); school year spanning two calendar years
+- Filename-to-data year offset: filename year = ending calendar year of the school year (e.g., file `2025.csv` → school year `2024-25`, ending calendar year 2025; holds for every file 2018–2025)
 - Detail levels: state, district, school
 - Percentage scale: 0–100 (`OUTOFFIELD_FTE_PCT` / `CATEGORY_FTE_PCT`); values are stored as integers (rounded to whole percent)
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-24
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+- **Publisher**: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA). Download page: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data (`gosa.georgia.gov` redirects there).
+- **2018–2024 files**
+  - **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (the GOSA Downloadable Data page, now the GOEWS page above)
+  - **Retrieved**: unknown — predates provenance tracking
+  - **Method**: manual download (assumed; not recorded at acquisition time)
+  - On 2026-10-24 the held 2024 file was compared with the currently published 2023-24 file and matched (no revision).
+- **2025 file** (`educator_qualifications_out_of_field_teachers_2025.csv`, school year 2024-25)
+  - **Source URL**: https://download.gosa.ga.gov/2025/EDUCATOR_2024-25_Out_of_Field_2026-02-19_00_31_49.csv (linked from the GOEWS download page)
+  - **Retrieved**: 2026-10-24
+  - **Method**: scripted fetch (curl) of the publisher's download link, read from the download page that day; renamed to this directory's `<topic>_<ending year>.csv` pattern
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-24
 
 | File | SHA-256 |
 |------|---------|
@@ -31,28 +38,88 @@ Generated: 2026-05-22
 | educator_qualifications_out_of_field_teachers_2022.csv | 638e07ac9e204a12d882fbcd71852918436356f27772690b253a9e9147face44 |
 | educator_qualifications_out_of_field_teachers_2023.csv | 51bbf9379f74a487037f2b84a64567525c7304ba37d3181527c59538a7114c28 |
 | educator_qualifications_out_of_field_teachers_2024.csv | 7f7f914e47d3a49e1ac978ce286f10ee8994a2438175f6a1b70f872cc8ba55f0 |
+| educator_qualifications_out_of_field_teachers_2025.csv | 4af93303fdac005dc38306ec5b8dd07fd9dbd406cab02a4a92c7ce0795f54cfb |
 
 ## Summary
 
-Tracks the count and percentage of teacher full-time equivalents (FTE) teaching **out of field** (i.e., assigned to a subject for which they are not certified) at each Georgia public school, district, and at the state level. Each row reports a total teacher FTE alongside an out-of-field FTE count and an integer 0–100 out-of-field percentage, broken down by school **poverty band** (Total, High Poverty, Low Poverty). The suppression marker `TFS` ("Too Few to Show") is used heavily — most school-level out-of-field counts and percentages are suppressed for privacy.
+Tracks the count and percentage of teacher full-time equivalents (FTE) teaching **out of field** (i.e., assigned to a subject for which they are not certified) at each Georgia public school, district, and at the state level. Each row reports a total teacher FTE alongside an out-of-field FTE count and an integer 0–100 out-of-field percentage, broken down by school **poverty band** (Total, High Poverty, Low Poverty). The suppression marker `TFS` ("Too Few to Show") is used heavily — most school-level out-of-field counts and percentages are suppressed for privacy. School years 2017–18 through 2024–25.
+
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (unchanged by the 2025 file, which carries the same three metric columns)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | Teacher FTE staffing at a school/district/state in a school year, split by out-of-field assignment | `FTE`, `OUTOFFIELD_FTE` / `CATEGORY_FTE`, `OUTOFFIELD_FTE_PCT` / `CATEGORY_FTE_PCT` | `out_of_field_fte_rate` | — (no split) |
+
+`out_of_field_fte` is the rate's numerator and `total_fte` its denominator (§2a metric components).
 
 ## Eras
 
-### Era 1: 2023–2024
+### Era 1: 2023–2025
 
 **Columns**: `#CATEGORY_DESC`, `LONG_SCHOOL_YEAR`, `SCHOOL_DSTRCT_NM`, `INSTN_NAME`, `LABEL_LVL_3_DESC`, `LABEL_LVL_2_DESC`, `FTE`, `CATEGORY_FTE`, `CATEGORY_FTE_PCT`
 
 | Column | Description |
 |--------|-------------|
 | #CATEGORY_DESC | Category descriptor; constant value `Out_of_Field` for this topic. Leading `#` is part of the column name as published by GOSA. |
-| LONG_SCHOOL_YEAR | School year in format `YYYY-YY` (e.g., `2023-24`) |
-| SCHOOL_DSTRCT_NM | District name (e.g., `Fulton County`, `Atlanta Public Schools`); `State of Georgia` for state-level rows. The 2023 file (not 2024) also carries truncated placeholder labels `State Charter Schools ` / `State Charter Schools-`, and both 2023 and 2024 carry the 22-char truncation `Department of Juvenile` — see the year-over-year note below. |
+| LONG_SCHOOL_YEAR | School year in format `YYYY-YY` (`2022-23`, `2023-24`, `2024-25`) |
+| SCHOOL_DSTRCT_NM | District name (e.g., `Fulton County`, `Atlanta Public Schools`); `State of Georgia` for state-level rows. The 2023 and 2025 files (not 2024) also carry truncated placeholder labels `State Charter Schools ` / `State Charter Schools-`, and 2023–2025 carry the 22-char truncation `Department of Juvenile` — see the year-over-year note below. |
 | INSTN_NAME | Institution name; `All Georgia Schools` for state-level rows; `{District Name}- All Schools` for district-level aggregate rows |
 | LABEL_LVL_3_DESC | Personnel level; constant value `Teachers` |
 | LABEL_LVL_2_DESC | Poverty band: `Total`, `High Poverty`, `Low Poverty` |
 | FTE | Total teacher FTE at the row's level/poverty band; numeric with `TFS` suppression |
 | CATEGORY_FTE | Out-of-field teacher FTE (renamed from `OUTOFFIELD_FTE` in earlier eras); numeric with `TFS` suppression |
 | CATEGORY_FTE_PCT | Out-of-field FTE as a percentage of total FTE (renamed from `OUTOFFIELD_FTE_PCT`); integer 0–100; numeric with `TFS` suppression |
+
+The 2025 file has exactly the 2023–2024 column set (same names, same order), so it extends Era 1 with no column diff. Header unquoted, values double-quoted — same layout as 2024.
+
+#### Sample Data (2025)
+
+```
+shape: (5, 9)
+┌────────────────┬──────────────────┬──────────────────┬───────────────────────────────┬──────────────────┬──────────────────┬──────┬──────────────┬──────────────────┐
+│ #CATEGORY_DESC ┆ LONG_SCHOOL_YEAR ┆ SCHOOL_DSTRCT_NM ┆ INSTN_NAME                    ┆ LABEL_LVL_3_DESC ┆ LABEL_LVL_2_DESC ┆ FTE  ┆ CATEGORY_FTE ┆ CATEGORY_FTE_PCT │
+╞════════════════╪══════════════════╪══════════════════╪═══════════════════════════════╪══════════════════╪══════════════════╪══════╪══════════════╪══════════════════╡
+│ Out_of_Field   ┆ 2024-25          ┆ Randolph County  ┆ Randolph County Middle School ┆ Teachers         ┆ Total            ┆ TFS  ┆ TFS          ┆ 14               │
+│ Out_of_Field   ┆ 2024-25          ┆ Muscogee County  ┆ Key Elementary School         ┆ Teachers         ┆ High Poverty     ┆ 19.8 ┆ TFS          ┆ TFS              │
+│ Out_of_Field   ┆ 2024-25          ┆ Bulloch County   ┆ Langston Chapel Middle School ┆ Teachers         ┆ Total            ┆ 51.5 ┆ 13.7         ┆ 27               │
+│ Out_of_Field   ┆ 2024-25          ┆ Muscogee County  ┆ Kendrick High School          ┆ Teachers         ┆ High Poverty     ┆ 55.2 ┆ 23.8         ┆ 43               │
+│ Out_of_Field   ┆ 2024-25          ┆ Clayton County   ┆ Edmonds Elementary School     ┆ Teachers         ┆ High Poverty     ┆ 30   ┆ TFS          ┆ 14               │
+└────────────────┴──────────────────┴──────────────────┴───────────────────────────────┴──────────────────┴──────────────────┴──────┴──────────────┴──────────────────┘
+```
+
+#### Statistics (2025)
+
+| Statistic | Value |
+|-----------|-------|
+| rows | 4,008 (0 nulls in every column) |
+| `INSTN_NAME` min / max | `A.L. Burruss Elementary School` / `iGrad Virtual Academy School` |
+| `FTE` (numeric cast) | 10 – 112,105 |
+| `CATEGORY_FTE` (numeric cast) | 10 – 12,234.5 |
+| `CATEGORY_FTE_PCT` (numeric cast) | 10 – 97 |
+
+#### Categorical Columns (2025)
+
+| Column | Distinct Values |
+|--------|----------------|
+| #CATEGORY_DESC | `Out_of_Field` (4,008) — constant |
+| LONG_SCHOOL_YEAR | `2024-25` (4,008) |
+| SCHOOL_DSTRCT_NM | 185 values: `State of Georgia` (3 rows), `Department of Juvenile` (10), the generic placeholders `State Charter Schools ` (97) and `State Charter Schools-` (22), **new** `State Specialty School` (6), plus the county/city districts |
+| INSTN_NAME | 2,399 values (2,218 distinct school-row names); 113 new versus 2024 (mostly state-charter names now under the placeholder labels, plus school renames), 39 gone |
+| LABEL_LVL_3_DESC | `Teachers` (4,008) — constant |
+| LABEL_LVL_2_DESC | `Total` (2,500), `High Poverty` (865), `Low Poverty` (643) — no new values |
+
+#### Suppression Markers (2025)
+
+| Column | Non-Numeric Values |
+|--------|-------------------|
+| FTE | `TFS` (130 rows) |
+| CATEGORY_FTE | `TFS` (3,230 rows) |
+| CATEGORY_FTE_PCT | `TFS` (2,340 rows) |
+
+No new markers; numeric floor still 10; no `0` values.
 
 #### Sample Data (2024 representative)
 
@@ -215,8 +282,9 @@ No nulls in any column; all missing values are encoded as the string `TFS` in th
 | 2022 | 3,789 | 222 |
 | 2023 | 3,800 | 184 |
 | 2024 | 3,708 | 182 |
+| 2025 | 4,008 | 185 |
 
-Note the drop in distinct district count between 2022 and 2023: the **specific per-entity** charter/state-school aggregator labels (`State Charter Schools- {Entity}`, `State Charter Schools II- {Entity}`, `State Schools- Georgia School for the Deaf`) disappear from 2023 onward. They do **not** vanish entirely, however (correction 2026-06-11, verified by direct count): the 2023 file carries 152 charter/special rows under three **truncated** labels — `Department of Juvenile` (14 rows; 22-char truncation of `Department of Juvenile Justice`), `State Charter Schools ` (96 rows, trailing space), and `State Charter Schools-` (42 rows, trailing dash) — where the two generic `State Charter Schools` placeholders mix bare school names, container-prefixed 52-char-truncated school names, and truncated `...- All Sc` district-aggregate forms in `INSTN_NAME`. The 2024 file carries 12 rows under `Department of Juvenile` and no charter placeholders.
+Note the drop in distinct district count between 2022 and 2023: the **specific per-entity** charter/state-school aggregator labels (`State Charter Schools- {Entity}`, `State Charter Schools II- {Entity}`, `State Schools- Georgia School for the Deaf`) disappear from 2023 onward. They do **not** vanish entirely, however (correction 2026-06-11, verified by direct count): the 2023 file carries 152 charter/special rows under three **truncated** labels — `Department of Juvenile` (14 rows; 22-char truncation of `Department of Juvenile Justice`), `State Charter Schools ` (96 rows, trailing space), and `State Charter Schools-` (42 rows, trailing dash) — where the two generic `State Charter Schools` placeholders mix bare school names, container-prefixed 52-char-truncated school names, and truncated `...- All Sc` district-aggregate forms in `INSTN_NAME`. The 2024 file carries 12 rows under `Department of Juvenile` and no charter placeholders — in fact no state-charter rows at all, and its state Teachers total (113,554.9) equals the district sum (113,530.0) within rounding, so 2024 state figures exclude the ~2,000 charter teacher FTE (about 1.8%) that the 2023 and 2025 state rows include. The 2025 file returns to the 2023 pattern: 10 rows under `Department of Juvenile`, 97 under `State Charter Schools ` and 22 under `State Charter Schools-` (bare school names plus 37 52-char-truncated charter aggregates), and a new `State Specialty School` label (6 rows).
 
 ## ETL Considerations
 
@@ -225,7 +293,7 @@ Note the drop in distinct district count between 2022 and 2023: the **specific p
   - The schools dimension is keyed by `(school_code, district_code)`; school names are not globally unique, so join on `(district_name → district_code)` first, then `(school_name + district_code → school_code)`.
   - Expect a small number of unmatched rows (especially special-program schools and charter aggregators in Era 2). Log unmatched names so they can be added to district/school name overrides.
 - **Era column changes**:
-  - Era 1 (2023–2024) adds a new constant `#CATEGORY_DESC` column (always `Out_of_Field`; safe to drop). The leading `#` is part of the column name — access it as `df["#CATEGORY_DESC"]`.
+  - Era 1 (2023–2025) adds a new constant `#CATEGORY_DESC` column (always `Out_of_Field`; safe to drop). The leading `#` is part of the column name — access it as `df["#CATEGORY_DESC"]`.
   - Era 1 renames `OUTOFFIELD_FTE` → `CATEGORY_FTE` and `OUTOFFIELD_FTE_PCT` → `CATEGORY_FTE_PCT`. **Same metric, just renamed.** The transform must standardize these to a single gold column name regardless of era.
 - **Suppression handling**: All three numeric columns (`FTE`, `OUTOFFIELD_FTE`/`CATEGORY_FTE`, `OUTOFFIELD_FTE_PCT`/`CATEGORY_FTE_PCT`) use `TFS` ("Too Few to Show") as the only suppression marker. Cast with `pl.col(...).cast(pl.Float64, strict=False)` so `TFS` becomes null. The out-of-field metrics have very high suppression rates (60–90% of school-level rows) while `FTE` itself is rarely suppressed (~3%).
 - **Detail-level detection**:
@@ -242,6 +310,15 @@ Note the drop in distinct district count between 2022 and 2023: the **specific p
 - **Percentage scale**: `OUTOFFIELD_FTE_PCT` / `CATEGORY_FTE_PCT` are integers on the 0–100 scale (rounded — e.g., an actual ratio of 11.3% is stored as `11`). Per data-cleaning standards, decide whether to convert to 0–1 scale during transform.
 - **Header quoting and `#` prefix**: Era 2 files use double-quoted headers; Era 1 files use unquoted headers and the first column header literally starts with `#` (`#CATEGORY_DESC`). Polars reads both by default. When reading Era 1 files with `pl.read_csv`, pass `comment_prefix=None` (or any value other than `#`) so polars does not interpret the header row as a comment line. Use `infer_schema_length=0` (or explicit string overrides) to preserve the `TFS` markers.
 - **No true nulls** — all "missing" values are the string `TFS` in numeric columns, never actual nulls.
+
+### New with the 2025 file (school year 2024-25, added 2026-10-24)
+
+- **Same era, no new categorical values or markers.** Extend Era 1 to 2023–2025.
+- **Placeholder charter labels are back** (absent in 2024): 119 rows under `State Charter Schools ` / `State Charter Schools-`, mixing bare charter school names (bound by school name to the 7-digit campus code) and 37 52-char-truncated `State Charter Schools[ II]- <entity>- All Schools` aggregates (15 cut inside the suffix, 22 inside the entity name). One-school charter districts make each aggregate equal to its school row, so a truncated aggregate either collapses onto the campus key (identical metrics) or stays unresolved and is dropped as `state_charter_placeholder_district` — same handling as 2023. The Genesis Boys/Girls truncation repeats the key again in 2025 (Teachers/Total `27.9/17.2/62` vs `26.4/14.4/55`; the bare per-campus rows carry the same values).
+- **Dimension change that interacts with the placeholders.** Since the 2026-10-24 dim rebuild, district 782 is named `State Charter Schools`; the shared resolver now refuses to bind a placeholder label to it and refuses bare container names as reverse-prefix targets. Without those guards, bare charter school rows would bind to the `(782, xxxx)` umbrella twins (guards added 2026-10-24; 2018–2024 gold re-verified unchanged).
+- **New `State Specialty School` district label** (6 rows: Discovery Regional High School, Excelsior Village Academies, Rocky Creek Charter Academy), resolved by school name to 7820620, 7830648, 7830649.
+- **Ambiguous / unmatched names.** `Clayton County / Charles R. Drew High School` (dim 0110 inactive + 0115 active; certified_personnel 2024-25 lists both, but 0110 has no grades, teachers or administrators → 0115, shared pin). `Jenkins County / Virtual Preparatory Academy of GA @ Jenkins` → alias to the dim's 35-char cut `Virtual Preparatory Academy Of Ga A` (682/0202).
+- **Invariants hold.** Rate reconciliation (FTE ≥ 10) max deviation 0.007; school strata mirror the school Total row; district HP + LP ≤ Total; exactly 3 state rows. State Teachers Total 2025: FTE 112,105, out-of-field 12,234.5, 11%.
 
 ## Known Anomalies
 

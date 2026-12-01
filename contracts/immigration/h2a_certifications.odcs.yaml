@@ -1,0 +1,830 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.h2a_certifications
+name: h2a_certifications
+version: 1.1.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: 'Positions certified by the U.S. Department of Labor for H-2A temporary agricultural workers
+    at Georgia worksites, by federal fiscal year: the job slots DOL''s Office of Foreign Labor Certification
+    (OFLC) approved on each employer''s H-2A application, with the positions requested and the number
+    of applications decided. Statewide by case outcome, occupation (SOC) and whether the employer is an
+    H-2A labor contractor, and by the county of the application''s first worksite. From OFLC''s H-2A program
+    disclosure data, FY2020 through the third quarter of FY2026.'
+  usage: Star-schema fact table. State rows (county_fips NULL) carry the full case_status x soc_occupation
+    x labor_contractor cross product with 'all' totals - filter all three to 'all' for Georgia's total,
+    and sum a breakdown's non-'all' values only with the other two fixed. County rows are totals (every
+    categorical 'all') on a complete 159-county grid with real zeros. `year` is the federal fiscal year;
+    the last year is partial. Read directly with DuckDB over Parquet.
+  limitations: 'Federal fiscal years (October 1 - September 30), not calendar years: `year` is the fiscal
+    year in which DOL''s Office of Foreign Labor Certification issued its final determination on the application
+    (the decision date), the basis DOL itself reports on. Georgia''s statewide positions certified match
+    DOL''s published H-2A Selected Statistics (''positions certified'' by state of employment) exactly
+    in every year, FY2020-FY2026. FY2026 is PARTIAL: it holds decisions through June 30, 2026 only (DOL''s
+    cumulative Q3 file) and will be replaced when DOL posts the full year; do not compare it with complete
+    years. No decision is dated before October 31, 2025 nationally or November 3, 2025 in Georgia, so
+    October 2025 is all but empty - a gap that falls within the October 1 - November 12, 2025 federal
+    government shutdown. Positions certified are job slots DOL approved for temporary foreign agricultural
+    workers, not workers admitted or visas issued: the employer must still petition USCIS and each worker
+    must obtain a visa, and fewer may arrive. Each fiscal year counts the determinations issued in it,
+    so an application re-determined in a later year (for example certified, then withdrawn) appears in
+    both years, as in DOL''s own figures. Withdrawn and denied applications certify no positions (DOL
+    leaves the count blank, counted 0 here); the one exception, a FY2022 withdrawn application with 1
+    certified position, is kept because DOL''s total includes it. DOL certified 4 Georgia applications
+    for more positions than they requested (likely amended after filing); they are kept as published,
+    so certified can exceed requested in a small cell. Geography is the application''s FIRST worksite
+    (its worksite state, county and ZIP). About half of H-2A job orders list further places of employment,
+    which may lie in other counties or states; those additional sites are not used, so each application
+    is counted once, where its first worksite is, and an application whose first worksite is outside Georgia
+    is not counted even if it also lists Georgia farms. Employer, agent and attorney addresses are never
+    used. Worksite counties are checked against the worksite street address. The Census Bureau''s geocoder
+    located the Georgia worksite addresses in 2020 Census geography and matched 2,600 applications (54%)
+    to the same street address (house number and street, or intersection) in the same ZIP code. For 2,412
+    of them the address lies in DOL''s county. For 108 applications (8,112 positions certified; FY2020
+    13, FY2021 27, FY2022 6, FY2023 11, FY2024 18, FY2025 10, FY2026 23) it lies in another county and
+    a second sign agrees DOL''s county is wrong - DOL''s county holds under 5% of the worksite ZIP''s
+    residents, or the address lies at least 500 m from DOL''s county, too far for a small placement error
+    to explain, in a county where some of the ZIP''s residents live - so the address''s county is used.
+    It also gives a county to 68 applications DOL left blank (3,237 positions certified). For 12 applications
+    (466 positions certified) the address points to another county but lies within 500 m of DOL''s county,
+    where a geocoder can err, and DOL''s county holds at least 5% of the ZIP''s residents, so DOL''s county
+    is kept; some are DOL errors and some geocoder errors, and the geocoder alone cannot tell which. 9
+    applications (53 positions certified) at addresses where county tax or property records contradict
+    the geocoder are set aside, so DOL''s county stands. 1 application (0 positions certified) is at addresses
+    the geocoder cannot match (or matches in a county the records contradict) whose county the county''s
+    own tax-parcel and address-point records settle, and takes that county: 1 (0 positions) moves from
+    the county DOL gave, 0 fill a county DOL left blank, and 0 confirm DOL''s county. Where the address
+    could not settle it, DOL''s own worksite county is sometimes impossible for the worksite ZIP code
+    - none of the ZIP''s 2020 population lives in it (Appling, the first county on DOL''s list, on worksites
+    across the state, such as Moultrie; or a city typed as the county, such as Newton for Newton in Baker
+    County). Such a county is replaced only when the right one is certain: at least 99% of the ZIP''s
+    population lives in one other county, and the worksite city is the ZIP''s postal name or a Census
+    place in that county, and not also a place or postal name in the stated county. 11 Georgia applications
+    (1,452 positions certified) were moved to the ZIP''s county this way (FY2021 2, FY2022 2, FY2023 3,
+    FY2024 2, FY2025 1, FY2026 1); they sit in 6 ZIP codes, 5 wholly inside the new county and 1 at least
+    99% inside it. Another 66 applications (5,231 positions certified) keep a stated county that is impossible
+    for their ZIP, because the evidence falls short of certain: in 26 the ZIP straddles a county line,
+    in 38 the city does not match the ZIP (the ZIP itself may be mistyped) and in 2 the city lies on both
+    sides of the county line. Their county may be wrong. 4 of them, with 377 positions certified, name
+    Appling and stay in Appling County''s rows. In FY2025, DOL left the worksite county blank on 132 Georgia
+    applications (6,415 positions certified), all decided July 17, 2025 - September 30, 2025 (nationally,
+    every blank worksite county is on a decision dated July 8, 2025 or later). 68 of them (3,237 positions)
+    are placed by their street address (above); the other 63 (3,079 positions) are placed in the county
+    holding most of the population of their worksite ZIP code (2020 Census); 40 of them sit in ZIP codes
+    that straddle a county line (dominant share as low as 45%), so the worksite may be in the neighboring
+    county. Where DOL does name the county (as corrected above), the ZIP''s dominant county disagrees
+    with it on 356 of the 4,605 Georgia applications whose ZIP is in the crosswalk (7.7%; 327 of the disagreements
+    are in straddling ZIPs), so expect roughly that share of the recovered applications to sit in a neighboring
+    county. One FY2025 application (99 positions certified, worksite ZIP 30472, Uvalda) has a ZIP absent
+    from the crosswalk and no county: it counts in the state row only, so that year''s county rows sum
+    to 99 fewer positions certified (and 99 fewer requested, 99 fewer workers needed, 1 fewer application)
+    than the state row. In every other year county rows sum exactly to the state row, except num_workers_needed
+    in FY2020, whose state total is NULL, as are the 10 county rows holding one of the applications that
+    left it blank. DOL''s FY2020/FY2021 files repeat 6 case numbers (none with a Georgia worksite); the
+    latest determination is kept. `case_status` is the final determination; certifications marked ''(Expired)''
+    - their validity period had passed when DOL compiled the file - count as certified or partially certified.
+    `soc_occupation` names the five occupations (SOC codes) with the most Georgia positions certified
+    over FY2020-FY2026 and groups every other occupation as ''other''. `labor_contractor` is whether the
+    employer filed as an H-2A labor contractor; ''unknown'' is the 18 FY2020 applications that left the
+    field blank. County rows are totals only (every categorical ''all''); the breakdowns are statewide.
+    No suppression: rows are applications (job orders), not people, so the domain''s county small-cell
+    rule does not apply, small county counts are published, and every zero is a real zero. Wages, worker
+    housing and employer identity are not published here. `num_workers_needed` is the job orders'' total
+    full-time workers needed, US and H-2A together; the H-2A positions requested are part of it and the
+    remainder are jobs the employer must also offer to US workers. It is not reported on 18 FY2020 applications
+    (708 positions certified) - the same applications that leave labor_contractor blank - so any cell
+    that holds one of them is NULL (including Georgia''s FY2020 total). 4 Georgia applications request
+    more H-2A workers than the total workers they list as needed; they are kept as filed.'
+tags:
+- immigration
+- 'u.s. department of labor, employment and training administration, office of foreign labor certification:
+  h-2a program disclosure data'
+- h2a_certifications
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/h2a_certifications/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/h2a_certifications/**/*.parquet
+  format: parquet
+schema:
+- name: h2a_certifications
+  logicalType: object
+  physicalType: parquet
+  physicalName: h2a_certifications
+  description: h2a_certifications fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, case_status, soc_occupation, labor_contractor
+    (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: dol_oflc
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - case_status
+    - soc_occupation
+    - labor_contractor
+  - property: key_metric
+    value: num_positions_certified
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/h2a_certifications/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM h2a_certifications WHERE year = 2026 LIMIT 100
+    - description: Filter by case_status = all
+      query: SELECT * FROM h2a_certifications WHERE case_status = 'all' AND year = 2026 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - farmworker visas
+      - guest workers
+      - seasonal farmworkers
+      - migrant farmworkers
+      - immigrant farmworkers
+      - temporary farm jobs
+      - farm labor contractors
+      - crop workers
+      - labor immigration
+      - agricultural labor
+      es:
+      - visas para campesinos
+      - jornaleros
+      - trabajadores temporales agrícolas
+      - campesinos migrantes
+      - trabajadores agrícolas inmigrantes
+      - empleos agrícolas temporales
+      - contratistas agrícolas
+      - trabajadores del campo
+      - inmigración laboral
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Federal fiscal year (October 1 - September 30; FY2025 = October 1, 2024 - September
+      30, 2025) of DOL''s final determination on the application (its decision date), NOT the calendar
+      year. FY2020-FY2026. FY2026 is partial: decisions through June 30, 2026 only, with no Georgia decision
+      before November 3, 2025 (the October 1 - November 12, 2025 federal shutdown); it will be replaced
+      by the full-year file.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit FIPS of the county of the application''s first worksite. NULL on statewide rows.
+      Where the worksite street address geocodes with certainty to another county and a second sign agrees
+      (DOL''s county holds under 5% of the worksite ZIP''s residents, or the address lies at least 500
+      m from DOL''s county in a county holding some of the ZIP''s residents), the address''s county replaces
+      DOL''s (108 applications); it also fills 68 counties DOL left blank. At addresses the geocoder cannot
+      match (or matches in a county the records contradict), the county''s own tax-parcel records set
+      the county (1 application: 1 moved from DOL''s county, 0 filled where DOL left it blank). Where
+      DOL''s stated county is impossible for the worksite ZIP code (none of the ZIP''s 2020 population
+      lives there), it is replaced by the ZIP''s county only when certain - at least 99% of the ZIP in
+      that county and the city confirming the ZIP (11 applications); 66 applications that fail the test
+      keep DOL''s county (see limitations). FY2025 applications decided in the last quarter carry a county
+      from their street address or, failing that, recovered from the worksite ZIP code; applications with
+      no placeable county count in statewide rows only.'
+    examples:
+    - '13071'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: case_status
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'OFLC''s final determination on the application: ''certified'' (certified in full), ''partially_certified''
+      (certified only in part: almost always fewer positions than requested; on a few applications every
+      requested position is certified, and the disclosure data do not say what part was not certified),
+      ''withdrawn'' (by the employer), ''denied''; ''all'' = every application. Certifications DOL marks
+      ''(Expired)'' are folded into their base status. Statewide rows only; county rows are ''all''.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'certified'
+    - value: 'partially_certified'
+    - value: 'withdrawn'
+    - value: 'denied'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Case Status
+    - property: short_description
+      value: 'DOL''s decision: certified, partially certified, withdrawn, denied, or all.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2026
+        rows: 1309
+      - value: 'certified'
+        first_year: 2020
+        last_year: 2026
+        rows: 196
+      - value: 'partially_certified'
+        first_year: 2020
+        last_year: 2026
+        rows: 196
+      - value: 'withdrawn'
+        first_year: 2020
+        last_year: 2026
+        rows: 196
+      - value: 'denied'
+        first_year: 2020
+        last_year: 2026
+        rows: 196
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: soc_occupation
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Occupation of the job order (Standard Occupational Classification; O*NET detail codes
+      folded to the SOC): ''crop_nursery_greenhouse_farmworkers'' = SOC 45-2092 Farmworkers and Laborers,
+      Crop, Nursery, and Greenhouse; ''agricultural_equipment_operators'' = SOC 45-2091 Agricultural Equipment
+      Operators; ''farm_ranch_animal_farmworkers'' = SOC 45-2093 Farmworkers, Farm, Ranch, and Aquacultural
+      Animals; ''farm_labor_contractors'' = SOC 13-1074 Farm Labor Contractors; ''heavy_tractor_trailer_truck_drivers''
+      = SOC 53-3032 Heavy and Tractor-Trailer Truck Drivers; ''other'' = every other occupation (supervisors,
+      graders and sorters, shuttle drivers, construction laborers, mechanics, ...); ''all'' = every occupation.
+      The five named codes hold the most Georgia positions certified over FY2020-FY2026. ''farm_labor_contractors''
+      is an occupation code and is distinct from labor_contractor. Statewide rows only; county rows are
+      ''all''.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'crop_nursery_greenhouse_farmworkers'
+    - value: 'agricultural_equipment_operators'
+    - value: 'farm_ranch_animal_farmworkers'
+    - value: 'farm_labor_contractors'
+    - value: 'heavy_tractor_trailer_truck_drivers'
+    - value: 'other'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Occupation
+    - property: short_description
+      value: 'Occupation (SOC) of the job: top five, other, all.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2026
+        rows: 1253
+      - value: 'crop_nursery_greenhouse_farmworkers'
+        first_year: 2020
+        last_year: 2026
+        rows: 140
+      - value: 'agricultural_equipment_operators'
+        first_year: 2020
+        last_year: 2026
+        rows: 140
+      - value: 'farm_ranch_animal_farmworkers'
+        first_year: 2020
+        last_year: 2026
+        rows: 140
+      - value: 'farm_labor_contractors'
+        first_year: 2020
+        last_year: 2026
+        rows: 140
+      - value: 'heavy_tractor_trailer_truck_drivers'
+        first_year: 2020
+        last_year: 2026
+        rows: 140
+      - value: 'other'
+        first_year: 2020
+        last_year: 2026
+        rows: 140
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: labor_contractor
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Whether the employer filed as an H-2A labor contractor (H-2ALC: an employer that furnishes
+      crews of workers to growers rather than farming a fixed site itself), from the application''s H2A_LABOR_CONTRACTOR
+      flag: ''yes'', ''no'' (not an H-2ALC, e.g. a fixed-site grower), ''unknown'' (flag left blank -
+      18 FY2020 applications only), ''all'' = every application. Statewide rows only; county rows are
+      ''all''.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'yes'
+    - value: 'no'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: H-2A Labor Contractor
+    - property: short_description
+      value: 'Whether the employer is an H-2A labor contractor: yes, no, unknown, or all.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2026
+        rows: 1358
+      - value: 'yes'
+        first_year: 2020
+        last_year: 2026
+        rows: 245
+      - value: 'no'
+        first_year: 2020
+        last_year: 2026
+        rows: 245
+      - value: 'unknown'
+        first_year: 2020
+        last_year: 2026
+        rows: 245
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: num_positions_certified
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Number of H-2A worker positions OFLC certified on the applications decided in the fiscal
+      year (sum of TOTAL_WORKERS_H2A_CERTIFIED; blank on withdrawn and denied applications, counted 0).
+      Job slots approved, not workers admitted or visas issued. The statewide total equals DOL's published
+      positions certified for Georgia exactly. A few applications were certified for more positions than
+      they requested and are kept as published.
+    examples:
+    - 42723
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: H-2A Positions Certified
+    - property: short_description
+      value: H-2A farmworker positions DOL certified in the fiscal year.
+    - property: unit
+      value: count
+    - property: key_metric
+      value: true
+  - name: num_positions_requested
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Number of H-2A workers the same applications requested (sum of TOTAL_WORKERS_H2A_REQUESTED,
+      every status). Positions certified divided by positions requested is the share certified.
+    examples:
+    - 44343
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: H-2A Positions Requested
+    - property: short_description
+      value: H-2A positions the employers requested.
+    - property: unit
+      value: count
+  - name: num_applications
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Number of H-2A applications (Form ETA-9142A, one job order each) on which OFLC issued
+      a final determination in the fiscal year.
+    examples:
+    - 867
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Applications
+    - property: short_description
+      value: H-2A applications DOL decided in the fiscal year.
+    - property: unit
+      value: count
+  - name: num_workers_needed
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of full-time workers, US and H-2A together, that the same applications'' job
+      orders say are needed (sum of TOTAL_WORKERS_NEEDED, Form ETA-790A item A.2a; every status). It contains
+      the H-2A positions requested (item A.2b): the rest are jobs the employer must also offer to US workers.
+      Georgia''s total is never below its positions requested, though a few single applications list more
+      H-2A workers than total workers (kept as filed). Added in version 1.1.0.'
+    examples:
+    - 48772
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Workers Needed (US and H-2A)
+    - property: short_description
+      value: All full-time workers, US and H-2A, the job orders said they need.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not reported: the cell holds at least one of the 18 FY2020 Georgia applications filed on
+        an older form without this field, so a sum would understate it. Every other cell is complete,
+        and an empty cell is 0.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: case_status_in_allowed_values
+    description: case_status is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE case_status IS NOT NULL AND case_status NOT IN ('all',
+      'certified', 'partially_certified', 'withdrawn', 'denied')
+    mustBe: 0
+  - type: sql
+    name: soc_occupation_in_allowed_values
+    description: soc_occupation is one of the 7 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE soc_occupation IS NOT NULL AND soc_occupation NOT IN ('all',
+      'crop_nursery_greenhouse_farmworkers', 'agricultural_equipment_operators', 'farm_ranch_animal_farmworkers',
+      'farm_labor_contractors', 'heavy_tractor_trailer_truck_drivers', 'other')
+    mustBe: 0
+  - type: sql
+    name: labor_contractor_in_allowed_values
+    description: labor_contractor is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE labor_contractor IS NOT NULL AND labor_contractor NOT IN
+      ('all', 'yes', 'no', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: num_positions_certified_non_negative
+    description: num_positions_certified is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_certified IS NOT NULL AND num_positions_certified
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_positions_requested_non_negative
+    description: num_positions_requested is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_requested IS NOT NULL AND num_positions_requested
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_applications_non_negative
+    description: num_applications is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_applications IS NOT NULL AND num_applications < 0
+    mustBe: 0
+  - type: sql
+    name: num_workers_needed_non_negative
+    description: num_workers_needed is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_workers_needed IS NOT NULL AND num_workers_needed <
+      0
+    mustBe: 0
+  - type: sql
+    name: state_positions_certified_match_dol_selected_statistics
+    description: 'The Georgia total (state row, every categorical ''all'') of num_positions_certified
+      equals the positions certified DOL OFLC publishes for Georgia in each fiscal year''s H-2A Selected
+      Statistics (''Top 10 States of Employment''), exactly, with no other year: FY2020 27,614; FY2021
+      35,205; FY2022 34,974; FY2023 37,536; FY2024 43,436; FY2025 42,723; FY2026 39,586.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.v IS NULL AS missing, g.v <> e.v AS
+      differs FROM (VALUES (2020, 27614), (2021, 35205), (2022, 34974), (2023, 37536), (2024, 43436),
+      (2025, 42723), (2026, 39586)) AS e(year, v) FULL OUTER JOIN (SELECT year, num_positions_certified
+      AS v FROM {object} WHERE county_fips IS NULL AND case_status = 'all' AND soc_occupation = 'all'
+      AND labor_contractor = 'all') AS g ON e.year = g.year) WHERE extra OR missing OR differs
+    mustBe: 0
+  - type: sql
+    name: county_rows_reconcile_to_state_rows
+    description: 'Per year and metric, the state total minus the sum of the 159 county rows equals the
+      applications no county could be assigned to (state grain only) - FY2025: 99 certified, 99 requested,
+      1 application(s) - and 0 in every other year. Each application is placed once, at its first worksite.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT g.year, MAX(CASE WHEN g.county_fips IS NULL THEN g.num_positions_certified
+      END) - SUM(CASE WHEN g.county_fips IS NOT NULL THEN g.num_positions_certified END) AS d_num_positions_certified,
+      MAX(CASE WHEN g.county_fips IS NULL THEN g.num_positions_requested END) - SUM(CASE WHEN g.county_fips
+      IS NOT NULL THEN g.num_positions_requested END) AS d_num_positions_requested, MAX(CASE WHEN g.county_fips
+      IS NULL THEN g.num_applications END) - SUM(CASE WHEN g.county_fips IS NOT NULL THEN g.num_applications
+      END) AS d_num_applications FROM {object} g WHERE g.case_status = 'all' AND g.soc_occupation = 'all'
+      AND g.labor_contractor = 'all' GROUP BY g.year) AS t JOIN (VALUES (2020, 0, 0, 0), (2021, 0, 0,
+      0), (2022, 0, 0, 0), (2023, 0, 0, 0), (2024, 0, 0, 0), (2025, 99, 99, 1), (2026, 0, 0, 0)) AS e(year,
+      c, r, a) ON t.year = e.year WHERE d_num_positions_certified <> e.c OR d_num_positions_requested
+      <> e.r OR d_num_applications <> e.a OR d_num_positions_certified IS NULL
+    mustBe: 0
+  - type: sql
+    name: state_total_certified_within_requested
+    description: 'Georgia''s total positions certified never exceeds its total positions requested in
+      a year. Asserted on the state total only: a few applications certify more than they requested (amendments),
+      so a smaller cell can exceed.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND case_status = 'all' AND soc_occupation
+      = 'all' AND labor_contractor = 'all' AND num_positions_certified > num_positions_requested
+    mustBe: 0
+  - type: sql
+    name: grids_complete_every_year
+    description: 'Structural: every year carries 140 state rows (the full case_status x soc_occupation
+      x labor_contractor cross product) and 159 county rows, one per Georgia county; a missing row would
+      read as ''not reported'', not zero.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(CASE WHEN county_fips IS NULL THEN 1 END) AS s, COUNT(county_fips)
+      AS c, COUNT(DISTINCT county_fips) AS dc FROM {object} GROUP BY year) WHERE s <> 140 OR c <> 159
+      OR dc <> 159
+    mustBe: 0
+  - type: sql
+    name: county_rows_categoricals_all
+    description: 'County rows are annual totals: case_status, soc_occupation and labor_contractor are
+      all ''all'' on every county row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND NOT (case_status = 'all' AND
+      soc_occupation = 'all' AND labor_contractor = 'all')
+    mustBe: 0
+  - type: sql
+    name: no_year_gaps
+    description: 'Structural: the covered fiscal years are contiguous.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT COUNT(DISTINCT year) AS n, MIN(year) AS lo, MAX(year) AS hi FROM
+      {object}) WHERE n <> hi - lo + 1
+    mustBe: 0
+  - type: sql
+    name: metrics_never_null
+    description: 'No suppression and no missing cells: the three count metrics are published on every
+      row, and an empty cell is a real zero (num_workers_needed has its own NULL rule).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_certified IS NULL OR num_positions_requested
+      IS NULL OR num_applications IS NULL
+    mustBe: 0
+  - type: sql
+    name: case_status_parts_sum_to_all
+    description: 'State rows: for every year and every (soc_occupation, labor_contractor) cell, the case_status
+      = ''all'' row equals the sum of its 4 parts exactly, for the three count metrics (each application
+      has exactly one value; num_workers_needed has its own check). Conditional-aggregation pivot, one
+      scan.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, soc_occupation, labor_contractor, MAX(CASE WHEN case_status
+      = 'all' THEN num_positions_certified END) AS t_num_positions_certified, SUM(CASE WHEN case_status
+      <> 'all' THEN num_positions_certified END) AS p_num_positions_certified, MAX(CASE WHEN case_status
+      = 'all' THEN num_positions_requested END) AS t_num_positions_requested, SUM(CASE WHEN case_status
+      <> 'all' THEN num_positions_requested END) AS p_num_positions_requested, MAX(CASE WHEN case_status
+      = 'all' THEN num_applications END) AS t_num_applications, SUM(CASE WHEN case_status <> 'all' THEN
+      num_applications END) AS p_num_applications, COUNT(CASE WHEN case_status <> 'all' THEN 1 END) AS
+      n_parts FROM {object} WHERE county_fips IS NULL GROUP BY year, soc_occupation, labor_contractor)
+      WHERE n_parts <> 4 OR t_num_positions_certified IS NULL OR p_num_positions_certified IS NULL OR
+      t_num_positions_certified <> p_num_positions_certified OR t_num_positions_requested IS NULL OR p_num_positions_requested
+      IS NULL OR t_num_positions_requested <> p_num_positions_requested OR t_num_applications IS NULL
+      OR p_num_applications IS NULL OR t_num_applications <> p_num_applications
+    mustBe: 0
+  - type: sql
+    name: soc_occupation_parts_sum_to_all
+    description: 'State rows: for every year and every (case_status, labor_contractor) cell, the soc_occupation
+      = ''all'' row equals the sum of its 6 parts exactly, for the three count metrics (each application
+      has exactly one value; num_workers_needed has its own check). Conditional-aggregation pivot, one
+      scan.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, case_status, labor_contractor, MAX(CASE WHEN soc_occupation
+      = 'all' THEN num_positions_certified END) AS t_num_positions_certified, SUM(CASE WHEN soc_occupation
+      <> 'all' THEN num_positions_certified END) AS p_num_positions_certified, MAX(CASE WHEN soc_occupation
+      = 'all' THEN num_positions_requested END) AS t_num_positions_requested, SUM(CASE WHEN soc_occupation
+      <> 'all' THEN num_positions_requested END) AS p_num_positions_requested, MAX(CASE WHEN soc_occupation
+      = 'all' THEN num_applications END) AS t_num_applications, SUM(CASE WHEN soc_occupation <> 'all'
+      THEN num_applications END) AS p_num_applications, COUNT(CASE WHEN soc_occupation <> 'all' THEN 1
+      END) AS n_parts FROM {object} WHERE county_fips IS NULL GROUP BY year, case_status, labor_contractor)
+      WHERE n_parts <> 6 OR t_num_positions_certified IS NULL OR p_num_positions_certified IS NULL OR
+      t_num_positions_certified <> p_num_positions_certified OR t_num_positions_requested IS NULL OR p_num_positions_requested
+      IS NULL OR t_num_positions_requested <> p_num_positions_requested OR t_num_applications IS NULL
+      OR p_num_applications IS NULL OR t_num_applications <> p_num_applications
+    mustBe: 0
+  - type: sql
+    name: labor_contractor_parts_sum_to_all
+    description: 'State rows: for every year and every (case_status, soc_occupation) cell, the labor_contractor
+      = ''all'' row equals the sum of its 3 parts exactly, for the three count metrics (each application
+      has exactly one value; num_workers_needed has its own check). Conditional-aggregation pivot, one
+      scan.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, case_status, soc_occupation, MAX(CASE WHEN labor_contractor
+      = 'all' THEN num_positions_certified END) AS t_num_positions_certified, SUM(CASE WHEN labor_contractor
+      <> 'all' THEN num_positions_certified END) AS p_num_positions_certified, MAX(CASE WHEN labor_contractor
+      = 'all' THEN num_positions_requested END) AS t_num_positions_requested, SUM(CASE WHEN labor_contractor
+      <> 'all' THEN num_positions_requested END) AS p_num_positions_requested, MAX(CASE WHEN labor_contractor
+      = 'all' THEN num_applications END) AS t_num_applications, SUM(CASE WHEN labor_contractor <> 'all'
+      THEN num_applications END) AS p_num_applications, COUNT(CASE WHEN labor_contractor <> 'all' THEN
+      1 END) AS n_parts FROM {object} WHERE county_fips IS NULL GROUP BY year, case_status, soc_occupation)
+      WHERE n_parts <> 3 OR t_num_positions_certified IS NULL OR p_num_positions_certified IS NULL OR
+      t_num_positions_certified <> p_num_positions_certified OR t_num_positions_requested IS NULL OR p_num_positions_requested
+      IS NULL OR t_num_positions_requested <> p_num_positions_requested OR t_num_applications IS NULL
+      OR p_num_applications IS NULL OR t_num_applications <> p_num_applications
+    mustBe: 0
+  - type: sql
+    name: case_status_parts_sum_to_all_workers_needed
+    description: 'State rows: for every year and every (soc_occupation, labor_contractor) cell, the case_status
+      = ''all'' row''s num_workers_needed is NULL exactly when one of its parts is NULL (an application
+      in it left the field blank), and otherwise equals the sum of the parts.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, soc_occupation, labor_contractor, MAX(CASE WHEN case_status
+      = 'all' THEN num_workers_needed END) AS t, COUNT(CASE WHEN case_status = 'all' AND num_workers_needed
+      IS NULL THEN 1 END) AS t_null, SUM(CASE WHEN case_status <> 'all' THEN num_workers_needed END) AS
+      p, COUNT(CASE WHEN case_status <> 'all' AND num_workers_needed IS NULL THEN 1 END) AS p_null FROM
+      {object} WHERE county_fips IS NULL GROUP BY year, soc_occupation, labor_contractor) WHERE (t_null
+      > 0) <> (p_null > 0) OR (t_null = 0 AND t <> p)
+    mustBe: 0
+  - type: sql
+    name: soc_occupation_parts_sum_to_all_workers_needed
+    description: 'State rows: for every year and every (case_status, labor_contractor) cell, the soc_occupation
+      = ''all'' row''s num_workers_needed is NULL exactly when one of its parts is NULL (an application
+      in it left the field blank), and otherwise equals the sum of the parts.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, case_status, labor_contractor, MAX(CASE WHEN soc_occupation
+      = 'all' THEN num_workers_needed END) AS t, COUNT(CASE WHEN soc_occupation = 'all' AND num_workers_needed
+      IS NULL THEN 1 END) AS t_null, SUM(CASE WHEN soc_occupation <> 'all' THEN num_workers_needed END)
+      AS p, COUNT(CASE WHEN soc_occupation <> 'all' AND num_workers_needed IS NULL THEN 1 END) AS p_null
+      FROM {object} WHERE county_fips IS NULL GROUP BY year, case_status, labor_contractor) WHERE (t_null
+      > 0) <> (p_null > 0) OR (t_null = 0 AND t <> p)
+    mustBe: 0
+  - type: sql
+    name: labor_contractor_parts_sum_to_all_workers_needed
+    description: 'State rows: for every year and every (case_status, soc_occupation) cell, the labor_contractor
+      = ''all'' row''s num_workers_needed is NULL exactly when one of its parts is NULL (an application
+      in it left the field blank), and otherwise equals the sum of the parts.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, case_status, soc_occupation, MAX(CASE WHEN labor_contractor
+      = 'all' THEN num_workers_needed END) AS t, COUNT(CASE WHEN labor_contractor = 'all' AND num_workers_needed
+      IS NULL THEN 1 END) AS t_null, SUM(CASE WHEN labor_contractor <> 'all' THEN num_workers_needed END)
+      AS p, COUNT(CASE WHEN labor_contractor <> 'all' AND num_workers_needed IS NULL THEN 1 END) AS p_null
+      FROM {object} WHERE county_fips IS NULL GROUP BY year, case_status, soc_occupation) WHERE (t_null
+      > 0) <> (p_null > 0) OR (t_null = 0 AND t <> p)
+    mustBe: 0
+  - type: sql
+    name: requested_at_least_applications
+    description: Every application requests at least one H-2A worker, so num_positions_requested >= num_applications
+      in every cell, and a cell with no applications has no positions requested or certified.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_requested < num_applications OR (num_applications
+      = 0 AND (num_positions_requested <> 0 OR num_positions_certified <> 0))
+    mustBe: 0
+  - type: sql
+    name: denied_certify_no_positions
+    description: A denied application certifies no positions (DOL leaves the certified count blank, counted
+      0).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE case_status = 'denied' AND num_positions_certified <> 0
+    mustBe: 0
+  - type: sql
+    name: workers_needed_null_only_in_cells_with_a_blank
+    description: num_workers_needed is NULL only in FY2020 cells that hold at least one application (the
+      older-form applications that left it blank); a cell with no applications is 0, and every other year
+      is complete.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_workers_needed IS NULL AND (year NOT IN (2020) OR num_applications
+      = 0)
+    mustBe: 0
+  - type: sql
+    name: state_workers_needed_match_bronze_sums
+    description: 'The Georgia total (state row, every categorical ''all'') of num_workers_needed equals
+      the sum of TOTAL_WORKERS_NEEDED over the year''s Georgia applications, in every year with no blank:
+      FY2021 40,795; FY2022 39,730; FY2023 45,228; FY2024 48,544; FY2025 48,772; FY2026 43,451. FY2020''s
+      total is NULL (18 applications left it blank).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.v IS NULL AS missing, g.v <> e.v AS
+      differs FROM (VALUES (2021, 40795), (2022, 39730), (2023, 45228), (2024, 48544), (2025, 48772),
+      (2026, 43451)) AS e(year, v) FULL OUTER JOIN (SELECT year, num_workers_needed AS v FROM {object}
+      WHERE county_fips IS NULL AND case_status = 'all' AND soc_occupation = 'all' AND labor_contractor
+      = 'all' AND year NOT IN (2020)) AS g ON e.year = g.year) WHERE extra OR missing OR differs
+    mustBe: 0
+  - type: sql
+    name: state_workers_needed_at_least_requested
+    description: 'Georgia''s total workers needed (US and H-2A) is never below its total H-2A positions
+      requested, which it contains. Asserted on the state total only: a few applications request more
+      H-2A workers than the total they list as needed (a filing inconsistency, kept as filed).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND case_status = 'all' AND soc_occupation
+      = 'all' AND labor_contractor = 'all' AND num_workers_needed < num_positions_requested
+    mustBe: 0
+  - type: sql
+    name: county_rows_reconcile_to_state_rows_workers_needed
+    description: Per year, wherever Georgia's num_workers_needed total (state row, every categorical 'all')
+      is published, it minus the sum of the 159 county rows equals the workers needed on the applications
+      no county could be assigned to (FY2025 99; 0 in every other year). County rows are NULL in exactly
+      the counties that hold an application that left it blank (FY2020 10; 0 in every other year), and
+      a NULL state total is matched by such a NULL county row or a blank on an unplaced application.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT g.year, MAX(CASE WHEN g.county_fips IS NULL THEN g.num_workers_needed
+      END) AS s, SUM(CASE WHEN g.county_fips IS NOT NULL THEN g.num_workers_needed END) AS c, COUNT(CASE
+      WHEN g.county_fips IS NOT NULL AND g.num_workers_needed IS NULL THEN 1 END) AS c_null FROM {object}
+      g WHERE g.case_status = 'all' AND g.soc_occupation = 'all' AND g.labor_contractor = 'all' GROUP
+      BY g.year) AS t FULL OUTER JOIN (VALUES (2020, 0, 10), (2021, 0, 0), (2022, 0, 0), (2023, 0, 0),
+      (2024, 0, 0), (2025, 99, 0), (2026, 0, 0)) AS e(year, d, n) ON t.year = e.year WHERE t.year IS NULL
+      OR e.year IS NULL OR t.c_null <> e.n OR (t.s IS NOT NULL AND (e.d IS NULL OR t.s - COALESCE(t.c,
+      0) <> e.d)) OR (t.s IS NULL AND t.c_null = 0 AND e.d IS NOT NULL)
+    mustBe: 0
+customProperties:
+- property: title
+  value: H-2A Agricultural Labor Certifications
+- property: summary
+  value: H-2A temporary farmworker positions the Labor Department certified for Georgia worksites each
+    fiscal year, by county, occupation and outcome.
+- property: source
+  value: 'U.S. Department of Labor, Employment and Training Administration, Office of Foreign Labor Certification:
+    H-2A program disclosure data (Performance Data), FY2020-FY2026 Q3'
+- property: source_url
+  value: https://www.dol.gov/agencies/eta/foreign-labor/performance
+- property: update_frequency
+  value: quarterly
+- property: year_range
+  value: 2020-2026
+- property: schema_hash
+  value: 0463d8e6603d2a1e3420f590e88664facaceb24aed575379f49c0feea3ea9ed4
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

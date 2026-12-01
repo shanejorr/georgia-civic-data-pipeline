@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.ccrpi_content_mastery
 name: ccrpi_content_mastery
-version: 2.0.0
+version: 2.1.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -22,7 +22,8 @@ description:
     on district_code + school_code; the demographics dimension on demographic. Read directly with DuckDB
     over Parquet.
   limitations: Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
-    District rows have NULL school_code.
+    District rows have NULL school_code. 2012-2013 publish school rows only; district and state rows begin
+    in 2014.
 tags:
 - education
 - georgia insights
@@ -110,6 +111,26 @@ schema:
     - description: Filter by grade_cluster = elementary
       query: SELECT * FROM ccrpi_content_mastery WHERE grade_cluster = 'elementary' AND year = 2025 LIMIT
         100
+  - property: search_aliases
+    value:
+      en:
+      - academic achievement
+      - test proficiency
+      - reading and math proficiency
+      - CRCT and EOCT results
+      - proficient learners
+      - state test scores
+      - proficiency by subgroup
+      - students in poverty
+      es:
+      - rendimiento académico
+      - competencia en lectura
+      - dominio de contenidos
+      - exámenes estatales
+      - pruebas estatales
+      - nivel de competencia
+      - calificaciones estatales
+      - estudiantes en pobreza
   properties:
   - name: year
     logicalType: integer
@@ -176,16 +197,16 @@ schema:
     relationships:
     - to: demographics.demographic
     enum:
-    - 'all'
-    - 'asian_pacific_islander'
-    - 'black'
-    - 'economically_disadvantaged'
-    - 'english_learners'
-    - 'hispanic'
-    - 'multiracial'
-    - 'native_american'
-    - 'students_with_disabilities'
-    - 'white'
+    - value: 'all'
+    - value: 'asian_pacific_islander'
+    - value: 'black'
+    - value: 'economically_disadvantaged'
+    - value: 'english_learners'
+    - value: 'hispanic'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'students_with_disabilities'
+    - value: 'white'
     customProperties:
     - property: column_role
       value: fk_demographic
@@ -200,6 +221,63 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2012
+        last_year: 2025
+        rows: 158392
+      - value: 'asian_pacific_islander'
+        first_year: 2012
+        last_year: 2025
+        rows: 30506
+      - value: 'black'
+        first_year: 2012
+        last_year: 2025
+        rows: 133033
+      - value: 'economically_disadvantaged'
+        first_year: 2012
+        last_year: 2025
+        rows: 154127
+      - value: 'english_learners'
+        first_year: 2012
+        last_year: 2025
+        rows: 59296
+      - value: 'hispanic'
+        first_year: 2012
+        last_year: 2025
+        rows: 95766
+      - value: 'multiracial'
+        first_year: 2012
+        last_year: 2025
+        rows: 48534
+      - value: 'native_american'
+        first_year: 2013
+        last_year: 2025
+        rows: 1061
+      - value: 'students_with_disabilities'
+        first_year: 2012
+        last_year: 2025
+        rows: 125820
+      - value: 'white'
+        first_year: 2012
+        last_year: 2025
+        rows: 124308
+    - property: total_row_years
+      value:
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
     primaryKey: true
     primaryKeyPosition: 4
   - name: grade_cluster
@@ -211,9 +289,9 @@ schema:
     examples:
     - 'elementary'
     enum:
-    - 'elementary'
-    - 'high'
-    - 'middle'
+    - value: 'elementary'
+    - value: 'high'
+    - value: 'middle'
     customProperties:
     - property: column_role
       value: categorical
@@ -225,6 +303,20 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'elementary'
+        first_year: 2012
+        last_year: 2025
+        rows: 428064
+      - value: 'high'
+        first_year: 2012
+        last_year: 2025
+        rows: 242053
+      - value: 'middle'
+        first_year: 2012
+        last_year: 2025
+        rows: 260726
     primaryKey: true
     primaryKeyPosition: 5
   - name: assessment_type
@@ -238,10 +330,10 @@ schema:
     examples:
     - 'eog'
     enum:
-    - 'crct'
-    - 'eoc'
-    - 'eoct'
-    - 'eog'
+    - value: 'crct'
+    - value: 'eoc'
+    - value: 'eoct'
+    - value: 'eog'
     customProperties:
     - property: column_role
       value: categorical
@@ -266,21 +358,21 @@ schema:
     examples:
     - 'mathematics'
     enum:
-    - '9th_grade_literature_and_composition'
-    - 'algebra_i_coordinate_algebra'
-    - 'american_literature_and_composition'
-    - 'biology'
-    - 'economics_business_free_enterprise'
-    - 'english_language_arts'
-    - 'geometry_analytic_geometry'
-    - 'mathematics'
-    - 'mathematics_1'
-    - 'mathematics_2'
-    - 'physical_science'
-    - 'reading'
-    - 'science'
-    - 'social_studies'
-    - 'us_history'
+    - value: '9th_grade_literature_and_composition'
+    - value: 'algebra_i_coordinate_algebra'
+    - value: 'american_literature_and_composition'
+    - value: 'biology'
+    - value: 'economics_business_free_enterprise'
+    - value: 'english_language_arts'
+    - value: 'geometry_analytic_geometry'
+    - value: 'mathematics'
+    - value: 'mathematics_1'
+    - value: 'mathematics_2'
+    - value: 'physical_science'
+    - value: 'reading'
+    - value: 'science'
+    - value: 'social_studies'
+    - value: 'us_history'
     customProperties:
     - property: column_role
       value: categorical
@@ -293,6 +385,68 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: '9th_grade_literature_and_composition'
+        first_year: 2012
+        last_year: 2017
+        rows: 18223
+      - value: 'algebra_i_coordinate_algebra'
+        first_year: 2015
+        last_year: 2017
+        rows: 10330
+      - value: 'american_literature_and_composition'
+        first_year: 2012
+        last_year: 2017
+        rows: 17143
+      - value: 'biology'
+        first_year: 2012
+        last_year: 2017
+        rows: 18037
+      - value: 'economics_business_free_enterprise'
+        first_year: 2012
+        last_year: 2017
+        rows: 16257
+      - value: 'english_language_arts'
+        first_year: 2012
+        last_year: 2025
+        rows: 216337
+      - value: 'geometry_analytic_geometry'
+        first_year: 2015
+        last_year: 2017
+        rows: 10119
+      - value: 'mathematics'
+        first_year: 2012
+        last_year: 2025
+        rows: 216962
+      - value: 'mathematics_1'
+        first_year: 2012
+        last_year: 2014
+        rows: 7896
+      - value: 'mathematics_2'
+        first_year: 2012
+        last_year: 2014
+        rows: 7690
+      - value: 'physical_science'
+        first_year: 2012
+        last_year: 2017
+        rows: 14792
+      - value: 'reading'
+        first_year: 2012
+        last_year: 2014
+        rows: 37542
+      - value: 'science'
+        first_year: 2012
+        last_year: 2025
+        rows: 177931
+      - value: 'social_studies'
+        first_year: 2012
+        last_year: 2025
+        rows: 144494
+      - value: 'us_history'
+        first_year: 2012
+        last_year: 2017
+        rows: 17090
     primaryKey: true
     primaryKeyPosition: 6
   - name: participation_rate
@@ -322,12 +476,12 @@ schema:
     required: false
     description: 'Primary content-mastery metric on its natural 0-100 SCORE scale (exempt from the 0-1
       percentage convention). Unifies Meets & Exceeds Rate (2012-2014), Weighted Proficiency Rate (2015-2017
-      — exceeds 100 by design, max observed 146.154), Indicator Score (2018-2019, 2022-2025), and Achievement
-      Rate (2021). No upper bound is declared because >100 is legitimate. The `100.00+` top-cap sentinel
-      is repaired two ways: 2021 (1,772 rows) reconstructed from the learner bands as 0.5*developing +
-      proficient + 1.5*distinguished (verified to rounding precision on all numeric 2021 rows; reconstructed
-      values span [100.005, 150.0]); 2023 (2,683 rows) capped at 100.0 because no learner bands exist
-      that year to reconstruct from.'
+      — students above the standard earn extra weight, so it exceeds 100 by design, max observed 146.154),
+      Indicator Score (2018-2019, 2022-2025), and Achievement Rate (2021). No upper bound is declared
+      because >100 is legitimate. The `100.00+` top-cap sentinel is repaired two ways: 2021 (1,772 rows)
+      reconstructed from the learner bands as 0.5*developing + proficient + 1.5*distinguished (verified
+      to rounding precision on all numeric 2021 rows; reconstructed values span [100.005, 150.0]); 2023
+      (2,683 rows) capped at 100.0 because no learner bands exist that year to reconstruct from.'
     examples:
     - 74.3
     customProperties:
@@ -490,10 +644,10 @@ schema:
     examples:
     - 'green'
     enum:
-    - 'green'
-    - 'green_star'
-    - 'red'
-    - 'yellow'
+    - value: 'green'
+    - value: 'green_star'
+    - value: 'red'
+    - value: 'yellow'
     customProperties:
     - property: column_role
       value: categorical
@@ -608,6 +762,27 @@ schema:
       'green_star', 'red', 'yellow')
     mustBe: 0
   - type: sql
+    name: indicator_score_non_negative
+    description: 'indicator_score is a weighted achievement rate whose weights and inputs are all non-negative,
+      so it can never be below 0 (declared value_min: 0; observed minimum 0.0 in every year). No value_max
+      is declared because scores above 100 are legitimate, so the emitter derives no range check - the
+      lower bound is authored here.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE indicator_score IS NOT NULL AND indicator_score < 0
+    mustBe: 0
+  - type: sql
+    name: achievement_rate_formula_2021
+    description: '2021 only: indicator_score equals GaDOE''s published weighting 0.5 x developing + 1.0
+      x proficient + 1.5 x distinguished (bands are 0-1, so 50/100/150 on the score scale) - the identity
+      behind the 100.00+ sentinel reconstruction, verified on every numeric 2021 row to 0.005. The 0.01
+      tolerance covers 2-decimal publication rounding. Not asserted for 2022+, where the published score
+      is capped at 100 and not universally band-derivable.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year = 2021 AND indicator_score IS NOT NULL AND ABS(indicator_score
+      - (50 * pct_developing_learner + 100 * pct_proficient_learner + 150 * pct_distinguished_learner))
+      > 0.01
+    mustBe: 0
+  - type: sql
     name: learner_band_partition_2022
     description: 'In 2022 the four learner-band proportions partition the tested population: they sum
       to 1.0 within 0.025 on every fully-populated row. Verified against bronze: 0 violations (worst 2022
@@ -713,7 +888,7 @@ schema:
     name: indicator_score_structural_ceiling
     description: 'indicator_score never exceeds 150 in any year — the hard structural ceiling of the CCRPI
       weighting (max weight 1.5 x 100). Observed maxima: 146.154 (2017 Weighted Proficiency Rate) and
-      exactly 150.0 (2021 sentinel reconstruction at 100%% distinguished). A 0-100 column read as basis
+      exactly 150.0 (2021 sentinel reconstruction at 100% distinguished). A 0-100 column read as basis
       points or a double-scaled year would violate immediately.'
     dimension: accuracy
     query: SELECT COUNT(*) FROM {object} WHERE indicator_score IS NOT NULL AND indicator_score > 150
@@ -722,7 +897,7 @@ schema:
     name: participation_rate_above_one_only_2012_2013
     description: participation_rate exceeds 1.0 only in 2012-2013 (94 verified bronze rows, max 1.084
       — transfers-in inflating the tested/enrolled ratio before GaDOE began capping at 100 in 2014). From
-      2014 on the source caps at 100%%, so any later value above 1.0 is a scale error, not a quirk.
+      2014 on the source caps at 100%, so any later value above 1.0 is a scale error, not a quirk.
     dimension: accuracy
     query: SELECT COUNT(*) FROM {object} WHERE year >= 2014 AND participation_rate IS NOT NULL AND participation_rate
       > 1.0

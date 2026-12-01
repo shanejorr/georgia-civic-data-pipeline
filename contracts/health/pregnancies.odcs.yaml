@@ -1,0 +1,759 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.pregnancies
+name: pregnancies
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Pregnancies of Georgia-resident women, by county of residence, Georgia and each of its 159
+    counties, 2000-2025, overall, by the mother''s race and ethnicity and by her age (never crossed),
+    from Georgia DPH''s OASIS: OASIS''s pregnancy rate per 1,000 females (key metric: females aged 10-55,
+    or of the row''s age group) and the number of pregnancies. A pregnancy, in OASIS''s definition, is
+    a conception that ends in a live birth, a fetal death (any gestational age) or an induced termination,
+    counted once however many babies are born; ectopic and molar pregnancies are not counted. Use it for
+    pregnancy and teen pregnancy rates (15_17 and 18_19), trends, and comparisons by race and by age.
+    Live births are the OASIS births topic (health); this topic does not split pregnancies by outcome.'
+  usage: 'Compare places, race groups or mother''s ages with pregnancy_rate_per_1k_females (per 1,000
+    females of the row''s ages); never add or average it across rows, and since no population is published,
+    rates do not pool: to combine places, add num_pregnancies only. Pin demographic = ''all'' and mother_age
+    = ''all'' for totals; the two are never crossed, so filter one and leave the other at ''all''. Pregnancies
+    add up across mother''s ages, and across the race groups (with race_unknown) except where our race
+    mask NULLs a county-year''s race groups (2000-2012; a race group''s SUM across counties skips them).
+    Counties add up to Georgia through 2022; from 2023, to Georgia minus the pregnancies OASIS places
+    in no county, so compare a county''s figures across 2022-2023 with care. Never subtract births from
+    pregnancies to count terminations (see limitations). Read directly with DuckDB over Parquet.'
+  limitations: 'Pregnancies, not births: each ends in a live birth, a fetal death or an induced termination,
+    and twins count once. pregnancy_rate_per_1k_females is per 1,000 females aged 10-55 (or of the row''s
+    mother_age group). From 2023 OASIS places 5,632-6,362 pregnancies a year in no county, counted only
+    in Georgia''s row, so county counts and rates from 2023 run low. Rates are NULL on 1-4 pregnancies.
+    Compare race groups from 2010 (Georgia) or 2013 (counties); NULL where over 20% lack race (our mask).
+    A pregnancy, in OASIS''s definition, is a conception that ends in a live birth, a fetal death (any
+    gestational age) or an induced termination, counted once however many babies are born; ectopic and
+    molar pregnancies are not counted. Placed by the woman''s county of residence, not where the pregnancy
+    ended. Pregnancies minus live births (and fetal deaths) is not a count of induced terminations: a
+    twin delivery is one pregnancy but two births, and the fetal deaths topic counts only 20 or more weeks''
+    gestation, so the platform publishes no termination figure. Induced terminations are those reported
+    to Georgia DPH, likely only those performed in Georgia: OASIS does not say whether terminations of
+    Georgia residents in other states are counted. OASIS''s Unknown Georgia County holds 6,362 in 2023,
+    5,936 in 2024, 5,632 in 2025 (none before 2023): the counties add up to 96.1% of Georgia in 2023,
+    96.3% of Georgia in 2024, 96.4% of Georgia in 2025, and to all of Georgia in every earlier year. They
+    are not live births or fetal deaths of 20+ weeks (OASIS''s births and fetal deaths modules place every
+    one in a county), so they are induced terminations or earlier fetal deaths with no county recorded
+    (our reading). OASIS records 774 of them as Hispanic in 2023 and none in 2024 or 2025 (none of unknown
+    ethnicity either), so Georgia''s hispanic row of those years may run low. The race groups'' series
+    break in 2007-2008, which looks like a change in how the mother''s race was recorded (our reading;
+    OASIS documents none), as in the births topic: multiracial pregnancies rose from 886 in 2006 to 3,606
+    in 2007 and 7,179 in 2008 (4,422 in 2009), then held between 2,823 and 3,885 a year from 2010, so
+    multiracial figures of 2007-2009 are not comparable with other years (the highest multiracial rate,
+    966.6 per 1,000, is county 13051 in 2008); white pregnancies fell from 75,963 to 66,923 and native_american
+    from 261 to 133 in 2008. race_unknown (unknown ethnicity, and from 2008 also pregnancies recorded
+    with no race, every year since, unlike births) peaks at 7.1% of Georgia''s pregnancies in 2011 (3.2%
+    in 2025), so the race groups run that much low. Counties break harder and for longer: in 82 county-years
+    of 2000-2012 (none since; 15 counties) more than 25% of pregnancies have no recorded race or ethnicity,
+    up to 73%, most often in Catoosa, Dade and Walker (the Tennessee border) and in Tift and nearby counties
+    from 2007, so OASIS''s race groups for those county-years run far low (Tift: 420 of its pregnancies
+    in 2011 had no recorded race or ethnicity, and OASIS counts its black pregnancies as 33 in 2011 and
+    193 in 2013). Hispanic pregnancies spiked in Sumter, Walton and Macon in 2008-2009 (Sumter: 97, 341,
+    291 and 68 in 2007-2010). Compare a county''s race groups over time from 2013 only (its race_unknown
+    share has been at most 16% since). Those county-years, and the others with more than 20% of pregnancies
+    of unknown race, have their race groups NULL here (our mask), Tift''s 2011 black pregnancies among
+    them. Where race or ethnicity is unknown for more than 20% of a place-year''s pregnancies (race_unknown
+    / all), the race groups'' pregnancies and rates for that place and year are NULL (our mask, OASIS''s
+    own 20% threshold for missing items): each group''s count would miss its share of the unknowns, so
+    its rate runs low and its trend follows the recording. The all, mother''s age and race_unknown rows
+    are kept, so the unknown share stays visible. That covers 99 place-years (2000-2012, 20 counties;
+    never Georgia; 693 race-group rows). Race groups are the mother''s race and ethnicity in the platform
+    convention: hispanic is Hispanic of any race; white, black, asian, native_american (American Indian
+    or Alaska Native), pacific_islander (Native Hawaiian or Other Pacific Islander) and multiracial are
+    non-Hispanic. race_unknown is our calculation, the total minus those seven (unknown ethnicity, or
+    non-Hispanic of unknown race), so the race groups add up to all where every group''s count is published
+    (our race mask NULLs them in the place-years where race is mostly unknown); it has no rate. mother_age
+    is the woman''s age in OASIS''s mother''s age groups (10_14, 15_17, 18_19, then five-year groups to
+    40_44, and 45_55); the groups add up to all. OASIS splits the teen years into 15_17 and 18_19 and
+    publishes no 15-19 rate. The 45_55 group and the all-ages rate include women and females aged 55.
+    demographic and mother_age are never crossed: a race group''s row has mother_age = ''all'', and a
+    mother''s age row has demographic = ''all''. OASIS publishes every pregnancy count, however small,
+    and withholds the rate on 1-4 pregnancies (NULL here); the platform adds no suppression of its own
+    and never recomputes a withheld rate. 21% of rows with at least one pregnancy have no rate, mostly
+    1-4 pregnancies in small counties and groups. A race group with no residents in a county has no rate
+    (NULL; OASIS shows 0, our mask), and neither has one with residents but nobody aged 10-59 (OASIS''s
+    population by age, race and ethnicity; 191 rows, also our mask). One with residents of those ages
+    but no females aged 10-55 would keep OASIS''s 0: our bronze holds no female population by race (its
+    population requests never cross race with sex), so it cannot be told. The rate''s denominators are
+    OASIS''s population module (Census Bureau estimates as OASIS publishes them): pregnancies x 1,000
+    / the female population of the age group reproduces every published rate of 10_14 through 40_44, but
+    no population is published here (the all-ages and 45_55 denominators include age 55, which the module''s
+    five-year bands cannot give, and bronze holds no female population by race), so rates do not pool
+    across rows. 2025 is the newest year. Pregnancies add up across the mother''s ages, and across the
+    race groups (with race_unknown) except in the county-years our race mask NULLs them, where a race
+    group''s counties also fall short of Georgia''s row. Not served here: OASIS''s first and repeat pregnancies
+    (another measure family, kept in bronze); the module offers no sex, payer, SES or education breakdown.
+    tract_geoid is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- pregnancies
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/pregnancies/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/pregnancies/**/*.parquet
+  format: parquet
+schema:
+- name: pregnancies
+  logicalType: object
+  physicalType: parquet
+  physicalName: pregnancies
+  description: pregnancies fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, mother_age (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - mother_age
+  - property: key_metric
+    value: pregnancy_rate_per_1k_females
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/pregnancies/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM pregnancies WHERE year = 2025 LIMIT 100
+    - description: Filter by mother_age = all
+      query: SELECT * FROM pregnancies WHERE mother_age = 'all' AND year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - teen pregnancy
+      - pregnancy rate
+      - pregnant women
+      - conceptions
+      - pregnancies by age
+      - expecting mothers
+      - maternal age
+      - pregnancies by race
+      - pregnancies and births
+      es:
+      - embarazo adolescente
+      - tasa de embarazo
+      - mujeres embarazadas
+      - embarazos por edad
+      - concepciones
+      - madres gestantes
+      - edad materna
+      - embarazos por raza
+      - embarazos y nacimientos
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year the pregnancy ended (birth, fetal death or termination), 2000-2025.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the woman's county of residence (FK to the counties dimension); NULL
+      on Georgia's statewide row, which from 2023 also counts pregnancies OASIS places in no county.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The mother''s race and ethnicity: all; hispanic (any race) and non-Hispanic white, black,
+      asian, native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian or
+      Other Pacific Islander) and multiracial, plus race_unknown (our calculation: all minus those seven;
+      unknown ethnicity, or non-Hispanic of unknown race). The race groups add up to all except where
+      our race mask NULLs them (over 20% of a county-year''s pregnancies of unknown race, 2000-2012).
+      A race group''s row has mother_age = ''all'' (never crossed).'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'hispanic'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'race_unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 35509
+      - value: 'asian'
+        first_year: 2000
+        last_year: 2025
+        rows: 2393
+      - value: 'black'
+        first_year: 2000
+        last_year: 2025
+        rows: 3840
+      - value: 'hispanic'
+        first_year: 2000
+        last_year: 2025
+        rows: 3388
+      - value: 'multiracial'
+        first_year: 2000
+        last_year: 2025
+        rows: 2594
+      - value: 'native_american'
+        first_year: 2000
+        last_year: 2025
+        rows: 2825
+      - value: 'pacific_islander'
+        first_year: 2000
+        last_year: 2025
+        rows: 2614
+      - value: 'white'
+        first_year: 2000
+        last_year: 2025
+        rows: 4052
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: mother_age
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The woman''s age in OASIS''s mother''s age groups: all, 10_14, 15_17, 18_19, 20_24,
+      25_29, 30_34, 35_39, 40_44 and 45_55 (to 55 inclusive). The groups add up to all. A mother''s age
+      row has demographic = ''all'' (never crossed). Teen pregnancies are 15_17 plus 18_19 (OASIS publishes
+      no 15-19 rate).'
+    examples:
+    - 'all'
+    enum:
+    - value: '10_14'
+    - value: '15_17'
+    - value: '18_19'
+    - value: '20_24'
+    - value: '25_29'
+    - value: '30_34'
+    - value: '35_39'
+    - value: '40_44'
+    - value: '45_55'
+    - value: 'all'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Mother Age
+    - property: short_description
+      value: The woman's age group
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: '10_14'
+        first_year: 2000
+        last_year: 2025
+        rows: 2449
+      - value: '15_17'
+        first_year: 2000
+        last_year: 2025
+        rows: 3270
+      - value: '18_19'
+        first_year: 2000
+        last_year: 2025
+        rows: 3901
+      - value: '20_24'
+        first_year: 2000
+        last_year: 2025
+        rows: 4148
+      - value: '25_29'
+        first_year: 2000
+        last_year: 2025
+        rows: 4147
+      - value: '30_34'
+        first_year: 2000
+        last_year: 2025
+        rows: 4094
+      - value: '35_39'
+        first_year: 2000
+        last_year: 2025
+        rows: 3868
+      - value: '40_44'
+        first_year: 2000
+        last_year: 2025
+        rows: 2591
+      - value: '45_55'
+        first_year: 2000
+        last_year: 2025
+        rows: 2881
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 25866
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: pregnancy_rate_per_1k_females
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s pregnancy rate: pregnancies per 1,000 females of the same ages in the place
+      and group. On a mother_age = ''all'' row the females are aged 10-55; on a mother''s age row, the
+      females of that age group (15_17 and 18_19 give the teen pregnancy rates). Race rows divide by the
+      group''s females 10-55. Never add or average it across rows. 0 where the group had no pregnancies;
+      NULL where a race group has no residents in the place, or none aged 10-59. Georgia 2025: 45.0 (157,295
+      pregnancies); 15_17: 8.1. The highest, 1,000.0 (1 row(s); asian, county 13287, 2019: 5 pregnancies),
+      is preserved as published: a small group whose count equals OASIS''s female population estimate.
+      The multiracial rates of 2008 (up to 966.6, county 13051) are the 2007-2008 race recording break
+      (see limitations). County rates from 2023 leave out the pregnancies OASIS places in no county.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Pregnancy Rate per 1k Females
+    - property: short_description
+      value: Pregnancies per 1,000 females (aged 10-55, or of the row's age group)
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the population OASIS divides by is zero (code -2, 77 rows); the count exceeds the
+        population OASIS divides by (code -3, 4 rows); OASIS withholds rates based on 1-4 events (shown
+        as * on OASIS) (code -5, 12,147 rows); no residents in the group (population 0) and no pregnancies,
+        where OASIS shows 0: a rate on no population is undefined (our mask, 589 rows) (row counts are
+        totals over all years). race_unknown rows never have one (there is no population for unknown race
+        or ethnicity). Also NULL where the group has residents but nobody aged 10-59 (OASIS''s population
+        by age, race and ethnicity, both sexes), so no females of the rate''s ages, and no pregnancies,
+        where OASIS shows 0: a rate on no population is undefined (our mask, 191 rows). Never recompute
+        a withheld rate from the counts. NULL on every race group''s row of a place-year whose pregnancies
+        are more than 20% race_unknown (our mask; 99 place-years).'
+    - property: key_metric
+      value: true
+  - name: num_pregnancies
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Pregnancies of women resident in the place, in the group: live births, fetal deaths
+      and induced terminations, one per conception (twins are one pregnancy). OASIS publishes every count,
+      however small. race_unknown is our subtraction from OASIS''s counts. Georgia 2025: 157,295.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Pregnancies
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL on every race group's row of a place-year whose pregnancies are more than 20% race_unknown
+        (our mask; 99 place-years). The all, mother's age and race_unknown rows always carry it.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian', 'black', 'hispanic', 'multiracial', 'native_american', 'pacific_islander', 'race_unknown',
+      'white')
+    mustBe: 0
+  - type: sql
+    name: mother_age_in_allowed_values
+    description: mother_age is one of the 10 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE mother_age IS NOT NULL AND mother_age NOT IN ('10_14',
+      '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55', 'all')
+    mustBe: 0
+  - type: sql
+    name: pregnancy_rate_per_1k_females_non_negative
+    description: pregnancy_rate_per_1k_females is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pregnancy_rate_per_1k_females IS NOT NULL AND pregnancy_rate_per_1k_females
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_pregnancies_non_negative
+    description: num_pregnancies is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_pregnancies IS NOT NULL AND num_pregnancies < 0
+    mustBe: 0
+  - type: sql
+    name: rate_withheld_on_1_to_4_pregnancies
+    description: 'OASIS withholds the rate on 1-4 pregnancies: NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_pregnancies BETWEEN 1 AND 4 AND pregnancy_rate_per_1k_females
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: zero_pregnancies_zero_rate
+    description: 'A group with no pregnancies has a rate of 0 where published (NULL where it has no residents,
+      or none aged 10-59: our masks).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_pregnancies = 0 AND COALESCE(pregnancy_rate_per_1k_females,
+      0) <> 0
+    mustBe: 0
+  - type: sql
+    name: positive_count_has_nonzero_rate
+    description: A group with pregnancies never has a rate of 0.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_pregnancies > 0 AND pregnancy_rate_per_1k_females =
+      0
+    mustBe: 0
+  - type: sql
+    name: totals_and_ages_rate_null_only_on_1_to_4
+    description: On the totals and the mother's age rows (demographic = 'all') the rate is NULL only where
+      OASIS withholds it, on 1-4 pregnancies (every age group has females in every place).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'all' AND pregnancy_rate_per_1k_females IS
+      NULL AND num_pregnancies NOT BETWEEN 1 AND 4
+    mustBe: 0
+  - type: sql
+    name: rate_at_most_1000
+    description: OASIS codes a rate whose pregnancies exceed its females (-3), so no published rate is
+      above 1,000 per 1,000.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pregnancy_rate_per_1k_females > 1000
+    mustBe: 0
+  - type: sql
+    name: totals_carry_rate
+    description: Every all-ages total (Georgia and each county) has a rate.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'all' AND mother_age = 'all' AND pregnancy_rate_per_1k_females
+      IS NULL
+    mustBe: 0
+  - type: sql
+    name: race_unknown_has_no_rate
+    description: 'race_unknown is a count only: no rate.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'race_unknown' AND pregnancy_rate_per_1k_females
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: demographic_and_mother_age_never_crossed
+    description: A row breaks down by the mother's race or her age, never both.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic <> 'all' AND mother_age <> 'all'
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all
+    description: 'The seven race groups plus race_unknown add up to all (where every group''s count is
+      published: the race mask NULLs them).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN demographic = 'all' THEN num_pregnancies
+      END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN num_pregnancies END) AS parts, COUNT(CASE
+      WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial', 'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic IN ('hispanic', 'white',
+      'black', 'asian', 'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_pregnancies
+      END) AS k FROM {object} WHERE mother_age = 'all' GROUP BY year, county_fips) WHERE n <> 8 OR (k
+      = n AND (total IS NULL OR parts IS NULL OR total <> parts))
+    mustBe: 0
+  - type: sql
+    name: mother_ages_add_to_all
+    description: The mother's age groups add up to all.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN mother_age = 'all' THEN num_pregnancies
+      END) AS total, SUM(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34',
+      '35_39', '40_44', '45_55') THEN num_pregnancies END) AS parts, COUNT(CASE WHEN mother_age IN ('10_14',
+      '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55') THEN 1 END) AS n, COUNT(CASE
+      WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55')
+      THEN num_pregnancies END) AS k FROM {object} WHERE demographic = 'all' GROUP BY year, county_fips)
+      WHERE n <> 9 OR (k = n AND (total IS NULL OR parts IS NULL OR total <> parts))
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_race_mostly_unknown
+    description: No race group's figures where race or ethnicity is unknown for more than 20% of the place-year's
+      total (our mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_pregnancies END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_pregnancies
+      END) AS t_unknown FROM {object} WHERE mother_age = 'all' GROUP BY year, county_fips) t ON f.year
+      = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE t.t_all > 0 AND t.t_unknown
+      > 0.2 * t.t_all AND f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') AND (f.pregnancy_rate_per_1k_females IS NOT NULL OR f.num_pregnancies
+      IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: num_pregnancies_null_only_where_race_masked
+    description: num_pregnancies is NULL only on a race group's row of a place-year whose pregnancies
+      are more than 20% race_unknown (our mask); OASIS publishes every other count.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic
+      = 'all' THEN num_pregnancies END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_pregnancies
+      END) AS t_unknown FROM {object} WHERE mother_age = 'all' GROUP BY year, county_fips) t ON f.year
+      = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE f.num_pregnancies IS NULL AND
+      NOT (f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND f.mother_age = 'all' AND t.t_all > 0 AND t.t_unknown * 5 > t.t_all)
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia_before_unknown_county
+    description: 'Through 2022 county pregnancies add up to Georgia''s row for every group and age (where
+      every county''s is published: the race mask NULLs race groups'' in some county-years, skipped; race_group_counties_bounded_by_georgia
+      bounds them).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, mother_age, SUM(CASE WHEN county_fips IS NULL
+      THEN num_pregnancies END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_pregnancies END)
+      AS counties, COUNT(CASE WHEN county_fips IS NOT NULL THEN num_pregnancies END) AS k FROM {object}
+      GROUP BY year, demographic, mother_age) WHERE year < 2023 AND k = 159 AND (state IS NULL OR counties
+      IS NULL OR state <> counties)
+    mustBe: 0
+  - type: sql
+    name: race_group_counties_bounded_by_georgia
+    description: 'Through 2022, for each race group and year: Georgia''s pregnancies minus the counties''
+      published ones lie between 0 and the masked counties'' pregnancies of known race (all minus race_unknown),
+      so 0 where the race mask NULLs no county: there the race groups'' counties add up to Georgia.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, SUM(CASE WHEN f.county_fips IS NULL THEN
+      f.num_pregnancies END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL THEN f.num_pregnancies
+      END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.num_pregnancies IS NULL
+      THEN k.cap END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_pregnancies IS
+      NULL AND k.cap IS NULL THEN 1 END) AS open, COUNT(CASE WHEN f.county_fips IS NOT NULL THEN 1 END)
+      AS n FROM (SELECT * FROM {object} WHERE mother_age = 'all' AND year < 2023) f LEFT JOIN (SELECT
+      year, county_fips, MAX(CASE WHEN demographic = 'all' THEN num_pregnancies END) - MAX(CASE WHEN demographic
+      = 'race_unknown' THEN num_pregnancies END) AS cap FROM (SELECT * FROM {object} WHERE mother_age
+      = 'all' AND year < 2023) WHERE county_fips IS NOT NULL GROUP BY year, county_fips) k ON f.year =
+      k.year AND f.county_fips = k.county_fips WHERE f.demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial') GROUP BY f.year, f.demographic) WHERE state
+      IS NULL OR open > 0 OR n <> 159 OR state - shown < 0 OR state - shown > hidden
+    mustBe: 0
+  - type: sql
+    name: counties_never_exceed_georgia
+    description: County pregnancies never add up to more than Georgia's row (from 2023 Georgia also counts
+      the unknown county).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, mother_age, SUM(CASE WHEN county_fips IS NULL
+      THEN num_pregnancies END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_pregnancies END)
+      AS counties, COUNT(CASE WHEN county_fips IS NOT NULL THEN num_pregnancies END) AS k FROM {object}
+      GROUP BY year, demographic, mother_age) WHERE state IS NULL OR counties IS NULL OR counties > state
+    mustBe: 0
+  - type: sql
+    name: georgia_minus_counties_is_unknown_county
+    description: 'On the all-ages totals, Georgia minus the counties is the pregnancies OASIS places in
+      Unknown Georgia County: 6,362 in 2023, 5,936 in 2024, 5,632 in 2025, 0 in every other year.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, mother_age, SUM(CASE WHEN county_fips IS NULL
+      THEN num_pregnancies END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_pregnancies END)
+      AS counties, COUNT(CASE WHEN county_fips IS NOT NULL THEN num_pregnancies END) AS k FROM {object}
+      GROUP BY year, demographic, mother_age) WHERE demographic = 'all' AND mother_age = 'all' AND state
+      - counties <> CASE year WHEN 2023 THEN 6362 WHEN 2024 THEN 5936 WHEN 2025 THEN 5632 ELSE 0 END
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: Every year has 160 places x (9 groups + 9 mother's ages) = 2,880 rows.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n FROM {object} GROUP BY year) WHERE n <> 2880
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2000
+    description: No health topic goes back before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+customProperties:
+- property: title
+  value: Pregnancies
+- property: summary
+  value: Pregnancies (live births, fetal deaths and induced terminations) and the pregnancy rate by the
+    mother's race and ethnicity and age, Georgia and its counties, 2000-2025 (DPH OASIS).
+- property: source
+  value: 'Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS
+    Data Table Tool, Pregnancies (definitions: https://oasis.state.ga.us/dtt/content/DefPregnancy.html);
+    female population for the rate''s checks: OASIS population module (Census Bureau estimates as OASIS
+    publishes them)'
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/pregnancy
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: 24e3c41793b919b4779392f3b16fb798f9ad2f461dc8c4cf95904b1bb95ce716
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

@@ -3,16 +3,20 @@
 Source: Georgia Insights (GaDOE) — Georgia Milestones End-of-Course (EOC)
 assessment results for high-school content areas (literature, algebra
 courses, Biology, US History, etc.). Each school year publishes up to three
-administrations — Winter (mid-year retest), Spring (primary end-of-year),
-Full-Year (fall+winter+spring aggregate) — each at three detail levels
-(state, system/district, school). Bronze ships 72 files spanning Winter 2014
-through Full-Year 2024-2025; there are no demographic breakdowns anywhere in
-this bronze, so per data-cleaning-standards §5 the ``demographic`` column is
-omitted from gold.
+administrations — Winter (GaDOE's Winter Main window, late November to early
+January), Spring (Spring Main, late April to late May), Full-Year
+(titled "Fall, Winter, Spring", but its counts equal winter + spring
+exactly; no fall file is published) — each at three detail levels
+(state, system/district, school). Bronze ships 75 files spanning Winter 2014
+through Full-Year 2025-2026 (gold years 2015-2026); there are no demographic
+breakdowns anywhere in this bronze, so per data-cleaning-standards §5 the
+``demographic`` column is omitted from gold.
 
 Era routing is STRUCTURAL (zip member count / workbook sheet count), not
 year-tag based. Four file shapes exist (bronze-data-structure.md "Excel
-Sheet Structure", re-verified against all 72 files during authoring):
+Sheet Structure", re-verified against all 72 files during authoring; the
+three 2025-2026 files added 2026-10-24 are ``xlsx_multi_sheet`` with the
+Era 9 column set):
 
 - ``state_single_sheet`` — 6 state files 2014-2017: single sheet, subjects
   are ROWS in a ``Content Area`` column; ``header=1``.
@@ -22,31 +26,42 @@ Sheet Structure", re-verified against all 72 files during authoring):
 - ``zip_multi_sheet_xlsx`` — Spring 2018 School/System zips wrapping a
   single multi-sheet xlsx; read like ``xlsx_multi_sheet``.
 - ``xlsx_multi_sheet`` — every direct multi-sheet workbook (Winter 2017 —
-  Full-Year 2024-2025): ``header=[1, 2]`` two-row header, subject from the
+  Full-Year 2025-2026): ``header=[1, 2]`` two-row header, subject from the
   sheet name.
 
 All reads go through pandas with ``dtype=str`` + topic suppression markers
-as ``na_values`` (the shared ``read_bronze_file`` reads only the first sheet
-of a workbook, so multi-sheet/zip reading uses a local helper — the
-GeorgiaInsights precedent set by attendance_dashboard / ccrpi_*). Whole-sheet
+as ``na_values`` (the multi-sheet reader nulls the same markers right after
+the read instead, see below; the shared ``read_bronze_file`` reads only the
+first sheet of a workbook, so multi-sheet/zip reading uses a local helper —
+the GeorgiaInsights precedent set by attendance_dashboard / ccrpi_*). Whole-sheet
 Excel reads cannot drop records at parse time, so read-loss raw == parsed by
 construction and no read-loss events are recorded.
 
 Design decisions (each re-verified against bronze during authoring):
 
 - **Year + administration come ONLY from the filename.** ``Winter YYYY`` →
-  year = YYYY+1 (a winter administration is the mid-year retest of the
-  school year ending the NEXT spring); ``Spring YYYY`` → YYYY;
+  year = YYYY+1 (the Winter Main window, late November to early January,
+  falls inside the school year ending the NEXT spring); ``Spring YYYY`` → YYYY;
   ``Full[ _-]Year YYYY1-YYYY2`` → YYYY2; ``Full_Year_YYYY`` → YYYY (the
   sheet titles spell out "Full Year 2020-2021 ... 2021"). The range form is
   matched before the single-year form so ``Full-Year-2024-2025`` cannot
-  mis-parse as 2024.
+  mis-parse as 2024. The 2025-2026 files (``2025-2026-EOC-<Level>-Level``)
+  carry NO season token: the bare range maps to full_year, year 2026, only
+  because every sheet's title row reads ``Full Year 2025-2026 (Fall,
+  Winter, Spring) …`` — the reader verifies that and raises on a mismatch
+  (counts are full-year sized too: state Algebra CC N 141,765 vs Spring
+  2025's 121,904). GaDOE published no Winter-2025 or Spring-2026 file, so
+  year 2026 holds full_year rows only.
 
 - **administration is a fact categorical** (``winter`` / ``spring`` /
-  ``full_year``): the three slices are NOT duplicates of each other (winter
-  is a retest cohort, spring the primary administration, full_year the
-  aggregate), so each is kept as its own row keyed by
-  (year, administration, geography, subject).
+  ``full_year``), each kept as its own row keyed by
+  (year, administration, geography, subject) exactly as published. The
+  slices OVERLAP: a ``full_year`` row is that school year's ``winter`` and
+  ``spring`` rows combined (num_tested = winter + spring on all 11,912
+  full_year rows of 2022-2025 that have a seasonal row), so a count summed
+  across administrations double-counts. Declared ``non_additive`` on
+  ``administration`` (num_tested, num_sgp_received) and guarded by the
+  ``full_year_num_tested_equals_winter_plus_spring`` quality check.
 
 - **Subject labels normalize to one snake_case vocabulary.** Raw labels come
   from three places (sheet names, zip member filenames, the ``Content
@@ -58,21 +73,47 @@ Design decisions (each re-verified against bronze during authoring):
   8th-grade-only administration) folds into ``physical_science`` — the
   metrics describe the same course content and the grade-aware sibling
   topics carry grade detail; the fold is documented in the contract.
+  "Lit & Comp II" (2025-2026: Literature & Composition II, which replaced
+  American Literature) maps to its own ``literature_and_composition_ii``,
+  never to american_literature_and_composition; it reaches the subject
+  ledger but no gold row (next bullets).
 
 - **Percent columns ship 0-100 in every era** (re-verified per era) and are
   divided by 100 to the canonical 0-1 scale. Floating-point residue within
-  1e-9 of the [0, 1] boundaries (bronze stores sums like ``a + b - 100`` as
-  ``-3.55e-15``) is snapped to the boundary; real out-of-range values would
-  still fail the contract range checks. ``avg_scale_score`` (140-820 EOC
-  scale), ``scale_score_std_dev`` and ``sgp_median`` (1-99 percentile rank,
-  Float64 because 2025 bronze publishes half-point medians like 61.5) keep
-  their natural scales.
+  1e-9 of the [0, 1] boundaries, on EITHER side, is snapped to the boundary:
+  bronze stores sums like ``a + b - 100`` as ``-3.55e-15``, and the 2015
+  (Winter 2014 / Spring 2015) workbooks store ``% Proficient Learner &
+  Above`` as the complement ``100 - beginning - developing``, so a true 0
+  arrives as e.g. ``1.78e-15`` (113 cells; displayed as ``0.0``). A real
+  share is at least 1/num_tested (>= 7e-6 here), so nothing legitimate is
+  snapped; real out-of-range values would still fail the contract range
+  checks. ``avg_scale_score`` (140-820 EOC scale), ``scale_score_std_dev``
+  and ``sgp_median`` (1-99 percentile rank, Float64 because 2025 bronze
+  publishes half-point medians like 61.5) keep their natural scales.
 
 - **Suppression → NULL, row kept.** Markers vary by era (``'--'``,
-  ``'---'``, ``'     -----'``); all are nulled at read time via
-  ``na_values`` plus an explicit post-read marker sweep. Suppressed rows
-  keep geography + ``num_tested`` (never suppressed), so they survive the
+  ``'---'``, ``'     -----'``); all are nulled at read time (``na_values``,
+  or the equivalent exact-match mask right after the multi-sheet read) plus
+  an explicit post-read marker sweep. Through 2024-25 suppressed rows keep
+  geography + ``num_tested`` (never suppressed then), so they survive the
   all-null-metric filter below.
+
+- **Fully suppressed rows are dropped** (ledgered as
+  ``fully_suppressed_row``, and counted in bronze rows): a row whose
+  Number Tested is itself a suppression marker and whose every other
+  metric is a marker or blank carries no data. The only such rows are the
+  2025-2026 Literature & Composition II sheets — every cell ``'--'`` on all
+  512 school, 198 system and 1 state rows — so year 2026 has no literature
+  rows at all (american_literature_and_composition ends in 2025) and the
+  ``subject`` values in gold are unchanged. GaDOE's 2025-26 EOC Score
+  Interpretation Guide says the new ELA tests (first given in 2025-26)
+  need cut scores set before scores are released in November 2026, which
+  matches this release; re-check when GaDOE republishes the file. Keeping
+  them would publish metric-less rows and break ``num_tested_never_null``.
+  Detection needs the
+  raw marker, which is why the multi-sheet reader nulls markers after the
+  read rather than via ``na_values`` (identical result for every other
+  cell; re-verified: 2015-2025 gold unchanged).
 
 - **Footnote rows are filtered explicitly** (ledgered per file as
   ``footnote_row``): the observed set is the Lexile reading-status footnote
@@ -81,13 +122,17 @@ Design decisions (each re-verified against bronze during authoring):
   ``https://…``, ``*Only spring…``), and Spring 2015's ``Results for all
   students…`` placeholder members.
 
-- **Rows whose EVERY metric (incl. num_tested) is NULL are dropped**
+- **Rows whose EVERY metric (incl. num_tested) is blank are dropped**
   (ledgered as ``all_metric_columns_null``). These are template/footer
   residue, not data: the Spring-2024 and Full-Year-2023-2024 "Algebra CC"
   sheets are EMPTY templates (header-only at school/system level, one
-  all-NaN state row) — which is why year=2024 has no algebra_cc rows. The
-  first populated Algebra CC data is Winter-2024 (year=2025, no SGP block)
-  and Spring/Full-Year 2025 (with SGP).
+  all-NaN state row) — which is why year=2024 has no algebra_cc rows (GaDOE
+  has published combined Winter+Spring 2024 Algebra CC results elsewhere;
+  ingesting them would need a bronze re-harvest) — and
+  trailing spacer rows with no district code (e.g. the ``System Name = ' '``
+  row ending ``System - Lit & Comp II`` in 2025-2026). The first populated
+  Algebra CC data is Winter-2024 (year=2025, no SGP block) and Spring/Full-
+  Year 2025 and Full-Year 2026 (with SGP).
 
 - **Charter SYSTEM→CAMPUS promotion** (shared
   ``_charter_district_promotion`` module): 2015-2017 school-level rows
@@ -112,7 +157,9 @@ section): Standard Deviation already present in Winter-2021 (Era 5) files;
 Winter-2024 Algebra CC has NO SGP block; Spring-2024 / Full-Year-2023-2024
 Algebra CC sheets are empty templates; the "blank row 2" in Winter/Spring
 2016 *School* workbooks does not exist (only the Winter 2016 *State* file
-has it).
+has it). The 2014-2016 legacy xls files truncate school names to 13-16
+characters; names never enter the fact table (the schools dimension takes
+them from the latest era).
 """
 
 import io
@@ -166,19 +213,32 @@ GOLD_DIR = Path("data/gold/education/georgia_milestones_end_of_course")
 # =============================================================================
 
 # Season token (from the filename) → administration categorical. Winter files
-# carry a +1 year offset (mid-year retest of the school year ending the next
-# spring); the range Full-Year form must match before the single-year form.
+# carry a +1 year offset (the late-November-to-early-January Winter Main window
+# belongs to the school year ending the next spring); the range Full-Year form
+# must match before the single-year form.
 ADMINISTRATION_MAP: dict[str, str] = {
     "Winter": "winter",
     "Spring": "spring",
     "Full Year": "full_year",
 }
 
-_ADMIN_FILENAME_PATTERNS: list[tuple[re.Pattern, str]] = [
-    (re.compile(r"Full[-_ ]Year[-_ ]?(\d{4})-(\d{4})", re.IGNORECASE), "Full Year"),
-    (re.compile(r"Full[-_ ]Year[-_ ]?(\d{4})", re.IGNORECASE), "Full Year"),
-    (re.compile(r"Winter[-_ ](\d{4})", re.IGNORECASE), "Winter"),
-    (re.compile(r"Spring[-_ ](\d{4})", re.IGNORECASE), "Spring"),
+# Each entry: (pattern, season token, title-row check required). The last
+# pattern is the 2025-2026 bare range (``2025-2026-EOC-School-Level.xlsx``),
+# which carries NO season token: it maps to Full Year only after every sheet's
+# title row confirms ``Full Year YYYY1-YYYY2`` (a filename-only rule would
+# mislabel a future token-less Winter/Spring file). Anchored at ``^`` on a
+# digit, so it cannot capture any season-tokened name, all of which start
+# with Winter / Spring / Full; it is also tried last.
+_ADMIN_FILENAME_PATTERNS: list[tuple[re.Pattern, str, bool]] = [
+    (
+        re.compile(r"Full[-_ ]Year[-_ ]?(\d{4})-(\d{4})", re.IGNORECASE),
+        "Full Year",
+        False,
+    ),
+    (re.compile(r"Full[-_ ]Year[-_ ]?(\d{4})", re.IGNORECASE), "Full Year", False),
+    (re.compile(r"Winter[-_ ](\d{4})", re.IGNORECASE), "Winter", False),
+    (re.compile(r"Spring[-_ ](\d{4})", re.IGNORECASE), "Spring", False),
+    (re.compile(r"^(\d{4})-(\d{4})-EOC", re.IGNORECASE), "Full Year", True),
 ]
 
 # Canonicalized subject key (lowercase, whitespace→underscore — produced by
@@ -201,6 +261,12 @@ SUBJECT_MAP: dict[str, str] = {
     "american_literature": "american_literature_and_composition",
     "american_literature_&_composition": "american_literature_and_composition",
     "american_literature_and_composition": "american_literature_and_composition",
+    # Literature & Composition II (2025-2026 sheets "<Level> - Lit & Comp II"),
+    # the course that replaced American Literature in the 2025-26 slate. Its
+    # own canonical value, never folded into american_literature (curriculum-
+    # era courses stay distinct). Every 2025-26 row is fully suppressed, so it
+    # reaches the subject ledger but no gold row (see module docstring).
+    "lit_&_comp_ii": "literature_and_composition_ii",
     # Algebra family — three DISTINCT courses across curriculum eras
     "coordinate_algebra": "coordinate_algebra",
     "algebra_i": "algebra_i",
@@ -299,10 +365,11 @@ _PCT_COLUMNS: set[str] = {c for c in METRIC_COLUMNS if c.startswith("pct_")} | {
     "enrolled_tested_rate"
 }
 
-# Snap floating-point residue around the [0, 1] boundaries (bronze stores
-# spreadsheet sums like `a + b - 100` as e.g. -3.55e-15, which would land in
-# gold as a negative share). Larger deviations still surface as real
-# out-of-range values via the contract range checks.
+# Snap floating-point residue around the [0, 1] boundaries, from either side
+# (bronze stores spreadsheet sums like `a + b - 100` as e.g. -3.55e-15, and
+# 2015 complements `100 - a - b` as e.g. 1.78e-15 for a true 0). Far below
+# the smallest real share (1/num_tested); larger deviations still surface as
+# real out-of-range values via the contract range checks.
 _PCT_CLAMP_TOLERANCE = 1e-9
 
 # Era-specific suppression markers on top of the shared set
@@ -342,7 +409,8 @@ _HEADER_MAP: dict[str, str] = {
     "% DEVELOPING LEARNER & ABOVE": "pct_developing_learner_or_above",
     "% PROFICIENT LEARNER & ABOVE": "pct_proficient_learner_or_above",
     # Reading Status sub-headers — per-course Lexile thresholds (1050L for
-    # 9th Grade Lit, 1185L for American Lit from 2021; both flatten into one
+    # 9th Grade Lit, 1185L for American Lit in every year it is reported;
+    # both flatten into one
     # column pair, threshold documented in the contract)
     "% BELOW GRADE LEVEL (LEXILE < 1050L)": "pct_below_grade_level_lexile",
     "% BELOW GRADE LEVEL (LEXILE < 1185L)": "pct_below_grade_level_lexile",
@@ -350,7 +418,7 @@ _HEADER_MAP: dict[str, str] = {
     "% GRADE LEVEL OR ABOVE (LEXILE ≥ 1185L)": "pct_grade_level_or_above_lexile",
     # COVID participation column — Full-Year 2020-2021 only
     "PERCENT OF ENROLLED STUDENTS TESTED": "enrolled_tested_rate",
-    # SGP sub-headers — populated data exists from year=2025 only
+    # SGP sub-headers — populated data exists from year=2025 on
     "NUMBER RECEIVED SGP": "num_sgp_received",
     "SGP MEDIAN": "sgp_median",
     "% SGP LOW GROWTH": "pct_sgp_low_growth",
@@ -369,10 +437,11 @@ _ALLOWED_POST_RENAME: set[str] = set(METRIC_COLUMNS) | {
     "_subject_raw",
 }
 
-# Footnote / footer-row prefixes observed across all 72 files (full-file scan
-# during authoring; see module docstring). Matched with str.starts_with
-# against every string column. Conservative: none of these can be a real
-# district/school name or Content Area value.
+# Footnote / footer-row prefixes observed across all 75 files (full-file scan
+# during authoring, re-checked on the 2025-2026 files, whose only footer is
+# the "^To achieve…" Lexile note; see module docstring). Matched with
+# str.starts_with against every string column. Conservative: none of these
+# can be a real district/school name or Content Area value.
 _FOOTNOTE_PREFIXES: tuple[str, ...] = (
     "^",
     "Note:",
@@ -390,17 +459,21 @@ _FOOTNOTE_PREFIXES: tuple[str, ...] = (
 # =============================================================================
 
 
-def _parse_filename(filename: str) -> tuple[int, str, str, str]:
-    """Extract (year, administration, detail_level, season_token) from a name.
+def _parse_filename(filename: str) -> tuple[int, str, str, str, str | None]:
+    """Extract (year, administration, detail_level, season_token, title_prefix).
 
     Year semantics (bronze-data-structure.md §1): Winter YYYY → YYYY + 1
     (the school year that ends the NEXT spring); Spring YYYY → YYYY;
-    Full-Year range → the end year; Full_Year_YYYY → YYYY. Detail level
-    comes from the School/System/State token present in every filename.
+    Full-Year range and the token-less 2025-2026 range → the end year;
+    Full_Year_YYYY → YYYY. Detail level comes from the School/System/State
+    token present in every filename. ``title_prefix`` is the text every
+    sheet's title row must start with (``"Full Year 2025-2026"``) for a
+    token-less file, else None — the reader raises on a mismatch.
     """
     season = None
     year = None
-    for pattern, token in _ADMIN_FILENAME_PATTERNS:
+    title_prefix = None
+    for pattern, token, needs_title_check in _ADMIN_FILENAME_PATTERNS:
         match = pattern.search(filename)
         if match:
             season = token
@@ -410,6 +483,8 @@ def _parse_filename(filename: str) -> tuple[int, str, str, str]:
                 year = int(match.group(2))
             else:
                 year = int(match.group(1))
+            if needs_title_check:
+                title_prefix = f"Full Year {match.group(1)}-{match.group(2)}"
             break
     if season is None or year is None:
         raise ValueError(f"Cannot parse administration/year from {filename!r}")
@@ -424,7 +499,7 @@ def _parse_filename(filename: str) -> tuple[int, str, str, str]:
     else:
         raise ValueError(f"Cannot parse detail level from {filename!r}")
 
-    return year, ADMINISTRATION_MAP[season], detail, season
+    return year, ADMINISTRATION_MAP[season], detail, season, title_prefix
 
 
 # =============================================================================
@@ -547,6 +622,36 @@ def _frame_from_pandas(pdf: pd.DataFrame, *, context: str) -> pl.DataFrame:
     return df
 
 
+def _null_markers_drop_fully_suppressed(
+    pdf: pd.DataFrame,
+) -> tuple[pd.DataFrame, int]:
+    """Null suppression markers; drop rows published with EVERY metric suppressed.
+
+    Equivalent to passing ``_TOPIC_SUPPRESSION_VALUES`` as read-time
+    ``na_values`` (exact-match markers -> NaN in every column), but sees the
+    markers first: a row whose tested count is itself a marker and whose
+    every other metric is a marker or blank carries no data at all — the
+    2025-2026 Literature & Composition II rows (all ``'--'``, Number Tested
+    included). Those are counted and dropped here, so the caller can ledger
+    them apart from blank template/spacer residue (which has no marker).
+    Through 2024-25 the source never suppressed Number Tested, so this drops
+    nothing in any earlier file.
+    """
+    # Positional (numpy) masks: header tuples can repeat or hold NaN, so no
+    # label alignment is relied on.
+    is_marker = pdf.isin(list(_TOPIC_SUPPRESSION_VALUES)).to_numpy()
+    masked = pdf.mask(is_marker)
+    dest = [_HEADER_MAP.get(_canonical_header(c)) for c in pdf.columns]
+    metric_pos = [i for i, d in enumerate(dest) if d in METRIC_COLUMNS]
+    tested_pos = [i for i, d in enumerate(dest) if d == "num_tested"]
+    if not tested_pos:
+        return masked, 0
+    tested_suppressed = is_marker[:, tested_pos].all(axis=1)
+    no_metric_left = masked.isna().to_numpy()[:, metric_pos].all(axis=1)
+    fully_suppressed = tested_suppressed & no_metric_left
+    return masked.loc[~fully_suppressed], int(fully_suppressed.sum())
+
+
 def _filter_footnote_rows(df: pl.DataFrame) -> tuple[pl.DataFrame, int]:
     """Drop rows where ANY string column starts with a footnote prefix.
 
@@ -630,7 +735,7 @@ def _cast_metric_columns(df: pl.DataFrame) -> pl.DataFrame:
 
     ``strict=False`` so any remaining non-numeric string lands as NULL.
     Percent columns divide by 100 then snap residue within
-    _PCT_CLAMP_TOLERANCE of the [0, 1] boundaries.
+    _PCT_CLAMP_TOLERANCE of the [0, 1] boundaries, from either side.
     """
     exprs = []
     for col in METRIC_COLUMNS:
@@ -638,10 +743,12 @@ def _cast_metric_columns(df: pl.DataFrame) -> pl.DataFrame:
             continue
         if col in _PCT_COLUMNS:
             scaled = pl.col(col).cast(pl.Float64, strict=False) / 100.0
+            # Residue is the publisher's own unrounded math (100 - a - b), so snap here,
+            # two-sided: a true 0 arrives as +1.78e-15 (2015) as well as -3.55e-15.
             exprs.append(
-                pl.when((scaled < 0) & (scaled > -_PCT_CLAMP_TOLERANCE))
+                pl.when(scaled.abs() < _PCT_CLAMP_TOLERANCE)
                 .then(0.0)
-                .when((scaled > 1) & (scaled < 1 + _PCT_CLAMP_TOLERANCE))
+                .when((scaled - 1.0).abs() < _PCT_CLAMP_TOLERANCE)
                 .then(1.0)
                 .otherwise(scaled)
                 .alias(col)
@@ -761,7 +868,8 @@ def _read_multi_sheet_workbook(
     administration: str,
     detail_level: str,
     subject_ledger: dict[str, str],
-) -> tuple[pl.DataFrame, int]:
+    expected_title_prefix: str | None = None,
+) -> tuple[pl.DataFrame, int, int]:
     """Read a Winter-2017+ multi-sheet workbook (two-row header layout).
 
     One sheet per subject (sheet name carries the label). ``header=[1, 2]``:
@@ -769,22 +877,46 @@ def _read_multi_sheet_workbook(
     Status / SGP columns (blank elsewhere — data always starts at row 3 in
     this era). State sheets carry a redundant ``Content Area`` column that
     is dropped in favor of the sheet name.
+
+    ``expected_title_prefix`` (token-less 2025-2026 filenames only): every
+    sheet's row-0 title must start with it (``"Full Year 2025-2026"``) or
+    the read raises — the title is the only administration label such a
+    file has. Returns (frame, footnote rows dropped, fully suppressed rows
+    dropped).
     """
     xl = pd.ExcelFile(source)
     frames: list[pl.DataFrame] = []
     n_footnotes = 0
+    n_fully_suppressed = 0
     for sheet_name in xl.sheet_names:
-        subject = _canonical_subject(sheet_name, context=f"{filename}:{sheet_name}")
+        context = f"{filename}:{sheet_name}"
+        if expected_title_prefix is not None:
+            title = xl.parse(sheet_name=sheet_name, header=None, nrows=1, dtype=str)
+            title_text = str(title.iloc[0, 0]).strip() if title.size else ""
+            if not title_text.startswith(expected_title_prefix):
+                raise ValueError(
+                    f"{context}: title row {title_text[:80]!r} does not start "
+                    f"with {expected_title_prefix!r}; the filename carries no "
+                    f"administration token, so the title must confirm it."
+                )
+        subject = _canonical_subject(sheet_name, context=context)
         subject_ledger[sheet_name] = subject
-        pdf = xl.parse(
-            sheet_name=sheet_name,
-            header=[1, 2],
-            dtype=str,
-            na_values=list(_TOPIC_SUPPRESSION_VALUES),
-        )
-        df = _frame_from_pandas(pdf, context=f"{filename}:{sheet_name}")
+        # Markers are nulled after the read (not via na_values) so rows the
+        # source published with every metric suppressed can be told apart
+        # from blank template residue and ledgered separately.
+        pdf = xl.parse(sheet_name=sheet_name, header=[1, 2], dtype=str)
+        pdf, n_full = _null_markers_drop_fully_suppressed(pdf)
+        n_fully_suppressed += n_full
+        if n_full:
+            logger.info(f"  {context}: {n_full} fully suppressed row(s)")
+        df = _frame_from_pandas(pdf, context=context)
         df, n = _filter_footnote_rows(df)
         n_footnotes += n
+        if n_full and df.height == 0:
+            # Every data row was fully suppressed (2025-2026 Lit & Comp II):
+            # skip the empty sheet, or the subject literal below would
+            # broadcast into a phantom row on a zero-width state frame.
+            continue
         if "_subject_raw" in df.columns:
             # Redundant with the sheet name on state sheets.
             df = df.drop("_subject_raw")
@@ -797,7 +929,7 @@ def _read_multi_sheet_workbook(
     if not frames:
         raise ValueError(f"{filename}: no sheets read")
     frames = harmonize_columns(frames, STANDARD_COLUMNS, TARGET_TYPES)
-    return pl.concat(frames, how="vertical"), n_footnotes
+    return pl.concat(frames, how="vertical"), n_footnotes, n_fully_suppressed
 
 
 # =============================================================================
@@ -822,6 +954,46 @@ def _detect_file_shape(path: Path) -> str:
     return "state_single_sheet" if n_sheets == 1 else "xlsx_multi_sheet"
 
 
+def _ledger_drops_and_filter_residue(
+    df: pl.DataFrame,
+    year: int,
+    manifest: TransformManifest,
+    *,
+    n_footnotes: int,
+    n_fully_suppressed: int,
+) -> pl.DataFrame:
+    """Ledger the reader's drops, then drop blank metric-less residue rows.
+
+    Three distinct ``record_filtered`` reasons: ``footnote_row`` (footer
+    text), ``fully_suppressed_row`` (published with every metric incl.
+    Number Tested as a suppression marker — 2025-2026 Lit & Comp II), and
+    ``all_metric_columns_null`` (rows whose metric cells are all blank, not
+    suppressed: template/footer residue such as the empty 2024 Algebra CC
+    sheets and trailing spacer rows).
+    """
+    if n_footnotes:
+        manifest.record_filtered(year, n_footnotes, "footnote_row")
+        logger.info(f"  Dropped {n_footnotes} footnote row(s)")
+    if n_fully_suppressed:
+        manifest.record_filtered(year, n_fully_suppressed, "fully_suppressed_row")
+        logger.info(
+            f"  Dropped {n_fully_suppressed} fully suppressed row(s): every "
+            f"metric incl. Number Tested published as a suppression marker"
+        )
+
+    present_metrics = [m for m in METRIC_COLUMNS if m in df.columns]
+    if not present_metrics:
+        return df
+    keep = pl.any_horizontal([pl.col(m).is_not_null() for m in present_metrics])
+    before = df.height
+    df = df.filter(keep)
+    dropped = before - df.height
+    if dropped:
+        manifest.record_filtered(year, dropped, "all_metric_columns_null")
+        logger.info(f"  Dropped {dropped} all-metric-null row(s)")
+    return df
+
+
 def transform_file(
     path: Path, manifest: TransformManifest, subject_ledger: dict[str, str]
 ) -> tuple[pl.DataFrame | None, str]:
@@ -829,16 +1001,28 @@ def transform_file(
 
     Whole-sheet Excel reads cannot drop records at parse time (read-loss
     raw == parsed by construction), so no read-loss events are recorded.
-    Footnote rows and all-metric-null residue are ledgered via
-    record_filtered.
+    Footnote rows, fully suppressed rows and all-metric-null residue are
+    ledgered via record_filtered under distinct reasons.
     """
-    year, administration, detail_level, season = _parse_filename(path.name)
+    year, administration, detail_level, season, title_prefix = _parse_filename(
+        path.name
+    )
     shape = _detect_file_shape(path)
     logger.info(
         f"{path.name}: year={year} admin={administration} "
         f"detail={detail_level} shape={shape}"
     )
+    # Only the multi-sheet reader checks title rows; a token-less file of any
+    # other shape would have its administration unconfirmed.
+    if title_prefix is not None and shape != "xlsx_multi_sheet":
+        raise ValueError(
+            f"{path.name}: token-less filename needs a title-row check, which "
+            f"only the multi-sheet reader performs (shape={shape})"
+        )
 
+    # Rows published with every metric suppressed (num_tested included) are
+    # counted by the multi-sheet reader only; no other shape suppresses N.
+    n_fully_suppressed = 0
     if shape == "state_single_sheet":
         if detail_level != "state":
             raise ValueError(f"{path.name}: single-sheet workbook is not state-level")
@@ -853,7 +1037,7 @@ def transform_file(
         with zipfile.ZipFile(path) as zf:
             members = [m for m in zf.namelist() if not m.endswith("/")]
             buf = zf.read(members[0])
-        df, n_footnotes = _read_multi_sheet_workbook(
+        df, n_footnotes, n_fully_suppressed = _read_multi_sheet_workbook(
             io.BytesIO(buf),
             filename=f"{path.name}:{members[0]}",
             year=year,
@@ -862,33 +1046,28 @@ def transform_file(
             subject_ledger=subject_ledger,
         )
     else:
-        df, n_footnotes = _read_multi_sheet_workbook(
+        df, n_footnotes, n_fully_suppressed = _read_multi_sheet_workbook(
             path,
             filename=path.name,
             year=year,
             administration=administration,
             detail_level=detail_level,
             subject_ledger=subject_ledger,
+            expected_title_prefix=title_prefix,
         )
 
-    manifest.record_file(path, year, shape, df.height, df.columns)
-    manifest.record_bronze(year, df.height)
-    if n_footnotes:
-        manifest.record_filtered(year, n_footnotes, "footnote_row")
-        logger.info(f"  Dropped {n_footnotes} footnote row(s)")
-
-    # Drop rows with NO data in any metric column (num_tested included —
-    # it is never suppressed, so genuinely suppressed rows survive). These
-    # are template/footer residue, incl. the empty 2024 Algebra CC sheets.
-    present_metrics = [m for m in METRIC_COLUMNS if m in df.columns]
-    if present_metrics:
-        keep = pl.any_horizontal([pl.col(m).is_not_null() for m in present_metrics])
-        before = df.height
-        df = df.filter(keep)
-        dropped = before - df.height
-        if dropped:
-            manifest.record_filtered(year, dropped, "all_metric_columns_null")
-            logger.info(f"  Dropped {dropped} all-metric-null row(s)")
+    # Fully suppressed rows are real published rows (unlike footnotes), so
+    # they count as bronze and as filtered: bronze - gold stays explainable.
+    n_bronze = df.height + n_fully_suppressed
+    manifest.record_file(path, year, shape, n_bronze, df.columns)
+    manifest.record_bronze(year, n_bronze)
+    df = _ledger_drops_and_filter_residue(
+        df,
+        year,
+        manifest,
+        n_footnotes=n_footnotes,
+        n_fully_suppressed=n_fully_suppressed,
+    )
 
     if df.height == 0:
         logger.warning(f"{path.name}: no data rows after transform")
@@ -941,6 +1120,37 @@ def main() -> None:
     # carrying both representations, in disjoint administrations — no
     # collision in practice.)
     combined = promote_charter_system_to_campus_district(combined, manifest=manifest)
+
+    # Pinned source-key repair (ledgered): the Spring 2017 Biology school
+    # sheet keys Georgia Academy for the Blind (school 1894) under System
+    # Code 7991895 — the Georgia School for the Deaf campus — while its own
+    # School Name, the System-level file (7991894 N=4) and every other 2017
+    # subject key it under 7991894. Re-key that one row so it joins the right
+    # district; (7991894, 1894) exists in both dimensions.
+    miskeyed = (
+        (pl.col("year") == 2017)
+        & (pl.col("administration") == "spring")
+        & (pl.col("district_code") == "7991895")
+        & (pl.col("school_code") == "1894")
+    )
+    n_miskeyed = combined.filter(miskeyed).height
+    if n_miskeyed:
+        manifest.record_reclassified(
+            2017,
+            n_miskeyed,
+            "school_1894_rekeyed_from_7991895_to_7991894_bronze_miskey",
+        )
+        logger.warning(
+            "Re-keyed %d Spring 2017 row(s) for school 1894 from district "
+            "7991895 to 7991894 (bronze System Code mis-key).",
+            n_miskeyed,
+        )
+        combined = combined.with_columns(
+            pl.when(miskeyed)
+            .then(pl.lit("7991894"))
+            .otherwise(pl.col("district_code"))
+            .alias("district_code")
+        )
 
     # Guard BEFORE dedup: duplicate keys with DIVERGENT metrics mean an
     # alias/promotion bug and must fail loudly. detail_level is part of the
@@ -1007,8 +1217,9 @@ def main() -> None:
     manifest.write(GOLD_DIR)
 
     # Known legitimate NULL spikes (warnings only): SGP metrics are null
-    # outside year=2025 Algebra CC / American Lit; Reading Status is null
-    # outside literature subjects; scale_score_std_dev is null outside
+    # outside Algebra CC (2025-2026) and American Lit (2025); Reading Status
+    # is null outside literature subjects (none in 2026: Lit & Comp II is
+    # fully suppressed); scale_score_std_dev is null outside
     # Spring-2015-System / Winter-2021 / 2022+; enrolled_tested_rate is null
     # outside Full-Year 2020-2021.
     spike = check_null_rate_spikes(combined, METRIC_COLUMNS)
@@ -1020,13 +1231,15 @@ def main() -> None:
     year_max = int(combined["year"].max())
 
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
             "Georgia Milestones End-of-Course (EOC) assessment results for "
             "high-school core content areas, published for each of up to "
-            "three administrations per school year (Winter mid-year retest, "
-            "Spring primary, Full-Year aggregate) at the state, "
+            "three administrations per school year (Winter, Spring, and the "
+            "Full-Year total, which equals winter plus spring wherever those "
+            "are published) at the state, "
             "district/system, and school level. Core metrics are the count "
             "of students tested, the mean scale score, and the share of "
             "students at each of the four achievement levels (Beginning, "
@@ -1036,14 +1249,26 @@ def main() -> None:
             "Literature 1050L through 2020; American Literature 1185L). "
             "Student Growth Percentile (SGP) metrics appear in the source "
             "layout from Spring 2024 but carry data only from the 2024-2025 "
-            "school year (Algebra: Concepts & Connections and American "
-            "Literature). Full-Year 2020-2021 uniquely includes "
-            "enrolled_tested_rate, reflecting COVID-era participation drops."
+            "school year (Algebra: Concepts & Connections in 2025 and 2026; "
+            "American Literature in 2025). Full-Year 2020-2021 uniquely "
+            "includes enrolled_tested_rate, reflecting COVID-era "
+            "participation drops. The 2025-2026 school year has only the "
+            "Full-Year administration, and its literature course (Literature "
+            "& Composition II) was published with every value suppressed, so "
+            "2026 covers Algebra: Concepts & Connections, Biology and US "
+            "History only. That matches GaDOE's 2025-26 EOC Score "
+            "Interpretation Guide, which lists Literature and Composition II "
+            "as the English Language Arts EOC and says the new English "
+            "Language Arts tests, aligned to the new Georgia K-12 English "
+            "Language Arts Standards and given for the first time in "
+            "2025-26, need technical work including setting achievement "
+            "expectations (cut scores) before student scores are released "
+            "in November 2026."
         ),
         title="Georgia Milestones End-of-Course (EOC) Results",
         summary=(
             "Georgia Milestones high-school end-of-course test results by "
-            "school, district, and subject, 2015-2025."
+            "school, district, and subject, 2015-2026."
         ),
         columns=[
             {
@@ -1053,8 +1278,8 @@ def main() -> None:
                     "Ending calendar year of the school year (e.g., 2024 = "
                     "school year 2023-2024). Winter administrations are "
                     "stored under the school year they fall inside: Winter "
-                    "2014 EOC is the 2014-2015 mid-year retest, stored as "
-                    "year=2015."
+                    "2014 EOC (tested in the winter of 2014-15) belongs to "
+                    "school year 2014-2015, stored as year=2015."
                 ),
                 "nullable": False,
                 "example": 2024,
@@ -1089,14 +1314,33 @@ def main() -> None:
                 "type": "string",
                 "description": (
                     "Which of the three publications a row comes from: "
-                    "winter = mid-year retest, spring = primary end-of-year "
-                    "administration, full_year = fall+winter+spring "
-                    "aggregate. The three slices are distinct cohorts, not "
-                    "duplicates."
+                    "winter = GaDOE's Winter Main administration (late "
+                    "November to early January), spring = the Spring Main "
+                    "administration (late April to late May), full_year = "
+                    "the school year's winter and spring rows combined: on "
+                    "every full_year row of 2022-2025 num_tested equals "
+                    "winter + spring exactly. GaDOE titles the full-year "
+                    "files 'Fall, Winter, Spring' but publishes no fall "
+                    "file, so any fall testing (its August-November monthly "
+                    "windows) is either inside the winter rows or not in "
+                    "these files. Winter and spring are both "
+                    "main EOC test windows (GaDOE also runs a summer window "
+                    "and monthly ones): the EOC is a course's final exam, "
+                    "taken when the course ends, and winter holds 15-28% of "
+                    "a full year's state test-takers in 2024-2025 (2025 "
+                    "Biology: 35,256 of 137,860). Because full_year "
+                    "overlaps the other two, compare like with like and "
+                    "never add full_year to them. Year "
+                    "2021 has full_year rows only, and 2015-2020 have no "
+                    "full_year rows. Year 2026 has full_year rows only (GaDOE "
+                    "published no Winter 2025 or Spring 2026 file), so "
+                    "winter and spring series end in 2025."
                 ),
                 "short_description": (
-                    "Which test window the row covers: winter retest, spring "
-                    "primary, or the full-year aggregate."
+                    "Which test window the row covers: winter (late November "
+                    "to early January), spring (late April to late May), or "
+                    "the full-year total (winter plus spring where those are "
+                    "published)."
                 ),
                 "nullable": False,
                 "example": "spring",
@@ -1109,11 +1353,24 @@ def main() -> None:
                     "Snake-case EOC content area. The tested slate changed "
                     "over time: 8-10 subjects through 2020 (incl. 9th Grade "
                     "Literature, Physical Science, Economics, two algebra "
-                    "and two geometry courses), 5 from 2021, and 4 from "
-                    "2024 (american_literature_and_composition, "
-                    "algebra_concepts_and_connections, biology, us_history)."
-                    " Full-Year 2020-2021's 8th-grade Physical Science "
-                    "administration is folded into physical_science."
+                    "and two geometry courses); 5 standard subjects in "
+                    "2021-2023 (gold year 2021 also carries the folded "
+                    "one-off Full-Year 2020-2021 8th-grade Physical Science "
+                    "administration as physical_science, so it shows 6 "
+                    "values); 3 in 2024 (american_literature_and_composition, "
+                    "biology, us_history — the 2024 Algebra: Concepts & "
+                    "Connections sheets are empty templates); the 4-subject "
+                    "slate (adding algebra_concepts_and_connections) in 2025; "
+                    "and 3 in 2026 (algebra_concepts_and_connections, "
+                    "biology, us_history). In 2025-26 Literature & "
+                    "Composition II replaced American Literature & "
+                    "Composition as the literature test, but GaDOE published "
+                    "it with every value suppressed (tested count included) "
+                    "at every level (scores for the new English Language "
+                    "Arts tests are due in November 2026; see the dataset "
+                    "description), so it has no gold rows; "
+                    "american_literature_and_composition has no rows after "
+                    "2025, and 2026 has no literature results."
                 ),
                 "short_description": (
                     "The high-school course tested (e.g. biology, us_history, "
@@ -1128,8 +1385,11 @@ def main() -> None:
                 "metric_component": "denominator",
                 "type": "int64",
                 "description": (
-                    "Number of students tested. Never suppressed by the "
-                    "source — non-null on every row."
+                    "Number of students tested. Non-null on every row: the "
+                    "source never suppressed it through 2024-25, and the "
+                    "2025-26 Literature & Composition II rows, where it is "
+                    "suppressed along with every other value, are dropped "
+                    "because they carry no data."
                 ),
                 "nullable": True,
                 "example": 132,
@@ -1238,10 +1498,11 @@ def main() -> None:
                     "the course's Lexile threshold. Populated only for "
                     "literature subjects. The threshold is per course, not "
                     "per year: 9th Grade Literature uses 1050L (reported "
-                    "2018-2020) and American Literature 1185L (reported "
-                    "2018 onward; the 2018-2020 American Literature files "
-                    "label the threshold 1050L in their headers but the "
-                    "course moved to 1185L from 2021)."
+                    "2018-2020, discontinued after) and American Literature "
+                    "uses 1185L in every year it is reported (2018 onward — "
+                    "every American Literature sheet from Winter 2017 on is "
+                    "labelled 1185L in its sub-header; only the 9th Grade "
+                    "Literature sheets carry 1050L)."
                 ),
                 "nullable": True,
                 "example": 0.3397,
@@ -1268,8 +1529,10 @@ def main() -> None:
                     "layout from Spring 2024, but the 2024 Algebra CC "
                     "sheets are empty templates — populated data starts "
                     "with the 2024-2025 school year (year=2025) for "
-                    "algebra_concepts_and_connections and "
-                    "american_literature_and_composition. NULL elsewhere."
+                    "algebra_concepts_and_connections (2025-2026) and "
+                    "american_literature_and_composition (2025 only; 2026 "
+                    "SGP is Algebra: Concepts & Connections only). NULL "
+                    "elsewhere."
                 ),
                 "nullable": True,
                 "example": 143,
@@ -1277,12 +1540,16 @@ def main() -> None:
             {
                 "name": "sgp_median",
                 "unit": "percentile",
+                "value_min": 1,
+                "value_max": 99,
                 "type": "float64",
                 "description": (
                     "Median Student Growth Percentile (1-99 percentile "
                     "rank, preserved on its natural scale per "
-                    "data-cleaning-standards §4). Float64 because 2025 "
-                    "bronze publishes half-point medians (e.g. 61.5)."
+                    "data-cleaning-standards §4). Float64 because 2025 and "
+                    "2026 bronze publish half-point medians (e.g. 61.5). "
+                    "Published for Algebra: Concepts & Connections "
+                    "(2025-2026) and American Literature (2025)."
                 ),
                 "nullable": True,
                 "example": 52.0,
@@ -1331,50 +1598,117 @@ def main() -> None:
             "Georgia Insights (GaDOE) — Georgia Milestones End-of-Course Assessment"
         ),
         source_url="https://georgiainsights.gadoe.org/data-downloads/",
-        update_frequency="triannual",
+        update_frequency="annual",
         year_range=(year_min, year_max),
         partitioned_by=["year"],
-        notes=[
-            (
-                "Winter administrations are stored under the ending year of "
-                "the school year they fall inside (Winter 2014 EOC = school "
-                "year 2014-2015 = year 2015)."
-            ),
-            (
-                "Each school year can carry up to three rows per (geography, "
-                "subject) — one per administration. They are not duplicates: "
-                "winter retesters are a different cohort from spring "
-                "primary, and full_year aggregates across fall+winter+spring."
-            ),
-            (
-                "All percent columns are 0-1 decimal scale (bronze ships "
-                "0-100). avg_scale_score, scale_score_std_dev, and "
-                "sgp_median keep their natural scales."
-            ),
-            (
-                "year=2024 contains no algebra_cc rows: the Spring-2024 and "
-                "Full-Year-2023-2024 Algebra CC sheets in the harvested "
-                "workbooks are empty templates (header-only, or one all-null "
-                "state row). Winter-2024 Algebra CC is populated and lands "
-                "under year=2025. GaDOE has published combined Winter+Spring "
-                "2024 Algebra CC results elsewhere; ingesting them requires "
-                "re-harvesting the bronze workbooks."
-            ),
-            (
-                "Legitimate NULL-rate spikes: SGP metrics are null outside "
-                "year=2025 Algebra CC / American Literature; Reading Status "
-                "metrics are null outside literature subjects; "
-                "scale_score_std_dev is null outside Spring-2015 system "
-                "files, Winter-2021, and 2022+; enrolled_tested_rate is null "
-                "outside Full-Year 2020-2021."
-            ),
-            (
-                "2014-2016 legacy xls files truncate school names to 13-16 "
-                "chars; names never enter the fact table — the schools "
-                "dimension sources names from the latest era."
-            ),
-        ],
         quality_checks=[
+            {
+                "name": "suppression_is_atomic",
+                "description": (
+                    "The source blanks Mean Scale Score and all six achievement shares "
+                    "together, so the seven core fields are all-or-none on every row "
+                    "(0 mixed rows of 97,312). A column shift or partially mapped "
+                    "header in a future era would surface here first. "
+                    "scale_score_std_dev and enrolled_tested_rate are excluded - both "
+                    "are legitimately published on suppressed rows."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE (avg_scale_score IS NULL) <> "
+                    "(pct_beginning_learner IS NULL) OR (avg_scale_score IS NULL) <> "
+                    "(pct_developing_learner IS NULL) OR (avg_scale_score IS NULL) <> "
+                    "(pct_proficient_learner IS NULL) OR (avg_scale_score IS NULL) <> "
+                    "(pct_distinguished_learner IS NULL) OR (avg_scale_score IS NULL) "
+                    "<> (pct_developing_learner_or_above IS NULL) OR (avg_scale_score "
+                    "IS NULL) <> (pct_proficient_learner_or_above IS NULL)"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "sgp_median_requires_sgp_count",
+                "description": (
+                    "sgp_median is never published without num_sgp_received (the "
+                    "reverse - count present, median suppressed - is legitimate, 474 "
+                    "rows)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE sgp_median IS NOT NULL "
+                    "AND num_sgp_received IS NULL"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "lexile_pair_co_null",
+                "description": (
+                    "The Reading Status pair is published together: "
+                    "pct_below_grade_level_lexile and pct_grade_level_or_above_lexile "
+                    "are both NULL or both present on every row."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE (pct_below_grade_level_lexile "
+                    "IS NULL) <> (pct_grade_level_or_above_lexile IS NULL)"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "sgp_block_co_null",
+                "description": (
+                    "sgp_median and the three SGP growth bands are all-or-none on "
+                    "every row (0 or 4 values)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE (sgp_median IS NULL) <> "
+                    "(pct_sgp_low_growth IS NULL) OR (sgp_median IS NULL) <> "
+                    "(pct_sgp_typical_growth IS NULL) OR (sgp_median IS NULL) <> "
+                    "(pct_sgp_high_growth IS NULL)"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "lexile_metrics_only_2018_onward",
+                "description": (
+                    "Reading Status (Lexile) metrics are published from 2018 only."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE year < 2018 AND "
+                    "(pct_below_grade_level_lexile IS NOT NULL "
+                    "OR pct_grade_level_or_above_lexile IS NOT NULL)"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "sgp_metrics_only_2025_onward",
+                "description": (
+                    "SGP metrics (count, median, three bands) are published from 2025 "
+                    "only."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE year < 2025 AND "
+                    "(num_sgp_received IS NOT NULL OR sgp_median IS NOT NULL OR "
+                    "pct_sgp_low_growth IS NOT NULL OR pct_sgp_typical_growth IS NOT "
+                    "NULL OR pct_sgp_high_growth IS NOT NULL)"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "std_dev_scope_2015_spring_district_or_2022_onward",
+                "description": (
+                    "scale_score_std_dev is published only on 2015 spring district "
+                    "rows and from 2022 onward (the documented era scope)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE scale_score_std_dev IS NOT "
+                    "NULL AND NOT (year >= 2022 OR (year = 2015 AND administration = "
+                    "'spring' AND district_code IS NOT NULL AND school_code IS NULL))"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "achievement_levels_sum_to_one",
                 "description": (
@@ -1524,9 +1858,12 @@ def main() -> None:
             {
                 "name": "num_tested_never_null",
                 "description": (
-                    "The source never suppresses the tested count — every "
-                    "surviving gold row carries num_tested (rows with no "
-                    "metrics at all are filtered as template residue)."
+                    "Every gold row carries num_tested. The source did not "
+                    "suppress the tested count through 2024-25; rows with no "
+                    "metric at all are dropped, whether blank template "
+                    "residue or published fully suppressed (the 2025-26 "
+                    "Literature & Composition II rows, tested count "
+                    "included)."
                 ),
                 "dimension": "completeness",
                 "query": ("SELECT COUNT(*) FROM {object} WHERE num_tested IS NULL"),
@@ -1537,7 +1874,7 @@ def main() -> None:
                 "description": (
                     "num_sgp_received never exceeds num_tested — SGP "
                     "recipients are a subset of tested students. Verified "
-                    "on all 3,590 SGP-bearing rows in bronze."
+                    "on all 4,702 SGP-bearing rows in bronze."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1562,7 +1899,111 @@ def main() -> None:
                 ),
                 "mustBe": 0,
             },
+            {
+                "name": "full_year_num_tested_equals_winter_plus_spring",
+                "description": (
+                    "A full_year row is the school year's winter and spring "
+                    "rows combined: its num_tested equals winter + spring for "
+                    "the same (year, geography, subject) wherever a seasonal "
+                    "row exists (all 11,912 such full_year rows, 2022-2025). "
+                    "This is why administration is declared non_additive."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} f LEFT JOIN {object} w ON "
+                    "w.administration = 'winter' AND w.year = f.year AND "
+                    "w.subject = f.subject AND w.district_code IS NOT "
+                    "DISTINCT FROM f.district_code AND w.school_code IS NOT "
+                    "DISTINCT FROM f.school_code LEFT JOIN {object} s ON "
+                    "s.administration = 'spring' AND s.year = f.year AND "
+                    "s.subject = f.subject AND s.district_code IS NOT "
+                    "DISTINCT FROM f.district_code AND s.school_code IS NOT "
+                    "DISTINCT FROM f.school_code WHERE f.administration = "
+                    "'full_year' AND (w.num_tested IS NOT NULL OR "
+                    "s.num_tested IS NOT NULL) AND f.num_tested <> "
+                    "COALESCE(w.num_tested, 0) + COALESCE(s.num_tested, 0)"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "district_num_tested_equals_sum_of_schools",
+                "description": (
+                    "A district row's num_tested equals the sum of its school "
+                    "rows for the same (year, administration, subject), on "
+                    "every district row that has school rows. Catches a "
+                    "mis-keyed or duplicated school row."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} d JOIN (SELECT year, "
+                    "administration, subject, district_code, SUM(num_tested) "
+                    "n FROM {object} WHERE school_code IS NOT NULL GROUP BY "
+                    "ALL) s ON s.year = d.year AND s.administration = "
+                    "d.administration AND s.subject = d.subject AND "
+                    "s.district_code = d.district_code WHERE d.school_code "
+                    "IS NULL AND d.district_code IS NOT NULL AND "
+                    "d.num_tested <> s.n"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "state_num_tested_equals_sum_of_districts",
+                "description": (
+                    "The state row's num_tested equals the sum of the "
+                    "district rows for the same (year, administration, "
+                    "subject)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} t JOIN (SELECT year, "
+                    "administration, subject, SUM(num_tested) n FROM "
+                    "{object} WHERE school_code IS NULL AND district_code IS "
+                    "NOT NULL GROUP BY ALL) d ON d.year = t.year AND "
+                    "d.administration = t.administration AND d.subject = "
+                    "t.subject WHERE t.district_code IS NULL AND "
+                    "t.school_code IS NULL AND t.num_tested <> d.n"
+                ),
+                "mustBe": 0,
+            },
         ],
+        non_additive=[
+            {
+                "column": "administration",
+                "metrics": ["num_tested", "num_sgp_received"],
+                "reason": (
+                    "A full_year row is the school year's winter and spring "
+                    "rows combined (its num_tested equals winter + spring on "
+                    "every 2022-2025 row), so adding full_year to winter or "
+                    "spring counts the same test sittings twice. Years 2021 "
+                    "and 2026 have full_year rows only."
+                ),
+            },
+        ],
+        search_aliases={
+            "en": [
+                "EOC tests",
+                "high school exams",
+                "algebra exam",
+                "biology exam",
+                "US history exam",
+                "literature exam",
+                "GMAS",
+                "scale scores",
+                "winter spring testing",
+                "state testing",
+            ],
+            "es": [
+                "exámenes finales de curso",
+                "examen de álgebra",
+                "examen de biología",
+                "examen de historia",
+                "pruebas de secundaria",
+                "puntaje de escala",
+                "pruebas estatales",
+                "calificaciones finales de curso",
+                "exámenes estatales",
+            ],
+        },
     )
 
     # ALWAYS LAST: validate the gold just written against the contract just

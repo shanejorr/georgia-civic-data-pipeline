@@ -1,0 +1,1104 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.deaths_by_cause_nchs_rankable
+name: deaths_by_cause_nchs_rankable
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Deaths of Georgia residents by underlying cause, grouped into the NCHS rankable causes: the
+    National Center for Health Statistics list used to rank the leading causes of death nationally (48
+    categories as Georgia DPH''s OASIS publishes them), plus all_other_causes (deaths in none of them;
+    our calculation) and the all-causes total. Georgia and each of its 159 counties, 2000-2025, overall,
+    by race and ethnicity and by sex: the age-adjusted death rate per 100,000 (key metric), the crude
+    death rate per 100,000, the number of deaths and the population. Use it for leading causes and for
+    comparisons with other states and CDC figures. OASIS''s Georgia Rankable list (deaths_by_cause_georgia_rankable)
+    splits injuries and cancers more finely: accidental poisoning (mostly unintentional drug overdoses;
+    94% drugs per OASIS''s definitions page), accidental firearm discharge and motor vehicle crashes are
+    each their own cause, while firearm suicides and homicides stay in suicide and homicide. OASIS Detailed
+    (deaths_by_cause_detailed) has nested cause groups; all three count the same deaths.'
+  usage: 'Compare counties, race groups or sexes, or follow a place over time, with age_adjusted_death_rate_per_100k:
+    it removes differences in age mix, and never adds or averages across rows. To combine places or groups,
+    add the counts of the rows that have one: SUM(num_deaths) * 100000 / SUM(num_population) over rows
+    where num_deaths is not NULL is their crude death rate (pooled_rates), which equals death_rate_per_100k
+    wherever OASIS publishes that rate. Never compute it for a single row: where OASIS withholds a rate
+    (1-4 deaths), that would rebuild what OASIS withholds. Race rows the race mask NULLs (county-years
+    with over 20% of deaths of unknown race or ethnicity) are left out of both sums, so a race group pooled
+    over counties in those years is not Georgia''s: use Georgia''s own row. num_population repeats on
+    every cause row: never sum it across causes. Rank leading causes within one place and year over the
+    48 categories, leaving out cause = ''all'' and ''all_other_causes'' (not one cause). Pin demographic
+    = ''all'' and cause = ''all'' for totals. The Georgia Rankable and Detailed topics count the same
+    deaths: never add figures across them. Read directly with DuckDB over Parquet.'
+  limitations: 'Deaths by NCHS rankable cause and county of residence; the Georgia Rankable and Detailed
+    topics count the same deaths: never add across them. OASIS withholds rates on 1-4 deaths (NULL). race_unknown
+    and all_other_causes (deaths in no category; Georgia 2024: 17,404) are our counts, with no rate. Compare
+    with the age-adjusted rate, never by adding rates. Race groups are NULL in 52 county-years (2000-2006)
+    with over 20% unknown race or ethnicity; small groups'' series break before 2015, not trends. Age-adjusted
+    rates are OASIS''s: weighted averages of age-specific rates with the year 2000 U.S. standard million
+    as weights, so places and groups with different age mixes compare fairly; they never add or average
+    across rows. OASIS publishes every count, however small, and withholds rates based on 1-4 events (NULL
+    here); the platform adds no small-cell suppression of its own and never recomputes a withheld rate.
+    A group with no residents in a place (num_population 0) has no rate (NULL): OASIS shows 0 there, but
+    a rate on no population is undefined and would rank as the lowest (our mask; the count stays 0 unless
+    the race mask NULLs it). 56% of rows with at least one death have no age-adjusted rate, mostly 1-4
+    deaths in small counties, small groups and rare causes. Race groups follow the platform convention
+    from OASIS''s race x ethnicity cross: hispanic is Hispanic of any race; white, black, asian, native_american
+    (American Indian or Alaska Native), pacific_islander (Native Hawaiian or Other Pacific Islander) and
+    multiracial are non-Hispanic. race_unknown is our calculation, the total minus those seven (unknown
+    ethnicity, or non-Hispanic of unknown race), so the race groups add up to all wherever the race mask
+    (below) leaves them; it has no population and so no rate. Hispanic ethnicity is under-reported on
+    death certificates, so hispanic counts and rates may be low. The smaller race groups'' series break
+    in ways that look like changes in how race was recorded, not in mortality (our reading): Georgia''s
+    multiracial deaths were 0-16 a year in 2000-2007, then 253 in 2008, 8 in 2009 and 325 in 2012; native_american''s
+    age-adjusted rate fell from 1,227.8 (2005) to 89.3 (2008); asian deaths went 404, 191, 417 in 2005-2007;
+    and 1,027-1,960 deaths a year in 2000-2006 are race_unknown (mostly unknown ethnicity), against at
+    most 371 since, so the non-Hispanic groups are undercounted then. Multiracial rates stay far below
+    every other group''s (Georgia 2024, all causes: 102.2 against 762.2 for all races), probably because
+    death certificates record more than one race far less often than population estimates do (our reading):
+    don''t compare them with other groups, and don''t read the small groups'' changes before 2015 as trends.
+    Where race or ethnicity is unknown for more than 20% of a place-year''s deaths (race_unknown / all),
+    the race groups'' counts and rates for that place and year are NULL (our mask, OASIS''s own 20% threshold
+    for missing items): each group''s count would miss its share of the unknowns, so its rate runs low
+    and its trend follows the recording, not the group. The all, sex and race_unknown rows are kept, so
+    the unknown share stays visible. It applies to 52 county-years (10 counties, 2000-2006, never Georgia),
+    on every cause: in those years a race group''s county deaths can add up to less than Georgia''s race
+    row, which counts every county. num_population is OASIS''s own population (its population module)
+    for the place, year and group, the denominator of every crude rate (num_deaths / num_population x
+    100,000 reproduces each published crude rate); the race groups'' populations add to all, as do male
+    and female. all_other_causes is all minus the 48 categories: 12% to 21% of Georgia''s deaths a year,
+    2000-2025. Georgia''s all_other_causes jumps for one year in 2008 (13,166), 2012 (14,897) and 2015
+    (14,864), about 1,300 to 1,900 deaths above the average of the years before and after: in OASIS''s
+    Detailed list (deaths_by_cause_detailed) the extra deaths are in none of its 15 cause groups, mostly
+    ill-defined or unknown causes (ICD-10 R codes), probably deaths whose cause was still pending (our
+    reading; OASIS documents no reason). NCHS ranks 52 causes; OASIS''s list lacks four (Clostridium difficile
+    infection, pregnancy and childbirth, complications of medical and surgical care, operations of war),
+    whose deaths are in all_other_causes, as are drug overdoses of undetermined intent (OASIS''s list
+    has no such category). unintentional_injuries includes unintentional drug overdoses, falls and motor
+    vehicle crashes; suicide includes drug suicides; covid_19 is 0 before 2020. Dementia deaths moved
+    between causes in 2014-2016 (our reading: a change in how they were coded, not in how many people
+    died): Georgia''s alzheimers_disease nearly doubled, from 2,042 in 2013 to 4,017 in 2016, while all_other_causes,
+    which holds unspecified dementia (the NCHS list does not rank it), fell from 14,382 to 12,726: don''t
+    read either series across 2014-2016 as a trend. From 2014 on, dementia deaths also moved into senile
+    degeneration of the brain (G31.1, in all_other_causes here): 5 Georgia deaths in 2013, 3,947 in 2025
+    (dementia_deaths), while alzheimers_disease''s age-adjusted death rate fell from 47.8 (2018) to 30.9
+    (2025) and unspecified dementia fell too; the three together held steady, so this is probably coding
+    as well (our reading): don''t read alzheimers_disease or all_other_causes as a trend after 2013. Deaths
+    are placed by county of residence as OASIS geocodes it, so about 4% land in a different county than
+    in the federal NCHS files. 2025, the newest year, was added to OASIS on 2026-07-29; OASIS marks no
+    year provisional. Counties add up to Georgia, except a race group''s deaths in a year the race mask
+    NULLs some of its county rows. Not served: OASIS''s SES-vulnerability rows (its SES ''rates'' divide
+    by the whole place''s population), age and education breakdowns, and the significance-flag and percent
+    measures. tract_geoid is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- deaths_by_cause_nchs_rankable
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/deaths_by_cause_nchs_rankable/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/deaths_by_cause_nchs_rankable/**/*.parquet
+  format: parquet
+schema:
+- name: deaths_by_cause_nchs_rankable
+  logicalType: object
+  physicalType: parquet
+  physicalName: deaths_by_cause_nchs_rankable
+  description: deaths_by_cause_nchs_rankable fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, cause (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - cause
+  - property: key_metric
+    value: age_adjusted_death_rate_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/deaths_by_cause_nchs_rankable/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM deaths_by_cause_nchs_rankable WHERE year = 2025 LIMIT 100
+    - description: Filter by cause = all
+      query: SELECT * FROM deaths_by_cause_nchs_rankable WHERE cause = 'all' AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: cause
+      reason: num_population is the place and group's whole population, repeated on every cause row as
+        the denominator of that row's rate, so a sum across causes counts the same residents again.
+      metrics:
+      - num_population
+  - property: pooled_rates
+    value:
+    - column: death_rate_per_100k
+      numerator: num_deaths
+      denominator: num_population
+  - property: pooled_min_count
+    value:
+      count: 5
+      reason: OASIS withholds rates based on 1-4 deaths (shown as * on OASIS), so no figure combined from
+        fewer than 5 deaths is given.
+  - property: search_aliases
+    value:
+      en:
+      - leading causes of death
+      - top killers
+      - heart disease deaths
+      - cancer deaths
+      - stroke deaths
+      - diabetes deaths
+      - suicide deaths
+      - people dying
+      - mortality by cause
+      - CDC cause list
+      es:
+      - principales causas de muerte
+      - enfermedad del corazón
+      - muertes por cáncer
+      - derrame cerebral
+      - muertes por diabetes
+      - suicidio
+      - enfermedades mortales
+      - mortalidad por causa
+      - defunciones por causa
+      - lista de causas CDC
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of death, 2000-2025.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the decedent's county of residence (FK to the counties dimension); NULL
+      on Georgia's statewide row.
+    examples:
+    - '13067'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The group: all; race groups hispanic (any race) and non-Hispanic white, black, asian,
+      native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian or Other Pacific
+      Islander) and multiracial, plus race_unknown (our calculation: all minus those seven; unknown ethnicity,
+      or non-Hispanic of unknown race); gender male and female. The race groups add up to all (except
+      in the county-years the race mask NULLs), and so do male and female.'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'female'
+    - value: 'hispanic'
+    - value: 'male'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'race_unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 160281
+      - value: 'asian'
+        first_year: 2000
+        last_year: 2025
+        rows: 193783
+      - value: 'black'
+        first_year: 2000
+        last_year: 2025
+        rows: 165837
+      - value: 'female'
+        first_year: 2000
+        last_year: 2025
+        rows: 163080
+      - value: 'hispanic'
+        first_year: 2000
+        last_year: 2025
+        rows: 189541
+      - value: 'male'
+        first_year: 2000
+        last_year: 2025
+        rows: 160362
+      - value: 'multiracial'
+        first_year: 2000
+        last_year: 2025
+        rows: 198595
+      - value: 'native_american'
+        first_year: 2000
+        last_year: 2025
+        rows: 198458
+      - value: 'pacific_islander'
+        first_year: 2000
+        last_year: 2025
+        rows: 172201
+      - value: 'white'
+        first_year: 2000
+        last_year: 2025
+        rows: 160193
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: cause
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Underlying cause of death, the NCHS rankable categories as OASIS lists them: septicemia,
+      hiv_disease (HIV disease), tuberculosis, meningococcal_infection, salmonella_infections, shigellosis_and_amebiasis,
+      whooping_cough, scarlet_fever_and_erysipelas, syphilis, acute_poliomyelitis, arthropod_borne_viral_encephalitis,
+      measles, viral_hepatitis, malaria, covid_19, malignant_neoplasms (every cancer), in_situ_benign_and_uncertain_neoplasms
+      (in situ, benign and uncertain or unknown behavior neoplasms), anemias, diabetes_mellitus, nutritional_deficiencies,
+      alzheimers_disease, parkinsons_disease, meningitis, hypertension_and_hypertensive_renal_disease
+      (essential hypertension and hypertensive renal disease), diseases_of_heart (heart disease), cerebrovascular_diseases
+      (stroke), atherosclerosis, aortic_aneurysm_and_dissection, influenza_and_pneumonia, acute_bronchitis_and_bronchiolitis,
+      chronic_lower_respiratory_diseases (CLRD), pneumoconioses_and_chemical_effects, pneumonitis_due_to_solids_and_liquids,
+      chronic_liver_disease_and_cirrhosis, peptic_ulcer, diseases_of_appendix, hernia, cholelithiasis_and_gallbladder_disorders,
+      nephritis_nephrotic_syndrome_and_nephrosis, infections_of_kidney, hyperplasia_of_prostate, inflammatory_diseases_of_female_pelvic_organs,
+      perinatal_conditions (certain conditions originating in the perinatal period), congenital_malformations
+      (congenital malformations, deformations and chromosomal abnormalities), unintentional_injuries (accidents,
+      including unintentional drug overdoses, falls and motor vehicle crashes), suicide (intentional self-harm),
+      homicide (assault), legal_intervention. Plus all (every death: OASIS''s ''All NCHS Rankable Causes'',
+      shown as All Causes) and all_other_causes (deaths in none of the 48 categories; our calculation,
+      all minus the 48). The categories never overlap, and with all_other_causes they add up to all. ICD-10
+      codes of each: https://oasis.state.ga.us/dtt/content/DefMort.html.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'septicemia'
+    - value: 'hiv_disease'
+    - value: 'tuberculosis'
+    - value: 'meningococcal_infection'
+    - value: 'salmonella_infections'
+    - value: 'shigellosis_and_amebiasis'
+    - value: 'whooping_cough'
+    - value: 'scarlet_fever_and_erysipelas'
+    - value: 'syphilis'
+    - value: 'acute_poliomyelitis'
+    - value: 'arthropod_borne_viral_encephalitis'
+    - value: 'measles'
+    - value: 'viral_hepatitis'
+    - value: 'malaria'
+    - value: 'covid_19'
+    - value: 'malignant_neoplasms'
+    - value: 'in_situ_benign_and_uncertain_neoplasms'
+    - value: 'anemias'
+    - value: 'diabetes_mellitus'
+    - value: 'nutritional_deficiencies'
+    - value: 'alzheimers_disease'
+    - value: 'parkinsons_disease'
+    - value: 'meningitis'
+    - value: 'hypertension_and_hypertensive_renal_disease'
+    - value: 'diseases_of_heart'
+    - value: 'cerebrovascular_diseases'
+    - value: 'atherosclerosis'
+    - value: 'aortic_aneurysm_and_dissection'
+    - value: 'influenza_and_pneumonia'
+    - value: 'acute_bronchitis_and_bronchiolitis'
+    - value: 'chronic_lower_respiratory_diseases'
+    - value: 'pneumoconioses_and_chemical_effects'
+    - value: 'pneumonitis_due_to_solids_and_liquids'
+    - value: 'chronic_liver_disease_and_cirrhosis'
+    - value: 'peptic_ulcer'
+    - value: 'diseases_of_appendix'
+    - value: 'hernia'
+    - value: 'cholelithiasis_and_gallbladder_disorders'
+    - value: 'nephritis_nephrotic_syndrome_and_nephrosis'
+    - value: 'infections_of_kidney'
+    - value: 'hyperplasia_of_prostate'
+    - value: 'inflammatory_diseases_of_female_pelvic_organs'
+    - value: 'perinatal_conditions'
+    - value: 'congenital_malformations'
+    - value: 'unintentional_injuries'
+    - value: 'suicide'
+    - value: 'homicide'
+    - value: 'legal_intervention'
+    - value: 'all_other_causes'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Cause
+    - property: short_description
+      value: NCHS rankable cause of death
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 35597
+      - value: 'septicemia'
+        first_year: 2000
+        last_year: 2025
+        rows: 29704
+      - value: 'hiv_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 33548
+      - value: 'tuberculosis'
+        first_year: 2000
+        last_year: 2025
+        rows: 39469
+      - value: 'meningococcal_infection'
+        first_year: 2000
+        last_year: 2025
+        rows: 40372
+      - value: 'salmonella_infections'
+        first_year: 2000
+        last_year: 2025
+        rows: 40432
+      - value: 'shigellosis_and_amebiasis'
+        first_year: 2000
+        last_year: 2025
+        rows: 40625
+      - value: 'whooping_cough'
+        first_year: 2000
+        last_year: 2025
+        rows: 40597
+      - value: 'scarlet_fever_and_erysipelas'
+        first_year: 2000
+        last_year: 2025
+        rows: 40625
+      - value: 'syphilis'
+        first_year: 2000
+        last_year: 2025
+        rows: 40426
+      - value: 'acute_poliomyelitis'
+        first_year: 2000
+        last_year: 2025
+        rows: 40637
+      - value: 'arthropod_borne_viral_encephalitis'
+        first_year: 2000
+        last_year: 2025
+        rows: 40581
+      - value: 'measles'
+        first_year: 2000
+        last_year: 2025
+        rows: 40633
+      - value: 'viral_hepatitis'
+        first_year: 2000
+        last_year: 2025
+        rows: 35405
+      - value: 'malaria'
+        first_year: 2000
+        last_year: 2025
+        rows: 40589
+      - value: 'covid_19'
+        first_year: 2000
+        last_year: 2025
+        rows: 38755
+      - value: 'malignant_neoplasms'
+        first_year: 2000
+        last_year: 2025
+        rows: 36746
+      - value: 'in_situ_benign_and_uncertain_neoplasms'
+        first_year: 2000
+        last_year: 2025
+        rows: 31489
+      - value: 'anemias'
+        first_year: 2000
+        last_year: 2025
+        rows: 34701
+      - value: 'diabetes_mellitus'
+        first_year: 2000
+        last_year: 2025
+        rows: 30457
+      - value: 'nutritional_deficiencies'
+        first_year: 2000
+        last_year: 2025
+        rows: 34119
+      - value: 'alzheimers_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 32252
+      - value: 'parkinsons_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 31880
+      - value: 'meningitis'
+        first_year: 2000
+        last_year: 2025
+        rows: 39390
+      - value: 'hypertension_and_hypertensive_renal_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 29624
+      - value: 'diseases_of_heart'
+        first_year: 2000
+        last_year: 2025
+        rows: 37128
+      - value: 'cerebrovascular_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 33262
+      - value: 'atherosclerosis'
+        first_year: 2000
+        last_year: 2025
+        rows: 35884
+      - value: 'aortic_aneurysm_and_dissection'
+        first_year: 2000
+        last_year: 2025
+        rows: 32897
+      - value: 'influenza_and_pneumonia'
+        first_year: 2000
+        last_year: 2025
+        rows: 30247
+      - value: 'acute_bronchitis_and_bronchiolitis'
+        first_year: 2000
+        last_year: 2025
+        rows: 40134
+      - value: 'chronic_lower_respiratory_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 33961
+      - value: 'pneumoconioses_and_chemical_effects'
+        first_year: 2000
+        last_year: 2025
+        rows: 39889
+      - value: 'pneumonitis_due_to_solids_and_liquids'
+        first_year: 2000
+        last_year: 2025
+        rows: 31340
+      - value: 'chronic_liver_disease_and_cirrhosis'
+        first_year: 2000
+        last_year: 2025
+        rows: 30382
+      - value: 'peptic_ulcer'
+        first_year: 2000
+        last_year: 2025
+        rows: 36618
+      - value: 'diseases_of_appendix'
+        first_year: 2000
+        last_year: 2025
+        rows: 39666
+      - value: 'hernia'
+        first_year: 2000
+        last_year: 2025
+        rows: 38015
+      - value: 'cholelithiasis_and_gallbladder_disorders'
+        first_year: 2000
+        last_year: 2025
+        rows: 36122
+      - value: 'nephritis_nephrotic_syndrome_and_nephrosis'
+        first_year: 2000
+        last_year: 2025
+        rows: 30009
+      - value: 'infections_of_kidney'
+        first_year: 2000
+        last_year: 2025
+        rows: 39242
+      - value: 'hyperplasia_of_prostate'
+        first_year: 2000
+        last_year: 2025
+        rows: 39982
+      - value: 'inflammatory_diseases_of_female_pelvic_organs'
+        first_year: 2000
+        last_year: 2025
+        rows: 40270
+      - value: 'perinatal_conditions'
+        first_year: 2000
+        last_year: 2025
+        rows: 31988
+      - value: 'congenital_malformations'
+        first_year: 2000
+        last_year: 2025
+        rows: 32467
+      - value: 'unintentional_injuries'
+        first_year: 2000
+        last_year: 2025
+        rows: 32485
+      - value: 'suicide'
+        first_year: 2000
+        last_year: 2025
+        rows: 31106
+      - value: 'homicide'
+        first_year: 2000
+        last_year: 2025
+        rows: 31095
+      - value: 'legal_intervention'
+        first_year: 2000
+        last_year: 2025
+        rows: 39489
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: age_adjusted_death_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s age-adjusted death rate per 100,000 residents of the place and group (weighted
+      by the year 2000 U.S. standard million): the fair comparison across places, groups and years with
+      different age mixes. Never add or average it across rows. 0 where the group had no deaths; NULL
+      where it has no residents in the place (num_population 0). Georgia 2024, all causes: 762.2. The
+      highest, 7,872.0 (all, multiracial, county 13267, 2008: 8 deaths), is preserved as published: a
+      small group''s rate on few deaths.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Age Adjusted Death Rate per 100k
+    - property: short_description
+      value: Deaths per 100,000 residents, adjusted for age
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the population OASIS divides by is zero in one of the place and group''s age groups,
+        so a crude rate can exist where this one does not (code -2, 3,450 rows); the count exceeds the
+        population OASIS divides by in one of the place and group''s age groups (code -3, 17 rows); OASIS
+        withholds rates based on 1-4 events (shown as * on OASIS) (code -5, 226,224 rows); no residents
+        in the group (population 0) and no deaths, where OASIS shows 0: a rate on no population is undefined
+        (our mask, 29,334 rows) (row counts are totals over all years). race_unknown rows never have one
+        (there is no population for unknown race or ethnicity). all_other_causes rows are our residual
+        of deaths only; OASIS publishes no rate for them. Never recompute a withheld rate from the counts.
+        Also NULL on the race groups'' rows (hispanic and the six non-Hispanic groups) of 52 county-years
+        where race or ethnicity is unknown for more than 20% of the county-year''s deaths (race_unknown
+        / all on the topic''s total): our mask, OASIS''s own 20% threshold for missing items; the all,
+        sex and race_unknown rows and the population are kept.'
+    - property: key_metric
+      value: true
+  - name: death_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s crude death rate: deaths per 100,000 residents of the place and group (num_deaths
+      / num_population x 100,000). Combine places or groups as SUM(num_deaths) * 100000 / SUM(num_population)
+      over the rows with a num_deaths (race rows the race mask NULLs left out). 0 where the group had
+      no deaths; NULL where it has no residents in the place (num_population 0). Georgia 2024, all causes:
+      864.7.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Death Rate per 100k
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the population OASIS divides by is zero (code -2, 17 rows); OASIS withholds rates
+        based on 1-4 events (shown as * on OASIS) (code -5, 229,636 rows); no residents in the group (population
+        0) and no deaths, where OASIS shows 0: a rate on no population is undefined (our mask, 29,334
+        rows) (row counts are totals over all years). race_unknown rows never have one (there is no population
+        for unknown race or ethnicity). all_other_causes rows are our residual of deaths only; OASIS publishes
+        no rate for them. Also NULL on the race groups'' rows (hispanic and the six non-Hispanic groups)
+        of 52 county-years where race or ethnicity is unknown for more than 20% of the county-year''s
+        deaths (race_unknown / all on the topic''s total): our mask, OASIS''s own 20% threshold for missing
+        items; the all, sex and race_unknown rows and the population are kept.'
+  - name: num_deaths
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Deaths of residents of the place and group whose underlying cause is in the category.
+      OASIS publishes every count, however small; NULL only by the race mask. race_unknown and all_other_causes
+      are our subtractions from OASIS''s counts. Georgia 2024, all causes: 96,886.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Deaths
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL on the race groups'' rows (hispanic and the six non-Hispanic groups) of 52 county-years
+        where race or ethnicity is unknown for more than 20% of the county-year''s deaths (race_unknown
+        / all on the topic''s total): our mask, OASIS''s own 20% threshold for missing items; the all,
+        sex and race_unknown rows and the population are kept.'
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: OASIS's population of the place and group (all ages; OASIS's population module), the
+      crude rate's denominator. The same on every cause row of a place and group, so never sum it across
+      causes. 0 for a group with no residents in the place, whose rates are then NULL.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL only on race_unknown rows: OASIS has no population for unknown race or ethnicity.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 11 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian', 'black', 'female', 'hispanic', 'male', 'multiracial', 'native_american', 'pacific_islander',
+      'race_unknown', 'white')
+    mustBe: 0
+  - type: sql
+    name: cause_in_allowed_values
+    description: cause is one of the 50 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE cause IS NOT NULL AND cause NOT IN ('all', 'septicemia',
+      'hiv_disease', 'tuberculosis', 'meningococcal_infection', 'salmonella_infections', 'shigellosis_and_amebiasis',
+      'whooping_cough', 'scarlet_fever_and_erysipelas', 'syphilis', 'acute_poliomyelitis', 'arthropod_borne_viral_encephalitis',
+      'measles', 'viral_hepatitis', 'malaria', 'covid_19', 'malignant_neoplasms', 'in_situ_benign_and_uncertain_neoplasms',
+      'anemias', 'diabetes_mellitus', 'nutritional_deficiencies', 'alzheimers_disease', 'parkinsons_disease',
+      'meningitis', 'hypertension_and_hypertensive_renal_disease', 'diseases_of_heart', 'cerebrovascular_diseases',
+      'atherosclerosis', 'aortic_aneurysm_and_dissection', 'influenza_and_pneumonia', 'acute_bronchitis_and_bronchiolitis',
+      'chronic_lower_respiratory_diseases', 'pneumoconioses_and_chemical_effects', 'pneumonitis_due_to_solids_and_liquids',
+      'chronic_liver_disease_and_cirrhosis', 'peptic_ulcer', 'diseases_of_appendix', 'hernia', 'cholelithiasis_and_gallbladder_disorders',
+      'nephritis_nephrotic_syndrome_and_nephrosis', 'infections_of_kidney', 'hyperplasia_of_prostate',
+      'inflammatory_diseases_of_female_pelvic_organs', 'perinatal_conditions', 'congenital_malformations',
+      'unintentional_injuries', 'suicide', 'homicide', 'legal_intervention', 'all_other_causes')
+    mustBe: 0
+  - type: sql
+    name: age_adjusted_death_rate_per_100k_non_negative
+    description: age_adjusted_death_rate_per_100k is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE age_adjusted_death_rate_per_100k IS NOT NULL AND age_adjusted_death_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: death_rate_per_100k_non_negative
+    description: death_rate_per_100k is a population-scaled rate (>= 0; events per N residents, e.g. per
+      100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k IS NOT NULL AND death_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_deaths_non_negative
+    description: num_deaths is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths IS NOT NULL AND num_deaths < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: crude_rate_is_deaths_over_population
+    description: death_rate_per_100k = num_deaths / num_population x 100,000 wherever published and the
+      population is positive (the pooled_rates declaration).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k IS NOT NULL AND num_population > 0
+      AND ABS(death_rate_per_100k - num_deaths * 100000.0 / num_population) > 1e-6 * GREATEST(1, death_rate_per_100k)
+    mustBe: 0
+  - type: sql
+    name: rates_withheld_on_1_to_4_deaths
+    description: 'OASIS withholds rates on 1-4 deaths: both rates NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths BETWEEN 1 AND 4 AND (death_rate_per_100k IS
+      NOT NULL OR age_adjusted_death_rate_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: zero_deaths_zero_rates
+    description: A group with no deaths has rates of 0 where published; where it has no residents they
+      are NULL (no_rate_without_population).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths = 0 AND (COALESCE(death_rate_per_100k, 0) <>
+      0 OR COALESCE(age_adjusted_death_rate_per_100k, 0) <> 0)
+    mustBe: 0
+  - type: sql
+    name: no_rate_without_population
+    description: 'No rate where the group has no residents (num_population 0): OASIS shows 0 there, which
+      is undefined, so both rates are NULL (our mask).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_population = 0 AND (death_rate_per_100k IS NOT NULL
+      OR age_adjusted_death_rate_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: race_unknown_has_no_population_or_rate
+    description: 'race_unknown is a count only: no population, no rate.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'race_unknown' AND (num_population IS NOT
+      NULL OR (death_rate_per_100k IS NOT NULL OR age_adjusted_death_rate_per_100k IS NOT NULL))
+    mustBe: 0
+  - type: sql
+    name: all_other_causes_has_no_rate
+    description: 'all_other_causes is our residual count: no rate.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE cause = 'all_other_causes' AND (death_rate_per_100k IS
+      NOT NULL OR age_adjusted_death_rate_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: population_present_except_race_unknown
+    description: Every row but race_unknown carries num_population.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE demographic <> 'race_unknown' AND num_population IS NULL
+    mustBe: 0
+  - type: sql
+    name: population_same_on_every_cause
+    description: num_population is the place and group's, the same on every cause.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, COUNT(DISTINCT num_population)
+      AS n FROM {object} GROUP BY year, county_fips, demographic) WHERE n > 1
+    mustBe: 0
+  - type: sql
+    name: causes_add_to_all
+    description: The 48 categories plus all_other_causes add up to cause = 'all' for every place, year
+      and group. Rows the race mask NULLs are left out.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, SUM(CASE WHEN cause = 'all' THEN
+      num_deaths END) AS total, SUM(CASE WHEN cause <> 'all' THEN num_deaths END) AS parts, COUNT(CASE
+      WHEN cause <> 'all' THEN 1 END) AS n FROM (SELECT * FROM {object} WHERE num_deaths IS NOT NULL)
+      GROUP BY year, county_fips, demographic) WHERE total IS NULL OR parts IS NULL OR total <> parts
+      OR n <> 49
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all
+    description: The seven race groups plus race_unknown add up to all (county-years the race mask NULLs
+      left out).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_deaths END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN num_deaths END) AS parts, COUNT(CASE WHEN
+      demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial',
+      'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic IN ('hispanic', 'white', 'black',
+      'asian', 'native_american', 'pacific_islander', 'multiracial', 'race_unknown') AND num_deaths IS
+      NULL THEN 1 END) AS masked FROM {object} GROUP BY year, county_fips, cause) WHERE masked = 0 AND
+      (total IS NULL OR parts IS NULL OR total <> parts OR n <> 8)
+    mustBe: 0
+  - type: sql
+    name: sexes_add_to_all
+    description: male + female = all (OASIS has no unknown sex).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_deaths END) AS total, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_deaths END) AS
+      parts, COUNT(CASE WHEN demographic IN ('male', 'female') THEN 1 END) AS n FROM {object} GROUP BY
+      year, county_fips, cause) WHERE total IS NULL OR parts IS NULL OR total <> parts OR n <> 2
+    mustBe: 0
+  - type: sql
+    name: race_group_populations_add_to_all
+    description: The seven race groups' populations add up to all's.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_population END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial') THEN num_population END) AS parts, COUNT(CASE
+      WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') THEN 1 END) AS n FROM {object} GROUP BY year, county_fips, cause) WHERE total IS
+      NULL OR parts IS NULL OR total <> parts
+    mustBe: 0
+  - type: sql
+    name: sex_populations_add_to_all
+    description: male + female populations = all's.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_population END) AS total, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_population
+      END) AS parts, COUNT(CASE WHEN demographic IN ('male', 'female') THEN 1 END) AS n FROM {object}
+      GROUP BY year, county_fips, cause) WHERE total IS NULL OR parts IS NULL OR total <> parts
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia
+    description: 'County deaths add up to Georgia''s row (groups the race mask NULLs left out: race_group_counties_bounded_by_georgia
+      bounds them).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, cause, SUM(CASE WHEN county_fips IS NULL THEN
+      num_deaths END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_deaths END) AS counties,
+      COUNT(CASE WHEN num_deaths IS NULL THEN 1 END) AS nulls FROM {object} GROUP BY year, demographic,
+      cause) WHERE nulls = 0 AND (state IS NULL OR counties IS NULL OR state <> counties)
+    mustBe: 0
+  - type: sql
+    name: race_group_counties_bounded_by_georgia
+    description: 'For each race group, year and cause, Georgia''s deaths minus the unmasked counties''
+      are at least 0 and at most the masked counties'' known-race deaths (all minus race_unknown): 0 where
+      the race mask NULLs no county, so the race groups'' counties add up to Georgia there.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, f.cause, SUM(CASE WHEN f.county_fips IS
+      NULL THEN f.num_deaths END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL THEN f.num_deaths
+      END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.num_deaths IS NULL THEN
+      k.known END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_deaths IS NULL AND
+      k.known IS NULL THEN 1 END) AS open, COUNT(CASE WHEN f.county_fips IS NOT NULL THEN 1 END) AS n
+      FROM {object} f LEFT JOIN (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_deaths END) - SUM(CASE WHEN demographic = 'race_unknown' THEN num_deaths END) AS known FROM
+      {object} WHERE county_fips IS NOT NULL GROUP BY year, county_fips, cause) k ON f.year = k.year AND
+      f.county_fips = k.county_fips AND f.cause = k.cause WHERE f.demographic IN ('hispanic', 'white',
+      'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') GROUP BY f.year, f.demographic,
+      f.cause) WHERE state IS NULL OR open > 0 OR n <> 159 OR state - shown < 0 OR state - shown > hidden
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_counties_exact
+    description: 'For each year and cause with race rows: Georgia''s race groups'' deaths minus the unmasked
+      counties'' race groups'' equal the masked counties'' known-race deaths (all minus race_unknown)
+      exactly, and 0 where the race mask NULLs no county.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.cause, SUM(CASE WHEN f.county_fips IS NULL AND f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      THEN f.num_deaths END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      THEN f.num_deaths END), 0) AS shown, COALESCE(SUM(CASE WHEN m.county_fips IS NOT NULL AND f.demographic
+      = 'all' THEN f.num_deaths END), 0) - COALESCE(SUM(CASE WHEN m.county_fips IS NOT NULL AND f.demographic
+      = 'race_unknown' THEN f.num_deaths END), 0) AS hidden, COUNT(CASE WHEN f.demographic IN ('hispanic',
+      'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') THEN 1 END) AS
+      n FROM {object} f LEFT JOIN (SELECT DISTINCT year, county_fips FROM {object} WHERE county_fips IS
+      NOT NULL AND demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND num_deaths IS NULL) m ON f.year = m.year AND f.county_fips = m.county_fips GROUP
+      BY f.year, f.cause) WHERE n > 0 AND (state IS NULL OR state - shown <> hidden)
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_race_mostly_unknown
+    description: No race group's figures where race or ethnicity is unknown for more than 20% of the place-year's
+      total (our mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_deaths END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_deaths
+      END) AS t_unknown FROM {object} WHERE cause = 'all' GROUP BY year, county_fips) t ON f.year = t.year
+      AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE t.t_all > 0 AND t.t_unknown > 0.2 * t.t_all
+      AND f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND (f.age_adjusted_death_rate_per_100k IS NOT NULL OR f.death_rate_per_100k IS NOT
+      NULL OR f.num_deaths IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: counts_null_only_where_race_mostly_unknown
+    description: num_deaths are NULL only on the race groups' rows of a place-year whose unknown share
+      is above 20% (the race mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic
+      = 'all' THEN num_deaths END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_deaths
+      END) AS t_unknown FROM {object} WHERE cause = 'all' GROUP BY year, county_fips) t ON f.year = t.year
+      AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE (f.num_deaths IS NULL) AND NOT (f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      AND COALESCE(t.t_all, 0) > 0 AND t.t_unknown > 0.2 * t.t_all)
+    mustBe: 0
+  - type: sql
+    name: county_populations_add_to_georgia
+    description: County populations add up to Georgia's for every group but race_unknown (the race mask
+      keeps them), so the pooled crude rate of all counties is Georgia's for all, male and female, and
+      for a race group in a year the race mask NULLs none of its county rows.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, cause, SUM(CASE WHEN county_fips IS NULL THEN
+      num_population END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_population END) AS
+      counties FROM {object} WHERE demographic <> 'race_unknown' GROUP BY year, demographic, cause) WHERE
+      state IS NULL OR counties IS NULL OR state <> counties
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: Every year has 160 places x 11 groups x 50 causes = 88,000 rows.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n FROM {object} GROUP BY year) WHERE n <> 88000
+    mustBe: 0
+  - type: sql
+    name: covid_19_zero_before_2020
+    description: covid_19 has no deaths before 2020.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE cause = 'covid_19' AND year < 2020 AND num_deaths <> 0
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2000
+    description: No health topic goes back before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+customProperties:
+- property: title
+  value: Deaths by Cause (NCHS Rankable Causes)
+- property: summary
+  value: Age-adjusted and crude death rates and deaths by NCHS rankable cause, race and ethnicity, and
+    sex, Georgia and its counties, 2000-2025 (DPH OASIS).
+- property: source
+  value: 'Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS
+    Data Table Tool, Mortality (NCHS Rankable Causes); population: OASIS population module (Census Bureau
+    estimates as OASIS publishes them)'
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/mortality
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: bc57cdc8648a8c2ecfecb056f01c13b160292dee2eed75281286da243fc44694
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

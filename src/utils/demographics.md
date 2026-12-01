@@ -2,7 +2,16 @@
 
 All bronze → gold demographic mappings used by `normalize_demographic_column()`.
 
-**Mutual exclusivity within a category.** Within any single demographic category (race, gender, English-learner status, disability status, economic status), the canonical values are mutually exclusive — a student appears in exactly one row per category per natural-key group. The `all` value is the unfiltered total and is allowed to overlap with every other row. Notably, the race-category values `asian`, `pacific_islander`, and `asian_pacific_islander` are mutually exclusive: a topic that publishes the split rows (`asian` + `pacific_islander`) does NOT also publish the combined rollup (`asian_pacific_islander`), and vice versa. See `data-cleaning-standards` skill §5a–§5b for the rule and the canonical Asian / Pacific Islander example.
+**Overlap and completeness.** Demographic codes are labels, not a guarantee
+that populations are disjoint. Groups overlap across categories and can be nested
+within one: `active_duty` is a subset of `military_connected` in some topics.
+Read the topic's definitions and `non_additive` declarations. Use its published
+`all` total within the other selected filters when available; never add it to its
+subgroups. Counts reconcile only for complete, disjoint, available groups;
+subgroup rates generally do not add. Do not combine `asian_pacific_islander`
+with its split `asian` / `pacific_islander` components for the same population
+and period; a series can change conventions between years.
+
 
 | `demo_bronze` | `demo_gold` | `demo_name` |
 |---|---|---|
@@ -125,6 +134,7 @@ All bronze → gold demographic mappings used by `normalize_demographic_column()
 | FOSTER | foster_care | foster_care |
 | MILITARY | military | military |
 | MILITARY CONNECTED | military_connected | military |
+| MILITARY CONNECTED STUDENTS | military_connected | military |
 | MILITARY CONNECTED YOUTH | military_connected | military |
 | MILITARY FAMILY | military_connected | military |
 | ACTIVE DUTY | active_duty | military |

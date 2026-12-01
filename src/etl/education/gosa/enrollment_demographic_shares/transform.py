@@ -1,8 +1,9 @@
 """Transform the shared enrollment_by_subgroup_programs bronze into tidy
 demographic-share gold (``enrollment_demographic_shares``).
 
-Source: Governor's Office of Student Achievement (GOSA) — "Enrollment by
-Subgroup Programs", 21 files spanning school years 2003-04 through 2023-24.
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — "Enrollment by
+Subgroup Programs", 22 files spanning school years 2003-04 through 2024-25.
 This DERIVED topic exposes the demographic-share side of that publication:
 for every Georgia public school, district, and the state, the share of
 enrollment in each of 12 demographic subgroups. The sibling topic
@@ -23,7 +24,7 @@ every bronze claim re-verified 2026-06-11):
   ``twelve_demographic_rows_per_entity`` and ``era_gap_demographics_null``
   quality checks.
 - **Asian/Pacific Islander (§5b).** Bronze publishes exactly 6 race buckets
-  in all 21 years and never a separate Pacific Islander column anywhere.
+  in all 22 years and never a separate Pacific Islander column anywhere.
   The math test is inconclusive here (race percentages are integer-rounded:
   verified state-row race sums are 101 in 2004, 99 in 2011 — pure rounding
   noise), so the structural argument governs, and §5b's known-combined list
@@ -53,13 +54,15 @@ every bronze claim re-verified 2026-06-11):
   school_code, demographic) is unique on its own in every year — and
   keeping them in the grain forced serving-layer consumers to pin a value,
   which silently excluded every post-2010 (NULL-era) row.
-- **Race partition-sum check omitted; male+female check authored.** Race
-  shares are published as integer-rounded percentages (six values each
-  rounded to 1pp -> sums legitimately land anywhere near 0.97-1.03), real
-  all-zero race rows exist, and 2023-2024 TFS suppression NULLs individual
-  cells — no race tolerance is provable from bronze without also masking
-  real data errors, so per §15b that absence is documented here. The
-  male+female pair, however, IS provably tight: across all 19,921 pairs
+- **Race partition-sum check authored at a loose tolerance; male+female
+  check authored tight.** Race shares are published as integer-rounded
+  percentages (six values each rounded to 1pp -> sums legitimately land
+  anywhere near 0.97-1.03), real all-zero race rows exist, and 2023-2025
+  TFS suppression NULLs individual cells — so ``race_shares_sum_to_one``
+  requires all six shares non-NULL and a positive sum, and pins
+  |sum - 1| <= 0.10 (measured range 0.93-1.02 over 46,733 groups), which
+  still catches a dropped/duplicated bucket (0.2-0.5 shift) or a partially
+  unscaled era. The male+female pair IS provably tight: across all 22,461 pairs
   where both shares are non-NULL, |male + female - 1| <= 0.03 with zero
   violations, so ``male_female_shares_sum_to_one`` pins it (NULL-guarded).
 - **Dedup tie-break.** Bronze repeats verified: 2004 has 109 exact
@@ -85,6 +88,44 @@ every bronze claim re-verified 2026-06-11):
 - **No §4b masks.** No value in any era is impossible on the metric's
   domain (the >1.0 ratios are real published GOSA artifacts, documented
   above; negatives do not occur — verified).
+- **2025 refresh (2026-10-24).** The 2024-25 file has the 2023-24 header
+  byte for byte, so it routes through the shared ``era_c`` reader with no
+  new logic; the revised 2023-24 file differs only in GRADES_SERVED_DESC
+  (a dimension attribute), and 2004-2024 gold is byte-identical after the
+  refresh. Three 2025 traits, all kept as published: (1) 19 Department of
+  Juvenile Justice (891) Regional Youth Detention Center schools publish
+  only ED = 100, so each yields one populated row (1.0) and 11 NULL rows
+  in the uniform grid (the NULL-guarded checks skip them); (2) ED shares
+  jump (state 0.68 vs 0.64; school median 0.83 vs 0.73; schools at 1.0
+  from 349 to 781, 15% to 34% of schools with a published share), cause
+  not stated; (3) as in 2023-24, no literal 0 and nothing above 100 in any
+  demographic column. The source file has 26 district codes with School
+  rows but no District row in 2025 (16 in 2023 and in 2024).
+- **ED is free/reduced-price meal eligibility, not like-for-like.** The ED
+  share equals GaDOE's free and reduced-price meal eligibility rate (the
+  free_reduced_lunch topic) within 0.6 points at every school both publish
+  in 2022-2025 (1,410-1,851 schools a year; GOSA's GA AWARDS help defines
+  the ED percentage the same way: meal-eligible students over October FTE
+  enrollment), and it inherits that rate's swings: state 0.56 (2021), 0.45
+  (2022), 0.59 (2023), 0.64 (2024), 0.68 (2025); Cobb 0.39 / 0.19 / 0.42
+  (2021-2023). Neither publisher documents a cause, so the limitations
+  state the swings and no cause (the 2024-25 Community Eligibility
+  Provision expansion is a plausible one, not confirmed).
+- **Single-school charter district rows copied (D-9).** Of the codes
+  without a District row, 24 in 2025 and 14 in 2023 and 2024 are
+  single-school state charters (7-digit 782/783 codes; also 6 in 2018, 2
+  in 2019 and 1 in 2011); the rest are 799 and 891. After the copy below,
+  gold lacks a district row only for 799 and 891 (2023-2025) and charter
+  7820210 (2011). Where a single-school charter does publish its
+  District row it equals its School row on every demographic (2012 on; in
+  2011 the School row's suppressed English-learner share sits under a
+  published District share for 4 charters; re-checked on every run by
+  ``single_school_charter_district_rows_equal_school_rows``), so
+  ``_charter_district_rows.add_single_school_charter_district_rows`` copies
+  the School rows to the district level from 2018 on (manifest
+  ``derived``). 2011 and 799 / 891 are left as published. Copied here, on
+  this topic's long rows, not in the shared module, so the manifest counts
+  gold rows.
 """
 
 import logging
@@ -92,6 +133,11 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
+from src.etl.education.gosa._charter_district_rows import (
+    add_single_school_charter_district_rows,
+    charter_district_quality_check,
+)
 from src.etl.education.gosa._enrollment_subgroup_programs_shared import (
     BRONZE_DIR,
     DEMOGRAPHIC_PCT_COLUMNS,
@@ -133,7 +179,6 @@ logger = logging.getLogger(__name__)
 
 TOPIC = "enrollment_demographic_shares"
 GOLD_DIR = Path("data/gold/education/enrollment_demographic_shares")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Wide column -> the demographic label fed to normalize_demographic_column.
 # Labels mirror the bronze column semantics, with one deliberate exception:
@@ -271,7 +316,7 @@ def main() -> None:
     """Run the full bronze-to-gold pipeline for enrollment_demographic_shares."""
     manifest = TransformManifest(topic=TOPIC, bronze_dir=BRONZE_DIR, gold_dir=GOLD_DIR)
 
-    # 1. Shared bronze layer: reads all 21 files, records read-loss / files /
+    # 1. Shared bronze layer: reads all 22 files, records read-loss / files /
     # bronze counts / the 2004 junk-row filter / the 2022 reclassification /
     # AYP recodings into THIS topic's manifest, and returns the wide frame.
     wide = build_combined_wide_dataframe(manifest)
@@ -288,6 +333,11 @@ def main() -> None:
 
     # 3. Harmonize to the declared schema (defensive: types already match).
     long_df = harmonize_columns([long_df], STANDARD_COLUMNS, TARGET_TYPES)[0]
+
+    # 3b. Single-school charters whose district row the source omits
+    # (2018 on): copy the one school's rows to the district level (D-9; see
+    # the module docstring). Before the collision guard so it sees them.
+    long_df = add_single_school_charter_district_rows(long_df, manifest=manifest)
 
     # 4. Collision guard BEFORE dedup: the known bronze duplicates (2004:
     # 109 exact repeats; 2009: 4 groups) must agree on the share AND both
@@ -328,7 +378,7 @@ def main() -> None:
     )
 
     # Expected NULL-rate spikes: Era A's 3-of-12 missing demographics (25%
-    # floor pre-2011), the 2011 LEP school suppression, and 2023-24 TFS.
+    # floor pre-2011), the 2011 LEP school suppression, and 2023-25 TFS.
     spike_result = check_null_rate_spikes(long_df, METRIC_COLUMNS)
     if spike_result.status == "warning":
         logger.warning("NULL-rate spikes (documented causes): %s", spike_result.details)
@@ -373,7 +423,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         # (attribute flags, not identity axes) — a breaking grain change.
         version="2.0.0",
         description=(
-            "Georgia Office of Student Achievement (GOSA) enrollment "
+            "Governor's Office of Education and Workforce Strategy (GOEWS, "
+            "formerly GOSA) enrollment "
             "demographic shares. For every Georgia public school, school "
             "district, and the state as a whole, the share of enrollment in "
             "each of 12 demographic subgroups: six race/ethnicity buckets "
@@ -382,14 +433,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "and 2018 onward), and four special populations (migrant — "
             "published 2011 onward, economically disadvantaged, students "
             "with disabilities, English learners). This topic is COMPUTED "
-            "from the shared GOSA 'Enrollment by Subgroup Programs' bronze "
+            "from the shared 'Enrollment by Subgroup Programs' files "
             "(FTE enrollment disaggregated by subgroup); the companion "
             "enrollment_program_participation topic exposes the program-"
             "participation side of the same files. enrollment_ratio is the "
-            "share GOSA publishes for each subgroup: the subgroup's FTE "
+            "share GOEWS publishes for each subgroup: the subgroup's FTE "
             "count over the entity's total FTE enrollment (October snapshot "
             "denominator). Coverage spans school years 2003-04 through "
-            "2023-24. The 2004-2010 files also carry the NCLB-era Met AYP "
+            "2024-25. The 2004-2010 files also carry the NCLB-era Met AYP "
             "and Improvement Status indicators, denormalized across the 12 "
             "demographic rows per entity-year and NULL from 2011 on (AYP "
             "retired). Demographics whose column a source year does not "
@@ -400,7 +451,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         title="Enrollment Demographic Shares",
         summary=(
             "Each demographic subgroup's share of enrollment by Georgia "
-            "school, district, and statewide, 2004-2024."
+            "school, district, and statewide, 2004-2025."
         ),
         columns=[
             {
@@ -446,13 +497,13 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "black, hispanic, native_american, multiracial, white, "
                     "migrant, economically_disadvantaged, "
                     "students_with_disabilities, english_learners, male, "
-                    "female. The bronze 'Asian' bucket is GOSA's pre-1997 "
+                    "female. The source's 'Asian' bucket is the pre-1997 "
                     "OMB combined Asian + Pacific Islander bucket (the "
                     "source publishes only 6 race buckets and never a "
                     "separate Pacific Islander column), so it maps to "
                     "asian_pacific_islander per data-cleaning-standards "
-                    "section 5b. No 'all' row exists — GOSA publishes no "
-                    "category-total share in this report."
+                    "section 5b. No 'all' row exists — GOEWS (formerly "
+                    "GOSA) publishes no category-total share in this report."
                 ),
                 "short_description": (
                     "Which demographic subgroup the share is for; one of 12 "
@@ -514,12 +565,25 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Share of the entity's total FTE enrollment in this "
                     "demographic, on the 0-1 decimal scale (bronze 0-100 "
-                    "divided by 100). NULL when the bronze cell was "
-                    "suppressed (TFS — program-wide from 2023) or when the "
+                    "divided by 100). From 2023 GOEWS (formerly GOSA) suppresses "
+                    "rather than publishes zero shares — the 2023-25 files "
+                    "contain no literal 0 in any demographic column (5,815 "
+                    "zero cells in 2022 versus 0 in each of 2023, 2024 and "
+                    "2025), and 91%% of the cells that were 0 in 2022 are "
+                    "TFS-suppressed in 2023. A NULL in 2023-25 "
+                    "therefore usually means 'at or near zero', not "
+                    "'unknown', and zero-share counts or trends must not be "
+                    "compared across the 2022/2023 boundary; a published 0 "
+                    "is a real zero only in 2004-2022. NULL when the bronze "
+                    "cell was suppressed (TFS — program-wide from 2023) or when the "
                     "source year does not publish the demographic's column "
                     "(pre-2011 migrant/male/female; 2012-2017 male/female; "
                     "2011 additionally suppresses English-learner shares on "
-                    "~87%% of school rows). Declared unit: ratio rather than "
+                    "~87%% of school rows; 2025 publishes only the "
+                    "economically_disadvantaged share, 1.0, for 19 Department "
+                    "of Juvenile Justice (district 891) Regional Youth "
+                    "Detention Center schools, so their other 11 demographics "
+                    "are NULL as not published). Declared unit: ratio rather than "
                     "proportion per section 4a: GOSA's published shares for "
                     "economically_disadvantaged and "
                     "students_with_disabilities legitimately exceed 1.0 at "
@@ -530,86 +594,37 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "2004 Butler Early Childhood Center); all other "
                     "demographics stay within [0, 1.02] (rounding "
                     "artifacts). Values are preserved per section 4b "
-                    "(extreme-but-conceivable, not impossible). Note the "
-                    "statewide economically_disadvantaged share dips to "
-                    "0.45 in 2022 between 0.56 (2021) and 0.59 (2023) — "
-                    "bronze-confirmed as published, likely a pandemic-era "
-                    "direct-certification artifact; treat the 2022 ED "
-                    "series with care."
+                    "(extreme-but-conceivable, not impossible). The "
+                    "economically_disadvantaged share is not like-for-like "
+                    "across years (a 2022 dip and a 2024-2025 rise): see "
+                    "the limitations before comparing it across years or "
+                    "districts."
                 ),
             },
         ],
-        source="Governor's Office of Student Achievement (GOSA)",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Derived topic: the bronze publishes the 12 demographic-"
-                "share columns and 9 program (count, percent) pairs side by "
-                "side; this topic unpivots the demographic columns, the "
-                "sibling enrollment_program_participation topic unpivots "
-                "the program pairs."
-            ),
-            (
-                "Uniform demographic grid: every (year, entity) tuple "
-                "carries exactly 12 demographic rows; era-gap demographics "
-                "(pre-2011 migrant/male/female, 2012-2017 male/female) are "
-                "NULL rather than absent."
-            ),
-            (
-                "enrollment_ratio is a decimal ratio (0-1 scale): values "
-                "above 1.0 occur only for economically_disadvantaged (max "
-                "1.32) and students_with_disabilities (max 1.17) at "
-                "alternative/early-childhood/state-special schools in "
-                "2004-2010, where students served exceed the October FTE "
-                "snapshot denominator."
-            ),
-            (
-                "AYP-era categoricals (met_ayp, improvement_status) are "
-                "populated 2004-2010 only and repeated across the 12 "
-                "demographic rows per entity-year (denormalized — no "
-                "sidecar table)."
-            ),
-            (
-                "State rows are absent in 2009 and 2010 (GOSA published no "
-                "state aggregate in those files; none is synthesized), so "
-                "those partitions have no states.parquet."
-            ),
-            (
-                "Suppression regimes: no TFS through 2020; 2021-2022 TFS "
-                "hits only program count columns (sibling topic); 2023-2024 "
-                "TFS extends to all demographic-share columns. The 2011 "
-                "file suppresses English-learner shares on ~87%% of school "
-                "rows (pre-CCRPI policy); 2012+ is complete."
-            ),
-            (
-                "Bronze repeats removed by dedup: 2004 carries 109 exact "
-                "duplicate rows (plus one malformed ID='2' junk row, "
-                "dropped); 2009 carries 4 duplicate-key groups that agree "
-                "on every fact column. All removals are recorded in the "
-                "transform manifest."
-            ),
-        ],
         # Override the auto-derived examples: the derived third query would
         # pair met_ayp with the latest year, but met_ayp is NULL from 2011
         # on, so that query would mislead with zero rows. Scope the AYP
         # example to an AYP-era year instead.
         example_queries=[
             {
-                "description": "Latest year (2024), schools detail",
+                "description": "Latest year (2025), schools detail",
                 "query": (
                     "SELECT * FROM enrollment_demographic_shares "
-                    "WHERE year = 2024 LIMIT 100"
+                    "WHERE year = 2025 LIMIT 100"
                 ),
             },
             {
-                "description": "Economically disadvantaged share in 2024",
+                "description": "Economically disadvantaged share in 2025",
                 "query": (
                     "SELECT * FROM enrollment_demographic_shares "
                     "WHERE demographic = 'economically_disadvantaged' "
-                    "AND year = 2024 LIMIT 100"
+                    "AND year = 2025 LIMIT 100"
                 ),
             },
             {
@@ -624,6 +639,44 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             },
         ],
         quality_checks=[
+            {
+                "name": "race_shares_sum_to_one",
+                "description": (
+                    "The six race buckets partition enrollment: where all six shares "
+                    "are published and not all zero, they sum to 1 within a loose 0.10 "
+                    "tolerance (integer-rounded source percentages; observed range "
+                    "0.93-1.02 over 46,733 entity-years, 0 violations). A dropped or "
+                    "duplicated bucket, or a partially unscaled era, moves the sum by "
+                    "0.2-0.5 and fails."
+                ),
+                "dimension": "accuracy",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, district_code, school_code, "
+                    "SUM(enrollment_ratio) AS s, COUNT(enrollment_ratio) AS n "
+                    "FROM {object} WHERE demographic IN ('asian_pacific_islander', "
+                    "'black', 'hispanic', 'multiracial', 'native_american', 'white') "
+                    "GROUP BY year, district_code, school_code) "
+                    "WHERE n = 6 AND s > 0 AND ABS(s - 1.0) > 0.10"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "ayp_constant_within_entity_year",
+                "description": (
+                    "met_ayp and improvement_status describe the entity-year, not the "
+                    "row (the 2.0.0 grain decision that removed them from the natural "
+                    "key), so all 12 demographic rows of an entity-year carry one "
+                    "value each (0 varying entity-years today)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, district_code, school_code "
+                    "FROM {object} GROUP BY year, district_code, school_code "
+                    "HAVING COUNT(DISTINCT met_ayp) > 1 "
+                    "OR COUNT(DISTINCT improvement_status) > 1) AS bad"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "enrollment_ratio_sane_upper_bound",
                 "description": (
@@ -699,17 +752,36 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
             {
+                "name": "no_published_zero_shares_2023_2025",
+                "description": (
+                    "Structural fact behind the enrollment_ratio description: "
+                    "from 2023 the publisher suppresses zero shares (TFS or "
+                    "blank) instead of printing 0, and the 2023-2025 files "
+                    "contain no literal 0 in any demographic column, so no "
+                    "row in those years may carry enrollment_ratio = 0. "
+                    "Pinned to the verified years: a later file that prints "
+                    "zeros again should be checked and this range extended "
+                    "or not."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} "
+                    "WHERE year BETWEEN 2023 AND 2025 "
+                    "AND enrollment_ratio = 0"
+                ),
+                "mustBe": 0,
+            },
+            {
                 "name": "male_female_shares_sum_to_one",
                 "description": (
                     "Where bronze publishes both sex shares (2011 and "
                     "2018+), male + female must sum to 1 within the "
                     "1pp-per-bucket integer rounding (verified: 0 of "
-                    "19,921 non-NULL pairs deviate beyond 0.03). "
+                    "22,461 non-NULL pairs deviate beyond 0.03). "
                     "NULL-guarded — TFS-suppressed and era-gap cells are "
-                    "skipped. The race partition carries no analogous "
-                    "check: six integer-rounded buckets plus real all-zero "
-                    "race rows make no tolerance provable (see the "
-                    "transform docstring)."
+                    "skipped. The race partition is pinned separately by "
+                    "race_shares_sum_to_one at a looser 0.10 tolerance "
+                    "(six integer-rounded buckets)."
                 ),
                 "dimension": "accuracy",
                 "query": (
@@ -726,7 +798,81 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "mustBe": 0,
             },
+            charter_district_quality_check(
+                keys=["demographic"],
+                metrics=["met_ayp", "improvement_status", "enrollment_ratio"],
+                float_metrics=["enrollment_ratio"],
+                years_sql="year >= 2012",
+                description=(
+                    "A single-school state charter (7-digit district code "
+                    "starting 782 or 783 whose rows carry one school code "
+                    "that year) has a district row for every school row, "
+                    "on the same demographic, with the same "
+                    "enrollment_ratio (to 1e-9 times the larger of 1 and "
+                    "the value), met_ayp and improvement_status, and no "
+                    "other district row; checked in every year 2012-2025 "
+                    "(in 2011 the school's English-learner share is "
+                    "suppressed under a published district share for 4 "
+                    "charters). It covers the district rows the source "
+                    "publishes (the evidence that copying is exact) and "
+                    "the ones copied from the school row where the source "
+                    "omits them (2018 on)."
+                ),
+            ),
         ],
+        limitations_extra=(
+            "Some district codes have school rows but no district row in "
+            "the source file. For a single-school state charter (7-digit "
+            "district code) the district row is then a copy of its one "
+            "school row, from 2018 on (6 charters in 2018, 2 in 2019, 14 "
+            "in 2023 and 2024, 24 in 2025); where the source publishes "
+            "such a charter's district row it equals the school row, "
+            "except that in 2011 the school's English-learner share is "
+            "often suppressed. Still missing: charter 7820210 in 2011 and, "
+            "in 2023-2025, districts 799 (state schools) and 891 "
+            "(Department of Juvenile Justice), which have several schools, "
+            "so a district-level query returns nothing for them in those "
+            "years. The 2009 and 2010 files publish no state row, so those "
+            "years have no state-level shares (none is computed). "
+            "economically_disadvantaged is not a like-for-like group across "
+            "years. Its share matches the Georgia Department of Education's "
+            "free and reduced-price meal eligibility rate (the "
+            "free_reduced_lunch topic) within 0.6 percentage points at every "
+            "school both publish in 2022-2025, and it moves with that rate: "
+            "statewide it is 0.59 in 2020, 0.56 in 2021, 0.45 in 2022, 0.59 "
+            "in 2023, 0.64 in 2024 and 0.68 in 2025, and Cobb County falls "
+            "from 0.39 in 2021 to 0.19 in 2022 before returning to 0.42 in "
+            "2023. In 2025 the school median is 0.83 (0.73 in 2024) and 781 "
+            "schools publish exactly 1.0, 34% of schools with a published "
+            "share (349, or 15%, in 2024). GOEWS does not document these "
+            "shifts; check the group's share before comparing it across "
+            "years or districts."
+        ),
+        tags=SOURCE_TAGS,
+        search_aliases={
+            "en": [
+                "student demographics",
+                "race and ethnicity",
+                "school diversity",
+                "student body makeup",
+                "percent hispanic",
+                "english learner share",
+                "disability share",
+                "poverty share",
+                "poor students",
+            ],
+            "es": [
+                "composición estudiantil",
+                "diversidad escolar",
+                "raza y etnia",
+                "porcentaje de hispanos",
+                "estudiantes pobres",
+                "pobreza estudiantil",
+                "aprendices de inglés",
+                "estudiantes con discapacidades",
+                "matrícula por raza",
+            ],
+        },
     )
 
 

@@ -1,0 +1,781 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.air_quality_days
+name: air_quality_days
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How many days each year the air in a Georgia county was good, moderate or unhealthy by the
+    U.S. EPA''s daily Air Quality Index (AQI), for every county with an AQI-reporting monitor (26 to 35
+    counties a year), 2000-2025. The headline is the share of monitored days with an AQI above 100 (unhealthy
+    for sensitive groups or worse). Also served: the days in each of EPA''s six AQI categories, the year''s
+    maximum, 90th-percentile and median daily AQI, and the days each pollutant (ozone, fine particles
+    PM2.5, coarse particles PM10, nitrogen dioxide, carbon monoxide) set the day''s AQI. A county''s daily
+    AQI is the highest AQI among its monitors and pollutants that day.'
+  usage: Star-schema fact table at county grain, monitored counties only. Join the counties dimension
+    on county_fips; tract_geoid is always NULL. For several counties or years, pool the key metric as
+    SUM(num_days_unhealthy_for_sensitive_groups_or_above) / SUM(num_days_with_aqi), a share of monitored
+    county-days, never an average of county shares. Day counts add across counties only as county-days,
+    never as days of the year. The six category counts split num_days_with_aqi and the five main-pollutant
+    counts split it again, so never add a category count to a pollutant count. Max, 90th-percentile and
+    median AQI never add or average across counties or years. Read directly with DuckDB over Parquet.
+  limitations: 'Monitored counties only: a county has a row only in years it had an air monitor reporting
+    a daily Air Quality Index (26 to 35 of Georgia''s 159 counties a year, 36 over 2000-2025). No row
+    is not clean air; it means no measurement. Shares are of the days the county had an AQI (num_days_with_aqi,
+    11 to 366), not of the calendar year: ozone-only monitors mostly run in the March-October ozone season,
+    when most unhealthy days occur, and particle samplers may run every third or sixth day, so raw day
+    counts are not comparable across counties or years and even shares are not strictly so. A county''s
+    daily AQI is the highest AQI among its monitors and pollutants that day, so it depends on which monitors
+    the county had; monitors open and close (counties join in 2002 and 2005 and drop out in 2003, 2009,
+    2017-2018 and 2025), so a sum or pooled share across counties covers a changing set and there is no
+    statewide row. EPA computes every year with the current AQI breakpoints (ozone revised 2015, fine
+    particles 2024), so years are on one scale, but counts can differ from AQI reports published at the
+    time. EPA regenerates the whole series in place; these files are as of 2026-06-25. The share of days
+    unhealthy for sensitive groups or above and its day count are our calculation from EPA''s published
+    category counts. Unhealthy days come in episodes of consecutive days that often reach several counties
+    at once, so they are not independent events: a test that treats each day separately overstates its
+    certainty. EPA suppresses nothing: there are no NULLs, and a 0 is a real count of monitored days.
+    tract_geoid is always NULL.'
+tags:
+- health
+- 'u.s. environmental protection agency, air quality system, airdata pre-generated files: annual summary
+  data, aqi by county'
+- air_quality_days
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/air_quality_days/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/air_quality_days/**/*.parquet
+  format: parquet
+schema:
+- name: air_quality_days
+  logicalType: object
+  physicalType: parquet
+  physicalName: air_quality_days
+  description: air_quality_days fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid.
+  customProperties:
+  - property: sub_topic
+    value: epa
+  - property: detail_levels
+    value:
+    - counties
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+  - property: key_metric
+    value: pct_days_unhealthy_for_sensitive_groups_or_above
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/air_quality_days/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM air_quality_days WHERE year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - air pollution
+      - smog
+      - ozone
+      - PM2.5
+      - particulate matter
+      - AQI
+      - bad air days
+      - unhealthy air
+      - EPA air monitors
+      - environmental health
+      es:
+      - contaminación del aire
+      - smog
+      - ozono
+      - partículas finas
+      - aire contaminado
+      - días de aire malo
+      - calidad del aire
+      - AQI
+      - salud ambiental
+      - monitores de la EPA
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year (January 1 - December 31) of the daily AQI values.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 5-digit county FIPS code, matched from EPA's county name through the counties dimension.
+      Only counties with an AQI-reporting monitor that year have a row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: EPA''s AQI summary is by county. Kept for the health domain''s standard
+      key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: pct_days_unhealthy_for_sensitive_groups_or_above
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Share of the county''s monitored days (num_days_with_aqi) whose daily AQI was above
+      100: unhealthy for sensitive groups (101-150), unhealthy (151-200), very unhealthy (201-300) or
+      hazardous (301 and up). Our calculation, num_days_unhealthy_for_sensitive_groups_or_above / num_days_with_aqi,
+      on the 0-1 scale (0.0137 = 1.37%). A share of the days the county had an AQI, not of the calendar
+      year, so it is comparable where raw day counts are not; with few monitored days (as low as 11) it
+      is noisy. For several counties or years, pool as SUM(num_days_unhealthy_for_sensitive_groups_or_above)
+      / SUM(num_days_with_aqi).'
+    examples:
+    - 0.0137
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Days Unhealthy for Sensitive Groups or Worse
+    - property: short_description
+      value: Share of the county's monitored days with an AQI above 100 (unhealthy for sensitive groups
+        or worse).
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+    - property: key_metric
+      value: true
+  - name: num_days_unhealthy_for_sensitive_groups_or_above
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Days with a daily AQI above 100: our sum of the published unhealthy for sensitive groups,
+      unhealthy, very unhealthy and hazardous day counts. The numerator of pct_days_unhealthy_for_sensitive_groups_or_above;
+      a count of monitored days, so not comparable across counties or years on its own.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Days Unhealthy for Sensitive Groups or Worse
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+    - property: metric_component
+      value: numerator
+  - name: num_days_with_aqi
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Days in the year the county had a daily AQI value (11 to 366 in Georgia), as published
+      (Days with AQI): the days monitored, not the calendar year. Below 365 when monitors run only in
+      the March-October ozone season, sample every third or sixth day, or start or stop mid-year. The
+      denominator of pct_days_unhealthy_for_sensitive_groups_or_above.'
+    examples:
+    - 365
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Days with an AQI
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+    - property: metric_component
+      value: denominator
+  - name: num_days_good
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Days in the year whose daily AQI was 0-50 (good), as published. One of six category counts
+      that sum to num_days_with_aqi; a count of monitored days, so compare shares of num_days_with_aqi
+      across counties and years, not raw counts.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Good Days
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: num_days_moderate
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Days in the year whose daily AQI was 51-100 (moderate), as published. One of six category
+      counts that sum to num_days_with_aqi; a count of monitored days, so compare shares of num_days_with_aqi
+      across counties and years, not raw counts.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Moderate Days
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: num_days_unhealthy_for_sensitive_groups
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Days in the year whose daily AQI was 101-150 (unhealthy for sensitive groups), as published.
+      One of six category counts that sum to num_days_with_aqi; a count of monitored days, so compare
+      shares of num_days_with_aqi across counties and years, not raw counts.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Days Unhealthy for Sensitive Groups
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: num_days_unhealthy
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Days in the year whose daily AQI was 151-200 (unhealthy), as published. One of six category
+      counts that sum to num_days_with_aqi; a count of monitored days, so compare shares of num_days_with_aqi
+      across counties and years, not raw counts.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Unhealthy Days
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: num_days_very_unhealthy
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Days in the year whose daily AQI was 201-300 (very unhealthy), as published. One of six
+      category counts that sum to num_days_with_aqi; a count of monitored days, so compare shares of num_days_with_aqi
+      across counties and years, not raw counts.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Very Unhealthy Days
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: num_days_hazardous
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Days in the year whose daily AQI was 301 or higher (hazardous), as published. One of
+      six category counts that sum to num_days_with_aqi; a count of monitored days, so compare shares
+      of num_days_with_aqi across counties and years, not raw counts.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Hazardous Days
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: max_aqi
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Highest of the county''s daily AQI values over its monitored days, in AQI index points
+      as published (whole numbers). The AQI runs 0-500 for reporting, but EPA publishes higher values
+      as measured (above 500 elsewhere in the U.S.), so there is no upper bound. Georgia''s highest is
+      357 (Richmond County, 2017), the series'' only hazardous day, preserved as published. A statistic
+      of one county''s year: never sum or average it across counties or years.'
+    examples:
+    - 154.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Maximum AQI
+    - property: unit
+      value: score
+    - property: value_min
+      value: 0
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: aqi_90th_percentile
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90th percentile of the county''s daily AQI values over its monitored days, in AQI index
+      points as published (whole numbers). The AQI runs 0-500 for reporting, but EPA publishes higher
+      values as measured (above 500 elsewhere in the U.S.), so there is no upper bound. A statistic of
+      one county''s year: never sum or average it across counties or years.'
+    examples:
+    - 64.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: 90th Percentile AQI
+    - property: unit
+      value: score
+    - property: value_min
+      value: 0
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: median_aqi
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Median of the county''s daily AQI values over its monitored days, in AQI index points
+      as published (whole numbers). The AQI runs 0-500 for reporting, but EPA publishes higher values
+      as measured (above 500 elsewhere in the U.S.), so there is no upper bound. A statistic of one county''s
+      year: never sum or average it across counties or years.'
+    examples:
+    - 45.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Median AQI
+    - property: unit
+      value: score
+    - property: value_min
+      value: 0
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: num_days_main_pollutant_co
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Days carbon monoxide (CO) was the main pollutant (the one whose AQI set the county's
+      daily AQI), as published. The five main-pollutant counts sum to num_days_with_aqi; a second split
+      of the same days as the AQI categories, so never add one to a category count. A 0 can mean the pollutant
+      was measured but never the highest, or not measured in the county.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Days Carbon Monoxide Was Main Pollutant
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: num_days_main_pollutant_no2
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Days nitrogen dioxide (NO2) was the main pollutant (the one whose AQI set the county's
+      daily AQI), as published. The five main-pollutant counts sum to num_days_with_aqi; a second split
+      of the same days as the AQI categories, so never add one to a category count. A 0 can mean the pollutant
+      was measured but never the highest, or not measured in the county.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Days Nitrogen Dioxide Was Main Pollutant
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: num_days_main_pollutant_ozone
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Days ground-level ozone was the main pollutant (the one whose AQI set the county's daily
+      AQI), as published. The five main-pollutant counts sum to num_days_with_aqi; a second split of the
+      same days as the AQI categories, so never add one to a category count. A 0 can mean the pollutant
+      was measured but never the highest, or not measured in the county.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Days Ozone Was Main Pollutant
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: num_days_main_pollutant_pm25
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Days fine particulate matter (PM2.5) was the main pollutant (the one whose AQI set the
+      county's daily AQI), as published. The five main-pollutant counts sum to num_days_with_aqi; a second
+      split of the same days as the AQI categories, so never add one to a category count. A 0 can mean
+      the pollutant was measured but never the highest, or not measured in the county.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Days PM2.5 Was Main Pollutant
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  - name: num_days_main_pollutant_pm10
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Days coarse particulate matter (PM10) was the main pollutant (the one whose AQI set the
+      county's daily AQI), as published. The five main-pollutant counts sum to num_days_with_aqi; a second
+      split of the same days as the AQI categories, so never add one to a category count. A 0 can mean
+      the pollutant was measured but never the highest, or not measured in the county.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Days PM10 Was Main Pollutant
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: EPA publishes every column for every monitored county, with no suppression.
+        A county with no monitor has no row at all.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: pct_days_unhealthy_for_sensitive_groups_or_above_within_unit_interval
+    description: pct_days_unhealthy_for_sensitive_groups_or_above is a bounded proportion on the [0, 1]
+      scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_days_unhealthy_for_sensitive_groups_or_above IS NOT
+      NULL AND (pct_days_unhealthy_for_sensitive_groups_or_above < 0 OR pct_days_unhealthy_for_sensitive_groups_or_above
+      > 1)
+    mustBe: 0
+  - type: sql
+    name: num_days_unhealthy_for_sensitive_groups_or_above_non_negative
+    description: num_days_unhealthy_for_sensitive_groups_or_above is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_unhealthy_for_sensitive_groups_or_above IS NOT
+      NULL AND num_days_unhealthy_for_sensitive_groups_or_above < 0
+    mustBe: 0
+  - type: sql
+    name: num_days_with_aqi_non_negative
+    description: num_days_with_aqi is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_with_aqi IS NOT NULL AND num_days_with_aqi < 0
+    mustBe: 0
+  - type: sql
+    name: num_days_good_non_negative
+    description: num_days_good is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_good IS NOT NULL AND num_days_good < 0
+    mustBe: 0
+  - type: sql
+    name: num_days_moderate_non_negative
+    description: num_days_moderate is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_moderate IS NOT NULL AND num_days_moderate < 0
+    mustBe: 0
+  - type: sql
+    name: num_days_unhealthy_for_sensitive_groups_non_negative
+    description: num_days_unhealthy_for_sensitive_groups is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_unhealthy_for_sensitive_groups IS NOT NULL AND
+      num_days_unhealthy_for_sensitive_groups < 0
+    mustBe: 0
+  - type: sql
+    name: num_days_unhealthy_non_negative
+    description: num_days_unhealthy is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_unhealthy IS NOT NULL AND num_days_unhealthy <
+      0
+    mustBe: 0
+  - type: sql
+    name: num_days_very_unhealthy_non_negative
+    description: num_days_very_unhealthy is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_very_unhealthy IS NOT NULL AND num_days_very_unhealthy
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_days_hazardous_non_negative
+    description: num_days_hazardous is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_hazardous IS NOT NULL AND num_days_hazardous <
+      0
+    mustBe: 0
+  - type: sql
+    name: num_days_main_pollutant_co_non_negative
+    description: num_days_main_pollutant_co is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_main_pollutant_co IS NOT NULL AND num_days_main_pollutant_co
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_days_main_pollutant_no2_non_negative
+    description: num_days_main_pollutant_no2 is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_main_pollutant_no2 IS NOT NULL AND num_days_main_pollutant_no2
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_days_main_pollutant_ozone_non_negative
+    description: num_days_main_pollutant_ozone is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_main_pollutant_ozone IS NOT NULL AND num_days_main_pollutant_ozone
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_days_main_pollutant_pm25_non_negative
+    description: num_days_main_pollutant_pm25 is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_main_pollutant_pm25 IS NOT NULL AND num_days_main_pollutant_pm25
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_days_main_pollutant_pm10_non_negative
+    description: num_days_main_pollutant_pm10 is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_main_pollutant_pm10 IS NOT NULL AND num_days_main_pollutant_pm10
+      < 0
+    mustBe: 0
+  - type: sql
+    name: aqi_category_days_partition_days_with_aqi
+    description: 'The six AQI-category day counts (good, moderate, unhealthy for sensitive groups, unhealthy,
+      very unhealthy, hazardous) sum exactly to num_days_with_aqi: every monitored day has one daily AQI
+      and so falls in exactly one category (exact on all source rows).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_days_unhealthy_for_sensitive_groups_or_above IS NOT
+      NULL AND num_days_unhealthy_for_sensitive_groups_or_above IS NOT NULL AND num_days_with_aqi IS NOT
+      NULL AND num_days_good IS NOT NULL AND num_days_moderate IS NOT NULL AND num_days_unhealthy_for_sensitive_groups
+      IS NOT NULL AND num_days_unhealthy IS NOT NULL AND num_days_very_unhealthy IS NOT NULL AND num_days_hazardous
+      IS NOT NULL AND max_aqi IS NOT NULL AND aqi_90th_percentile IS NOT NULL AND median_aqi IS NOT NULL
+      AND num_days_main_pollutant_co IS NOT NULL AND num_days_main_pollutant_no2 IS NOT NULL AND num_days_main_pollutant_ozone
+      IS NOT NULL AND num_days_main_pollutant_pm25 IS NOT NULL AND num_days_main_pollutant_pm10 IS NOT
+      NULL AND num_days_good + num_days_moderate + num_days_unhealthy_for_sensitive_groups + num_days_unhealthy
+      + num_days_very_unhealthy + num_days_hazardous <> num_days_with_aqi
+    mustBe: 0
+  - type: sql
+    name: main_pollutant_days_partition_days_with_aqi
+    description: 'The five main-pollutant day counts (CO, NO2, ozone, PM2.5, PM10) sum exactly to num_days_with_aqi:
+      each day''s AQI is set by one pollutant. A second split of the same days, so a pollutant count never
+      adds to a category count.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_days_unhealthy_for_sensitive_groups_or_above IS NOT
+      NULL AND num_days_unhealthy_for_sensitive_groups_or_above IS NOT NULL AND num_days_with_aqi IS NOT
+      NULL AND num_days_good IS NOT NULL AND num_days_moderate IS NOT NULL AND num_days_unhealthy_for_sensitive_groups
+      IS NOT NULL AND num_days_unhealthy IS NOT NULL AND num_days_very_unhealthy IS NOT NULL AND num_days_hazardous
+      IS NOT NULL AND max_aqi IS NOT NULL AND aqi_90th_percentile IS NOT NULL AND median_aqi IS NOT NULL
+      AND num_days_main_pollutant_co IS NOT NULL AND num_days_main_pollutant_no2 IS NOT NULL AND num_days_main_pollutant_ozone
+      IS NOT NULL AND num_days_main_pollutant_pm25 IS NOT NULL AND num_days_main_pollutant_pm10 IS NOT
+      NULL AND num_days_main_pollutant_co + num_days_main_pollutant_no2 + num_days_main_pollutant_ozone
+      + num_days_main_pollutant_pm25 + num_days_main_pollutant_pm10 <> num_days_with_aqi
+    mustBe: 0
+  - type: sql
+    name: usg_or_above_days_sum_their_categories
+    description: num_days_unhealthy_for_sensitive_groups_or_above is the sum of the unhealthy for sensitive
+      groups, unhealthy, very unhealthy and hazardous day counts (AQI above 100).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_days_unhealthy_for_sensitive_groups_or_above IS NOT
+      NULL AND num_days_unhealthy_for_sensitive_groups_or_above IS NOT NULL AND num_days_with_aqi IS NOT
+      NULL AND num_days_good IS NOT NULL AND num_days_moderate IS NOT NULL AND num_days_unhealthy_for_sensitive_groups
+      IS NOT NULL AND num_days_unhealthy IS NOT NULL AND num_days_very_unhealthy IS NOT NULL AND num_days_hazardous
+      IS NOT NULL AND max_aqi IS NOT NULL AND aqi_90th_percentile IS NOT NULL AND median_aqi IS NOT NULL
+      AND num_days_main_pollutant_co IS NOT NULL AND num_days_main_pollutant_no2 IS NOT NULL AND num_days_main_pollutant_ozone
+      IS NOT NULL AND num_days_main_pollutant_pm25 IS NOT NULL AND num_days_main_pollutant_pm10 IS NOT
+      NULL AND num_days_unhealthy_for_sensitive_groups_or_above <> num_days_unhealthy_for_sensitive_groups
+      + num_days_unhealthy + num_days_very_unhealthy + num_days_hazardous
+    mustBe: 0
+  - type: sql
+    name: key_metric_is_numerator_over_days_with_aqi
+    description: pct_days_unhealthy_for_sensitive_groups_or_above equals num_days_unhealthy_for_sensitive_groups_or_above
+      / num_days_with_aqi on every row (within 1e-09); the denominator is at least 1.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_days_unhealthy_for_sensitive_groups_or_above IS NOT
+      NULL AND num_days_unhealthy_for_sensitive_groups_or_above IS NOT NULL AND num_days_with_aqi IS NOT
+      NULL AND num_days_good IS NOT NULL AND num_days_moderate IS NOT NULL AND num_days_unhealthy_for_sensitive_groups
+      IS NOT NULL AND num_days_unhealthy IS NOT NULL AND num_days_very_unhealthy IS NOT NULL AND num_days_hazardous
+      IS NOT NULL AND max_aqi IS NOT NULL AND aqi_90th_percentile IS NOT NULL AND median_aqi IS NOT NULL
+      AND num_days_main_pollutant_co IS NOT NULL AND num_days_main_pollutant_no2 IS NOT NULL AND num_days_main_pollutant_ozone
+      IS NOT NULL AND num_days_main_pollutant_pm25 IS NOT NULL AND num_days_main_pollutant_pm10 IS NOT
+      NULL AND (num_days_with_aqi < 1 OR ABS(pct_days_unhealthy_for_sensitive_groups_or_above - num_days_unhealthy_for_sensitive_groups_or_above::DOUBLE
+      / num_days_with_aqi) > 1e-09)
+    mustBe: 0
+  - type: sql
+    name: days_with_aqi_within_calendar_year
+    description: 'num_days_with_aqi is between 1 and the year''s length: 366 in leap years (2000, 2004,
+      ..., 2024), 365 otherwise.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_days_with_aqi IS NOT NULL AND (num_days_with_aqi <
+      1 OR num_days_with_aqi > CASE WHEN year % 4 = 0 AND (year % 100 <> 0 OR year % 400 = 0) THEN 366
+      ELSE 365 END)
+    mustBe: 0
+  - type: sql
+    name: aqi_statistics_ordered
+    description: '0 <= median_aqi <= aqi_90th_percentile <= max_aqi: three statistics of the same daily
+      AQI values. No upper bound: AQI values above 500 are published as measured (beyond the index).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE median_aqi IS NOT NULL AND aqi_90th_percentile IS NOT NULL
+      AND max_aqi IS NOT NULL AND (median_aqi < 0 OR median_aqi > aqi_90th_percentile OR aqi_90th_percentile
+      > max_aqi)
+    mustBe: 0
+  - type: sql
+    name: max_aqi_matches_highest_category
+    description: 'The year''s max AQI and the category counts agree at every AQI breakpoint (50, 100,
+      150, 200, 300): max_aqi is above a breakpoint exactly when some day falls in a category above it.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_days_unhealthy_for_sensitive_groups_or_above IS NOT
+      NULL AND num_days_unhealthy_for_sensitive_groups_or_above IS NOT NULL AND num_days_with_aqi IS NOT
+      NULL AND num_days_good IS NOT NULL AND num_days_moderate IS NOT NULL AND num_days_unhealthy_for_sensitive_groups
+      IS NOT NULL AND num_days_unhealthy IS NOT NULL AND num_days_very_unhealthy IS NOT NULL AND num_days_hazardous
+      IS NOT NULL AND max_aqi IS NOT NULL AND aqi_90th_percentile IS NOT NULL AND median_aqi IS NOT NULL
+      AND num_days_main_pollutant_co IS NOT NULL AND num_days_main_pollutant_no2 IS NOT NULL AND num_days_main_pollutant_ozone
+      IS NOT NULL AND num_days_main_pollutant_pm25 IS NOT NULL AND num_days_main_pollutant_pm10 IS NOT
+      NULL AND (((max_aqi > 50) <> ((num_days_moderate + num_days_unhealthy_for_sensitive_groups + num_days_unhealthy
+      + num_days_very_unhealthy + num_days_hazardous) > 0)) OR ((max_aqi > 100) <> ((num_days_unhealthy_for_sensitive_groups
+      + num_days_unhealthy + num_days_very_unhealthy + num_days_hazardous) > 0)) OR ((max_aqi > 150) <>
+      ((num_days_unhealthy + num_days_very_unhealthy + num_days_hazardous) > 0)) OR ((max_aqi > 200) <>
+      ((num_days_very_unhealthy + num_days_hazardous) > 0)) OR ((max_aqi > 300) <> ((num_days_hazardous)
+      > 0)))
+    mustBe: 0
+  - type: sql
+    name: metrics_never_null
+    description: EPA publishes every column for every monitored county with no suppression, so a NULL
+      metric can only be a transform defect.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE NOT (pct_days_unhealthy_for_sensitive_groups_or_above IS
+      NOT NULL AND num_days_unhealthy_for_sensitive_groups_or_above IS NOT NULL AND num_days_with_aqi
+      IS NOT NULL AND num_days_good IS NOT NULL AND num_days_moderate IS NOT NULL AND num_days_unhealthy_for_sensitive_groups
+      IS NOT NULL AND num_days_unhealthy IS NOT NULL AND num_days_very_unhealthy IS NOT NULL AND num_days_hazardous
+      IS NOT NULL AND max_aqi IS NOT NULL AND aqi_90th_percentile IS NOT NULL AND median_aqi IS NOT NULL
+      AND num_days_main_pollutant_co IS NOT NULL AND num_days_main_pollutant_no2 IS NOT NULL AND num_days_main_pollutant_ozone
+      IS NOT NULL AND num_days_main_pollutant_pm25 IS NOT NULL AND num_days_main_pollutant_pm10 IS NOT
+      NULL)
+    mustBe: 0
+  - type: sql
+    name: year_not_before_2000
+    description: Health topics start in calendar year 2000 (the domain floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+  - type: sql
+    name: county_rows_only
+    description: 'Structural fact: the source publishes monitored counties only, so every row has a county_fips
+      and tract_geoid is always NULL (no state or tract rows).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL OR tract_geoid IS NOT NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Air Quality Days (EPA AQI)
+- property: summary
+  value: Days by Air Quality Index category in Georgia's monitored counties, and the share unhealthy for
+    sensitive groups or worse.
+- property: source
+  value: 'U.S. Environmental Protection Agency, Air Quality System, AirData pre-generated files: Annual
+    Summary Data, AQI by County (annual_aqi_by_county_YYYY.zip, as of 2026-06-25)'
+- property: source_url
+  value: https://aqs.epa.gov/aqsweb/airdata/download_files.html
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: a9ef0d9b29841d3d7561e0631a582c68b6cd0a71d53f5461a31879182619c177
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

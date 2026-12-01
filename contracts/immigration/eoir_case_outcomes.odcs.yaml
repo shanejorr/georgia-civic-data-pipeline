@@ -1,0 +1,1420 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.eoir_case_outcomes
+name: eoir_case_outcomes
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: Immigration-court cases with a Georgia address of record, filed October 1997 through 1 August
+    2026, from the case database the Executive Office for Immigration Review posts monthly and the Deportation
+    Data Project processes to one row per case. Counts of cases filed, cases decided, and decided cases
+    that ended in a removal order, the share of decided cases ordered removed, and the average days from
+    filing to decision, by calendar month of filing, EOIR's recorded sex, custody status, whether the
+    latest hearing was in absentia, and nationality at state level; annual totals by county of record
+    and custody status. The county of record of a detained respondent is the detention center's county.
+  usage: Star-schema fact table. Join the counties dimension on county_fips; the demographics dimension
+    on demographic. Read directly with DuckDB over Parquet.
+  limitations: 'GEOGRAPHY IS THE ADDRESS OF RECORD, AND FOR DETAINED RESPONDENTS THAT IS THE DETENTION
+    CENTER. `county_fips` is the county the Deportation Data Project derived from the ZIP code on the
+    case; a detained respondent''s address of record is the facility holding them. Stewart County''s rows
+    are 99.3% custody = ''detained_throughout'' (Stewart Detention Center, Lumpkin), Charlton''s 98.6%
+    (the Folkston processing centers) and Irwin''s 98.3% (Irwin County Detention Center) - these are not
+    places those respondents live (Stewart County has under 6,000 residents). Use custody = ''never_detained''
+    for a residence-like county map, and never read the custody = ''all'' row of a facility county as
+    residents; Fulton''s ''all'' row also mixes the Atlanta detention population with residents. `year`
+    is the calendar year the case was FILED (the Notice to Appear date), not the year it was decided:
+    recent filing years mix decided and pending cases (58% of 2026 filings and 26% of all Georgia filings
+    in the window were still pending on 2026-08-01). `removal_order_rate` is over DECIDED cases only and
+    will drift as pending cases resolve, and `avg_days_to_decision` is right-censored - only finished
+    cases count, so the most recent years look fast; an apparent speed-up near the end of the window is
+    a censoring artifact before it is a change in practice. Calendar years, not federal fiscal years:
+    figures here will NOT match EOIR''s own or DDP''s published FY totals (federal FY runs October 1 -
+    September 30). Coverage is the release window 1997-10-01 through 2026-08-01: calendar 1997 is October-December
+    only and 2026 stops on 1 August, so both end years are partial and a year-over-year chart dips at
+    both ends. 0 Georgia case(s) fell outside the window. The 29-year span is not a uniform series: filings
+    swing from a 2020 trough (court closures) to a 2023 peak; EOIR''s recording practice changed over
+    the period and several fields are sparse in the early years; and the 2019-2026 surge is dominated
+    by never-detained respondents whose cases are largely still open. Disclosure control (the platform''s
+    own rule; the source has none): county rows are annual (`month` is published at state grain only)
+    with `demographic`, `in_absentia` and `citizenship_country` pinned to `all` and only `custody` broken
+    out, on a complete 159-county x 30-year x 4-custody-value grid; any county count below 5 - ZERO INCLUDED
+    - is withheld as NULL, with complementary suppression: across the custody partition the county `all`
+    TOTAL is withheld whenever any custody part is withheld, so a published county total always equals
+    the sum of its published parts and a withheld total reveals nothing about them (a facility county
+    can show its never_detained residents while its misleading total is blank); across counties within
+    a year; and of the removal count when the non-removal remainder would be 1-4. The still-pending remainder
+    num_cases - num_cases_decided is NOT treated as a disclosive complement (a pending count is a property
+    of the docket, not of a person; the same decision as the detention topics). A county NULL therefore
+    means ''fewer than five, possibly none'', never a real zero; state rows are complete and a state 0
+    is a real zero. avg_days_to_decision is additionally withheld, at EVERY grain, wherever fewer than
+    5 cases in the cell have been decided - an average over one to four people is those people''s own
+    durations. The 3 Georgia cases with no recorded custody status are counted in state rows only, so
+    every county `all` total is exactly the sum of its custody parts. 143 of 4,770 county-year custody
+    = ''all'' cells and 1,650 custody = ''never_detained'' cells publish num_cases. `demographic` is EOIR''s
+    recorded sex (agency-recorded, not self-reported), missing on 39.7% of Georgia cases, which count
+    toward `all` only, so male + female is well below `all` - and the gap is an ERA effect, not random:
+    sex is recorded on 3% of cases filed through 2012, 40% of 2013-2015 filings and 87% from 2016 on,
+    so a male/female series is only meaningful from about 2016. 1,482 Georgia cases are ''Withholding
+    Only'' proceedings (case_type), which decide relief on an existing removal order and therefore can
+    never produce a new removal order; they are counted in num_cases and num_cases_decided (their outcomes
+    are ''Deny'' / ''Grant'' rather than ''Remove''), which lowers removal_order_rate very slightly. `citizenship_country`
+    is EOIR''s `nationality` field mapped onto the sub_topic''s shared 22-country vocabulary (the gold
+    column keeps the shared name so the ICE and EOIR topics agree); 5.2% of Georgia cases fall in `other`.
+    Removal orders include the INA-withholding, CAT-withholding and CAT-deferral variants of `Remove`:
+    each is a removal order whose execution to a particular country is barred, and the respondent is still
+    ordered removed. Voluntary departure, termination, dismissal, relief granted and administrative closure
+    are decided but not removal orders. Overall, 68.0% of decided Georgia cases in the window ended in
+    a removal order. Judge, court, hearing-location and place fields are never published: EOIR names individual
+    immigration judges, and outcome rates by named judge would be a statement about a person, not about
+    Georgia. This topic is family 1 of the four measure families in the EOIR case database; representation
+    (`eoir_representation`), bond decisions (`eoir_bond_decisions`) and relief applications (`eoir_asylum_decisions`)
+    are separate topics built on the same source. NOT THE SAME COUNT AS `ice_removals`: num_removal_orders
+    counts removal ORDERS an immigration judge issued, while the sibling topic `ice_removals` counts deportations
+    ICE carried out. The two do not reconcile at state level and neither checks the other. An order may
+    never be executed (an in absentia order against someone not in custody, for example); many ICE removals
+    never pass through immigration court (reinstated prior orders, expedited removal); `year` here is
+    the filing year, there the departure year; and Georgia here is the address of record (the detention
+    center for detained respondents, including people arrested in other states), there the state where
+    the originating arrest was recorded.'
+tags:
+- immigration
+- executive office for immigration review — case database
+- eoir_case_outcomes
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/eoir_case_outcomes/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/eoir_case_outcomes/**/*.parquet
+  format: parquet
+schema:
+- name: eoir_case_outcomes
+  logicalType: object
+  physicalType: parquet
+  physicalName: eoir_case_outcomes
+  description: eoir_case_outcomes fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, month, county_fips, demographic, custody, in_absentia,
+    citizenship_country (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: deportation_data
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - month
+    - county_fips
+    - demographic
+    - custody
+    - in_absentia
+    - citizenship_country
+  - property: key_metric
+    value: removal_order_rate
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/eoir_case_outcomes/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM eoir_case_outcomes WHERE year = 2026 LIMIT 100
+    - description: Filter by month = all
+      query: SELECT * FROM eoir_case_outcomes WHERE month = 'all' AND year = 2026 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - immigration judge
+      - EOIR
+      - removal proceedings
+      - deportation orders
+      - ordered deported
+      - in absentia
+      - immigrant court cases
+      - migrant court cases
+      - case processing time
+      es:
+      - juez de inmigración
+      - tribunal de inmigración
+      - audiencias de migrantes
+      - procedimientos de deportación
+      - órdenes de deportación
+      - deportaciones ordenadas
+      - órdenes en ausencia
+      - casos de inmigrantes
+      - tiempo de resolución
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year the case was FILED - the date of the Notice to Appear (nta_date) that opened
+      it - NOT the year it was decided and NOT the federal fiscal year EOIR reports by. 1997 covers October-December
+      only; 2026 runs through 1 August. Recent filing years mix decided and still-pending cases.
+    examples:
+    - 2023
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: month
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Calendar month of the Notice to Appear, '01'-'12', or 'all' for the calendar-year total.
+      County rows carry 'all' only (monthly counts are published at state grain).
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Month
+    - property: short_description
+      value: Calendar month the case was filed, or 'all' for the year.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 1997
+        last_year: 2026
+        rows: 15873
+      - value: '01'
+        first_year: 1998
+        last_year: 2026
+        rows: 7981
+      - value: '02'
+        first_year: 1998
+        last_year: 2026
+        rows: 7926
+      - value: '03'
+        first_year: 1998
+        last_year: 2026
+        rows: 8461
+      - value: '04'
+        first_year: 1998
+        last_year: 2026
+        rows: 8075
+      - value: '05'
+        first_year: 1998
+        last_year: 2026
+        rows: 8284
+      - value: '06'
+        first_year: 1998
+        last_year: 2026
+        rows: 8188
+      - value: '07'
+        first_year: 1998
+        last_year: 2026
+        rows: 8176
+      - value: '08'
+        first_year: 1998
+        last_year: 2025
+        rows: 7995
+      - value: '09'
+        first_year: 1998
+        last_year: 2025
+        rows: 8006
+      - value: '10'
+        first_year: 1997
+        last_year: 2025
+        rows: 8062
+      - value: '11'
+        first_year: 1997
+        last_year: 2025
+        rows: 8069
+      - value: '12'
+        first_year: 1997
+        last_year: 2025
+        rows: 7838
+    - property: total_row_years
+      value:
+      - 1997
+      - 1998
+      - 1999
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit FIPS of the county of the respondent''s ADDRESS OF RECORD, as the Deportation
+      Data Project derived it from the ZIP code on the case. For a detained respondent that address is
+      the detention center: Stewart (13259, Stewart Detention Center), Charlton (13049, the Folkston processing
+      centers) and Irwin (13155) hold almost entirely detained cases and are NOT places those respondents
+      live - filter custody = ''never_detained'' for a residence-like reading. NULL on state rows.'
+    examples:
+    - '13135'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'EOIR''s recorded sex of the respondent (agency-recorded, not self-reported): ''male'',
+      ''female'', or ''all''. Missing on a large share of cases, which count toward ''all'' only, so male
+      + female is well below ''all''. County rows carry ''all'' only.'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'female'
+    - value: 'male'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 1997
+        last_year: 2026
+        rows: 63215
+      - value: 'female'
+        first_year: 1999
+        last_year: 2026
+        rows: 20142
+        missing_years:
+        - 2000
+      - value: 'male'
+        first_year: 1998
+        last_year: 2026
+        rows: 29577
+    - property: total_row_years
+      value:
+      - 1997
+      - 1998
+      - 1999
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: custody
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'EOIR''s custody status for the case: ''detained_throughout'', ''released'' (detained
+      at some point, then released), ''never_detained'', or ''all'' = total. Broken out at BOTH grains
+      - the one categorical published at county grain - because a detained respondent''s county of record
+      is the detention center''s county. The 3 Georgia cases with no recorded status count toward the
+      state ''all'' rows only. At county grain the ''all'' total is withheld whenever any custody part
+      is withheld, so a published county total always equals the sum of its published parts and a withheld
+      total says nothing about the parts; the parts themselves are withheld only when below 5.'
+    examples:
+    - 'never_detained'
+    enum:
+    - value: 'all'
+    - value: 'detained_throughout'
+    - value: 'never_detained'
+    - value: 'released'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Custody
+    - property: short_description
+      value: Custody status over the life of the case.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 1997
+        last_year: 2026
+        rows: 38296
+      - value: 'detained_throughout'
+        first_year: 1997
+        last_year: 2026
+        rows: 24285
+      - value: 'never_detained'
+        first_year: 1997
+        last_year: 2026
+        rows: 31131
+      - value: 'released'
+        first_year: 1997
+        last_year: 2026
+        rows: 19222
+    - property: total_row_years
+      value:
+      - 1997
+      - 1998
+      - 1999
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: in_absentia
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '''yes'' if the case''s most recent proceeding was heard in absentia (the respondent
+      did not appear), ''no'' otherwise, ''all'' = total. The source flag has no missing values, so yes
+      + no equals all. County rows carry ''all'' only.'
+    examples:
+    - 'no'
+    enum:
+    - value: 'all'
+    - value: 'no'
+    - value: 'yes'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: In Absentia
+    - property: short_description
+      value: Whether the latest proceeding was heard in absentia.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 1997
+        last_year: 2026
+        rows: 47301
+      - value: 'no'
+        first_year: 1997
+        last_year: 2026
+        rows: 43695
+      - value: 'yes'
+        first_year: 1997
+        last_year: 2026
+        rows: 21938
+    - property: total_row_years
+      value:
+      - 1997
+      - 1998
+      - 1999
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: citizenship_country
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The respondent''s nationality as EOIR records it (the source field is `nationality`;
+      the gold column keeps the sub_topic''s shared name so the ICE and EOIR topics agree), mapped to
+      the shared vocabulary: the 22 countries most frequent among Georgia records across the ICE and EOIR
+      sources, ''other'' for every other country, ''unknown'' for stateless / unknown / missing; ''all''
+      = total. Published at state grain only - county rows carry ''all''.'
+    examples:
+    - 'mexico'
+    enum:
+    - value: 'all'
+    - value: 'brazil'
+    - value: 'china'
+    - value: 'colombia'
+    - value: 'cuba'
+    - value: 'dominican_republic'
+    - value: 'ecuador'
+    - value: 'el_salvador'
+    - value: 'guatemala'
+    - value: 'haiti'
+    - value: 'honduras'
+    - value: 'india'
+    - value: 'jamaica'
+    - value: 'mauritania'
+    - value: 'mexico'
+    - value: 'nicaragua'
+    - value: 'nigeria'
+    - value: 'peru'
+    - value: 'russia'
+    - value: 'senegal'
+    - value: 'south_korea'
+    - value: 'venezuela'
+    - value: 'vietnam'
+    - value: 'other'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Citizenship Country
+    - property: short_description
+      value: Nationality (22 named countries, else 'other').
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 1997
+        last_year: 2026
+        rows: 11305
+      - value: 'brazil'
+        first_year: 1997
+        last_year: 2026
+        rows: 4766
+      - value: 'china'
+        first_year: 1997
+        last_year: 2026
+        rows: 3030
+      - value: 'colombia'
+        first_year: 1997
+        last_year: 2026
+        rows: 5087
+      - value: 'cuba'
+        first_year: 1997
+        last_year: 2026
+        rows: 4084
+      - value: 'dominican_republic'
+        first_year: 1997
+        last_year: 2026
+        rows: 3323
+      - value: 'ecuador'
+        first_year: 1997
+        last_year: 2026
+        rows: 2866
+      - value: 'el_salvador'
+        first_year: 1997
+        last_year: 2026
+        rows: 7493
+      - value: 'guatemala'
+        first_year: 1997
+        last_year: 2026
+        rows: 8304
+      - value: 'haiti'
+        first_year: 1997
+        last_year: 2026
+        rows: 3917
+      - value: 'honduras'
+        first_year: 1997
+        last_year: 2026
+        rows: 7956
+      - value: 'india'
+        first_year: 1997
+        last_year: 2026
+        rows: 4493
+      - value: 'jamaica'
+        first_year: 1997
+        last_year: 2026
+        rows: 4430
+      - value: 'mauritania'
+        first_year: 1997
+        last_year: 2026
+        rows: 500
+        missing_years:
+        - 2002
+        - 2006
+        - 2010
+        - 2011
+        - 2012
+        - 2016
+        - 2018
+        - 2020
+        - 2021
+      - value: 'mexico'
+        first_year: 1997
+        last_year: 2026
+        rows: 8409
+      - value: 'nicaragua'
+        first_year: 1997
+        last_year: 2026
+        rows: 4500
+      - value: 'nigeria'
+        first_year: 1997
+        last_year: 2026
+        rows: 3931
+      - value: 'peru'
+        first_year: 1997
+        last_year: 2026
+        rows: 3890
+      - value: 'russia'
+        first_year: 1997
+        last_year: 2026
+        rows: 1818
+      - value: 'senegal'
+        first_year: 1997
+        last_year: 2026
+        rows: 1841
+      - value: 'south_korea'
+        first_year: 1998
+        last_year: 2026
+        rows: 1898
+      - value: 'venezuela'
+        first_year: 1997
+        last_year: 2026
+        rows: 4365
+      - value: 'vietnam'
+        first_year: 1997
+        last_year: 2026
+        rows: 2557
+      - value: 'other'
+        first_year: 1997
+        last_year: 2026
+        rows: 7364
+      - value: 'unknown'
+        first_year: 1998
+        last_year: 2026
+        rows: 807
+        missing_years:
+        - 2000
+        - 2025
+    - property: total_row_years
+      value:
+      - 1997
+      - 1998
+      - 1999
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 7
+  - name: num_cases
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Number of immigration-court cases (one row per case in the source, unique case id) whose
+      Notice to Appear falls in the cell's month/year and whose address of record is in Georgia (or the
+      county). Includes cases still pending. State rows are complete (a 0 is a real zero); county counts
+      below 5, zero included, are withheld as NULL.
+    examples:
+    - 61971
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Cases
+    - property: short_description
+      value: Immigration-court cases filed in the cell.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'withheld: fewer than 5, including zero - county rows only; state rows are complete'
+  - name: num_cases_decided
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Cases in the cell with a recorded case_outcome (equivalently, an immigration-judge or
+      BIA completion date) by the coverage end (2026-08-01) - the denominator of removal_order_rate. avg_days_to_decision
+      is taken over the decided cases with a VALID duration, so its effective N can be slightly smaller:
+      four Georgia cases with an impossible negative duration are masked (§4b) but still count as decided.
+      num_cases - num_cases_decided is the number still pending; recent filing years have many. County
+      counts below 5, zero included, are withheld as NULL.'
+    examples:
+    - 31082
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Cases Decided
+    - property: short_description
+      value: Cases in the cell with a recorded outcome by 1 August 2026.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'withheld: fewer than 5, including zero - county rows only; state rows are complete'
+    - property: metric_component
+      value: denominator
+  - name: num_removal_orders
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Decided cases whose outcome is a removal order: ''Remove'', ''Remove-INA Withholding
+      Granted'', ''Remove-CAT Withholding Granted'' or ''Remove-CAT Deferral Granted''. The withholding
+      / deferral variants are removal orders whose execution to a particular country is barred; the respondent
+      is still ordered removed. Voluntary departure, termination, dismissal, relief and administrative
+      closure are NOT removal orders. County counts below 5, zero included, are withheld, plus complementary
+      suppression when the non-removal remainder would be below 5.'
+    examples:
+    - 20105
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Removal Orders
+    - property: short_description
+      value: Decided cases that ended in a removal order.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'withheld: fewer than 5 including zero, OR the non-removal remainder (decided minus removal
+        orders) was 1-4 - county rows only; state rows are complete'
+    - property: metric_component
+      value: numerator
+  - name: removal_order_rate
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'num_removal_orders / num_cases_decided (0-1): the share of the cell''s DECIDED cases
+      that ended in a removal order. Pending cases are excluded, so for recent filing years the rate is
+      over the early-resolving subset and will drift as pending cases resolve. NULL where no case has
+      been decided or, on county rows, where a component is withheld.'
+    examples:
+    - 0.6468
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Removal Order Rate
+    - property: short_description
+      value: Share of decided cases that ended in a removal order
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'state rows: no case in the cell has been decided yet (num_cases_decided = 0); county rows:
+        withheld because a component count was withheld'
+    - property: key_metric
+      value: true
+  - name: avg_days_to_decision
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Mean nta_date_to_ij_or_bia_completion_date_last_days - days from the Notice to Appear
+      to the latest immigration-judge or BIA completion - over the cell''s DECIDED cases, published only
+      where at least 5 cases have been decided (an average over fewer is those people''s own durations).
+      Right-censored: pending cases contribute nothing, so recent filing years average only their fastest-resolving
+      cases and look fast. No unit (days). §4b: a negative duration (a decision dated before its filing;
+      4 Georgia cases, -70 to -1 days) or one longer than the coverage window (10531 days; none) is NULLed
+      before averaging - the case still counts as decided but contributes no duration.'
+    examples:
+    - 557.5
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Days to Decision
+    - property: short_description
+      value: Average days from filing to decision, decided cases only.
+    - property: null_meaning
+      value: fewer than 5 decided cases in the cell (including none) - an average over one to four people
+        is withheld at every grain; on county rows also whenever num_cases_decided is withheld
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: month_in_allowed_values
+    description: month is one of the 13 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NOT NULL AND month NOT IN ('all', '01', '02',
+      '03', '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'female', 'male')
+    mustBe: 0
+  - type: sql
+    name: custody_in_allowed_values
+    description: custody is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE custody IS NOT NULL AND custody NOT IN ('all', 'detained_throughout',
+      'never_detained', 'released')
+    mustBe: 0
+  - type: sql
+    name: in_absentia_in_allowed_values
+    description: in_absentia is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE in_absentia IS NOT NULL AND in_absentia NOT IN ('all',
+      'no', 'yes')
+    mustBe: 0
+  - type: sql
+    name: citizenship_country_in_allowed_values
+    description: citizenship_country is one of the 25 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE citizenship_country IS NOT NULL AND citizenship_country
+      NOT IN ('all', 'brazil', 'china', 'colombia', 'cuba', 'dominican_republic', 'ecuador', 'el_salvador',
+      'guatemala', 'haiti', 'honduras', 'india', 'jamaica', 'mauritania', 'mexico', 'nicaragua', 'nigeria',
+      'peru', 'russia', 'senegal', 'south_korea', 'venezuela', 'vietnam', 'other', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: num_cases_non_negative
+    description: num_cases is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_cases IS NOT NULL AND num_cases < 0
+    mustBe: 0
+  - type: sql
+    name: num_cases_decided_non_negative
+    description: num_cases_decided is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_cases_decided IS NOT NULL AND num_cases_decided < 0
+    mustBe: 0
+  - type: sql
+    name: num_removal_orders_non_negative
+    description: num_removal_orders is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_removal_orders IS NOT NULL AND num_removal_orders <
+      0
+    mustBe: 0
+  - type: sql
+    name: removal_order_rate_within_unit_interval
+    description: removal_order_rate is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE removal_order_rate IS NOT NULL AND (removal_order_rate
+      < 0 OR removal_order_rate > 1)
+    mustBe: 0
+  - type: sql
+    name: state_grid_complete_for_coverage
+    description: 'Structural: every (year, month) slot of the coverage window (1997-10-01 to 2026-08-01,
+      plus one ''all'' slot per year; 377 slots) holds exactly 900 rows - one per categorical combination
+      - and no slot outside the window exists. A missing zero cell or a stray month would otherwise pass
+      every partition-sum check.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.n FROM (VALUES (1997, '10'), (1997,
+      '11'), (1997, '12'), (1997, 'all'), (1998, '01'), (1998, '02'), (1998, '03'), (1998, '04'), (1998,
+      '05'), (1998, '06'), (1998, '07'), (1998, '08'), (1998, '09'), (1998, '10'), (1998, '11'), (1998,
+      '12'), (1998, 'all'), (1999, '01'), (1999, '02'), (1999, '03'), (1999, '04'), (1999, '05'), (1999,
+      '06'), (1999, '07'), (1999, '08'), (1999, '09'), (1999, '10'), (1999, '11'), (1999, '12'), (1999,
+      'all'), (2000, '01'), (2000, '02'), (2000, '03'), (2000, '04'), (2000, '05'), (2000, '06'), (2000,
+      '07'), (2000, '08'), (2000, '09'), (2000, '10'), (2000, '11'), (2000, '12'), (2000, 'all'), (2001,
+      '01'), (2001, '02'), (2001, '03'), (2001, '04'), (2001, '05'), (2001, '06'), (2001, '07'), (2001,
+      '08'), (2001, '09'), (2001, '10'), (2001, '11'), (2001, '12'), (2001, 'all'), (2002, '01'), (2002,
+      '02'), (2002, '03'), (2002, '04'), (2002, '05'), (2002, '06'), (2002, '07'), (2002, '08'), (2002,
+      '09'), (2002, '10'), (2002, '11'), (2002, '12'), (2002, 'all'), (2003, '01'), (2003, '02'), (2003,
+      '03'), (2003, '04'), (2003, '05'), (2003, '06'), (2003, '07'), (2003, '08'), (2003, '09'), (2003,
+      '10'), (2003, '11'), (2003, '12'), (2003, 'all'), (2004, '01'), (2004, '02'), (2004, '03'), (2004,
+      '04'), (2004, '05'), (2004, '06'), (2004, '07'), (2004, '08'), (2004, '09'), (2004, '10'), (2004,
+      '11'), (2004, '12'), (2004, 'all'), (2005, '01'), (2005, '02'), (2005, '03'), (2005, '04'), (2005,
+      '05'), (2005, '06'), (2005, '07'), (2005, '08'), (2005, '09'), (2005, '10'), (2005, '11'), (2005,
+      '12'), (2005, 'all'), (2006, '01'), (2006, '02'), (2006, '03'), (2006, '04'), (2006, '05'), (2006,
+      '06'), (2006, '07'), (2006, '08'), (2006, '09'), (2006, '10'), (2006, '11'), (2006, '12'), (2006,
+      'all'), (2007, '01'), (2007, '02'), (2007, '03'), (2007, '04'), (2007, '05'), (2007, '06'), (2007,
+      '07'), (2007, '08'), (2007, '09'), (2007, '10'), (2007, '11'), (2007, '12'), (2007, 'all'), (2008,
+      '01'), (2008, '02'), (2008, '03'), (2008, '04'), (2008, '05'), (2008, '06'), (2008, '07'), (2008,
+      '08'), (2008, '09'), (2008, '10'), (2008, '11'), (2008, '12'), (2008, 'all'), (2009, '01'), (2009,
+      '02'), (2009, '03'), (2009, '04'), (2009, '05'), (2009, '06'), (2009, '07'), (2009, '08'), (2009,
+      '09'), (2009, '10'), (2009, '11'), (2009, '12'), (2009, 'all'), (2010, '01'), (2010, '02'), (2010,
+      '03'), (2010, '04'), (2010, '05'), (2010, '06'), (2010, '07'), (2010, '08'), (2010, '09'), (2010,
+      '10'), (2010, '11'), (2010, '12'), (2010, 'all'), (2011, '01'), (2011, '02'), (2011, '03'), (2011,
+      '04'), (2011, '05'), (2011, '06'), (2011, '07'), (2011, '08'), (2011, '09'), (2011, '10'), (2011,
+      '11'), (2011, '12'), (2011, 'all'), (2012, '01'), (2012, '02'), (2012, '03'), (2012, '04'), (2012,
+      '05'), (2012, '06'), (2012, '07'), (2012, '08'), (2012, '09'), (2012, '10'), (2012, '11'), (2012,
+      '12'), (2012, 'all'), (2013, '01'), (2013, '02'), (2013, '03'), (2013, '04'), (2013, '05'), (2013,
+      '06'), (2013, '07'), (2013, '08'), (2013, '09'), (2013, '10'), (2013, '11'), (2013, '12'), (2013,
+      'all'), (2014, '01'), (2014, '02'), (2014, '03'), (2014, '04'), (2014, '05'), (2014, '06'), (2014,
+      '07'), (2014, '08'), (2014, '09'), (2014, '10'), (2014, '11'), (2014, '12'), (2014, 'all'), (2015,
+      '01'), (2015, '02'), (2015, '03'), (2015, '04'), (2015, '05'), (2015, '06'), (2015, '07'), (2015,
+      '08'), (2015, '09'), (2015, '10'), (2015, '11'), (2015, '12'), (2015, 'all'), (2016, '01'), (2016,
+      '02'), (2016, '03'), (2016, '04'), (2016, '05'), (2016, '06'), (2016, '07'), (2016, '08'), (2016,
+      '09'), (2016, '10'), (2016, '11'), (2016, '12'), (2016, 'all'), (2017, '01'), (2017, '02'), (2017,
+      '03'), (2017, '04'), (2017, '05'), (2017, '06'), (2017, '07'), (2017, '08'), (2017, '09'), (2017,
+      '10'), (2017, '11'), (2017, '12'), (2017, 'all'), (2018, '01'), (2018, '02'), (2018, '03'), (2018,
+      '04'), (2018, '05'), (2018, '06'), (2018, '07'), (2018, '08'), (2018, '09'), (2018, '10'), (2018,
+      '11'), (2018, '12'), (2018, 'all'), (2019, '01'), (2019, '02'), (2019, '03'), (2019, '04'), (2019,
+      '05'), (2019, '06'), (2019, '07'), (2019, '08'), (2019, '09'), (2019, '10'), (2019, '11'), (2019,
+      '12'), (2019, 'all'), (2020, '01'), (2020, '02'), (2020, '03'), (2020, '04'), (2020, '05'), (2020,
+      '06'), (2020, '07'), (2020, '08'), (2020, '09'), (2020, '10'), (2020, '11'), (2020, '12'), (2020,
+      'all'), (2021, '01'), (2021, '02'), (2021, '03'), (2021, '04'), (2021, '05'), (2021, '06'), (2021,
+      '07'), (2021, '08'), (2021, '09'), (2021, '10'), (2021, '11'), (2021, '12'), (2021, 'all'), (2022,
+      '01'), (2022, '02'), (2022, '03'), (2022, '04'), (2022, '05'), (2022, '06'), (2022, '07'), (2022,
+      '08'), (2022, '09'), (2022, '10'), (2022, '11'), (2022, '12'), (2022, 'all'), (2023, '01'), (2023,
+      '02'), (2023, '03'), (2023, '04'), (2023, '05'), (2023, '06'), (2023, '07'), (2023, '08'), (2023,
+      '09'), (2023, '10'), (2023, '11'), (2023, '12'), (2023, 'all'), (2024, '01'), (2024, '02'), (2024,
+      '03'), (2024, '04'), (2024, '05'), (2024, '06'), (2024, '07'), (2024, '08'), (2024, '09'), (2024,
+      '10'), (2024, '11'), (2024, '12'), (2024, 'all'), (2025, '01'), (2025, '02'), (2025, '03'), (2025,
+      '04'), (2025, '05'), (2025, '06'), (2025, '07'), (2025, '08'), (2025, '09'), (2025, '10'), (2025,
+      '11'), (2025, '12'), (2025, 'all'), (2026, '01'), (2026, '02'), (2026, '03'), (2026, '04'), (2026,
+      '05'), (2026, '06'), (2026, '07'), (2026, '08'), (2026, 'all')) AS e(year, month) FULL OUTER JOIN
+      (SELECT year, month, COUNT(*) AS n FROM {object} WHERE county_fips IS NULL GROUP BY year, month)
+      AS g ON e.year = g.year AND e.month = g.month) WHERE extra OR n IS NULL OR n <> 900
+    mustBe: 0
+  - type: sql
+    name: month_vocabulary
+    description: month is 'all' or a zero-padded '01'-'12' token.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NULL OR month NOT IN ('all', '01', '02', '03',
+      '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: county_rows_are_annual_and_pinned_except_custody
+    description: 'Structural: county rows (county_fips IS NOT NULL) carry month = ''all'' and demographic
+      / in_absentia / citizenship_country = ''all''. Only custody is broken out at county grain - the
+      domain''s one sanctioned county-grain categorical, needed so a detention-center county''s caseload
+      is not read as residents.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND (month <> 'all' OR demographic
+      <> 'all' OR in_absentia <> 'all' OR citizenship_country <> 'all')
+    mustBe: 0
+  - type: sql
+    name: state_rows_have_complete_counts
+    description: 'Structural: state rows are a zero-filled full cross product, so no count is NULL there
+      (suppression applies to county rows only).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND (num_cases IS NULL OR num_cases_decided
+      IS NULL OR num_removal_orders IS NULL)
+    mustBe: 0
+  - type: sql
+    name: state_demographic_parts_within_num_cases_total
+    description: 'demographic: male + female <= all for num_cases per (year, month, custody, in_absentia,
+      citizenship_country) - EOIR''s `sex` is missing on a large share of cases and those count toward
+      `all` only. Conditional-aggregation pivot, not a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, custody, in_absentia, citizenship_country, MAX(CASE
+      WHEN demographic = 'all' THEN num_cases END) AS total, MAX(CASE WHEN demographic = 'male' THEN num_cases
+      END) AS p0, MAX(CASE WHEN demographic = 'female' THEN num_cases END) AS p1 FROM {object} WHERE county_fips
+      IS NULL GROUP BY year, month, custody, in_absentia, citizenship_country) WHERE total IS NOT NULL
+      AND p0 IS NOT NULL AND p1 IS NOT NULL AND p0 + p1 > total
+    mustBe: 0
+  - type: sql
+    name: state_demographic_parts_within_num_cases_decided_total
+    description: 'demographic: male + female <= all for num_cases_decided per (year, month, custody, in_absentia,
+      citizenship_country) - EOIR''s `sex` is missing on a large share of cases and those count toward
+      `all` only. Conditional-aggregation pivot, not a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, custody, in_absentia, citizenship_country, MAX(CASE
+      WHEN demographic = 'all' THEN num_cases_decided END) AS total, MAX(CASE WHEN demographic = 'male'
+      THEN num_cases_decided END) AS p0, MAX(CASE WHEN demographic = 'female' THEN num_cases_decided END)
+      AS p1 FROM {object} WHERE county_fips IS NULL GROUP BY year, month, custody, in_absentia, citizenship_country)
+      WHERE total IS NOT NULL AND p0 IS NOT NULL AND p1 IS NOT NULL AND p0 + p1 > total
+    mustBe: 0
+  - type: sql
+    name: state_demographic_parts_within_num_removal_orders_total
+    description: 'demographic: male + female <= all for num_removal_orders per (year, month, custody,
+      in_absentia, citizenship_country) - EOIR''s `sex` is missing on a large share of cases and those
+      count toward `all` only. Conditional-aggregation pivot, not a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, custody, in_absentia, citizenship_country, MAX(CASE
+      WHEN demographic = 'all' THEN num_removal_orders END) AS total, MAX(CASE WHEN demographic = 'male'
+      THEN num_removal_orders END) AS p0, MAX(CASE WHEN demographic = 'female' THEN num_removal_orders
+      END) AS p1 FROM {object} WHERE county_fips IS NULL GROUP BY year, month, custody, in_absentia, citizenship_country)
+      WHERE total IS NOT NULL AND p0 IS NOT NULL AND p1 IS NOT NULL AND p0 + p1 > total
+    mustBe: 0
+  - type: sql
+    name: all_grains_custody_parts_within_num_cases_total
+    description: 'custody: detained_throughout + never_detained + released <= all for num_cases per (year,
+      month, county_fips, demographic, in_absentia, citizenship_country) - a handful of cases carry no
+      custody status and count toward `all` only; checked at both grains (GROUP BY treats the NULL state
+      county_fips as one group). Conditional-aggregation pivot, not a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, county_fips, demographic, in_absentia, citizenship_country,
+      MAX(CASE WHEN custody = 'all' THEN num_cases END) AS total, MAX(CASE WHEN custody = 'detained_throughout'
+      THEN num_cases END) AS p0, MAX(CASE WHEN custody = 'never_detained' THEN num_cases END) AS p1, MAX(CASE
+      WHEN custody = 'released' THEN num_cases END) AS p2 FROM {object} GROUP BY year, month, county_fips,
+      demographic, in_absentia, citizenship_country) WHERE total IS NOT NULL AND p0 IS NOT NULL AND p1
+      IS NOT NULL AND p2 IS NOT NULL AND p0 + p1 + p2 > total
+    mustBe: 0
+  - type: sql
+    name: all_grains_custody_parts_within_num_cases_decided_total
+    description: 'custody: detained_throughout + never_detained + released <= all for num_cases_decided
+      per (year, month, county_fips, demographic, in_absentia, citizenship_country) - a handful of cases
+      carry no custody status and count toward `all` only; checked at both grains (GROUP BY treats the
+      NULL state county_fips as one group). Conditional-aggregation pivot, not a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, county_fips, demographic, in_absentia, citizenship_country,
+      MAX(CASE WHEN custody = 'all' THEN num_cases_decided END) AS total, MAX(CASE WHEN custody = 'detained_throughout'
+      THEN num_cases_decided END) AS p0, MAX(CASE WHEN custody = 'never_detained' THEN num_cases_decided
+      END) AS p1, MAX(CASE WHEN custody = 'released' THEN num_cases_decided END) AS p2 FROM {object} GROUP
+      BY year, month, county_fips, demographic, in_absentia, citizenship_country) WHERE total IS NOT NULL
+      AND p0 IS NOT NULL AND p1 IS NOT NULL AND p2 IS NOT NULL AND p0 + p1 + p2 > total
+    mustBe: 0
+  - type: sql
+    name: all_grains_custody_parts_within_num_removal_orders_total
+    description: 'custody: detained_throughout + never_detained + released <= all for num_removal_orders
+      per (year, month, county_fips, demographic, in_absentia, citizenship_country) - a handful of cases
+      carry no custody status and count toward `all` only; checked at both grains (GROUP BY treats the
+      NULL state county_fips as one group). Conditional-aggregation pivot, not a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, county_fips, demographic, in_absentia, citizenship_country,
+      MAX(CASE WHEN custody = 'all' THEN num_removal_orders END) AS total, MAX(CASE WHEN custody = 'detained_throughout'
+      THEN num_removal_orders END) AS p0, MAX(CASE WHEN custody = 'never_detained' THEN num_removal_orders
+      END) AS p1, MAX(CASE WHEN custody = 'released' THEN num_removal_orders END) AS p2 FROM {object}
+      GROUP BY year, month, county_fips, demographic, in_absentia, citizenship_country) WHERE total IS
+      NOT NULL AND p0 IS NOT NULL AND p1 IS NOT NULL AND p2 IS NOT NULL AND p0 + p1 + p2 > total
+    mustBe: 0
+  - type: sql
+    name: state_month_parts_sum_to_num_cases_total
+    description: At state grain month = 'all' equals the sum of its parts for num_cases (the month = 'all'
+      row is the calendar-year total of the monthly rows).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, custody, in_absentia, citizenship_country,
+      MAX(CASE WHEN month = 'all' THEN num_cases END) AS total, SUM(CASE WHEN month <> 'all' THEN num_cases
+      END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, demographic, custody, in_absentia,
+      citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_month_parts_sum_to_num_cases_decided_total
+    description: At state grain month = 'all' equals the sum of its parts for num_cases_decided (the month
+      = 'all' row is the calendar-year total of the monthly rows).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, custody, in_absentia, citizenship_country,
+      MAX(CASE WHEN month = 'all' THEN num_cases_decided END) AS total, SUM(CASE WHEN month <> 'all' THEN
+      num_cases_decided END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, demographic,
+      custody, in_absentia, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND total
+      <> parts
+    mustBe: 0
+  - type: sql
+    name: state_month_parts_sum_to_num_removal_orders_total
+    description: At state grain month = 'all' equals the sum of its parts for num_removal_orders (the
+      month = 'all' row is the calendar-year total of the monthly rows).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, custody, in_absentia, citizenship_country,
+      MAX(CASE WHEN month = 'all' THEN num_removal_orders END) AS total, SUM(CASE WHEN month <> 'all'
+      THEN num_removal_orders END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, demographic,
+      custody, in_absentia, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND total
+      <> parts
+    mustBe: 0
+  - type: sql
+    name: state_in_absentia_parts_sum_to_num_cases_total
+    description: At state grain in_absentia = 'all' equals the sum of its parts for num_cases (the source
+      Boolean has no NULLs, so yes + no is exhaustive).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, custody, citizenship_country, MAX(CASE
+      WHEN in_absentia = 'all' THEN num_cases END) AS total, SUM(CASE WHEN in_absentia <> 'all' THEN num_cases
+      END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month, demographic, custody,
+      citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_in_absentia_parts_sum_to_num_cases_decided_total
+    description: At state grain in_absentia = 'all' equals the sum of its parts for num_cases_decided
+      (the source Boolean has no NULLs, so yes + no is exhaustive).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, custody, citizenship_country, MAX(CASE
+      WHEN in_absentia = 'all' THEN num_cases_decided END) AS total, SUM(CASE WHEN in_absentia <> 'all'
+      THEN num_cases_decided END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month,
+      demographic, custody, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND total
+      <> parts
+    mustBe: 0
+  - type: sql
+    name: state_in_absentia_parts_sum_to_num_removal_orders_total
+    description: At state grain in_absentia = 'all' equals the sum of its parts for num_removal_orders
+      (the source Boolean has no NULLs, so yes + no is exhaustive).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, custody, citizenship_country, MAX(CASE
+      WHEN in_absentia = 'all' THEN num_removal_orders END) AS total, SUM(CASE WHEN in_absentia <> 'all'
+      THEN num_removal_orders END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month,
+      demographic, custody, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND total
+      <> parts
+    mustBe: 0
+  - type: sql
+    name: state_citizenship_country_parts_sum_to_num_cases_total
+    description: At state grain citizenship_country = 'all' equals the sum of its parts for num_cases
+      (every raw nationality maps to a country, 'other' or 'unknown').
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, custody, in_absentia, MAX(CASE WHEN
+      citizenship_country = 'all' THEN num_cases END) AS total, SUM(CASE WHEN citizenship_country <> 'all'
+      THEN num_cases END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month, demographic,
+      custody, in_absentia) WHERE total IS NOT NULL AND parts IS NOT NULL AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_citizenship_country_parts_sum_to_num_cases_decided_total
+    description: At state grain citizenship_country = 'all' equals the sum of its parts for num_cases_decided
+      (every raw nationality maps to a country, 'other' or 'unknown').
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, custody, in_absentia, MAX(CASE WHEN
+      citizenship_country = 'all' THEN num_cases_decided END) AS total, SUM(CASE WHEN citizenship_country
+      <> 'all' THEN num_cases_decided END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year,
+      month, demographic, custody, in_absentia) WHERE total IS NOT NULL AND parts IS NOT NULL AND total
+      <> parts
+    mustBe: 0
+  - type: sql
+    name: state_citizenship_country_parts_sum_to_num_removal_orders_total
+    description: At state grain citizenship_country = 'all' equals the sum of its parts for num_removal_orders
+      (every raw nationality maps to a country, 'other' or 'unknown').
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, custody, in_absentia, MAX(CASE WHEN
+      citizenship_country = 'all' THEN num_removal_orders END) AS total, SUM(CASE WHEN citizenship_country
+      <> 'all' THEN num_removal_orders END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY
+      year, month, demographic, custody, in_absentia) WHERE total IS NOT NULL AND parts IS NOT NULL AND
+      total <> parts
+    mustBe: 0
+  - type: sql
+    name: county_grid_complete
+    description: 'Structural: the county file is a complete 159-county x 4-custody-value grid in every
+      year (636 rows, 159 distinct counties), so a withheld cell is indistinguishable from an absent county.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS c, COUNT(DISTINCT county_fips) AS k FROM {object}
+      WHERE county_fips IS NOT NULL GROUP BY year) WHERE c <> 636 OR k <> 159
+    mustBe: 0
+  - type: sql
+    name: county_counts_never_zero
+    description: The county rule withholds zero as well as 1-4, so no county count column ever publishes
+      a 0 (the generic validator only rejects 1-4).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND (num_cases = 0 OR num_cases_decided
+      = 0 OR num_removal_orders = 0)
+    mustBe: 0
+  - type: sql
+    name: county_custody_total_only_with_every_part_num_cases
+    description: 'County rows: wherever the custody = ''all'' num_cases is published, all three custody
+      parts are published too and sum exactly to it. A published total beside a withheld part would recover
+      the part by subtraction; a total withheld only for small residuals would itself signal that the
+      withheld parts sum to 1-4.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN custody = 'all' THEN num_cases
+      END) AS total, SUM(CASE WHEN custody <> 'all' THEN num_cases END) AS parts, SUM(CASE WHEN custody
+      <> 'all' AND num_cases IS NULL THEN 1 ELSE 0 END) AS withheld_parts FROM {object} WHERE county_fips
+      IS NOT NULL GROUP BY year, county_fips) WHERE total IS NOT NULL AND (withheld_parts > 0 OR parts
+      IS NULL OR total <> parts)
+    mustBe: 0
+  - type: sql
+    name: county_custody_total_only_with_every_part_num_cases_decided
+    description: 'County rows: wherever the custody = ''all'' num_cases_decided is published, all three
+      custody parts are published too and sum exactly to it. A published total beside a withheld part
+      would recover the part by subtraction; a total withheld only for small residuals would itself signal
+      that the withheld parts sum to 1-4.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN custody = 'all' THEN num_cases_decided
+      END) AS total, SUM(CASE WHEN custody <> 'all' THEN num_cases_decided END) AS parts, SUM(CASE WHEN
+      custody <> 'all' AND num_cases_decided IS NULL THEN 1 ELSE 0 END) AS withheld_parts FROM {object}
+      WHERE county_fips IS NOT NULL GROUP BY year, county_fips) WHERE total IS NOT NULL AND (withheld_parts
+      > 0 OR parts IS NULL OR total <> parts)
+    mustBe: 0
+  - type: sql
+    name: county_custody_total_only_with_every_part_num_removal_orders
+    description: 'County rows: wherever the custody = ''all'' num_removal_orders is published, all three
+      custody parts are published too and sum exactly to it. A published total beside a withheld part
+      would recover the part by subtraction; a total withheld only for small residuals would itself signal
+      that the withheld parts sum to 1-4.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN custody = 'all' THEN num_removal_orders
+      END) AS total, SUM(CASE WHEN custody <> 'all' THEN num_removal_orders END) AS parts, SUM(CASE WHEN
+      custody <> 'all' AND num_removal_orders IS NULL THEN 1 ELSE 0 END) AS withheld_parts FROM {object}
+      WHERE county_fips IS NOT NULL GROUP BY year, county_fips) WHERE total IS NOT NULL AND (withheld_parts
+      > 0 OR parts IS NULL OR total <> parts)
+    mustBe: 0
+  - type: sql
+    name: county_rollup_within_state_total
+    description: Published county custody = 'all' cases never sum to more than the state annual total
+      (every Georgia case has a county of record, so only suppression makes the rollup smaller).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN county_fips IS NOT NULL AND custody = 'all'
+      THEN num_cases END) AS county_sum, MAX(CASE WHEN county_fips IS NULL AND month = 'all' AND demographic
+      = 'all' AND custody = 'all' AND in_absentia = 'all' AND citizenship_country = 'all' THEN num_cases
+      END) AS state_total FROM {object} GROUP BY year) WHERE county_sum IS NOT NULL AND state_total IS
+      NOT NULL AND county_sum > state_total
+    mustBe: 0
+  - type: sql
+    name: decided_within_cases
+    description: num_cases_decided is the subset of num_cases with a recorded outcome, so it never exceeds
+      num_cases (NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_cases_decided IS NOT NULL AND num_cases IS NOT NULL
+      AND num_cases_decided > num_cases
+    mustBe: 0
+  - type: sql
+    name: removal_orders_within_decided
+    description: num_removal_orders is the subset of decided cases ordered removed, so it never exceeds
+      num_cases_decided (NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_removal_orders IS NOT NULL AND num_cases_decided IS
+      NOT NULL AND num_removal_orders > num_cases_decided
+    mustBe: 0
+  - type: sql
+    name: removal_orders_within_cases
+    description: num_removal_orders never exceeds num_cases, checked directly because county suppression
+      can withhold num_cases_decided while both others are published (NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_removal_orders IS NOT NULL AND num_cases IS NOT NULL
+      AND num_removal_orders > num_cases
+    mustBe: 0
+  - type: sql
+    name: rate_reconciles_with_components
+    description: removal_order_rate equals num_removal_orders / num_cases_decided wherever all three are
+      published (tolerance 1e-6).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE removal_order_rate IS NOT NULL AND num_removal_orders IS
+      NOT NULL AND num_cases_decided IS NOT NULL AND num_cases_decided > 0 AND ABS(removal_order_rate
+      - CAST(num_removal_orders AS DOUBLE) / num_cases_decided) > 0.000001
+    mustBe: 0
+  - type: sql
+    name: rate_null_iff_no_decided
+    description: 'Co-null rule on state rows (where counts are complete): removal_order_rate is NULL exactly
+      when num_cases_decided is 0 - a rate exists iff at least one case in the cell has been decided.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND ((removal_order_rate IS NULL AND
+      num_cases_decided > 0) OR (removal_order_rate IS NOT NULL AND num_cases_decided = 0))
+    mustBe: 0
+  - type: sql
+    name: county_rate_null_when_components_withheld
+    description: 'Dependents rule: on county rows the rate is NULL whenever either component count is
+      withheld.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND removal_order_rate IS NOT NULL
+      AND (num_removal_orders IS NULL OR num_cases_decided IS NULL)
+    mustBe: 0
+  - type: sql
+    name: avg_days_non_negative
+    description: avg_days_to_decision (no unit - days) is never negative; negative source durations are
+      NULLed under §4b before aggregation.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_days_to_decision IS NOT NULL AND avg_days_to_decision
+      < 0
+    mustBe: 0
+  - type: sql
+    name: avg_days_within_coverage_window
+    description: No case filed inside the window can take longer than the window (10531 days) to decide,
+      so neither can an average; the §4b guard NULLs longer source values before aggregation.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_days_to_decision IS NOT NULL AND avg_days_to_decision
+      > 10531
+    mustBe: 0
+  - type: sql
+    name: avg_days_null_iff_decided_below_5
+    description: 'Co-null rule on state rows (where counts are complete): avg_days_to_decision is NULL
+      exactly when num_cases_decided is below 5 - nothing to average, or an average over one to four people
+      (their own case durations), withheld at every grain. Holds because no cell''s decided cases all
+      carry a §4b-masked duration (measured at build time).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND ((avg_days_to_decision IS NULL
+      AND num_cases_decided >= 5) OR (avg_days_to_decision IS NOT NULL AND num_cases_decided < 5))
+    mustBe: 0
+  - type: sql
+    name: county_avg_days_null_when_decided_withheld
+    description: 'Dependents rule: on county rows the average is NULL whenever num_cases_decided (the
+      count it is taken over) is withheld.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND avg_days_to_decision IS NOT
+      NULL AND num_cases_decided IS NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Immigration Court Case Outcomes in Georgia
+- property: summary
+  value: Immigration-court cases filed by Georgia respondents each month, how many ended in a removal
+    order, and how long decisions took; annual county totals by custody status.
+- property: source
+  value: Executive Office for Immigration Review — Case database (posted monthly to EOIR's FOIA Library),
+    processed by the Deportation Data Project (CC-0)
+- property: source_url
+  value: https://deportationdata.org/data/processed/eoir.html
+- property: update_frequency
+  value: monthly
+- property: year_range
+  value: 1997-2026
+- property: schema_hash
+  value: 40d07515cd534e6c5a1f6563c36a7a41e1b39af4e3c3057effb473bc77cd2c4e
+- property: available_years
+  value:
+  - 1997
+  - 1998
+  - 1999
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

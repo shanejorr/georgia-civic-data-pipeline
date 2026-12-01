@@ -5,117 +5,115 @@
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: contract, manifest, validator, bronze files, transform logic, and current gold parquet reconcile with no required transform fixes.
+Summary: All 1,707,230 bronze observations are accounted for one-to-one in gold; the five era routes, score/rate scaling, categorical recodes, suppression, and documented top-cap repairs match direct bronze traces.
 
 ## Summary
 
-- Review date: 2026-06-12
+- Review date: 2026-09-04
 - Review mode: Contract-and-manifest-first
 - Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH - transform mtime `2026-06-12T13:14:23.081572+00:00`, manifest `2026-06-12T13:16:52.624180+00:00`, validation `2026-06-12T13:16:52.923900+00:00`; bronze freshness gate passed with all 13 checksums matching and no unanalyzed files.
+- Artifact freshness: FRESH — all 13 profiled bronze checksums pass; manifest generated 2026-09-05T00:40:36.666920+00:00 from a transform last modified 2026-07-18; validation followed at 2026-09-05T00:40:37.016475+00:00 and passed.
 
 ## Files Reviewed
 
 - Transform: `src/etl/education/georgiainsights/ccrpi_content_mastery/transform.py`
 - Contract: `contracts/education/ccrpi_content_mastery.odcs.yaml`
-- Bronze files: 13 Excel files, 2012-2019 and 2021-2025; 2020 absent by source/COVID pause.
-- Gold files: 35 parquet files under `data/gold/education/ccrpi_content_mastery/year=*/`, plus `README.md`, `_transform_manifest.json`, and `_validation.json`.
+- Bronze files: 13 Excel workbooks for 2012-2019 and 2021-2025 (all current files listed in the manifest; 2020 is the documented COVID gap)
+- Gold files: 35 Parquet files across 13 year partitions (school only in 2012-2013; state, district, and school thereafter)
 - Manifest: `data/gold/education/ccrpi_content_mastery/_transform_manifest.json`
 - Validation report: `data/gold/education/ccrpi_content_mastery/_validation.json`
-- Supporting docs: `docs/contract-creation.md`, `docs/codex-review-contract.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `.claude/skills/bronze-data-structure/SKILL.md`, `.claude/skills/transform-topic/SKILL.md`, `.claude/skills/data-review-claude/SKILL.md`, `.claude/skills/fix-from-reviews/SKILL.md`, `.claude/skills/full-pipeline/SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `src/etl/education/CLAUDE.md`.
+- Supporting docs: `bronze-data-structure.md`, `docs/contract-creation.md`, `docs/codex-review-contract.md`, data-cleaning standards/checklist, and education domain conventions
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS - contract properties exactly match actual parquet columns: `year`, geography keys, `demographic`, `grade_cluster`, `assessment_type`, `subject`, metrics, and `ccrpi_flag`.
-- Column roles and grain: PASS - grain is `year, district_code, school_code, demographic, grade_cluster, assessment_type, subject`; `ccrpi_flag` is correctly excluded as a derived attribute.
-- Metric units and derived quality checks: PASS - `participation_rate` is `ratio`; learner bands are `proportion`; `indicator_score` and `target` are `score`, with `target` bounded 0-100 and `indicator_score` intentionally unbounded above because 2015-2017 and 2021 can exceed 100.
-- Categorical enums: PASS - contract enums match manifest and actual gold values for `demographic`, `grade_cluster`, `assessment_type`, `subject`, and `ccrpi_flag`.
-- Detail levels and layout metadata: PASS - contract lists `schools`, `districts`, `states`; actual gold has school files for all 13 years and district/state files for 2014-2019 and 2021-2025.
-- Foreign-key descriptors: PASS - validator and direct anti-joins found 0 unmatched district, school, or demographic keys; `RTC` resolves to the districts dimension as `state_special`.
-- Schema hash/version consistency: PASS - version is `1.0.0`; schema hash is `ff9e66fdba8686e544dc0ec4ac57143bdd8d6312c03dcf714365a7f49605a851`; available years are 2012-2019 and 2021-2025 with gap 2020.
+- Schema/parquet column match: PASS — all 35 files have the contract's 17 columns in order and matching physical types.
+- Column roles and grain: PASS — logical grain is `year, district_code, school_code, demographic, grade_cluster, subject`; nullable geography correctly supports state/district rows, while functionally determined `assessment_type` and `ccrpi_flag` are excluded.
+- Metric units and derived quality checks: PASS — participation is a decimal `ratio`; learner bands/cumulatives are `proportion`; indicator score/target are `score`; derived range checks and topic-specific era/partition/co-null checks are present.
+- Categorical enums: PASS — demographic (10), grade cluster (3), assessment type (4), subject (15), and CCRPI flag (4) enums exactly match both manifest output and actual gold distinct values.
+- Detail levels and layout metadata: PASS — 2012-2013 correctly contain schools only; 2014-2025 contain states/districts/schools; partitions and the 2020 gap agree with source coverage.
+- Foreign-key descriptors: PASS — district, composite school, and demographic descriptors agree with dimension contracts.
+- Schema hash/version consistency: PASS — contract version 2.1.0 and schema hash `f8e9597e6cc0a0dc077c31b89d6bd3916db8ce038727fce0d8b670b651a8134e` describe the current gold schema/grain.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS - validation timestamp is later than manifest generation and `"passed": true`.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS - 21 checks passed, 0 failed, 0 warnings; all 23 contract quality SQL checks passed.
-- Validator warnings explained: N/A - no validation warnings were emitted.
-- §15b quality-check coverage (cross-column invariants authored): PASS - contract enforces learner-band partition checks, cumulative consistency, co-suppression, score-band co-null behavior, era coverage for `assessment_type`, target/flag era coverage, and 2024 mathematics target/flag nulling.
+- `_validation.json` fresh + passing: PASS — timestamp 2026-09-05T00:40:37.016475+00:00 is later than the manifest; 21 pass, 0 fail, 0 warning.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — all named checks passed, including 26 contract quality checks and composite school-key validation.
+- Validator warnings explained: N/A — no validator warnings.
+- §15b quality-check coverage (cross-column invariants authored): PASS — checks cover learner-band partition budgets by year, cumulative formulas, co-suppression/co-null behavior, era-only fields, 2024 math target/flag nulling, and score/rate ceilings.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS - all 13 current bronze Excel files appear in `files_processed`; bronze checksum verification also passed.
-- Categorical and recode coverage: PASS - all recorded categoricals have `unmapped_count: 0`; map entries are semantically correct, including `Asian/Pacific Islander -> asian_pacific_islander`, `English -> english_language_arts`, `G* -> green_star`, and era spelling drift for Native American and disability labels.
-- Row-count reconciliation: PASS - manifest total bronze rows and total gold rows both equal 1,707,230; every year has expansion factor 1.0 and zero filtered rows.
-- Metric stats sanity: PASS - actual metric ranges match contract semantics: no negative metrics, no learner-band proportion above 1, `target` within 1.7-95.0, and documented `participation_rate > 1` only in 2012 (21 rows) and 2013 (73 rows).
+- Files processed coverage: PASS — all 13 current workbooks occur once, with the correct filename year and detected era.
+- Categorical and recode coverage: PASS — every observed value is represented; all mappings are semantically correct and every `unmapped_count` is 0.
+- Row-count reconciliation: PASS — bronze 1,707,230; filtered 0; gold 1,707,230. Every year has expansion factor 1.0.
+- Metric stats sanity: PASS — participation is consistently rescaled (max 1.084); score ranges match each source era (up to 146.154 for weighted proficiency and 150.0 for reconstructed 2021 caps); learner bands populate only 2021-2022; target populates only its published eras.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS - every bronze file is processed once; no 2020 file exists and no gold 2020 partition exists.
-- Filter accounting: N/A - transform reports and manifest records zero filtered rows.
-- Join accounting: N/A - transform performs no row-affecting joins; FK joins are consumer-side and validator-checked against dimensions.
-- Deduplication accounting: PASS - actual gold has 0 duplicate natural-key groups; manifest row counts remain 1:1 after defensive deduplication.
-- Aggregation/unpivot accounting: PASS - transform preserves source rows without unpivot expansion or aggregate derivation; source aggregate rows are routed by `ALL` sentinels into state/district files.
+- Bronze file/year disposition: PASS — every file and all source rows have a manifest disposition; no ignored or unprocessed data file exists.
+- Filter accounting: N/A — no rows are filtered.
+- Join accounting: N/A — the transform performs no joins or lookups.
+- Deduplication accounting: PASS — each year has one file and source natural keys are unique; the defensive collision guard/dedup changes no row counts.
+- Aggregation/unpivot accounting: N/A — source publishes its state/district aggregates directly and the transform neither collapses nor expands rows.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS - transform predates manifest; validation postdates manifest; bronze checksums match the structure report.
-- Contract freshness: PASS - contract and parquet column order match; no `_metadata.json` dependency exists.
-- Year coverage: PASS - gold years are 2012-2019 and 2021-2025; 2020 is absent as documented.
-- Row preservation: PASS - all 1,707,230 bronze rows land in gold; no unexplained loss or multiplication.
-- Column coverage: PASS - fact keys, categoricals, and metrics from the structure report are either mapped to gold or validly excluded as dimension attributes/non-fact fields (`System Name`, `School Name`, `Grade Configuration`).
-- Recode accuracy: PASS - direct bronze distinct-value inspection across all files matches manifest values and contract enums.
-- Asian-family demographic recodes (§5b): PASS - every era publishes explicit `Asian/Pacific Islander`; no `asian` or `pacific_islander` gold rows exist.
-- Demographic mutual exclusivity (§5a - no rollup row alongside split source rows in the same category): PASS - gold emits the combined `asian_pacific_islander` convention only, with 0 split Asian/Pacific Islander rows.
-- Demographic collision aggregation before dedup (§5): PASS - source label drift collapses only equivalent labels across years; actual gold has no duplicate grain groups.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, §1): PASS - actual parquet order matches the standard and contract.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS - actual parquet has none of the forbidden columns.
-- Canonical column vocabulary (§16 - `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS - uses `subject`, `indicator_score`, `target`, `ccrpi_flag`, and `pct_<level>_learner` / `_or_above` names.
-- Shared categorical utilities applied (§10a - `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): PASS - no `grade_level` column; `subject` passes through topic-local map and `apply_subject_normalization`.
-- Tidy long format (§9 - no demographics/years/components as column names): PASS - demographic and subject are row values, not wide columns; learner bands are metric columns for a four-band metric family.
-- FK keys present in dimension tables (§13 - `district_code`, `school_code`, `demographic`): PASS - direct anti-joins found 0 unmatched district, school, or demographic keys; school checks use the composite `(district_code, school_code)`.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS - contract exposes independent categorical filters and FK descriptors consistent with the actual table.
-- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS - suppression markers become NULL, geography sentinels become NULL at aggregate levels, IDs stay zero-padded strings, and percentages/rates use the documented scale.
+- Artifact freshness: PASS — bronze checksum gate, manifest/gold inventory, and validation timestamps agree.
+- Contract freshness: PASS — current Parquet schema matches the emitted contract with no `_metadata.json` dependency.
+- Year coverage: PASS — 2012-2019 and 2021-2025 present; documented 2020 gap only.
+- Row preservation: PASS — exact one-to-one counts per year and in total; state/district/school file totals reconcile to each year's manifest gold count.
+- Column coverage: PASS — all profiled fact keys, metrics, and categoricals are mapped; names remain dimension-only; every gold value is source-derived or an explicitly documented cumulative/top-cap repair.
+- Recode accuracy: PASS — E/M/H, CRCT/EOCT/EOG/EOC, 16 source subject labels, and G/G*/Y/R all map to their intended canonical meanings.
+- Asian-family demographic recodes (§5b): PASS — bronze explicitly publishes only `Asian/Pacific Islander`; gold emits only `asian_pacific_islander`.
+- Demographic mutual exclusivity (§5a — no rollup row alongside split source rows in the same category): PASS — no `asian` or `pacific_islander` split rows coexist with the combined bucket.
+- Demographic collision aggregation before dedup (§5): N/A — spelling variants occur across eras, not within a file/key group; source natural keys are unique and the collision guard verifies this.
+- Fact-table column order (year → geo → demographic → categoricals → metrics, §1): PASS.
+- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS.
+- Canonical column vocabulary (§16 — `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS.
+- Shared categorical utilities applied (§10a — `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): PASS — subject receives the shared normalization pass; no grade-level column exists.
+- Tidy long format (§9 — no demographics/years/components as column names): PASS.
+- FK keys present in dimension tables (§13 — `district_code`, `school_code`, `demographic`): PASS — validator resolved 247 district keys, 2,584 composite school keys, and all 10 demographics.
+- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS — the served grain excludes nullable era attributes that would otherwise suppress 2018+ rows and retains all true disaggregation axes.
+- Standards compliance (catch-all for §1–§16 items not enumerated above): PASS — IDs retain padding (including `RTC`), suppression becomes NULL, score/rate scales are correct, and geography sentinels are nulled by level.
 
 ## Spot Checks
 
 ### Check 1
 
-- Bronze: `2021 Content Mastery by Subgroup 12.08.21.xlsx`, district aggregate row `System ID=605`, `School ID=ALL`, `Reporting Label=Asian/Pacific Islander`, `Content Area=Mathematics`, `Participation Rate=93.75`, learner bands `20.00/6.67/26.67/46.67`, `Achievement Rate=100.00+`.
-- Transform path: `_transform_scores` lines 731-752 reconstructs `100.00+` as `0.5*developing + proficient + 1.5*distinguished`; `_transform_bands_target_flag` lines 787-805 scales bands to 0-1 and derives cumulatives.
-- Gold: `year=2021/districts.parquet` has `district_code=605`, `school_code=NULL`, `demographic=asian_pacific_islander`, `subject=mathematics`, `participation_rate=0.9375`, `indicator_score=100.01`, bands `0.2/0.0667/0.2667/0.4667`, cumulatives `0.8001/0.7334`.
+- Bronze: `2012 Content Mastery By Subgroups for Public Release.xls`, system 601/school 0103, All Students, high, EOCT, 9th Grade Literature: participation `99.7`, Meets & Exceeds `83`.
+- Transform path: `_transform_common` -> `_derive_keys` / `_normalize_categoricals` / `_transform_scores` (lines 841-860, 601-774).
+- Gold: 2012 schools row `601/0103`, `all`, `high`, `eoct`, `9th_grade_literature_and_composition`, participation `0.997`, indicator score `83.0`.
 - Result: MATCH
 
 ### Check 2
 
-- Bronze: `2023 CCRPI Content Mastery Scores, Targets, and Flags by Subgroup_12_14_23.xlsx`, school row `System ID=603`, `School ID=3050`, `Reporting Label=Multi-Racial`, `Indicator=Mathematics`, `Participation Rate=1`, `Indicator Score=100.00+`, `Target=90`, `Flag=G`.
-- Transform path: `_transform_scores` lines 753-767 caps 2023 `100.00+` at 100.0; `_transform_bands_target_flag` lines 817-823 casts target and maps flag.
-- Gold: `year=2023/schools.parquet` has `district_code=603`, `school_code=3050`, `demographic=multiracial`, `subject=mathematics`, `participation_rate=1.0`, `indicator_score=100.0`, `target=90.0`, `ccrpi_flag=green`.
+- Bronze: `2018 CCRPI Content Mastery Scores, Targets, Flags by Subgroup 12_14_18.xlsx`, system 601/school 0103, All Students/high/ELA: participation `1`, score `61.79`, target `60.95`, flag `G`.
+- Transform path: era-3 mapping plus `_transform_scores` and `_transform_bands_target_flag` (lines 703-838).
+- Gold: participation `1.0`, score `61.79`, target `60.95`, flag `green`; nonpublished assessment/band fields are NULL.
 - Result: MATCH
 
 ### Check 3
 
-- Bronze: `2015 Content Mastery By Subgroup.xlsx`, RTC aggregate row `System ID=RTC`, `School ID=ALL`, `Grade Cluster=H`, `Reporting Category=ALL Students`, `Assessment Type=EOC`, `Assessment Subject=9th Grade Literature and Composition`, `Participation Rate=66.867`, `Weighted Proficiency Rate=20.139`.
-- Transform path: `_derive_keys` lines 624-642 routes `School ID=ALL` to district detail and preserves `RTC`; `_transform_scores` lines 712-770 divides participation by 100 and preserves score scale.
-- Gold: `year=2015/districts.parquet` has `district_code=RTC`, `school_code=NULL`, `demographic=all`, `grade_cluster=high`, `assessment_type=eoc`, `subject=9th_grade_literature_and_composition`, `participation_rate=0.66867`, `indicator_score=20.139`.
+- Bronze: `2021 Content Mastery by Subgroup 12.08.21.xlsx`, district 605 aggregate, Asian/Pacific Islander, elementary mathematics: participation `93.75`, score sentinel `100.00+`, bands `20.00/6.67/26.67/46.67`.
+- Transform path: district sentinel nulling and 2021 reconstruction `0.5*developing + proficient + 1.5*distinguished` (lines 735-756), followed by band scaling/cumulatives (lines 791-810).
+- Gold: district `605`, school NULL, `asian_pacific_islander`, participation `0.9375`, reconstructed score `100.01`, bands `0.2/0.0667/0.2667/0.4667`, cumulatives `0.8001/0.7334`.
 - Result: MATCH
 
 ### Check 4
 
-- Bronze: `2013 Content Mastery By Subgroups for Public Release.xls`, school row `System ID=601`, `School ID=0103`, `Reporting Category=Asian/Pacific Islander`, `Assessment Type=EOCT`, `Assessment Subject=9th Grade Literature and Composition`, suppressed `Participation Rate=NULL`, `Meets Exceeds Rate=NULL`.
-- Transform path: `_read_data_sheets` lines 524-529 applies suppression-aware reads; `_transform_scores` lines 710-725 uses `strict=False` numeric casts.
-- Gold: `year=2013/schools.parquet` has the matching key with `demographic=asian_pacific_islander`, `participation_rate=NULL`, `indicator_score=NULL`.
+- Bronze: `2013 Content Mastery By Subgroups for Public Release.xls`, Telfair 734/0101, Asian/Pacific Islander, middle CRCT mathematics has suppressed participation and score (read as NULL from `Too Few Students`).
+- Transform path: suppression-aware workbook read plus strict-false metric casts (lines 524-569 and 703-774).
+- Gold: the same key is preserved with both metrics NULL.
 - Result: MATCH
 
 ### Check 5
 
-- Bronze: `2024 CCRPI Content Mastery Scores, Targets, and Flags.xlsx`, school row `System ID=601`, `School ID=103`, `Indicator=Mathematics`, `Participation Rate=0.9935`, `Indicator Score=68.98`, `Target=NULL`, `Flag=NULL`.
-- Transform path: `transform_file` lines 870-879 retries the disclaimer header row; `_transform_bands_target_flag` lines 817-823 preserves NULL target/flag.
-- Gold: `year=2024/schools.parquet` has `district_code=601`, `school_code=0103`, `subject=mathematics`, `participation_rate=0.9935`, `indicator_score=68.98`, `target=NULL`, `ccrpi_flag=NULL`.
+- Bronze: `2025 CCRPI Content Mastery Scores, Targets, and Flags by Student Group.xlsx`, system 601/school `103`, All Students/high/ELA: participation `1`, score `57.36`, target `53.29`, flag `G`.
+- Transform path: era-3 mapping, ID zero-padding, direct 0-1 participation path, and flag recode.
+- Gold: school `0103`, participation `1.0`, score `57.36`, target `53.29`, flag `green`.
 - Result: MATCH
 
 ## Notes
 
-- No Required Fixes were identified.
-- The 2021 formula audit over all numeric bronze rows found maximum absolute deviation `0.005000000000023874`, matching the documented rounding tolerance; 1,772 `100.00+` rows were reconstructed.
-- Gold cumulative learner-band checks found 0 mismatches; 2021 has 26 band-partition deviations over 0.025 as documented source defects, and 2022 has 0.
-- The review did not read prior `data-review-claude.md` or any existing Codex report before completing findings.
+- The structure report's original 2021-only top-cap note is superseded by its Corrections section. The transform correctly handles 1,772 such rows in 2021 by formula reconstruction and 2,683 in 2023 by a documented lower-bound cap; both dispositions are recorded in the manifest.
+- No collapsed-row formula case exists. The only formula-derived values are the 2021 capped-score reconstruction and 2021-2022 cumulative learner bands; Check 3 independently recomputes both.

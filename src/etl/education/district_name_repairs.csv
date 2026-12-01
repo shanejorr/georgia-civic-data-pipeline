@@ -1,0 +1,12 @@
+status,district_code,district_name,repaired_name,evidence,repaired_from,note
+repaired,7820412,Georgia Connections Academy (Virtua,Georgia Connections Academy (Virtual),mid_word,gosa,
+repaired,7820614,International Charter School Of Atl,International Charter School Of Atlanta,mid_word,gosa,
+repaired,7820616,Georgia School For Innovation And T,Georgia School For Innovation And The Classics,mid_word,gosa,
+repaired,7830612,Southwest Georgia Stem Charter Acad,Southwest Georgia S.T.E.M. Charter Academy,mid_word_ignoring_punctuation,gosa,
+repaired,7830616,Genesis Innovation Academy For Girl,Genesis Innovation Academy For Girls,mid_word,gosa,
+repaired,7830618,Sail Charter Academy - School For A,Sail Charter Academy - School For Arts-Infused Learning,mid_word,gosa,
+repaired,7830620,International Charter Academy Of Ge,International Charter Academy Of Georgia,mid_word,gosa,
+repaired,7830634,Georgia Fugees Academy Charter Scho,Georgia Fugees Academy Charter School,mid_word,gosa,
+repaired,7830642,Destinations Career Academy Of Geor,Destinations Career Academy Of Georgia (Virtual),mid_word,gosa,
+repaired,7830651,Movement School South Fulton Elemen,Movement School South Fulton Elementary,mid_word,gosa,
+left_alone,797,Kidspeace,,"short name, ends in a word fragment",,

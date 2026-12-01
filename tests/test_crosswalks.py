@@ -5,11 +5,25 @@ full crosswalk parquet to be present.
 """
 
 import polars as pl
+import pytest
 
+from src.utils import crosswalks
 from src.utils.crosswalks import (
     normalize_district_name,
     normalize_district_name_expr,
 )
+
+
+def test_missing_default_counties_dimension_has_actionable_error(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        crosswalks, "COUNTIES_DIMENSION_PATH", tmp_path / "missing.parquet"
+    )
+    crosswalks.load_counties_dimension.cache_clear()
+    try:
+        with pytest.raises(FileNotFoundError, match="build_counties_dimension"):
+            crosswalks.load_counties_dimension()
+    finally:
+        crosswalks.load_counties_dimension.cache_clear()
 
 
 class TestNormalizeDistrictNameScalar:

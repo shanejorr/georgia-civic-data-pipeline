@@ -4,23 +4,31 @@
 
 - Topic: act_scores
 - Source: gosa
-- Files: 21 files spanning 2004-2024
+- Files: 22 files spanning 2004-2025
 - Unreadable files: none
-- Year representation: Era 1 (2004-2007) and Era 2 (2008-2010) have no year column (year from filename only); Eras 3 (2011-2023) and 4 (2024) carry a `LONG_SCHOOL_YEAR` column in `YYYY-YY` school-year format (e.g., `2010-11`, `2023-24`).
-- Filename-to-data year offset: filename year matches the ending (spring) year of the school year (e.g., `act_scores_2011.csv` has `LONG_SCHOOL_YEAR='2010-11'`). For Era 1 and Era 2, filename year is treated as the reporting/publication year.
+- Year representation: Era 1 (2004-2007) and Era 2 (2008-2010) have no year column (year from filename only); Eras 3 (2011-2023) and 4 (2024-2025) carry a `LONG_SCHOOL_YEAR` column in `YYYY-YY` school-year format (e.g., `2010-11`, `2023-24`, `2024-25`).
+- Filename-to-data year offset: filename year matches the ending (spring) year of the school year (e.g., `act_scores_2011.csv` has `LONG_SCHOOL_YEAR='2010-11'`; `act_scores_2025.csv` has `2024-25`). For Era 1 and Era 2, filename year is treated as the reporting/publication year.
 - Detail levels: Eras 1-2 embed state, district, and school rows in a single `SysSchoolID` column (and 2004 adds a national benchmark row). Eras 3-4 carry school-level rows only — district, state, and national aggregates appear as side-by-side columns (`DSTRCT_*`, `STATE_*`, `NATIONAL_*`) on every school row.
 - Percentage scale: not applicable. This dataset reports ACT scaled scores (1-36) and counts of test takers; no percentages.
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-25
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+- **Publisher**: Governor's Office of Education and Workforce Strategy (GOEWS, formerly the Governor's Office of Student Achievement, GOSA).
+- **Source URL**: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data (GOEWS Downloadable Data page; the old `gosa.georgia.gov` page redirects there). Files are served from `https://download.gosa.ga.gov/<year>/<file>`.
+- **2004-2024 files**:
+  - **Retrieved**: unknown — predates provenance tracking
+  - **Method**: manual download (assumed; not recorded at acquisition time)
+  - The held `act_scores_2024.csv` was compared on 2026-10-24 with the file the download page currently links for 2023-24 and matches it (no revision; checksum unchanged).
+- **2025 file** (`act_scores_2025.csv`, school year 2024-25):
+  - **Source file URL**: https://download.gosa.ga.gov/2025/ACT_2024-25_Highest_2026-02-19_00_31_45.csv (renamed to the directory's `act_scores_<year>.csv` pattern)
+  - **Retrieved**: 2026-10-24
+  - **Method**: scripted fetch (curl) of the publisher's download link, read from the download page that day
+- **Note on the "Highest" file**: the download page links only one ACT file per year, the "Highest" file (the CSV's `HIGHEST_RECENT_IND` column is constant `Highest` — each student's highest recent ACT attempt). No "Most Recent" variant is linked, so none is held.
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-25
 
 | File | SHA-256 |
 |------|---------|
@@ -45,6 +53,7 @@ Generated: 2026-05-22
 | act_scores_2022.csv | 0c25209aa3f7733cac4e70cf1e2a3126f159fcac8463f972177fb19963b1bfce |
 | act_scores_2023.csv | 34333d9ef50d5ca7c7b6ccd4ec0400b30fc36b0e06d96959d49c88efdda9ea4e |
 | act_scores_2024.csv | cb09591186c6fa5688d8d3d1b21547bcbd9fae6a3a8fdc6ff7c23969258bda9a |
+| act_scores_2025.csv | 7efc0bc93fea3887c874ef4956f958f168918a5e9498cd65b9901764d8f05c20 |
 
 ## Excel Sheet Structure
 
@@ -58,6 +67,19 @@ Reader note: 2006-2010 are legacy binary `.xls` files (BIFF). `openpyxl` cannot 
 ## Summary
 
 This dataset reports ACT exam results for Georgia public schools: the **average scaled score** (1-36) and **number of students tested** for each ACT section — Composite, English, Mathematics, Reading, Science (labelled "Science Reasoning" in Eras 1-2), and the Writing Subscore / Combined English-Writing where applicable. Era 3 and Era 4 also carry side-by-side **district, state, and national comparison averages** on every school row so consumers can contextualize a school's score without a follow-up query. Era 1 (2004-2007) additionally exposes demographic (race/ethnicity and sex) breakdowns of Composite/English/Math/Reading/Science Reasoning scores, but those breakdowns are populated only for the statewide and national rows; school and district rows leave those columns blank.
+
+**The enhanced ACT (2024-25 onward).** ACT launched a shorter "enhanced ACT" in spring 2025 (online national test dates first; paper and school-day testing roll out through spring 2026). On it the Composite is the average of English, Mathematics and Reading only, and Science is optional; ACT keeps the 1-36 scale, links the enhanced section scores to the legacy ones by equipercentile equating, and states that enhanced and legacy scores can be used interchangeably (ACT Research R2515, *The Enhanced ACT Linking Study Report*). The 2024-25 file (graduating class of 2025) is therefore the first that can mix legacy (EMRS) and enhanced (EMR) composites. The file's columns, component labels and score ranges are unchanged, but it shows the change at the margin: statewide Science was taken by 12,190 students vs 12,389-12,390 for the other sections (in 2023 the gap was 3 students), 121 schools report fewer Science than Composite testers, and the district-level gap between Composite and the mean of the four sections narrowed from ~0.126 (stable 2019-2024) to 0.095. The bronze does not say which students took which version. See ETL Considerations 21-22.
+
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | Students' ACT results (one ACT score record per student — the graduating-class highest score in 2024-2025 files), by ACT section | `avg_score` (from the `*_AVG_SCORE_VAL` / "{Component} All Students" columns), `num_tested` (from the `*_NUM_TESTED_CNT` / "All Students Number Tested" columns) | `avg_score` | (current topic `act_scores`) |
+
+`num_tested` is the key metric's **component** (the N behind each average, `metric_component: denominator`). The section split (`test_component`) is a categorical of the same event, not a separate family. The `NATIONAL_*` columns measure the same event for a different population (the national ACT-tested class) and are dropped as out of scope, not split into a topic. The 2025 file adds no new metric columns, so it does not change the verdict.
 
 ## Eras
 
@@ -338,9 +360,11 @@ For 2023: only `DSTRCT_AVG_SCORE_VAL` (307) and `INSTN_AVG_SCORE_VAL` (621) carr
 | `NATIONAL_NUM_TESTED_CNT`, `STATE_NUM_TESTED_CNT`, `NATIONAL_AVG_SCORE_VAL`, `STATE_AVG_SCORE_VAL` | (none — always populated) |
 | `DSTRCT_AVG_SCORE_VAL`, `INSTN_AVG_SCORE_VAL` | (none — suppressed values stored as null rather than a text marker) |
 
-### Era 4: 2024
+### Era 4: 2024-2025
 
 Identical to Era 3 in record grain plus two new leading columns. The score columns now also use `TFS` as a suppression marker (Era 3 used nulls for those).
+
+**2025 (`act_scores_2025.csv`, 2024-25) has exactly the 2024 header** — the same 17 column names in the same order, same quoting (every value double-quoted, LF line endings), same `TFS` marker — so it extends Era 4 rather than starting a new era. Column diff vs 2024: none. Values new to 2025 are listed in each subsection below.
 
 | Column | Description |
 |--------|-------------|
@@ -353,7 +377,7 @@ Identical to Era 3 in record grain plus two new leading columns. The score colum
 | INSTN_NAME | School name. |
 | SUBGRP_DESC | `All Students` (only value — same as Era 3). |
 | TEST_CMPNT_TYP_CD | `Composite`, `English`, `Mathematics`, `Reading`, `Science`, `Writing Subscore`. |
-| NATIONAL_NUM_TESTED_CNT | National number tested. **Formatting quirk:** appears as `1374791.` (trailing period) in the raw CSV; casts cleanly to float but would fail a strict int cast. |
+| NATIONAL_NUM_TESTED_CNT | National number tested. **Formatting quirk:** appears as `1374791.` (2024) / `1380130.` (2025) — trailing period — in the raw CSV; casts cleanly to float but would fail a strict int cast. **2025 anomaly:** the value is `1380130.` on every row, including `Writing Subscore` (2022-2024 national Writing counts were 333,194 / 380,279 / 369,535 — Writing is optional, so its count is far below the Composite count). The 2025 national Writing count is almost certainly the Composite count copied; not used in gold. |
 | STATE_NUM_TESTED_CNT | State number tested. |
 | DSTRCT_NUM_TESTED_CNT | District number tested. `TFS` when suppressed. |
 | INSTN_NUM_TESTED_CNT | School number tested. `TFS` when suppressed. |
@@ -373,6 +397,30 @@ ACT       | Highest | 2023-24          | 601  | 0103  | English     | 1374791.  
 ACT       | Highest | 2023-24          | 601  | 0103  | Mathematics | 1374791.  | 14727  | TFS     | TFS     | 19      | 20.1   | TFS     | TFS
 ```
 
+From `act_scores_2025.csv`:
+
+```
+#ASSMT_CD | HIGHEST | LONG_SCHOOL_YEAR | DIST | INSTN | COMPONENT        | NAT_NUM   | ST_NUM | DST_NUM | SCH_NUM | NAT_AVG | ST_AVG | DST_AVG | SCH_AVG
+ACT       | Highest | 2024-25          | 601  | 0103  | Composite        | 1380130.  | 12390  | TFS     | TFS     | 19.4    | 21.5   | TFS     | TFS
+ACT       | Highest | 2024-25          | 601  | 0103  | Science          | 1380130.  | 12190  | TFS     | TFS     | 19.6    | 21.6   | TFS     | TFS
+ACT       | Highest | 2024-25          | 633  | 0103  | Composite        | 1380130.  | 12390  | 1245    | 50      | 19.4    | 21.5   | 23      | 21.4
+ACT       | Highest | 2024-25          | 725  | 0196  | Composite        | 1380130.  | 12390  | 13      | 13      | 19.4    | 21.5   | 19.8    | 19.8
+ACT       | Highest | 2024-25          | 625  | 0108  | Writing Subscore | 1380130.  | 1711   | 31      | TFS     | 6.1     | 6.7    | 6.8     | TFS
+```
+
+Per-component statewide and national context values (constant within each component), 2022-2025:
+
+| Component | 2022 state avg / n | 2023 state avg / n | 2024 state avg / n | 2025 state avg / n | 2025 national avg / n |
+|-----------|-------------------|-------------------|-------------------|-------------------|----------------------|
+| Composite | 20.7 / 18,999 | 20.7 / 26,623 | 21.0 / 14,727 | 21.5 / 12,390 | 19.4 / 1,380,130 |
+| English | 19.9 / 18,999 | 19.9 / 26,622 | 20.2 / 14,727 | 20.7 / 12,389 | 18.4 / 1,380,130 |
+| Mathematics | 19.9 / 18,999 | 20.1 / 26,623 | 20.1 / 14,727 | 20.7 / 12,389 | 18.9 / 1,380,130 |
+| Reading | 21.7 / 18,999 | 21.6 / 26,620 | 22.3 / 14,727 | 22.7 / 12,389 | 20.0 / 1,380,130 |
+| Science | 20.7 / 18,999 | 20.7 / 26,620 | 21.0 / 14,727 | 21.6 / **12,190** | 19.6 / 1,380,130 |
+| Writing Subscore | 6.5 / 2,776 | 6.6 / 3,439 | 6.5 / 1,966 | 6.7 / 1,711 | 6.1 / **1,380,130** (suspect) |
+
+The 2025 national Composite (19.4) and Science (19.6) averages match ACT's published class-of-2025 national figures. The 2025 national Writing count is the anomaly described in the column table.
+
 #### Statistics
 
 2024 after casting numeric columns to Float64:
@@ -390,29 +438,55 @@ max         | 1.37M     | 14727    | 1583    | ---     | 20.1    | 22.3   | 26.6
 
 Row count: 2402.
 
+2025 after casting numeric columns to Float64:
+
+```
+shape: (9, 8)
+statistic   | NAT_NUM   | ST_NUM   | DST_NUM | SCH_NUM | NAT_AVG | ST_AVG | DST_AVG | SCH_AVG
+count       | 2325      | 2325     | 1874    | 1463    | 2325    | 2325   | 1874    | 1463
+null_count  | 0         | 0        | 451     | 862     | 0       | 0      | 451     | 862
+mean        | 1.38M     | 10867    | 345     | 40.8    | 17.43   | 19.39  | 18.99   | 19.80
+std         | 0.0       | 3686     | 407     | 34.6    | 4.59    | 5.15   | 4.95    | 3.88
+min         | 1380130   | 1711     | 10      | 10      | 6.1     | 6.7    | 5.5     | 5.2
+max         | 1380130   | 12390    | 1303    | 232     | 20.0    | 22.7   | 27.0    | 30.1
+```
+
+Row count: 2325 (401 schools in 169 districts; 2024: 413 schools in 175 districts). Rows per component: Composite / English / Mathematics / Reading 401 each, Science 397, Writing Subscore 324. All school and district scores lie inside the ACT scales (1-36 sections; Writing 2-12: school Writing averages 5.2-8.0). `NATIONAL_NUM_TESTED_CNT` has std 0 in 2025 (constant across all components — see the Writing anomaly above); in 2024 it varied (Writing 369,535).
+
+**2025 coverage details:**
+- **Four schools have no `Science` row at all** (the other components are present, all `TFS` at school level): 611/0286 Northeast High School, 611/0386 Southwest High School, 669/0189 West Hall High School, 7820108/0108 Mountain Education High School. Earlier Era 3/4 files carry a Science row for every school that has a Composite row. The bronze simply omits the row (no `TFS` placeholder).
+- **Science counts fall below Composite counts** at 121 schools (by 1-5 students: 82 schools by 1, 26 by 2, 7 by 3, 4 by 4, 2 by 5), and statewide by 200 (12,190 vs 12,390). Consistent with enhanced-ACT testers who skipped the optional Science section.
+- **Returning district code** `7830103` (Statesboro STEAM Academy, school `0103`), a 7-digit state-charter code absent from the 2021, 2023 and 2024 files but present in 2012-2020 and 2022. 2025 7-digit codes: `7820108`, `7820412`, `7820613`, `7830103`, `7830210`, `7991893`.
+- **Ten (district, school) keys new vs 2024:** 611/0286 Northeast High School, 634/0114 Wiregrass Regional College and Career Academy, 644/0315 Tapestry Public Charter School, 653/2050 Emanuel County Institute, 675/3050 McDonough High School, 681/0196 Jefferson County High School, 716/2050 Hawkinsville High School, 742/3050 Turner County High School, 761/0306 School of Technology at Carver, 7830103/0103 Statesboro STEAM Academy. These must resolve in the rebuilt schools dimension (FK check).
+- No duplicate `(district, school, component)` keys (so no 2022-style placeholder twins); `DSTRCT_*` values are constant within each `(district, component)` and `STATE_*` within each component; `INSTN_NUMBER` is always 4 characters; no leading/trailing whitespace in any column.
+
 #### Null Counts
 
-After polars reads the CSV, `DSTRCT_NUM_TESTED_CNT`, `INSTN_NUM_TESTED_CNT`, `DSTRCT_AVG_SCORE_VAL`, and `INSTN_AVG_SCORE_VAL` all have **0 true nulls** — every suppressed value is stored as `TFS` rather than null. This is the key difference from Era 3.
+After polars reads the CSV, `DSTRCT_NUM_TESTED_CNT`, `INSTN_NUM_TESTED_CNT`, `DSTRCT_AVG_SCORE_VAL`, and `INSTN_AVG_SCORE_VAL` all have **0 true nulls** — every suppressed value is stored as `TFS` rather than null. This is the key difference from Era 3. Same in 2025: 0 true nulls in every column; after a non-strict float cast, `DSTRCT_*` have 451 and `INSTN_*` 862 nulls (all from `TFS`).
 
 #### Categorical Columns
 
 | Column | Distinct Values |
 |--------|-----------------|
-| `#ASSMT_CD` | `ACT` |
-| `HIGHEST_RECENT_IND` | `Highest` |
-| `LONG_SCHOOL_YEAR` | `2023-24` |
-| `SUBGRP_DESC` | `All Students` |
-| `TEST_CMPNT_TYP_CD` | `Composite`, `English`, `Mathematics`, `Reading`, `Science`, `Writing Subscore` |
+| `#ASSMT_CD` | `ACT` (2024 and 2025; 2025: 2,325 rows) |
+| `HIGHEST_RECENT_IND` | `Highest` (2024 and 2025) |
+| `LONG_SCHOOL_YEAR` | `2023-24` (2024 file); `2024-25` (2025 file — the only value new in 2025) |
+| `SUBGRP_DESC` | `All Students` (2024 and 2025) |
+| `TEST_CMPNT_TYP_CD` | `Composite`, `English`, `Mathematics`, `Reading`, `Science`, `Writing Subscore` (2024 and 2025; 2025 counts 401 / 401 / 401 / 401 / 397 / 324) |
+
+No categorical value other than the new `LONG_SCHOOL_YEAR` is new in 2025.
 
 #### Suppression Markers
 
 | Column | Non-Numeric Values |
 |--------|-------------------|
-| `DSTRCT_NUM_TESTED_CNT` | `TFS` |
-| `INSTN_NUM_TESTED_CNT` | `TFS` |
-| `DSTRCT_AVG_SCORE_VAL` | `TFS` (new in 2024) |
-| `INSTN_AVG_SCORE_VAL` | `TFS` (new in 2024) |
+| `DSTRCT_NUM_TESTED_CNT` | `TFS` (2025: 451 rows) |
+| `INSTN_NUM_TESTED_CNT` | `TFS` (2025: 862 rows) |
+| `DSTRCT_AVG_SCORE_VAL` | `TFS` (new in 2024; 2025: 451 rows) |
+| `INSTN_AVG_SCORE_VAL` | `TFS` (new in 2024; 2025: 862 rows) |
 | `NATIONAL_*`, `STATE_*` columns | (none — always populated) |
+
+No new suppression markers in 2025. School-row suppression is 37% (862 / 2,325), in line with 2024 (899 / 2,402 = 37%).
 
 ## ETL Considerations
 
@@ -449,7 +523,7 @@ After polars reads the CSV, `DSTRCT_NUM_TESTED_CNT`, `INSTN_NUM_TESTED_CNT`, `DS
 
 14. **`Combined English Writing` is a derived metric unique to 2011-2015.** Keep it as its own `test_component` value or drop it — but don't try to sum it with the other components. Its `NATIONAL_NUM_TESTED_CNT` is smaller than the other components in the same file (represents students who took both English and Writing).
 
-15. **2024 trailing-dot number formatting.** `NATIONAL_NUM_TESTED_CNT` is `'1374791.'` (trailing period). `float(...)` works; a strict integer cast would fail. Pass through a float cast first.
+15. **2024-2025 trailing-dot number formatting.** `NATIONAL_NUM_TESTED_CNT` is `'1374791.'` (2024) / `'1380130.'` (2025) (trailing period). `float(...)` works; a strict integer cast would fail. Pass through a float cast first.
 
 16. **`School Name` for the state row differs across eras** (`State of Georgia` vs `State Of Georgia`). Classify using the ID column, never the name string.
 
@@ -459,7 +533,17 @@ After polars reads the CSV, `DSTRCT_NUM_TESTED_CNT`, `INSTN_NUM_TESTED_CNT`, `DS
 
 19. **Non-school institutions exist in Era 3/4.** A handful of `INSTN_NAME`s are career centers, magnets, online campuses, alternative centers, or institutes (e.g., `William S. Hutchings Career Center`, `Gwinnett Online Campus`, `Colquitt County Achievement Center`, `Bradwell Institute`). Treat these as schools for reporting purposes — they carry their own `INSTN_NUMBER` — but flag them if the downstream consumer expects only traditional high schools.
 
-20. **State-chartered and state-operated schools have 7-digit district codes** (`7820108`, `7820412`, `7820613`, `7830210`, `7830310`, `7991893`). These are not tied to a county district; the district "name" is the operator (e.g., `State Charter Schools- Foothills Regional`). Decide whether to: (a) exclude them from county-level rollups, (b) flag them with a `district_type` attribute in the districts dimension, or (c) keep them as-is in the fact table.
+20. **State-chartered and state-operated schools have 7-digit district codes** (`7820108`, `7820412`, `7820613`, `7830210`, `7830310`, `7991893`; `7830103`, Statesboro STEAM Academy, appears in 2012-2020, 2022 and 2025). These are not tied to a county district; the district "name" is the operator (e.g., `State Charter Schools- Foothills Regional`). Decide whether to: (a) exclude them from county-level rollups, (b) flag them with a `district_type` attribute in the districts dimension, or (c) keep them as-is in the fact table.
+
+21. **The enhanced ACT and composite comparability (2024-25 onward).** From spring 2025 some students took the enhanced ACT, whose Composite averages English, Mathematics and Reading only (EMR) and whose Science section is optional; legacy composites average all four (EMRS). ACT keeps the 1-36 scale, links the two by equipercentile equating, and calls the scores interchangeable (ACT Research R2515), so the 2025 composite is on the same scale and broadly comparable — but the 2024-25 composite is a mix of the two bases, and the bronze does not say which students took which version. Small signals in the 2025 file: statewide Science n is 200 below Composite n, 121 schools report fewer Science than Composite testers, and the district-level Composite-minus-EMRS-mean gap narrowed (0.126 → 0.095). Section averages (English, Mathematics, Reading) carry the same caveat at a smaller scale. Expect a larger shift in 2025-26, when the enhanced ACT reaches school-day and paper testing. The transform needs no code change for this, but the contract should say it in prose (from 2025, composite may be EMR-based for some students; Science averages cover only students who took Science, so Science n can be below Composite n).
+
+22. **Science rows can be missing or smaller from 2025.** Four 2025 schools have Composite/English/Mathematics/Reading rows but no Science row (611/0286, 611/0386, 669/0189, 7820108/0108); the bronze omits the row instead of publishing `TFS`. Do not fabricate a placeholder row — absent bronze rows stay absent in gold. Any check that assumes every school-year has all five core components (or that Science n equals Composite n) would fail from 2025.
+
+23. **2025 national Writing count is a publisher error; national data stays dropped.** `NATIONAL_NUM_TESTED_CNT` is 1,380,130 on every 2025 row, including `Writing Subscore` (true national Writing counts are ~333k-380k in 2022-2024). The 2025 national averages look right (Composite 19.4, Science 19.6 match ACT's published class-of-2025 figures). Gold drops all `NATIONAL_*` columns, so gold is unaffected; anyone adding national benchmarks later must not trust the 2025 Writing count.
+
+24. **2025 participation keeps falling.** Statewide Composite testers: 26,623 (2023) → 14,727 (2024) → 12,390 (2025); 401 schools / 169 districts (2024: 413 / 175). School-row suppression stays ~37%, so the existing NULL-rate-spike explanation (falling ACT participation pushes schools under n<10) extends to 2025.
+
+25. **The publisher's file is the "Highest" variant only.** The download page links one ACT file per year (`ACT_2024-25_Highest_<timestamp>.csv`); `HIGHEST_RECENT_IND` is constant `Highest`. GOEWS's averages are of each student's highest recent score, while ACT's own graduating-class reports use each student's most recent score (and include non-public-school graduates), so GOEWS state figures need not match ACT's published Georgia figures. This is a basis difference, not an error. The transform validates `#ASSMT_CD` and `SUBGRP_DESC` as constants but not `HIGHEST_RECENT_IND`; validating it as constant `Highest` too would stop a future "Most Recent" file from being mixed in silently.
 
 ## Gold Schema Classification
 
@@ -500,7 +584,7 @@ Gold goal: a long-format fact table at `data/gold/education/act_scores/` partiti
 | `DSTRCT_NUM_TESTED_CNT`, `DSTRCT_AVG_SCORE_VAL` | fact_metric | `num_tested` / `avg_score` (district rows) | Materialized as `detail_level="district"` rows via group_by + first per (year, district_code, test_component). Values are constant within their group by bronze contract; using the official aggregate avoids ~4-18% undercounts that re-aggregating from suppressed school rows would produce. |
 | `STATE_NUM_TESTED_CNT`, `STATE_AVG_SCORE_VAL` | fact_metric | `num_tested` / `avg_score` (state rows) | Materialized as `detail_level="state"` rows via group_by + first per (year, test_component). Constant across every row in the file. |
 | `NATIONAL_NUM_TESTED_CNT`, `NATIONAL_AVG_SCORE_VAL` | not_in_gold | — | National benchmark; out of scope for Georgia detail levels (school / district / state per `src/etl/education/CLAUDE.md`). |
-| **Era 4 (2024) — all Era 3 columns plus:** | | | |
+| **Era 4 (2024-2025) — all Era 3 columns plus:** | | | |
 | `#ASSMT_CD` | not_in_gold | — | Constant `ACT`; embedded in the topic name. Capture in `_metadata.json` if needed. |
 | `HIGHEST_RECENT_IND` | not_in_gold | — | Constant `Highest`; capture in `_metadata.json` as a methodology note if consumers care about score-reporting rules. |
 | `SCHOOL_DSTRCT_CD` | fact_key | `district_code` | Same role as Era 3's `SCHOOL_DISTRCT_CD`; harmonize the column name (and recognize the spelling differs from Era 3). |

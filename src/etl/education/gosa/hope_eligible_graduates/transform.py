@@ -1,10 +1,11 @@
 """Transform bronze hope_eligible_graduates files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — HOPE Eligibility
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — HOPE Eligibility
 report. For every Georgia public high school, school district, and the state
 as a whole, GOSA publishes the count of graduating seniors who met the
 academic eligibility criteria for Georgia's HOPE scholarship program.
-Coverage: spring 2004 through spring 2024 (21 files; filename year = spring
+Coverage: spring 2004 through spring 2025 (22 files; filename year = spring
 graduation year in every era, per structure-doc ETL note 4).
 
 Grain: one row per (year, district_code, school_code) — geography keys NULL
@@ -15,7 +16,7 @@ onto the 0-1 proportion scale per §4).
 
 Design decisions (from bronze-data-structure.md, re-verified against bronze):
 
-- **Seven schema eras, one tidy gold shape.** Era 1 (2023-2024) adds
+- **Seven schema eras, one tidy gold shape.** Era 1 (2023-2025) adds
   ``#RPT_NAME`` + explicit ``DETAIL_LVL_DESC``; Era 2 (2009, 2011-2022) is
   the LONG_SCHOOL_YEAR schema with ``ALL`` sentinels marking rollup rows;
   Era 3 (2010), Era 5 (2007), Era 6 (2006), and Era 7 (2004-2005) ship a
@@ -32,7 +33,7 @@ Design decisions (from bronze-data-structure.md, re-verified against bronze):
   the 2004 file, so the data is the spring-2005 cohort (ETL note 2).
 - **2005 file is a mislabeled XLS.** Despite the ``.csv`` extension it is an
   OLE binary; ``read_bronze_file`` detects the real format via magic bytes.
-- **TFS suppression → NULL.** Modern eras (2009, 2011-2024) censor cells
+- **TFS suppression → NULL.** Modern eras (2009, 2011-2025) censor cells
   with the literal ``TFS`` (Too Few Students; the 2009 source SQL applies it
   when graduates <= 9). ``read_bronze_file`` nulls it at read time;
   ``strict=False`` casts are a second net. NULL has a second bronze cause in
@@ -40,9 +41,9 @@ Design decisions (from bronze-data-structure.md, re-verified against bronze):
   and 2020 contain zero ``TFS`` yet carry 12-37 truly empty metric cells per
   column; other Era 2 years mix both causes). Both arrive as NULL through
   the reader and are indistinguishable in gold. Verified co-null structure
-  across all 12,432 bronze rows: num_graduates NULL always implies the
-  other two metrics NULL (281 fully-null rows; partial censoring affects
-  only num_hope_eligible and/or the rate — 269 + 244 + 1 rows) — pinned by
+  across all 13,092 bronze rows: num_graduates NULL always implies the
+  other two metrics NULL (303 fully-null rows; partial censoring affects
+  only num_hope_eligible and/or the rate — 269 + 280 + 1 rows) — pinned by
   the ``suppression_nulls_graduates_last`` quality check. Pre-2008 + 2010
   files have no suppression at all; their zeros are real zeros.
 - **2004 quirks (Era 7).** (a) One trailing junk/footer row (NUL-padded
@@ -91,23 +92,51 @@ Design decisions (from bronze-data-structure.md, re-verified against bronze):
   3/4-digit and zero-padded 4-digit across eras and years — including
   *within* the 2008 file, whose School ID cells are mixed numeric/text).
 - **Series break 2006 -> 2007 (real, preserved).** State percent eligible
-  drops from ~62% (2004-2006) to ~38% (2007+). Starting with the class of
+  drops from ~62% (2004-2006) to ~38% in 2007 (37-39% through 2010), then
+  rises to about 50% in 2021-2025 (2025: 50.05%). Starting with the class of
   2007 the Georgia Student Finance Commission began computing each student's
   HOPE GPA directly from electronic transcripts instead of the
-  school-reported GPA. Documented, not "fixed".
+  school-reported GPA. Documented, not "fixed"; declared as a
+  ``series_breaks`` entry at 2007 for hope_eligible_rate and
+  num_hope_eligible (state 45,731 -> 29,617 eligible while graduates rise
+  74,059 -> 77,737; num_graduates keeps its basis).
+- **2025 charter keying (Era 1; structure doc ETL note 20).** Every file
+  2010-2024 keys each state / commission charter under its own 7-digit
+  "district" code (parent + school code: 782 + 0108 -> 7820108) with one
+  SCHOOL row and one DISTRICT row carrying identical figures. The 2025 file
+  instead keys three charters under the 3-digit parent code (782/0108
+  Mountain Education, 783/0103 CCAT, 783/0210 Pataula) and publishes two
+  parent DISTRICT rows (782 = its one school; 783 = its two schools summed)
+  in place of their 7-digit DISTRICT rows. The other 2025 GOEWS files
+  (attendance, SAT, ACT, graduation rate, HS completers) key the same three
+  schools 7820108 / 7830103 / 7830210. ``_rekey_parent_coded_charters``
+  restores the 2010-2024 shape: SCHOOL rows get ``district_code = parent +
+  school_code``; the parent DISTRICT rows are dropped after asserting each
+  equals the sum of its re-keyed schools (334/57; 65/44) and one DISTRICT
+  row per charter is emitted carrying that school's three published
+  metrics. It raises on any collision with a row already in the file and is
+  a no-op for 2023-2024 (no parent-coded rows). Manifest: two reclassified
+  events. 782/783 never appear as fact keys in any year — pinned by the
+  ``no_rows_keyed_under_charter_parent_codes`` and
+  ``seven_digit_districts_mirror_their_single_school`` quality checks. The
+  state schools (799) are deliberately NOT re-keyed (ETL note 21): each
+  flips between 799/18xx and 799xxxx/18xx across 2011-2025 on its own
+  schedule, 799 "State Schools" is a real published multi-school district
+  entity, and each year stays as published.
 - **No demographic column.** No era publishes any demographic breakdown —
   every row is the all-students total, so the column is omitted per §5.
 - **No §4b masks.** All values are physically possible: counts are
   non-negative, every bronze rate reconciles with eligible/graduates within
   0.0005 on the 0-1 scale (max measured deviation; 1-decimal bronze
   rounding), and eligible never exceeds graduates (0 violations measured
-  across all 21 files).
+  across all 22 files).
 - **Dedup tie-break.** After the era-internal merges above, the natural key
-  is unique across all 21 files (verified: the only bronze duplicate keys
+  is unique across all 22 files (verified: the only bronze duplicate keys
   are the 8 2004 trailing-x pairs and the 2008 Westside pair, both summed
-  before the global guard). ``sort_col="num_graduates"`` remains as the
-  documented defensive net — prefer the row with the larger populated cohort
-  over a hypothetical placeholder twin.
+  before the global guard; the 2025 charter re-keying refuses to create a
+  duplicate). ``sort_col="num_graduates"`` remains as the documented
+  defensive net — prefer the row with the larger populated cohort over a
+  hypothetical placeholder twin.
 """
 
 import logging
@@ -115,6 +144,7 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.utils.metadata import write_data_dictionary
 from src.utils.readers import (
     extract_year_from_filename,
@@ -152,7 +182,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "hope_eligible_graduates"
 BRONZE_DIR = Path("data/bronze/education/gosa/hope_eligible_graduates")
 GOLD_DIR = Path("data/gold/education/hope_eligible_graduates")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Rollup sentinel used by every era's geography codes (state rows set the
 # district code to ALL; state + district rows set the school code to ALL).
@@ -165,13 +194,26 @@ DETAIL_LEVEL_MAP: dict[str, str] = {
     "SCHOOL": "school",
 }
 
+# Charter umbrella ("parent") district codes: State Charter Schools (782) and
+# State Commission Charter Schools (783). Every file 2010-2024 keys each of
+# their charters under its own 7-digit code (parent + 4-digit school code);
+# all 137 seven-digit district-years 2010-2024 are single-school "districts"
+# whose DISTRICT row equals the SCHOOL row on all three metrics, and 782/783
+# never appear as fact keys. The 2025 file alone keys three charters under
+# the parent code (782/0108, 783/0103, 783/0210) — the other 2025 GOEWS
+# files (attendance, SAT, ACT, graduation rate, HS completers) key them
+# 7820108 / 7830103 / 7830210 — so _rekey_parent_coded_charters restores the
+# 7-digit keying (structure doc ETL note 20). 799 (state schools) is NOT
+# listed: it is a published multi-school district entity (ETL note 21).
+CHARTER_PARENT_CODES: tuple[str, ...] = ("782", "783")
+
 # Era-detection signatures, most-specific first (detect_era_by_columns
 # returns the first signature fully present). Era 1's column set is a strict
 # superset of Era 2's, so Era 1 must be listed first. Eras 5 and 7 share the
 # SYSSCHOOLID + SchoolNme pair and are disambiguated by the graduate-count
 # column name (each file carries exactly one of the two spellings).
 ERA_SIGNATURES: dict[str, list[str]] = {
-    "era_1_2023_2024_detail_lvl_desc": [
+    "era_1_2023_2025_detail_lvl_desc": [
         "#RPT_NAME",
         "DETAIL_LVL_DESC",
         "LONG_SCHOOL_YEAR",
@@ -413,13 +455,149 @@ def _assert_in_file_year(path_name: str, in_file_year: int, filename_year: int) 
 # =============================================================================
 
 
+def _assert_parent_rows_equal_school_sums(
+    parent_districts: pl.DataFrame, parent_schools: pl.DataFrame, year: int
+) -> None:
+    """Raise unless each parent DISTRICT row is exactly its schools' sum.
+
+    This is the evidence that dropping the parent rows loses nothing and that
+    the per-charter rows emitted in their place count no one twice. Per
+    count metric, a parent row passes when its schools are all published and
+    it equals their sum, or (null-aware, single-school parent) when it and
+    its one school are both suppressed. Anything else — a missing parent row,
+    a parent row with no schools, a suppressed school under a multi-school
+    parent — cannot be reconciled and raises rather than guessing.
+    """
+    schools_by_parent = parent_schools.group_by("district_code").agg(
+        pl.len().alias("n_schools"),
+        pl.col("num_graduates").sum().alias("school_sum_graduates"),
+        pl.col("num_graduates").null_count().alias("school_nulls_graduates"),
+        pl.col("num_hope_eligible").sum().alias("school_sum_eligible"),
+        pl.col("num_hope_eligible").null_count().alias("school_nulls_eligible"),
+    )
+    paired = parent_districts.select(
+        "district_code",
+        pl.col("num_graduates").alias("parent_graduates"),
+        pl.col("num_hope_eligible").alias("parent_eligible"),
+        pl.lit(True).alias("has_parent_row"),
+    ).join(schools_by_parent, on="district_code", how="full", coalesce=True)
+
+    def _reconciles(metric: str) -> pl.Expr:
+        parent = pl.col(f"parent_{metric}")
+        nulls = pl.col(f"school_nulls_{metric}")
+        all_published = (nulls == 0) & parent.is_not_null()
+        both_suppressed = (pl.col("n_schools") == 1) & (nulls == 1) & parent.is_null()
+        return (all_published & (parent == pl.col(f"school_sum_{metric}"))) | (
+            both_suppressed
+        )
+
+    unreconciled = paired.filter(
+        ~(
+            pl.col("has_parent_row").fill_null(False)
+            & pl.col("n_schools").is_not_null()
+            & _reconciles("graduates").fill_null(False)
+            & _reconciles("eligible").fill_null(False)
+        )
+    )
+    if not unreconciled.is_empty():
+        raise ValueError(
+            f"Year {year}: parent-coded charter DISTRICT rows do not reconcile "
+            f"with their re-keyed SCHOOL rows — refusing to re-key: "
+            f"{unreconciled.to_dicts()}"
+        )
+
+
+def _rekey_parent_coded_charters(
+    df: pl.DataFrame, year: int, manifest: TransformManifest
+) -> pl.DataFrame:
+    """Re-key charter rows published under a parent code (2025) to 7 digits.
+
+    See CHARTER_PARENT_CODES and the module docstring for the evidence.
+    SCHOOL rows under 782/783 get ``district_code = parent + school_code``;
+    the parent DISTRICT rows are dropped (after
+    _assert_parent_rows_equal_school_sums) and replaced by one DISTRICT row
+    per re-keyed charter carrying that school's three published metrics —
+    the 2010-2024 shape (single-school "district", DISTRICT == SCHOOL).
+    Raises when a re-keyed key already exists in the file. No-op when the
+    file has no parent-coded rows (2023, 2024).
+    """
+    # fill_null: the state row's NULL district_code must count as "not a
+    # parent", otherwise ~is_parent is NULL and the filter drops it.
+    is_parent = pl.col("district_code").is_in(CHARTER_PARENT_CODES).fill_null(False)
+    parent_schools = df.filter(is_parent & (pl.col("detail_level") == "school"))
+    parent_districts = df.filter(is_parent & (pl.col("detail_level") == "district"))
+    if parent_schools.is_empty() and parent_districts.is_empty():
+        return df
+    rest = df.filter(~is_parent)
+
+    _assert_parent_rows_equal_school_sums(parent_districts, parent_schools, year)
+
+    rekeyed_schools = parent_schools.with_columns(
+        (pl.col("district_code") + pl.col("school_code")).alias("district_code")
+    )
+    per_charter_districts = rekeyed_schools.with_columns(
+        pl.lit(None, dtype=pl.Utf8).alias("school_code"),
+        pl.lit("district").alias("detail_level"),
+    )
+
+    # Refuse to merge into an entity the file already publishes under the
+    # 7-digit code — that would be a double count, not a re-key.
+    new_codes = rekeyed_schools["district_code"].to_list()
+    clashes = rest.filter(
+        pl.col("district_code").is_in(new_codes)
+        & pl.col("detail_level").is_in(["school", "district"])
+    )
+    bad_codes = [code for code in new_codes if len(code) != 7]
+    if not clashes.is_empty() or bad_codes:
+        raise ValueError(
+            f"Year {year}: re-keying parent-coded charters would collide with "
+            f"rows already in the file ({clashes.to_dicts()}) or produce "
+            f"non-7-digit codes ({bad_codes}) — refusing to re-key."
+        )
+
+    # Human-readable key mapping for the log + manifest reason (<= a few rows).
+    rekey_pairs = ", ".join(
+        f"{p}/{s} -> {p}{s}"
+        for p, s in parent_schools.select("district_code", "school_code")
+        .sort("district_code", "school_code")
+        .iter_rows()
+    )
+    parent_codes = ", ".join(sorted(parent_districts["district_code"].to_list()))
+    logger.info(
+        "Year %d: re-keyed %d parent-coded charter school row(s) (%s); replaced "
+        "parent DISTRICT row(s) %s with %d per-charter DISTRICT row(s)",
+        year,
+        rekeyed_schools.height,
+        rekey_pairs,
+        parent_codes,
+        per_charter_districts.height,
+    )
+    manifest.record_reclassified(
+        year,
+        rekeyed_schools.height,
+        "charter SCHOOL rows keyed under parent district code 782/783 re-keyed "
+        f"to their 7-digit charter district code ({rekey_pairs}), the keying "
+        "of 2010-2024 and of the other 2025 GOEWS files",
+    )
+    manifest.record_reclassified(
+        year,
+        parent_districts.height,
+        f"parent DISTRICT rows {parent_codes} (each verified equal to the sum of "
+        f"its re-keyed charter schools) replaced by {per_charter_districts.height} "
+        "per-charter DISTRICT rows carrying each school's published figures",
+    )
+    return pl.concat([rest, rekeyed_schools, per_charter_districts])
+
+
 def _transform_era1(
     df: pl.DataFrame, year: int, manifest: TransformManifest
 ) -> pl.DataFrame:
-    """Era 1 (2023-2024): explicit DETAIL_LVL_DESC + #RPT_NAME columns.
+    """Era 1 (2023-2025): explicit DETAIL_LVL_DESC + #RPT_NAME columns.
 
     detail_level is a recode of the bronze label (recorded to the manifest);
-    geography sentinels and metric handling match Era 2.
+    geography sentinels and metric handling match Era 2. The 2025 file's
+    parent-coded charters are re-keyed to their 7-digit codes
+    (_rekey_parent_coded_charters; a no-op for 2023-2024).
     """
     # #RPT_NAME is the constant report label; LONG_SCHOOL_YEAR was already
     # asserted against the filename year by the dispatcher; the two name
@@ -442,6 +620,9 @@ def _transform_era1(
     df = _format_geography_codes(df, "SCHOOL_DISTRCT_CD", "INSTN_NUMBER")
     df = _cast_metrics(df, "NUMBER_OF_GRADUATES", "HOPE_ELIGIBLE", "HOPE_ELIGIBLE_PCT")
     df = df.with_columns(pl.lit(year).cast(pl.Int32).alias("year"))
+    # Runs after padding (the 7-digit code is parent + 4-digit school code)
+    # and casting (the parent-row reconciliation compares numeric counts).
+    df = _rekey_parent_coded_charters(df, year, manifest)
     return df.select(STANDARD_COLUMNS)
 
 
@@ -742,7 +923,7 @@ def _transform_era7_2004_2005(
 
 # Era name -> transform function (dispatch table).
 _ERA_TRANSFORMS = {
-    "era_1_2023_2024_detail_lvl_desc": _transform_era1,
+    "era_1_2023_2025_detail_lvl_desc": _transform_era1,
     "era_2_2009_2011_2022_long_school_year": _transform_era2,
     "era_3_2010_sysschoolid": _transform_era3,
     "era_4_2008_report_card": _transform_era4_2008,
@@ -803,7 +984,7 @@ def main() -> None:
     """Run the full bronze-to-gold pipeline for hope_eligible_graduates."""
     manifest = TransformManifest(topic=TOPIC, bronze_dir=BRONZE_DIR, gold_dir=GOLD_DIR)
 
-    # 1. Read + transform all 21 bronze files (read-loss accounted per file).
+    # 1. Read + transform all 22 bronze files (read-loss accounted per file).
     all_dfs: list[pl.DataFrame] = []
     for path in list_bronze_files(BRONZE_DIR):
         result = transform_file(path, manifest)
@@ -844,7 +1025,7 @@ def main() -> None:
         geography_rules=EDUCATION_DOMAIN_CONFIG["detail_level_geography_rules"],
     )
 
-    # NULL-rate spikes are expected in the TFS years (2009, 2011-2024
+    # NULL-rate spikes are expected in the TFS years (2009, 2011-2025
     # suppress small cohorts) vs the suppression-free 2004-2008 + 2010 —
     # informational.
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
@@ -889,7 +1070,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
-            "Governor's Office of Student Achievement (GOSA) HOPE "
+            "Governor's Office of Education and Workforce Strategy (GOEWS, "
+            "formerly GOSA) HOPE "
             "Eligibility dataset. For every Georgia public high school, "
             "school district, and the state as a whole, reports the number "
             "of graduating seniors who met the academic eligibility "
@@ -898,11 +1080,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "num_hope_eligible (subset that met HOPE academic "
             "eligibility), and hope_eligible_rate (the share that met "
             "eligibility, on a 0-1 decimal scale). Coverage: spring 2004 "
-            "through spring 2024 (21 files; filename year = spring "
+            "through spring 2025 (22 files; filename year = spring "
             "graduation year). No demographic / gender / race breakdowns — "
             "every row is the all-students total. There is a substantive "
             "series break between 2006 and 2007: state-level percent "
-            "eligible drops from ~62%% (2006) to ~38%% (2007+). This "
+            "eligible drops from ~62%% (2004-2006) to ~38%% in 2007; it "
+            "has since risen to about 50%% (2021-2025). This "
             "reflects a real methodology change in HOPE eligibility "
             "determination, not a data-processing artifact: beginning with "
             "the high school graduating class of 2007, the Georgia Student "
@@ -910,14 +1093,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "GPA directly from electronic high-school transcript data (the "
             "GSFC-calculated HOPE GPA) rather than relying on the "
             "school-reported GPA used previously. The break is preserved "
-            "as published, not 'fixed'. Treat 2004-2006 and 2007-2024 as "
+            "as published, not 'fixed'. Treat 2004-2006 and 2007-2025 as "
             "separate eras when comparing percentages."
         ),
         title="HOPE-Eligible Graduates",
         summary=(
             "Georgia high school graduates who met the academic eligibility "
             "criteria for the HOPE scholarship, by school, district, and "
-            "state, 2004-2024."
+            "state, 2004-2025."
         ),
         columns=[
             {
@@ -940,8 +1123,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "3-digit GOSA district code (zero-padded). 7-digit "
                     "charter / state-school codes pass through unchanged "
-                    "(e.g., 7820412). NULL for state-level aggregate rows. "
-                    "FK to districts dimension."
+                    "(e.g., 7820412); each is a single-school 'district' "
+                    "whose district row equals its school row. In 2025 the "
+                    "source keyed three charters under the 3-digit parent "
+                    "code (782/0108, 783/0103, 783/0210); they are re-keyed "
+                    "to their 7-digit codes (7820108, 7830103, 7830210) used "
+                    "in every earlier year, so 782 and 783 never appear "
+                    "here. State schools (799) are kept as published, which "
+                    "switches between 799 and 799xxxx across years. NULL for "
+                    "state-level aggregate rows. FK to districts dimension."
                 ),
             },
             {
@@ -966,14 +1156,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 335,
                 "description": (
                     "Number of regular high-school graduates in the cohort. "
-                    "NULL when suppressed in bronze (TFS = Too Few "
-                    "Students, applied per the 2009 source SQL when "
-                    "graduates <= 9; affects 2009 and 2011-2024) or when "
-                    "the bronze cell is genuinely blank — a value GOSA left "
-                    "unreported (all 2014 and 2020 NULLs are blank cells; "
-                    "those files contain no TFS markers). The 2004-2008 and "
-                    "2010 files have no suppression, so their values are "
-                    "uncensored."
+                    "NULL for two distinct bronze reasons. (1) TFS "
+                    "suppression (Too Few Students; the 2009 source SQL "
+                    "applies it when graduates <= 9) — present in this "
+                    "column only in 2009 and 2021-2025. (2) A genuinely "
+                    "blank cell — a value GOSA left unreported; this is the "
+                    "only cause of NULL graduate counts in 2011-2020 (9-24 "
+                    "cells per year), and a blank cell implies nothing about "
+                    "cohort size. The 2004-2008 and 2010 files have no "
+                    "suppression, so their values are uncensored."
                 ),
             },
             {
@@ -985,11 +1176,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Number of graduates in this cohort who met HOPE "
                     "academic eligibility (GPA + required-course "
-                    "requirements). NULL when TFS-suppressed or when the "
-                    "bronze cell is genuinely blank (both occur in "
-                    "2011-2020; see the suppression note). May be 0 (e.g., "
-                    "Renaissance Academy in 2008 had 28 graduates and 0 "
-                    "HOPE-eligible — a real zero, not suppression). Never "
+                    "requirements). NULL when TFS-suppressed (2009, "
+                    "2011-2013, 2015-2019, 2021-2025) or when the bronze "
+                    "cell is genuinely blank (2011-2020; see the "
+                    "num_graduates description). May be 0 (e.g., school "
+                    "676/0300 in 2007 had 56 graduates and 0 HOPE-eligible "
+                    "— a real zero, not suppression). Never "
                     "exceeds num_graduates (enforced by a quality check; 0 "
                     "violations in bronze)."
                 ),
@@ -1008,7 +1200,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "Share of graduates that met HOPE academic eligibility, "
                     "on a 0-1 decimal scale (bronze 0-100 divided by 100). "
                     "NULL when TFS-suppressed or genuinely blank in bronze "
-                    "(see the suppression note). For derived district + state "
+                    "(see the num_graduates description). For derived "
+                    "district + state "
                     "aggregates (2008 all levels above school; 2004 "
                     "district level) and bronze rows merged under one "
                     "school code (the 2004 trailing-x pairs, the 2008 "
@@ -1021,89 +1214,28 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
             },
         ],
-        source="Governor's Office of Student Achievement (GOSA)",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Series break between 2006 and 2007: state-level percent "
-                "eligible drops from ~62%% (2004-2006) to ~38%% (2007+). "
-                "Real methodology change (GSFC-calculated HOPE GPA from "
-                "electronic transcripts, replacing school-reported GPA), "
-                "preserved as published. Treat 2004-2006 and 2007-2024 as "
-                "separate eras when comparing percentages."
-            ),
-            (
-                "Suppression: cells with graduating cohort <= 9 are "
-                "suppressed in bronze as the literal string TFS (Too Few "
-                "Students) and become NULL in gold. TFS appears in 2009 "
-                "and most of 2011-2024 (full three-metric suppression in "
-                "2009, 2021-2024; only num_hope_eligible and/or the rate "
-                "in 2011-2013 and 2015-2019) — but TFS is NOT the only "
-                "NULL mechanism: a small number of rows per year in "
-                "2011-2020 (9-24 num_graduates cells, up to 37 "
-                "eligible/rate cells) carry genuinely blank metric cells "
-                "in bronze — unreported special programs / treatment "
-                "centers — which are also NULL in gold, and 2014 and 2020 "
-                "contain no TFS literals at all (their NULLs are entirely "
-                "blank-driven). The 2004-2008 and 2010 files have no "
-                "suppression — a literal 0 there is a true zero."
-            ),
-            (
-                "2008 bronze is school-level only (the Report Card System "
-                "Level / State Level sheets are exact pre-aggregations and "
-                "are not read). District + state aggregate rows for 2008 "
-                "are derived: counts summed, rate = sum(eligible) / "
-                "sum(graduates). Four null-school-id rows (alternative "
-                "campuses with a valid district; 226 graduates / 42 "
-                "eligible) are folded into the district/state aggregates "
-                "only; the fully orphaned RENAISSANCE ACADEMY row (28 "
-                "graduates, 0 eligible, no district) is excluded "
-                "everywhere — matching the bronze State Level total "
-                "exactly (81,569 graduates / 31,443 eligible)."
-            ),
-            (
-                "2008 also publishes two distinct schools (Westside High "
-                "School and Westside Comprehensive High School) under the "
-                "single key 721/2574; their cohorts are summed into one "
-                "row (381 graduates / 91 eligible) rather than deduped."
-            ),
-            (
-                "2004 has no district rollup rows in bronze (school + "
-                "state only); the transform derives the 174 district "
-                "aggregates from school rows so every year carries all "
-                "three detail levels. Known 2004 bronze artifact: the "
-                "official state row (68,163 graduates / 42,233 eligible) "
-                "is ~0.2%% higher than the sum of itemized school rows "
-                "(68,029 / 42,146); both preserved as published."
-            ),
-            (
-                "2004 contains eight school codes with a trailing 'x' "
-                "(e.g. 644:775x) — separately tallied sub-groups of a "
-                "canonical same-named sibling row. The suffix is stripped "
-                "and each pair is summed; the merged rows' rate is "
-                "recomputed from the summed counts. One junk footer row "
-                "(all fields null) is dropped."
-            ),
-            (
-                "2005 file quirk: delivered with a .csv extension but is "
-                "actually a legacy XLS binary (read via magic-byte "
-                "detection). It also reuses the stale 2004 column header "
-                "'Number of 2004 Graduates' — the values are the "
-                "spring-2005 cohort; year assignment uses the filename."
-            ),
-            (
-                "ID padding: school codes are zero-padded to 4 digits and "
-                "district codes to 3 (7-digit charter / state-school codes "
-                "pass through), normalizing the mixed bronze padding for "
-                "dimension joins."
-            ),
-            (
-                "No demographic breakdowns in any era — the demographic "
-                "column is omitted entirely per data-cleaning-standards §5."
-            ),
+        tags=SOURCE_TAGS,
+        # Only the eligibility side changed basis in 2007; the graduate count
+        # does not break (it keeps rising), so it is left out of `metrics`.
+        series_breaks=[
+            {
+                "year": 2007,
+                "reason": (
+                    "From the class of 2007 the Georgia Student Finance "
+                    "Commission computes each student's HOPE GPA from "
+                    "high-school transcripts instead of using the "
+                    "school-reported GPA, so the state share eligible falls "
+                    "from 0.617 (2006) to 0.381 (2007), and the eligible "
+                    "count from 45,731 to 29,617, while graduates keep "
+                    "rising (74,059 to 77,737)."
+                ),
+                "metrics": ["hope_eligible_rate", "num_hope_eligible"],
+            }
         ],
         limitations=(
             "Suppressed cells are NULL (not zero). State rows have NULL "
@@ -1114,7 +1246,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "graduate-count-weighted mean for hope_eligible_rate); the "
             "derived 2008 state total matches the bronze State Level sheet "
             "exactly (Renaissance Academy, fully orphaned, is excluded by "
-            "both). For 2004 the bronze has school + state rows but no "
+            "both). Four 2008 rows with no school code (alternative and "
+            "evening campuses in Fayette County, Houston County and Atlanta "
+            "Public Schools; 226 graduates, 42 HOPE-eligible) count only "
+            "toward their district and state totals, so those three "
+            "district rows exceed the sum of their school rows by 3, 7 and "
+            "216 graduates. For 2004 the bronze has school + state rows but no "
             "district rollups, so the 2004 district rows are likewise "
             "derived from the school rows. A separate known 2004 bronze "
             "artifact means the official state total (68,163 graduates / "
@@ -1124,12 +1261,84 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         ),
         quality_checks=[
             {
+                "name": "district_rows_not_below_their_school_rows",
+                "description": (
+                    "Containment across the stacked detail levels: a district row is "
+                    "never below the sum of its visible school rows on either count "
+                    "(0 violations on all 4,095 district-years). Suppression makes the "
+                    "child sum a lower bound only, so the check is one-directional by "
+                    "design; it guards _derive_aggregates and the geography-nulling "
+                    "rules."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT d.year, d.district_code FROM "
+                    "{object} d JOIN (SELECT year, district_code, SUM(num_graduates) "
+                    "AS sg, SUM(num_hope_eligible) AS se FROM {object} WHERE "
+                    "school_code IS NOT NULL GROUP BY 1, 2) s ON d.year = s.year AND "
+                    "d.district_code = s.district_code WHERE d.school_code IS NULL AND "
+                    "d.district_code IS NOT NULL AND (d.num_graduates < s.sg OR "
+                    "d.num_hope_eligible < s.se)) AS bad"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "state_row_not_below_district_sum",
+                "description": (
+                    "Containment one level up: the state row is never below the sum "
+                    "of the visible district rows on either count (ratio "
+                    "sum(districts)/state is 0.9979-1.0000 in all 22 years)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT st.year FROM {object} st "
+                    "JOIN (SELECT year, SUM(num_graduates) AS sg, "
+                    "SUM(num_hope_eligible) AS se FROM {object} "
+                    "WHERE district_code IS NOT NULL AND school_code IS NULL "
+                    "GROUP BY year) d ON d.year = st.year "
+                    "WHERE st.district_code IS NULL AND st.school_code IS NULL "
+                    "AND (st.num_graduates < d.sg OR st.num_hope_eligible < d.se)) "
+                    "AS bad"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "derived_aggregates_equal_component_sums",
+                "description": (
+                    "The transform derives the 2004 district rows from school rows "
+                    "and the 2008 state row from district rows; each derived row "
+                    "equals the exact sum of its components on both counts (2004: "
+                    "174 district pairs; 2008: state 81,569 / 31,443)."
+                ),
+                "dimension": "accuracy",
+                "query": (
+                    "SELECT (SELECT COUNT(*) FROM (SELECT d.year, d.district_code "
+                    "FROM {object} d JOIN (SELECT year, district_code, "
+                    "SUM(num_graduates) AS sg, SUM(num_hope_eligible) AS se "
+                    "FROM {object} WHERE year = 2004 AND school_code IS NOT NULL "
+                    "GROUP BY 1, 2) s ON d.year = s.year "
+                    "AND d.district_code = s.district_code "
+                    "WHERE d.year = 2004 AND d.school_code IS NULL "
+                    "AND d.district_code IS NOT NULL "
+                    "AND (d.num_graduates <> s.sg OR d.num_hope_eligible <> s.se)) "
+                    "AS bad_2004) + (SELECT COUNT(*) FROM (SELECT st.year FROM "
+                    "{object} st JOIN (SELECT year, SUM(num_graduates) AS sg, "
+                    "SUM(num_hope_eligible) AS se FROM {object} WHERE year = 2008 "
+                    "AND district_code IS NOT NULL AND school_code IS NULL "
+                    "GROUP BY year) d ON d.year = st.year WHERE st.year = 2008 "
+                    "AND st.district_code IS NULL AND st.school_code IS NULL "
+                    "AND (st.num_graduates <> d.sg OR st.num_hope_eligible <> d.se)) "
+                    "AS bad_2008)"
+                ),
+                "mustBe": 0,
+            },
+            {
                 "name": "num_hope_eligible_not_exceeding_num_graduates",
                 "description": (
                     "The HOPE-eligible subset (num_hope_eligible) never "
                     "exceeds the graduating cohort (num_graduates) where "
                     "both are present. Verified 0 violations across all "
-                    "21 bronze files."
+                    "22 bronze files."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1188,7 +1397,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Structural fact: every published year carries exactly "
                     "one statewide rollup row (both geography keys NULL) — "
-                    "from bronze in 20 years, derived from school rows in "
+                    "from bronze in 21 years, derived from school rows in "
                     "2008. More or fewer means a level-classification or "
                     "aggregation bug."
                 ),
@@ -1202,7 +1411,81 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "mustBe": 0,
             },
+            {
+                "name": "seven_digit_districts_mirror_their_single_school",
+                "description": (
+                    "Structural fact of the charter / state-school keying: every "
+                    "7-digit district code in a year has exactly one district row "
+                    "and exactly one school row, the school code is the code's last "
+                    "four digits, and the two rows carry identical values on all "
+                    "three metrics (NULL-aware). Holds on all 150 7-digit "
+                    "district-years 2010-2025 (782xxxx, 783xxxx and 799xxxx), "
+                    "including the three 2025 charters re-keyed from their parent "
+                    "code."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, district_code, "
+                    "COUNT(*) FILTER (WHERE school_code IS NOT NULL) AS n_school, "
+                    "COUNT(*) FILTER (WHERE school_code IS NULL) AS n_district, "
+                    "MAX(school_code) AS sc, "
+                    "MAX(CASE WHEN school_code IS NULL THEN num_graduates END) AS d_g, "
+                    "MAX(CASE WHEN school_code IS NOT NULL THEN num_graduates END) "
+                    "AS s_g, "
+                    "MAX(CASE WHEN school_code IS NULL THEN num_hope_eligible END) "
+                    "AS d_e, "
+                    "MAX(CASE WHEN school_code IS NOT NULL THEN num_hope_eligible "
+                    "END) AS s_e, "
+                    "MAX(CASE WHEN school_code IS NULL THEN hope_eligible_rate END) "
+                    "AS d_r, "
+                    "MAX(CASE WHEN school_code IS NOT NULL THEN hope_eligible_rate "
+                    "END) AS s_r "
+                    "FROM {object} WHERE LENGTH(district_code) = 7 GROUP BY 1, 2) "
+                    "AS g WHERE n_school <> 1 OR n_district <> 1 "
+                    "OR sc IS DISTINCT FROM SUBSTR(district_code, 4) "
+                    "OR d_g IS DISTINCT FROM s_g OR d_e IS DISTINCT FROM s_e "
+                    "OR d_r IS DISTINCT FROM s_r"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "no_rows_keyed_under_charter_parent_codes",
+                "description": (
+                    "The charter umbrella codes 782 and 783 are never fact keys: "
+                    "every charter is keyed under its own 7-digit code. Bronze used "
+                    "the parent code only in 2025 (three charters, re-keyed by the "
+                    "transform); a 782/783 row here means the re-keying regressed."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} "
+                    "WHERE district_code IN ('782', '783')"
+                ),
+                "mustBe": 0,
+            },
         ],
+        search_aliases={
+            "en": [
+                "HOPE scholarship",
+                "HOPE eligibility",
+                "lottery scholarship",
+                "college scholarship",
+                "scholarship eligibility",
+                "college aid eligibility",
+                "qualifying seniors",
+                "graduates eligible for scholarship",
+            ],
+            "es": [
+                "beca HOPE",
+                "becas universitarias",
+                "beca de la lotería",
+                "elegibilidad para becas",
+                "ayuda universitaria",
+                "graduados elegibles",
+                "becas para la universidad",
+                "graduación y becas",
+            ],
+        },
     )
 
 

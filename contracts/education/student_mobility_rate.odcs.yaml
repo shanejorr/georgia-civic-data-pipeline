@@ -1,19 +1,19 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.student_mobility_rate
 name: student_mobility_rate
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
 description:
   purpose: 'Annual student mobility (churn) rate for Georgia public schools and districts, published by
-    GOSA for school years 2011-12 through 2023-24 (filename year = ending calendar year, e.g. 2024 = 2023-24).
-    Mobility is the share of students enrolled at any point during the school year but not for the full
-    year; GOSA computes it as a churn rate — student entries plus withdrawals between the fall count date
-    and May 1, over the fall-count enrollment — so it counts moves rather than movers and can legitimately
-    exceed 100%. One fact table at two detail levels: school (one row per school) and district (one row
-    per district / system). No demographic breakdowns. Merges the formerly separate student_mobility_rates_school
+    GOEWS (formerly GOSA) for school years 2011-12 through 2024-25 (filename year = ending calendar year,
+    e.g. 2025 = 2024-25). Mobility is a churn rate: student entries plus withdrawals between the fall
+    count date and May 1, divided by the fall (FTE) count enrollment. It counts moves rather than distinct
+    students (one student who enters and leaves counts twice), so it is not a share of students and can
+    legitimately exceed 100%. One fact table at two detail levels: school (one row per school) and district
+    (one row per district / system). No demographic breakdowns. Merges the formerly separate student_mobility_rates_school
     and student_mobility_rates_district topics.'
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code. Read directly with DuckDB over Parquet.
@@ -24,15 +24,24 @@ description:
     counts from which to reconstruct the district rate, so the district 2014 rows are omitted; 2014 school-level
     rows are present (from the school family). The school-level and district-level rows come from two
     independent GOSA downloads — the district rate rolls up entry/withdrawal counts rather than averaging
-    the school rates — so school rows are NOT guaranteed to reconcile with their district row. Mobility
-    is a churn ratio, not a bounded proportion: it counts moves rather than movers, so school-level values
-    above 1.0 are legitimate and preserved (one suspected 2020 source defect, Eagle''s Landing Academy
-    at 115.0, is retained per §4b). No suppression exists in this topic — the only NULLs are four genuinely
-    blank school cells (2019, 2020, 2021, 2024); NULL never means suppressed.'
+    the school rates — so school rows are NOT guaranteed to reconcile with their district row. In 2025,
+    the first year with counts, each district''s move and FTE counts equal the sums of its schools'' counts,
+    so the 2025 district rate is its schools'' pooled rate (total moves over total FTE enrollment, to
+    the published rounding); earlier years cannot be checked. Mobility is a churn ratio, not a bounded
+    proportion: it counts moves rather than movers, so school-level values above 1.0 are legitimate and
+    preserved (one suspected 2020 source defect, Eagle''s Landing Academy at 115.0, is retained per §4b).
+    No suppression exists in this topic — the only NULL mobility rates are five genuinely blank school
+    cells (2019, 2020, 2021, 2024, 2025); NULL never means suppressed. The rate''s parts (moves, entries,
+    withdrawals, the fall FTE count, and the entry and exit rates) are published from 2024-25 (year 2025)
+    only and are NULL in every earlier year, so a rate can be pooled across schools or districts (total
+    moves over total FTE enrollment) for 2025 alone; a pooled figure for an earlier year or a span of
+    years cannot be made, and the earlier years have only each school''s and district''s own rate.'
 tags:
 - education
-- gosa
+- governor's office of education and workforce strategy
 - student_mobility_rate
+- goews
+- gosa
 servers:
 - server: s3_gold
   type: s3
@@ -97,10 +106,30 @@ schema:
       scope: domain
   - property: example_queries
     value:
-    - description: Latest year (2024), schools detail
-      query: SELECT * FROM student_mobility_rate WHERE year = 2024 LIMIT 100
-    - description: District 601 in 2024
-      query: SELECT * FROM student_mobility_rate WHERE district_code = '601' AND year = 2024 LIMIT 100
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM student_mobility_rate WHERE year = 2025 LIMIT 100
+    - description: District 601 in 2025
+      query: SELECT * FROM student_mobility_rate WHERE district_code = '601' AND year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - student turnover
+      - student churn
+      - transient students
+      - students moving
+      - changing schools
+      - school changes
+      - entries and withdrawals
+      - enrollment turnover
+      es:
+      - rotación de estudiantes
+      - cambio de escuela
+      - estudiantes que se mudan
+      - movilidad estudiantil
+      - entradas y retiros
+      - estudiantes itinerantes
+      - rotación escolar
+      - movimiento de estudiantes
   properties:
   - name: year
     logicalType: integer
@@ -122,10 +151,12 @@ schema:
     physicalType: string
     required: false
     description: GOSA district code (FK to districts dimension), zero-padded to 3 digits for standard
-      county/city districts (codes 601-793) and the 799 state-schools authorizer; 7-digit state/commission-charter
-      authorizer codes (782xxxx/783xxxx, school rows only) are preserved unchanged. On district-detail
-      rows it is the bronze school_district_cd; on school-detail rows it is the first 3 (or 7) characters
-      of the compound sys_sch code. Never NULL.
+      county/city districts (codes 601-793), the 799 state-schools authorizer, and the state-agency codes
+      890 (Department of Corrections, 4 school rows, 2022-2025) and 891 (Department of Juvenile Justice,
+      64 school rows, 2016-2025), which split under the same first-3/remainder rule and carry district_type
+      = state_agency in the districts dimension; 7-digit state/commission-charter authorizer codes (782xxxx/783xxxx,
+      school rows only) are preserved unchanged. On district-detail rows it is the bronze school_district_cd;
+      on school-detail rows it is the first 3 (or 7) characters of the compound sys_sch code. Never NULL.
     examples:
     - '601'
     relationships:
@@ -148,7 +179,7 @@ schema:
       district_code; not globally unique on its own). Populated on school rows only — district rows carry
       NULL. Extracted from the compound bronze sys_sch code: chars after the 3-char district prefix for
       regular districts (''601103'' -> ''0103''), chars 4-7 for 799 state-school codes (both the 11-char
-      2012-2019 form ''79918931893'' and the 7-char 2020-2024 form ''7991893'' -> ''1893''), or the last
+      2012-2019 form ''79918931893'' and the 7-char 2020-2025 form ''7991893'' -> ''1893''), or the last
       3 chars for 10-char charter codes (''7820108108'' -> ''0108'').'
     examples:
     - '0103'
@@ -178,9 +209,13 @@ schema:
       District-level values stay below 1.0 in all published years (max 0.59 in 2016). One school value
       is a suspected source defect preserved per §4b (extreme-but-conceivable): 2020 district_code=701
       / school_code=0298 (Eagle''s Landing Academy) publishes 115.0 (raw 11500), ~17x that year''s next
-      extreme (657.9); it is retained, not capped, and flagged by the transform''s sanity warning. Bronze
-      column name: mobility_rate (2012-2020), renamed to mobility (2021-2024) in both families, semantically
-      identical.'
+      extreme (657.9); it is retained, not capped, and flagged by the transform''s sanity warning. A second
+      very high school value is not a defect: 2025 district_code=646 / school_code=0205 (Dooly County
+      Prep Academy) publishes 11.0 (raw 1100), which matches its published counts (11 entries over a fall
+      FTE count of 1); it is a tiny-denominator value, retained and also flagged by the sanity warning.
+      Bronze column name: mobility_rate (2012-2020), renamed to mobility (2021-2025) in both families,
+      semantically identical. From 2025 its parts are published too: mobility_rate = num_moves / fte_enrollment
+      (to the published 0.1-point rounding).'
     examples:
     - 0.214
     customProperties:
@@ -195,10 +230,144 @@ schema:
       value: ratio
     - property: null_meaning
       value: 'The source cell was genuinely blank (no rate published for that school that year) — NOT
-        small-cell suppression. Exactly four such blanks exist, all school-detail: one each in 2019, 2020,
-        2021, and 2024. District rows are never NULL.'
+        small-cell suppression. Exactly five such blanks exist, all school-detail: one each in 2019, 2020,
+        2021, 2024, and 2025. The 2025 blank (district 714 / school 0111, GA Baptist Children''s Home
+        - Meansville Campus) has a fall FTE count of zero, so its rate is undefined. District rows are
+        never NULL.'
     - property: key_metric
       value: true
+  - name: num_moves
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Count of student moves: entries plus withdrawals between the fall count date and May
+      1 (num_entries + num_withdrawals on every row), the mobility rate''s numerator. A student who enters
+      and later leaves counts twice. Bronze column sch_churn, published from 2024-25 (year 2025) in both
+      files.'
+    examples:
+    - 313
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Student Moves
+    - property: short_description
+      value: Student moves (entries plus withdrawals) between the fall count date and May 1; published
+        from 2024-25 only.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not published before 2024-25: NULL on every 2012-2024 row at both detail levels, populated
+        on every 2025 row.'
+    - property: metric_component
+      value: numerator
+  - name: fte_enrollment
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Fall (FTE) count enrollment, the denominator of the mobility, entry and exit rates. Bronze
+      column fte_count, a whole number in every published cell, published from 2024-25 (year 2025) in
+      both files. One 2025 school (district 714 / school 0111) has 0, so its rates are blank while its
+      move counts are published. Each district's 2025 count equals the sum of its schools' counts.
+    examples:
+    - 3192
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: FTE Enrollment
+    - property: short_description
+      value: Fall FTE count enrollment, the mobility rate's denominator; published from 2024-25 only.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not published before 2024-25: NULL on every 2012-2024 row at both detail levels, populated
+        on every 2025 row.'
+    - property: metric_component
+      value: denominator
+  - name: num_entries
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Count of student entries between the fall count date and May 1, the entry part of num_moves.
+      Bronze column sch_enter_churn, published from 2024-25 (year 2025).
+    examples:
+    - 154
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Student Entries
+    - property: short_description
+      value: Students entering between the fall count date and May 1; published from 2024-25 only.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not published before 2024-25: NULL on every 2012-2024 row at both detail levels, populated
+        on every 2025 row.'
+  - name: num_withdrawals
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Count of student withdrawals between the fall count date and May 1, the withdrawal part
+      of num_moves. Bronze column sch_exit_churn, published from 2024-25 (year 2025).
+    examples:
+    - 159
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Student Withdrawals
+    - property: short_description
+      value: Students withdrawing between the fall count date and May 1; published from 2024-25 only.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not published before 2024-25: NULL on every 2012-2024 row at both detail levels, populated
+        on every 2025 row.'
+  - name: entry_rate
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Entry rate on the 0-1 scale: num_entries / fte_enrollment (to the published 0.1-point
+      rounding). Bronze entryrate, published 0-100 and divided by 100. A ratio, not a bounded proportion:
+      one tiny-enrollment school reaches 11.0 in 2025. entry_rate + exit_rate equals mobility_rate within
+      the rounding.'
+    examples:
+    - 0.048
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Entry Rate
+    - property: short_description
+      value: Student entries per fall enrollment (0-1 scale); published from 2024-25 only.
+    - property: unit
+      value: ratio
+    - property: null_meaning
+      value: Not published before 2024-25 (NULL on every 2012-2024 row); in 2025 blank only where fte_enrollment
+        is 0 (district 714 / school 0111), where the rate is undefined.
+  - name: exit_rate
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Exit (withdrawal) rate on the 0-1 scale: num_withdrawals / fte_enrollment (to the published
+      0.1-point rounding). Bronze exitrate, published 0-100 and divided by 100. A ratio, not a bounded
+      proportion (school values reach 2.74 in 2025).'
+    examples:
+    - 0.05
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Exit Rate
+    - property: short_description
+      value: Student withdrawals per fall enrollment (0-1 scale); published from 2024-25 only.
+    - property: unit
+      value: ratio
+    - property: null_meaning
+      value: Not published before 2024-25 (NULL on every 2012-2024 row); in 2025 blank only where fte_enrollment
+        is 0 (district 714 / school 0111), where the rate is undefined.
   quality:
   - type: sql
     name: non_empty
@@ -211,6 +380,51 @@ schema:
     description: mobility_rate is a ratio (>= 0; may legitimately exceed 1.0).
     dimension: accuracy
     query: SELECT COUNT(*) FROM {object} WHERE mobility_rate IS NOT NULL AND mobility_rate < 0
+    mustBe: 0
+  - type: sql
+    name: num_moves_non_negative
+    description: num_moves is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_moves IS NOT NULL AND num_moves < 0
+    mustBe: 0
+  - type: sql
+    name: fte_enrollment_non_negative
+    description: fte_enrollment is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE fte_enrollment IS NOT NULL AND fte_enrollment < 0
+    mustBe: 0
+  - type: sql
+    name: num_entries_non_negative
+    description: num_entries is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_entries IS NOT NULL AND num_entries < 0
+    mustBe: 0
+  - type: sql
+    name: num_withdrawals_non_negative
+    description: num_withdrawals is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_withdrawals IS NOT NULL AND num_withdrawals < 0
+    mustBe: 0
+  - type: sql
+    name: entry_rate_non_negative
+    description: entry_rate is a ratio (>= 0; may legitimately exceed 1.0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE entry_rate IS NOT NULL AND entry_rate < 0
+    mustBe: 0
+  - type: sql
+    name: exit_rate_non_negative
+    description: exit_rate is a ratio (>= 0; may legitimately exceed 1.0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE exit_rate IS NOT NULL AND exit_rate < 0
+    mustBe: 0
+  - type: sql
+    name: school_detail_present_every_year
+    description: Every published year carries school-detail rows (school_code IS NOT NULL); observed 2,261-2,302
+      per year across 2012-2025. Zero (or a collapse below 2,000) means the _school_ family failed to
+      route - the merge's central failure mode, which no other check would catch.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING SUM(CASE WHEN school_code
+      IS NOT NULL THEN 1 ELSE 0 END) < 2000) AS bad_years
     mustBe: 0
   - type: sql
     name: no_state_rows
@@ -237,13 +451,80 @@ schema:
     mustBe: 0
   - type: sql
     name: district_detail_180_per_year
-    description: 'Every published year carries exactly one district-detail row for each of the same 180
-      standard districts (verified: the identical 3-digit code set in all 12 district-level bronze files;
-      2014 is omitted). District-detail rows are the school_code IS NULL rows. A deviation means a dropped/added
-      entity or a mis-routed file and must be analyzed.'
+    description: 'Every published year except 2014 carries exactly one district-detail row for each of
+      the same 180 standard districts (verified: the identical 3-digit code set in all 13 district-level
+      bronze files; 2014 is omitted). District-detail rows are the school_code IS NULL rows. The count
+      runs over every year in the table (school rows exist in every year), so a year whose whole district
+      file is missing fails with a count of 0 instead of being skipped. A deviation means a dropped/added
+      entity or a missing or mis-routed file and must be analyzed.'
     dimension: completeness
-    query: SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE school_code IS NULL GROUP BY year HAVING
-      COUNT(*) <> 180 OR COUNT(DISTINCT district_code) <> 180) AS bad_years
+    query: SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE year <> 2014 GROUP BY year HAVING SUM(CASE
+      WHEN school_code IS NULL THEN 1 ELSE 0 END) <> 180 OR COUNT(DISTINCT CASE WHEN school_code IS NULL
+      THEN district_code END) <> 180) AS bad_years
+    mustBe: 0
+  - type: sql
+    name: all_expected_years_present
+    description: 'Every school year 2012 through 2025 has rows in the table: from the series'' first year
+      to the newest year in the bronze filenames (read by the transform on each run, so a refresh needs
+      no edit). A year missing from both families would leave no group for the per-year checks to flag,
+      and a bronze year that produced no gold fails here.'
+    dimension: completeness
+    query: SELECT 14 - COUNT(DISTINCT year) FROM {object} WHERE year BETWEEN 2012 AND 2025
+    mustBe: 0
+  - type: sql
+    name: components_null_exactly_before_2025
+    description: 'The rate''s parts (num_moves, fte_enrollment, num_entries, num_withdrawals) are published
+      from 2025 only: NULL on every row before 2025 and populated on every row from 2025 on, at both detail
+      levels. entry_rate and exit_rate are NULL on every row before 2025. Counts the rows that break either
+      rule.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE (year < 2025 AND (num_moves IS NOT NULL OR fte_enrollment
+      IS NOT NULL OR num_entries IS NOT NULL OR num_withdrawals IS NOT NULL OR entry_rate IS NOT NULL
+      OR exit_rate IS NOT NULL)) OR (year >= 2025 AND (num_moves IS NULL OR fte_enrollment IS NULL OR
+      num_entries IS NULL OR num_withdrawals IS NULL))
+    mustBe: 0
+  - type: sql
+    name: entries_plus_withdrawals_equal_moves
+    description: num_entries + num_withdrawals = num_moves exactly on every row that carries the counts
+      (every 2025 row, both detail levels).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_moves IS NOT NULL AND num_entries + num_withdrawals
+      <> num_moves
+    mustBe: 0
+  - type: sql
+    name: rates_match_counts_over_fte
+    description: Wherever fte_enrollment is above 0, mobility_rate, entry_rate and exit_rate each equal
+      num_moves, num_entries and num_withdrawals over fte_enrollment within 0.0005 (GOEWS rounds the 0-100
+      rates to 0.1). Counts the rows where any of the three is off by more or is NULL.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE fte_enrollment > 0 AND (mobility_rate IS NULL OR entry_rate
+      IS NULL OR exit_rate IS NULL OR ABS(mobility_rate - num_moves / fte_enrollment) > 0.000500001 OR
+      ABS(entry_rate - num_entries / fte_enrollment) > 0.000500001 OR ABS(exit_rate - num_withdrawals
+      / fte_enrollment) > 0.000500001)
+    mustBe: 0
+  - type: sql
+    name: zero_fte_exactly_when_rates_blank
+    description: 'From 2025, the rates are blank exactly where the fall FTE count is 0 (the rate is undefined):
+      one school, district 714 / school 0111, in 2025. Counts the rows where fte_enrollment = 0 does not
+      coincide with all three rates NULL, in either direction.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year >= 2025 AND ((fte_enrollment = 0) <> (mobility_rate
+      IS NULL) OR (fte_enrollment = 0) <> (entry_rate IS NULL) OR (fte_enrollment = 0) <> (exit_rate IS
+      NULL))
+    mustBe: 0
+  - type: sql
+    name: district_counts_equal_school_sums_2025
+    description: Every district row's num_moves, fte_enrollment, num_entries and num_withdrawals equal
+      the sums of its school rows' counts in each year from 2025 (verified for all 180 districts in 2025),
+      so the district rate is its schools' pooled rate. Counts the district rows that differ or have no
+      school rows.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, num_moves, fte_enrollment, num_entries, num_withdrawals
+      FROM {object} WHERE school_code IS NULL AND year >= 2025) d LEFT JOIN (SELECT year, district_code,
+      SUM(num_moves) AS moves, SUM(fte_enrollment) AS fte, SUM(num_entries) AS entries, SUM(num_withdrawals)
+      AS withdrawals FROM {object} WHERE school_code IS NOT NULL AND year >= 2025 GROUP BY year, district_code)
+      s USING (year, district_code) WHERE s.moves IS NULL OR d.num_moves <> s.moves OR d.fte_enrollment
+      <> s.fte OR d.num_entries <> s.entries OR d.num_withdrawals <> s.withdrawals
     mustBe: 0
   - type: sql
     name: no_district_rows_2014
@@ -263,38 +544,39 @@ schema:
     mustBe: 0
   - type: sql
     name: school_mobility_nulls_only_in_known_years
-    description: The source has no suppression; the only NULL mobility_rate values are the four genuinely
-      blank school-level bronze cells, one each in 2019, 2020, 2021, and 2024. A NULL in any other year
-      (or on a district row) means a cast or era-routing regression.
+    description: The source has no suppression; the only NULL mobility_rate values are the five genuinely
+      blank school-level bronze cells, one each in 2019, 2020, 2021, 2024, and 2025. A NULL in any other
+      year (or on a district row) means a cast or era-routing regression.
     dimension: completeness
     query: SELECT COUNT(*) FROM {object} WHERE mobility_rate IS NULL AND year NOT IN (2019, 2020, 2021,
-      2024)
+      2024, 2025)
     mustBe: 0
   - type: sql
     name: school_mobility_at_most_one_null_per_year
-    description: Each of the four known-blank years carries exactly one blank school cell, so no year
-      may have more than one NULL mobility_rate (pins the no-suppression fact; a larger count would mean
-      a column-rename or cast regression).
+    description: Exactly one blank mobility cell in each of 2019, 2020, 2021, 2024 and 2025 (keys 701/0298,
+      640/5050, 701/0298, 667/1821, 714/0111) and none in any other year - evaluated over every dataset
+      year, so a filled-in or dropped blank fails as well as a duplicate.
     dimension: completeness
-    query: SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE mobility_rate IS NULL GROUP BY year HAVING
-      COUNT(*) > 1) AS bad_years
+    query: SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING SUM(CASE WHEN mobility_rate
+      IS NULL THEN 1 ELSE 0 END) <> CASE WHEN year IN (2019, 2020, 2021, 2024, 2025) THEN 1 ELSE 0 END)
+      AS bad_years
     mustBe: 0
 customProperties:
 - property: title
   value: Student Mobility Rates
 - property: summary
   value: How often students change schools in each Georgia public school and district, as an annual churn
-    rate, 2012-2024 (no 2014 district rows).
+    rate, 2012-2025 (no 2014 district rows).
 - property: source
-  value: GOSA
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - property: source_url
-  value: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2012-2024
+  value: 2012-2025
 - property: schema_hash
-  value: 1881f49ef6adc087096645d77f71733135080b53052ab453e0d0c21d3ff4c07b
+  value: 19085a0f372c1fe9c3ea00f3daf984ab3c199197f0d20b8506645c435383a6ed
 - property: available_years
   value:
   - 2012
@@ -310,5 +592,6 @@ customProperties:
   - 2022
   - 2023
   - 2024
+  - 2025
 - property: year_gaps
   value: []

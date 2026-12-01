@@ -1,7 +1,8 @@
 """Transform bronze sat_scores_highest files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — SAT Scores
-(highest score across administrations), 2004-2024 (22 bronze files; 2016 is
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — SAT Scores
+(highest score across administrations), 2004-2025 (23 bronze files; 2016 is
 published in two complementary files spanning the old-SAT / redesigned-SAT
 transition). For Georgia public high schools, plus official district and
 state rollups, reports the average SAT score per test section
@@ -9,6 +10,12 @@ state rollups, reports the average SAT score per test section
 tested multiple times, and the number of students tested. The most-recent
 variant lives in the sibling ``sat_scores_recent`` topic; the two topics
 share the same canonical column names and ``test_component`` vocabulary.
+2025 (2024-25, class of 2025) is the digital SAT (U.S. students from March
+2024): same 400-1600 total and 200-800 sections, no Reading Test / WritLang
+Test scores and no essay. Its file keeps the Era 5 header; only the
+component vocabulary changes (EBRW returns, the two test scores are gone,
+the essay rows cover 9 schools, all TFS below state level). Highest scores
+for the class of 2025 can mix paper- and digital-SAT attempts.
 
 Design decisions (from bronze-data-structure.md and data-cleaning-standards):
 
@@ -27,9 +34,10 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
       sub-header annotation row ("(Verbal+Math+Writing)" / "Verbal and
       Math"), dropped and recorded via ``record_filtered``. Subgroup rows
       are count-only (per-demographic ``Number Taken{X}`` still published).
-    * Era 4 (2011-2022, tidy 14 cols) / Era 5 (2023-2024, tidy 17 cols;
+    * Era 4 (2011-2022, tidy 14 cols) / Era 5 (2023-2025, tidy 17 cols;
       renames ``SCHOOL_DISTRCT_CD`` -> ``SCHOOL_DSTRCT_CD``, adds
-      ``#ASSMT_CD``/``HIGHEST_RECENT_IND``/``NATIONAL_AVG_SCORE_VAL``):
+      ``#ASSMT_CD``/``HIGHEST_RECENT_IND``/``NATIONAL_AVG_SCORE_VAL``;
+      2025 keeps the 2024 header byte-for-byte, so it routes here):
       one bronze row per (school x test component) carrying district/state
       (and Era 5 national) context columns. School rows map 1:1; district
       and state rows are materialized from the context columns (see the
@@ -50,11 +58,17 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   distinct from ``verbal_math`` and from the redesigned-SAT
   ``combined_test_score`` (400-1600). Redesigned components (2016+) keep
   their own names; the two 2016 files have disjoint vocabularies, so the
-  transition year cannot collide on the natural key.
-- **Demographics exist in gold because Eras 1-3 publish them.** Era 1
-  (2004-2006) carries real demographic-split High scores + counts; Era 2
-  (2007) and Era 3 (2008-2010) carry per-demographic counts only (score
-  columns "NULL"-string or absent) -> count-only subgroup rows
+  transition year cannot collide on the natural key. Redesigned-SAT
+  coverage by year: ``evidence_based_reading_and_writing`` 2016-2019 and
+  2025 onward (absent 2020-2024; on the digital SAT it is the Reading and
+  Writing section score, same label and 200-800 scale, so the same
+  canonical value); ``reading_test_score`` / ``writlang_test_score``
+  2016-2024 only (the digital SAT reports no test scores).
+- **Demographics exist in gold because Eras 1-3 publish them.** Within
+  Era 1 only 2004 carries real demographic-split High scores + counts;
+  2005-2006 publish subgroup counts with every demographic High score cell
+  blank; Era 2 (2007) and Era 3 (2008-2010) carry per-demographic counts
+  only (score columns "NULL"-string or absent) -> count-only subgroup rows
   (``num_tested`` populated, ``avg_score`` NULL). Eras 4-5 publish only
   "All Students" -> ``demographic='all'``. Wide cells with neither a count
   nor a score (e.g. the ~1,700 elementary/middle-school rows in the 2004
@@ -115,21 +129,33 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   7 school values + 3 district rollup values = 10. All 20 are NULLed by
   ``_null_invalid_sat_scores`` (recorded per component via
   ``record_masked``), and the contract's per-component range quality check
-  keeps the invariant enforceable. Two in-range values are PRESERVED +
-  documented instead (extreme-but-conceivable / contaminated-but-in-range):
-  2010 Elberta ``verbal_math``=1522 (its reading component 822 is masked,
-  so the total cannot be proven wrong by range) and the systematically
-  deflated 2011-2016 ``writing`` averages (state 361-406 vs ~470 on the
-  recent basis) — see the contract limitations.
+  keeps the invariant enforceable. PRESERVED + documented instead: the
+  systematically deflated 2011-2016 ``writing`` averages (state 361-406 vs
+  ~470 on the recent basis) — see the contract limitations. Two further
+  pinned §4b masks. (1) The 2010 Elberta Open Campus all-students row
+  (676/3050) is one corrupt record (decided 2026-10-27, matching the
+  sibling sat_scores_recent, whose byte-identical bronze pins its true
+  composite at 1193 through Houston County's school counts): its reading
+  822 is out of scale and its composite is built on it, so its in-range
+  ``mathematics``=700, ``writing``=781 and ``verbal_math``=1522 are NULLed
+  too. (2) the 2009 South Atlanta Leadership row (761/0308) is a
+  whole-row publication defect (its ``writing``=811 is out of scale, and
+  with the row included Atlanta City's published district rollups are
+  arithmetically infeasible — the sibling sat_scores_recent topic proves the
+  same row's gender-partition contradiction), so its in-range ``reading``,
+  ``mathematics`` and ``verbal_math``=1587 are NULLed too.
 - **``num_tested`` is Float64 — documented §16 exception.** Era 4/5 bronze
   publishes fractional counts on the ``Combined Test Score`` component
-  (GOSA reports it as the equal-weight mean of the three SAT section
-  test-taker counts -- Math, Reading, Writing & Language -- not a headcount,
-  e.g. (47+37+37)/3 -> 40.3; 153 fractional values in 2016, 261 in 2024).
-  Verified against the source: the means are exact thirds in 2016-2019
-  (fractional part .333/.667; value x 3 is integral) and rounded to one
-  decimal from ~2020 (.3/.7). Fractional counts occur ONLY on
-  ``combined_test_score`` (a quality check pins this). Rounding to an
+  (GOSA reports it as the equal-weight mean of the SAT section test-taker
+  counts, not a headcount: in 2016-2024 the three sections -- Math,
+  Reading, Writing & Language -- e.g. (47+37+37)/3 -> 40.3; 153 fractional
+  values in 2016, 261 in 2024; in 2025 the two digital-SAT sections --
+  Math, EBRW -- so its fractions are halves, e.g. (247+248)/2 -> 247.5;
+  3 school + 3 district values). Verified against the source: the means are
+  exact thirds in 2016-2019 (fractional part .333/.667; value x 3 is
+  integral), rounded to one decimal from ~2020 (.3/.7), and exact halves in
+  2025 (statewide 44,722 = 44,721.5 rounded). Fractional counts occur ONLY
+  on ``combined_test_score`` (a quality check pins this). Rounding to an
   integer would lose precision, so the column stays Float64.
 - **num_tested semantics differ across eras.** Eras 1-3 publish one count
   per (entity, demographic) administration, repeated on each of that
@@ -157,6 +183,7 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.utils.demographics import DEMOGRAPHIC_ALIASES
 from src.utils.metadata import write_data_dictionary
 from src.utils.readers import (
@@ -195,7 +222,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "sat_scores_highest"
 BRONZE_DIR = Path("data/bronze/education/gosa/sat_scores_highest")
 GOLD_DIR = Path("data/gold/education/sat_scores_highest")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Era 4/5 bronze TEST_CMPNT_TYP_CD row values -> canonical test_component.
 # NOTE: "Reading Test  Score - New" and "WritLang Test  Score - New" carry a
@@ -207,7 +233,9 @@ TEST_COMPONENT_MAP: dict[str, str] = {
     "Mathematics": "mathematics",
     "Reading": "reading",
     "Writing": "writing",
-    # Redesigned-SAT codes (2016_new_format.csv-2022 + Era 5 2023-2024)
+    # Redesigned-SAT codes (2016_new_format.csv-2022 + Era 5 2023-2025). EBRW
+    # (2016-2019) returns in 2025 as the digital SAT's Reading and Writing
+    # section — same label and 200-800 scale, so the same canonical value.
     "Combined Test Score": "combined_test_score",
     "Math Section Score - New": "math_section_score",
     "Reading Test  Score - New": "reading_test_score",  # double space in bronze
@@ -354,8 +382,8 @@ NATURAL_KEYS: list[str] = [
 def _to_float_expr(col: str) -> pl.Expr:
     """Cast a bronze metric column to Float64 through a string round-trip.
 
-    Bronze mixes formats per year (xls strings "952", CSV strings, the 2024
-    trailing-dot "1973891.", blank cells). Utf8 -> strip -> strip trailing
+    Bronze mixes formats per year (xls strings "952", CSV strings, the
+    2024-2025 trailing-dot "1973891.", blank cells). Utf8 -> strip -> strip trailing
     "." -> non-strict Float64 handles all of them; suppression markers and
     other non-numeric residue become NULL.
     """
@@ -705,7 +733,7 @@ def _transform_era23(
 
 
 # =============================================================================
-# Eras 4-5 (2011-2024): tidy format with side-by-side aggregate context
+# Eras 4-5 (2011-2025): tidy format with side-by-side aggregate context
 # =============================================================================
 
 
@@ -745,7 +773,7 @@ def _modal_pair_rollup(
     """Materialize official district/state rows via a modal (count, score) vote.
 
     Era 4/5 bronze repeats the rollup columns on every school row. They are
-    constant within their groups in every year except 2024, where three
+    constant within their groups in every year 2011-2025 except 2024, where three
     no-school-data rows carry Math Section aggregates on their Combined Test
     Score rows (see module docstring). Resolution, applied per group:
 
@@ -1097,17 +1125,77 @@ def _null_invalid_sat_scores(
     ``num_tested`` and the rows are preserved; the per-component range
     quality check in the contract keeps the invariant enforceable.
     """
-    invalid_expr = pl.lit(False)
+    # Range-only expression: drives the per-component outside_sat_scale_*
+    # manifest events. The pinned contaminated-row masks below are recorded
+    # under their own reasons and OR-ed in only for the final NULLing, so
+    # each NULLed cell is recorded exactly once (20 out-of-scale + 3 + 3
+    # contaminated = 26 masked values).
+    range_expr = pl.lit(False)
     for component, (lo, hi) in SAT_SCORE_RANGES.items():
-        invalid_expr = invalid_expr | (
+        range_expr = range_expr | (
             (pl.col("test_component") == component)
             & pl.col("avg_score").is_not_null()
             & ((pl.col("avg_score") < lo) | (pl.col("avg_score") > hi))
         )
 
-    invalid = df.filter(invalid_expr)
+    # Pinned §4b mask: the 2009 South Atlanta Leadership row (761/0308) is a
+    # whole-row publication defect — writing=811 is out of scale, and with
+    # the row's in-range values included Atlanta City's published district
+    # rollups are arithmetically infeasible (the sibling sat_scores_recent
+    # topic proves the same row via its gender partition). NULL the three
+    # surviving components too; num_tested (115) and the rows stay.
+    contaminated_expr = (
+        (pl.col("year") == 2009)
+        & (pl.col("district_code") == "761")
+        & (pl.col("school_code") == "0308")
+        & (pl.col("demographic") == "all")
+        & pl.col("test_component").is_in(["reading", "mathematics", "verbal_math"])
+        & pl.col("avg_score").is_not_null()
+    )
+    # Pinned §4b mask: the 2010 Elberta Open Campus row (676/3050) is one
+    # corrupt record (reading=822 out of scale, the composite built on it);
+    # sat_scores_recent NULLs the same row from byte-identical bronze.
+    elberta_expr = (
+        (pl.col("year") == 2010)
+        & (pl.col("district_code") == "676")
+        & (pl.col("school_code") == "3050")
+        & (pl.col("demographic") == "all")
+        & pl.col("avg_score").is_not_null()
+        & ~range_expr
+    )
+    n_elberta = df.filter(elberta_expr).height
+    if n_elberta:
+        manifest.record_masked(
+            "avg_score",
+            n_elberta,
+            "contaminated_row_reading_out_of_scale_676_3050",
+            years=[2010],
+        )
+        logger.warning(
+            "§4b: NULLing %d in-range avg_score value(s) on the contaminated "
+            "2010 Elberta Open Campus row (676/3050).",
+            n_elberta,
+        )
+    contaminated_expr = contaminated_expr | elberta_expr
+    n_contaminated = df.filter(contaminated_expr & ~elberta_expr).height
+    if n_contaminated:
+        manifest.record_masked(
+            "avg_score",
+            n_contaminated,
+            "contaminated_row_writing_out_of_scale_761_0308",
+            years=[2009],
+        )
+        logger.warning(
+            "§4b: NULLing %d in-range avg_score value(s) on the contaminated "
+            "2009 South Atlanta Leadership row (761/0308).",
+            n_contaminated,
+        )
+    invalid = df.filter(range_expr)
     if invalid.height:
-        for component, group in invalid.group_by("test_component"):
+        # Sorted by component so the manifest event order is deterministic.
+        for component, group in sorted(
+            invalid.group_by("test_component"), key=lambda kv: kv[0][0]
+        ):
             years = sorted(group["year"].unique().to_list())
             manifest.record_masked(
                 "avg_score",
@@ -1130,7 +1218,7 @@ def _null_invalid_sat_scores(
             .to_dicts(),
         )
     return df.with_columns(
-        pl.when(invalid_expr)
+        pl.when(range_expr | contaminated_expr)
         .then(None)
         .otherwise(pl.col("avg_score"))
         .alias("avg_score")
@@ -1205,8 +1293,8 @@ def main() -> None:
     combined = _null_invalid_sat_scores(combined, manifest)
 
     # Pre-export sanity. NULL-rate spikes are expected with documented bronze
-    # causes: avg_score is NULL on all 2007-2010 subgroup rows (count-only
-    # eras) and Era 4/5 TFS suppression grows over time.
+    # causes: avg_score is NULL on all 2005-2010 subgroup rows (count-only
+    # years) and Era 4/5 TFS suppression grows over time.
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike_result.status == "warning":
         logger.warning("NULL-rate spikes: %s", spike_result.details)
@@ -1339,13 +1427,155 @@ def _quality_checks() -> list[dict]:
             "mustBe": 0,
         },
         {
+            "name": "combined_test_score_equals_math_plus_reading_plus_writlang",
+            "description": (
+                "2016-2024 redesigned-SAT files publish combined_test_score "
+                "as math_section_score + reading_test_score + "
+                "writlang_test_score, so every gold combined_test_score row "
+                "must equal its three matching section rows within 1 point "
+                "when all four are non-NULL (empirically holds on all 4,961 "
+                "complete groups, max abs diff 1.0). This is the check that "
+                "would have caught the 2024 Math-Section-on-Combined mix-up. "
+                "2025 (digital SAT, no test scores) has no complete group and "
+                "drops out via the NULL guard; "
+                "combined_test_score_equals_math_plus_ebrw covers it."
+            ),
+            "dimension": "consistency",
+            "query": (
+                "SELECT COUNT(*) FROM ("
+                "SELECT year, district_code, school_code, demographic, "
+                "MAX(CASE WHEN test_component = 'combined_test_score' "
+                "THEN avg_score END) AS total, "
+                "MAX(CASE WHEN test_component = 'math_section_score' "
+                "THEN avg_score END) AS math, "
+                "MAX(CASE WHEN test_component = 'reading_test_score' "
+                "THEN avg_score END) AS reading, "
+                "MAX(CASE WHEN test_component = 'writlang_test_score' "
+                "THEN avg_score END) AS writlang "
+                "FROM {object} WHERE year >= 2016 AND test_component IN "
+                "('combined_test_score', 'math_section_score', "
+                "'reading_test_score', 'writlang_test_score') "
+                "GROUP BY year, district_code, school_code, demographic"
+                ") WHERE total IS NOT NULL AND math IS NOT NULL "
+                "AND reading IS NOT NULL AND writlang IS NOT NULL "
+                "AND ABS(total - math - reading - writlang) > 1.0"
+            ),
+            "mustBe": 0,
+        },
+        {
+            "name": "combined_test_score_equals_math_plus_ebrw",
+            "description": (
+                "From 2025 (digital SAT) combined_test_score is "
+                "math_section_score + evidence_based_reading_and_writing, so "
+                "every gold combined_test_score row must equal its two "
+                "matching section rows within 1 point when all three are "
+                "non-NULL (2025: 397 school and 171 district complete groups "
+                "plus the state row, max abs diff 0.1). Scoped to 2025 "
+                "onward on purpose: on the HIGHEST basis the 2016-2017 files "
+                "do not satisfy it (206 groups off by more than 1 point, up "
+                "to 7), and 2020-2024 publish no EBRW."
+            ),
+            "dimension": "consistency",
+            # Same conditional-aggregation pivot as the checks above — never
+            # a self-join (data-cleaning-standards §15b).
+            "query": (
+                "SELECT COUNT(*) FROM ("
+                "SELECT year, district_code, school_code, demographic, "
+                "MAX(CASE WHEN test_component = 'combined_test_score' "
+                "THEN avg_score END) AS total, "
+                "MAX(CASE WHEN test_component = 'math_section_score' "
+                "THEN avg_score END) AS math, "
+                "MAX(CASE WHEN test_component = "
+                "'evidence_based_reading_and_writing' "
+                "THEN avg_score END) AS ebrw "
+                "FROM {object} WHERE year >= 2025 AND test_component IN "
+                "('combined_test_score', 'math_section_score', "
+                "'evidence_based_reading_and_writing') "
+                "GROUP BY year, district_code, school_code, demographic"
+                ") WHERE total IS NOT NULL AND math IS NOT NULL "
+                "AND ebrw IS NOT NULL AND ABS(total - math - ebrw) > 1.0"
+            ),
+            "mustBe": 0,
+        },
+        {
+            "name": "combined_test_score_num_tested_is_mean_of_math_and_ebrw",
+            "description": (
+                "From 2025 GOSA reports the combined_test_score count as the "
+                "mean of the two digital-SAT section counts (math_section_"
+                "score, evidence_based_reading_and_writing), so it must equal "
+                "(math + EBRW count) / 2 within 0.5 when all three are "
+                "non-NULL (2025: exact on all 397 school and 171 district "
+                "complete groups; the statewide 44,722 is 44,721.5 rounded)."
+            ),
+            "dimension": "consistency",
+            "query": (
+                "SELECT COUNT(*) FROM ("
+                "SELECT year, district_code, school_code, demographic, "
+                "MAX(CASE WHEN test_component = 'combined_test_score' "
+                "THEN num_tested END) AS total_n, "
+                "MAX(CASE WHEN test_component = 'math_section_score' "
+                "THEN num_tested END) AS math_n, "
+                "MAX(CASE WHEN test_component = "
+                "'evidence_based_reading_and_writing' "
+                "THEN num_tested END) AS ebrw_n "
+                "FROM {object} WHERE year >= 2025 AND test_component IN "
+                "('combined_test_score', 'math_section_score', "
+                "'evidence_based_reading_and_writing') "
+                "GROUP BY year, district_code, school_code, demographic"
+                ") WHERE total_n IS NOT NULL AND math_n IS NOT NULL "
+                "AND ebrw_n IS NOT NULL "
+                "AND ABS(total_n - (math_n + ebrw_n) / 2.0) > 0.5"
+            ),
+            "mustBe": 0,
+        },
+        {
+            "name": "essay_total_equals_reading_plus_analysis_plus_writing",
+            "description": (
+                "The redesigned-SAT Essay total is the sum of its three "
+                "dimension scores (Reading + Analysis + Writing, each 2-8 -> "
+                "total 6-24), so every gold essay_total row must equal its "
+                "matching essay_reading_score + essay_analysis_score + "
+                "essay_writing_score rows within 1 point when all four are "
+                "non-NULL (empirically holds on all 2,826 complete groups "
+                "2016-2025, max abs diff 1.0 from integer rounding in "
+                "2016-2022; 2025 state 4.9 + 3.2 + 5.0 = 13.1)."
+            ),
+            "dimension": "consistency",
+            # Same conditional-aggregation pivot as the composite checks —
+            # never a self-join (data-cleaning-standards §15b).
+            "query": (
+                "SELECT COUNT(*) FROM ("
+                "SELECT year, district_code, school_code, demographic, "
+                "MAX(CASE WHEN test_component = 'essay_total' "
+                "THEN avg_score END) AS total, "
+                "MAX(CASE WHEN test_component = 'essay_reading_score' "
+                "THEN avg_score END) AS r, "
+                "MAX(CASE WHEN test_component = 'essay_analysis_score' "
+                "THEN avg_score END) AS a, "
+                "MAX(CASE WHEN test_component = 'essay_writing_score' "
+                "THEN avg_score END) AS w "
+                "FROM {object} WHERE year >= 2016 AND test_component IN "
+                "('essay_total', 'essay_reading_score', "
+                "'essay_analysis_score', 'essay_writing_score') "
+                "GROUP BY year, district_code, school_code, demographic"
+                ") WHERE total IS NOT NULL AND r IS NOT NULL "
+                "AND a IS NOT NULL AND w IS NOT NULL "
+                "AND ABS(total - r - a - w) > 1.0"
+            ),
+            "mustBe": 0,
+        },
+        {
             "name": "test_component_year_coverage",
             "description": (
                 "Each test_component appears only in the years its source "
                 "era publishes it: verbal_math 2004-2010; reading/"
                 "mathematics 2004-2016 (old SAT); writing 2008-2016; "
                 "combined 2011-2016; redesigned-SAT components 2016+; "
-                "evidence_based_reading_and_writing 2016-2019 only."
+                "evidence_based_reading_and_writing exists 2016-2019 and "
+                "from 2025 onward (absent 2020-2024; it returns as the "
+                "digital SAT's Reading and Writing section); "
+                "reading_test_score / writlang_test_score exist 2016-2024 "
+                "only (the digital SAT reports no test scores)."
             ),
             "dimension": "consistency",
             "query": (
@@ -1355,7 +1585,9 @@ def _quality_checks() -> list[dict]:
                 "OR (test_component = 'writing' AND (year < 2008 OR year > 2016)) "
                 "OR (test_component = 'combined' AND (year < 2011 OR year > 2016)) "
                 "OR (test_component = 'evidence_based_reading_and_writing' "
-                "AND (year < 2016 OR year > 2019)) "
+                "AND (year < 2016 OR year BETWEEN 2020 AND 2024)) "
+                "OR (test_component IN ('reading_test_score', "
+                "'writlang_test_score') AND year > 2024) "
                 f"OR (test_component IN ({new_sat_components}) AND year < 2016)"
             ),
             "mustBe": 0,
@@ -1374,18 +1606,19 @@ def _quality_checks() -> list[dict]:
             "mustBe": 0,
         },
         {
-            "name": "subgroup_scores_only_2004_2006",
+            "name": "subgroup_scores_only_2004",
             "description": (
-                "Demographic-split HIGHEST scores exist only in 2004-2006 "
-                "bronze; 2007-2010 subgroup rows are count-only (the 2007 "
-                "demographic High columns are the literal 'NULL' string and "
-                "2008-2010 publish no subgroup High columns), so any "
-                "non-'all' row outside 2004-2006 must have NULL avg_score."
+                "Demographic-split HIGHEST scores exist only in 2004 bronze; "
+                "2005-2010 subgroup rows are count-only (2005-2006 leave the "
+                "demographic High cells blank, the 2007 demographic High "
+                "columns are the literal 'NULL' string and 2008-2010 publish "
+                "no subgroup High columns), so any non-'all' row outside "
+                "2004 must have NULL avg_score."
             ),
             "dimension": "consistency",
             "query": (
                 "SELECT COUNT(*) FROM {object} WHERE demographic != 'all' "
-                "AND avg_score IS NOT NULL AND (year < 2004 OR year > 2006)"
+                "AND avg_score IS NOT NULL AND year != 2004"
             ),
             "mustBe": 0,
         },
@@ -1423,9 +1656,9 @@ def _quality_checks() -> list[dict]:
             "description": (
                 "GOSA publishes fractional test-taker counts ONLY on the "
                 "redesigned-SAT Combined Test Score component (the "
-                "equal-weight mean of the three section counts — the reason "
-                "num_tested is Float64); every other component's count must "
-                "be integral."
+                "equal-weight mean of the section counts: three in "
+                "2016-2024, two in 2025 — the reason num_tested is Float64); "
+                "every other component's count must be integral."
             ),
             "dimension": "consistency",
             "query": (
@@ -1454,21 +1687,23 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         name=TOPIC,
         # 1.1.0: num_tested short_description added (fractional combined-score
         # counts are source-published averages, not headcounts).
-        version="1.1.0",
+        version="1.2.0",
         description=(
             "Average SAT scores by test section for Georgia public high "
             "schools, with official district and state rollups, using each "
             "student's HIGHEST section score across SAT administrations "
             "(the companion sat_scores_recent topic reports the most-recent "
-            "administration instead). Spans the 2004-2024 GOSA publications "
-            "across the old SAT (Verbal/Math, later +Writing) and the 2016 "
+            "administration instead). Spans the 2004-2025 publications of "
+            "GOEWS (formerly GOSA) "
+            "across the old SAT (Verbal/Math, later +Writing), the 2016 "
             "redesigned SAT (Evidence-Based Reading and Writing, Math, "
-            "optional Essay)."
+            "optional Essay) and, for the class of 2025, the digital SAT "
+            "(Reading and Writing, Math)."
         ),
         title="SAT Scores (Highest Section Score)",
         summary=(
             "Average SAT scores by section for Georgia public high schools, "
-            "using each student's highest score across test dates, 2004-2024."
+            "using each student's highest score across test dates, 2004-2025."
         ),
         columns=[
             {
@@ -1477,7 +1712,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "nullable": False,
                 "example": 2024,
                 "description": (
-                    "Reporting year. For 2011-2024 this is the spring "
+                    "Reporting year. For 2011-2025 this is the spring "
                     "(ending) calendar year of the school year in the "
                     "source's LONG_SCHOOL_YEAR; for 2004-2010 the source "
                     "carries no year column and the filename publication "
@@ -1520,12 +1755,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "Breakdowns exist only for 2004-2010: race buckets "
                     "(asian_pacific_islander, black, hispanic, "
                     "native_american, white, other, race_unknown) and gender "
-                    "(female, male); every 2011-2024 row is 'all'. The "
+                    "(female, male); every 2011-2025 row is 'all'. The "
                     "source's bare 'Asian' label is the pre-1997 OMB "
                     "COMBINED Asian/Pacific Islander bucket (no era of this "
                     "source publishes a separate Pacific Islander row), so "
                     "it maps to asian_pacific_islander — race buckets are "
-                    "mutually exclusive within this topic. 2007-2010 "
+                    "mutually exclusive within this topic. 2005-2010 "
                     "subgroup rows carry counts only (avg_score is NULL); "
                     "race_unknown ('No Response') carries data in 2004 only "
                     "(the source's R columns exist through 2007 but are "
@@ -1549,16 +1784,20 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "total, equal to reading + mathematics) and writing "
                     "(2008-2010); 2011-2016 old-SAT files publish reading, "
                     "mathematics, writing and combined (the 600-2400 "
-                    "three-section total); 2016-2024 redesigned-SAT files "
+                    "three-section total); 2016-2025 redesigned-SAT files "
                     "publish combined_test_score (400-1600), "
                     "math_section_score (200-800), reading_test_score / "
                     "writlang_test_score (GOSA-rescaled 10-40 section tests, "
-                    "observed ~190-340), evidence_based_reading_and_writing "
-                    "(200-800, 2016-2019 only), and the essay components "
-                    "(essay_reading_score / essay_analysis_score / "
-                    "essay_writing_score on 2-8, essay_total on 6-24). "
-                    "Old-SAT and redesigned-SAT composites are NOT "
-                    "comparable across 2016."
+                    "observed ~190-340; 2016-2024 only, the digital SAT "
+                    "reports no test scores), "
+                    "evidence_based_reading_and_writing (200-800; 2016-2019 "
+                    "and 2025 onward, absent 2020-2024; in 2025 the digital "
+                    "SAT's Reading and Writing section), and the essay "
+                    "components (essay_reading_score / essay_analysis_score / "
+                    "essay_writing_score on 2-8, essay_total on 6-24; in 2025 "
+                    "only 9 students statewide, every school and district "
+                    "value suppressed). Old-SAT and redesigned-SAT "
+                    "composites are NOT comparable across 2016."
                 ),
             },
             {
@@ -1568,31 +1807,40 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "count",
                 "short_description": (
                     "Number of students tested; on the combined test score "
-                    "the source reports the average of the three section "
-                    "counts, so it can be fractional, not a headcount."
+                    "the source reports the average of the section counts "
+                    "(three through 2024, two in 2025), so it can be "
+                    "fractional, not a headcount."
                 ),
                 "example": 104,
                 "null_meaning": (
-                    "Suppressed by GOSA (TFS marker, 2011-2024) or not "
+                    "Suppressed by the publisher (TFS marker, 2011-2025) or not "
                     "published for that rollup."
                 ),
                 "description": (
                     "Number of students tested. Float64 by documented "
-                    "exception (data-cleaning-standards §16): 2016-2024 "
+                    "exception (data-cleaning-standards §16): 2016-2025 "
                     "bronze publishes FRACTIONAL counts on the "
                     "combined_test_score component because GOSA reports it "
-                    "as the equal-weight mean of the three SAT section "
-                    "test-taker counts (Math, Reading, Writing & Language), "
-                    "not a headcount (e.g. (47+37+37)/3 -> 40.3 — exact "
-                    "thirds in 2016-2019, rounded to one decimal from ~2020); "
-                    "rounding to an integer would lose precision, and every "
+                    "as the equal-weight mean of the SAT section test-taker "
+                    "counts, not a headcount: in 2016-2024 the three "
+                    "sections (Math, Reading, Writing & Language), e.g. "
+                    "(47+37+37)/3 -> 40.3 — exact thirds in 2016-2019, "
+                    "rounded to one decimal from ~2020; in 2025 the two "
+                    "digital-SAT sections (Math, Reading and Writing), so "
+                    "fractions are halves, e.g. (247+248)/2 -> 247.5. "
+                    "Rounding to an integer would lose precision, and every "
                     "other component's count is integral (enforced by a "
                     "quality check). 2004-2010 sources publish one count per "
                     "(entity, demographic) administration, repeated on each "
-                    "of that demographic's component rows; 2011-2024 "
+                    "of that demographic's component rows; 2011-2025 "
                     "sources publish true per-component counts. Either way, "
                     "summing num_tested across test_component double-counts "
-                    "students — filter to one component for headcounts. A "
+                    "students — filter to one component for headcounts. In "
+                    "2024 the section counts differ (statewide math 37,143, "
+                    "reading and writing-and-language tests 30,895 and "
+                    "30,900), so the combined_test_score count (32,979) is "
+                    "11% below the math count: use the math_section_score "
+                    "count for 2024 headcounts. A "
                     "count of 0 is a real observation (zero students in "
                     "that demographic took the SAT)."
                 ),
@@ -1604,10 +1852,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "score",
                 "example": 1043.6,
                 "null_meaning": (
-                    "Suppressed by GOSA (too few test-takers), a count-only "
-                    "observation (all 2007-2010 demographic subgroup rows), "
-                    "or one of 20 impossible source values NULLed by the "
-                    "transform (2009-2015)."
+                    "Suppressed by the publisher (too few test-takers), a count-only "
+                    "observation (all 2005-2010 demographic subgroup rows), "
+                    "one of 20 impossible source values NULLed by the "
+                    "transform (2009-2015), or one of the in-range values "
+                    "of two contaminated rows NULLed alongside their "
+                    "out-of-scale component: 2009 South Atlanta Leadership "
+                    "(761/0308, 3 values) and 2010 Elberta Open Campus "
+                    "(676/3050, 3 values)."
                 ),
                 "short_description": (
                     "Average highest-attempt SAT score; on the scale of the "
@@ -1633,16 +1885,26 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "per-student scale, so these are publication errors; "
                     "NULLing them revises the preserve-bronze default for "
                     "this column and keeps the per-component range quality "
-                    "check enforceable. Preserved-but-flagged instead: 2010 "
-                    "Elberta verbal_math=1522 (in range, but its masked "
-                    "reading component makes it suspect) and the "
+                    "check enforceable. The 2009 South Atlanta Leadership "
+                    "row (761/0308) is a whole-row defect — its writing is "
+                    "out of scale, its verbal_math=1587 would be the table's "
+                    "maximum, and with it included Atlanta City's published "
+                    "district rollups are arithmetically infeasible — so its "
+                    "in-range reading, mathematics and verbal_math are "
+                    "NULLed as well (num_tested=115 preserved). The 2010 "
+                    "Elberta Open Campus row (676/3050) is one corrupt "
+                    "record too — its reading is out of scale and its "
+                    "verbal_math=1522 is built on it — so its in-range "
+                    "mathematics, writing and verbal_math are NULLed "
+                    "(num_tested=10 preserved), as in sat_scores_recent. "
+                    "Preserved-but-flagged instead: the "
                     "systematically low 2011-2016 writing averages (state "
                     "361-406 vs ~470 on the recent-SAT basis) — see "
                     "limitations."
                 ),
             },
         ],
-        source="GOSA",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
@@ -1661,76 +1923,79 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "floor (NULLed); in-range writing values — and the combined "
             "composite that embeds them — appear deflated on the highest "
             "basis and should be used with caution. The 2010 Elberta Open "
-            "Campus verbal_math value (1522) is preserved although its "
-            "reading component (822) was impossible and NULLed."
+            "Campus all-students row (676/3050) is NULLed entirely (reading "
+            "822 out of scale and the composite built on it). The 2009 "
+            "South Atlanta Leadership row "
+            "(761/0308) is NULLed entirely (writing out of scale; the "
+            "in-range reading/mathematics/verbal_math=1587 make Atlanta "
+            "City's published district rollups infeasible). Digital SAT "
+            "(2025, class of 2025): highest scores can mix paper-SAT "
+            "(through early 2024) and digital-SAT attempts, and the source "
+            "does not say which; reading_test_score / writlang_test_score "
+            "end at 2024 (in 2024 they already cover only ~30,900 of "
+            "~37,100 statewide Math testers, most likely because digital-SAT "
+            "takers have no test scores), and an "
+            "evidence_based_reading_and_writing trend has a 2020-2024 gap. "
+            "2024 combined_test_score is not like-for-like with other years: "
+            "it is the sum of section averages over different students "
+            "(math over 37,143 testers, the two test scores over about "
+            "30,900), and its count, the mean of the three section counts, "
+            "is 11% below the math count, so use the math_section_score "
+            "count for 2024 headcounts. District and state rows are GOEWS's "
+            "official aggregates, not sums of the school rows; summing school "
+            "rows falls short of them (statewide math counts by up to 1.5% a "
+            "year). From 2020 more cells are suppressed: 17-32% of rows have "
+            "a NULL avg_score in 2020-2023 (19% in 2024, 14% in 2025), "
+            "against 5-15% in 2011-2019, as fewer students tested (statewide "
+            "math testers 49,344 in 2019, 26,246 in 2021). From 2018 this "
+            "topic and sat_scores_recent carry almost the same figures: 97% "
+            "of 2018-2025 rows match exactly on num_tested and avg_score "
+            "(every row in 2020-2022, 89% in 2018); where both publish a "
+            "value, averages differ by at most 3 points and counts by at most "
+            "11 students, and most 2018 differences are 557 counts below 10 "
+            "that the most-recent file publishes and this one suppresses. "
+            "Through 2017 the two bases differ widely (under half of rows "
+            "match in any year)."
         ),
-        notes=[
-            (
-                "Topic semantics: scores reflect each student's HIGHEST "
-                "section score across SAT administrations. The sibling "
-                "sat_scores_recent topic reports the most-recent "
-                "administration with the same column names and "
-                "test_component vocabulary."
-            ),
-            (
-                "District and state rows are the official GOSA aggregates "
-                "(2004-2010: published ':ALL' / 'ALL:ALL' rollup rows; "
-                "2011-2024: the DSTRCT_*/STATE_* context columns), never "
-                "re-aggregated from suppressed school rows."
-            ),
-            (
-                "2024 source defect, resolved by a modal-pair vote: three "
-                "bronze rows without school data (McDonough Middle 675:4050, "
-                "Pleasant Valley Innovative 705:0108, Bishop Hall Charter "
-                "736:0100) carry the Math Section Score district/state "
-                "aggregates on their Combined Test Score rows; the "
-                "majority (count, score) pair from rows backed by real "
-                "school data wins."
-            ),
-            (
-                "The 2004 file contains two corrupted records — a 48-field "
-                "mid-file fragment and an 11-field truncated final record — "
-                "both byte-identical partial duplicates of complete rows "
-                "(Wilkinson County 758:ALL and Mays High School 761:182); "
-                "they are dropped with no information loss."
-            ),
-            (
-                "2004-2010 demographic coverage: 2004-2006 publish full "
-                "demographic-split highest scores and counts; 2007 publishes "
-                "subgroup counts with literal-'NULL' score cells; 2008-2010 "
-                "publish subgroup counts only. Subgroup rows in 2007-2010 "
-                "therefore carry num_tested with avg_score NULL."
-            ),
-            (
-                "Race buckets 2004-2010 use the pre-1997 OMB combined "
-                "Asian/Pacific Islander concept under the source's bare "
-                "'Asian' label (no era publishes a separate Pacific "
-                "Islander row); gold maps it to asian_pacific_islander. "
-                "'No Response' (R) maps to race_unknown and carries data in "
-                "2004 only — the R columns exist through 2007 but are blank "
-                "in 2005-2006 and literal-'NULL' in 2007; 'Other' (O) maps "
-                "to other."
-            ),
-            (
-                "Blank wide-format cells (2004-2010), e.g. the ~1,700 "
-                "elementary/middle-school rows in the 2004 file with no SAT "
-                "data, produce no gold rows. Explicit Era 4/5 TFS "
-                "suppression IS kept as NULL-metric rows (the observation "
-                "exists; the value is suppressed)."
-            ),
-            (
-                "National benchmark data (NATIONAL_* columns, 2011-2024) is "
-                "out of scope — education detail levels are school/district/"
-                "state."
-            ),
-            (
-                "NULL rates for avg_score are structurally high in "
-                "2007-2010 (count-only subgroup rows) and rise from 2020 "
-                "(COVID-era test-optional admissions push more schools "
-                "under GOSA's suppression threshold) — both mirror bronze."
-            ),
-        ],
+        tags=SOURCE_TAGS,
         quality_checks=_quality_checks(),
+        non_additive=[
+            {
+                "column": "test_component",
+                "metrics": ["num_tested"],
+                "reason": (
+                    "The same students are counted on every test component, so "
+                    "num_tested added across components counts students more than "
+                    "once."
+                ),
+            }
+        ],
+        search_aliases={
+            "en": [
+                "SAT",
+                "SAT superscore",
+                "best SAT score",
+                "highest SAT score",
+                "SAT math",
+                "SAT reading writing",
+                "college admissions test",
+                "college entrance exam",
+                "SAT by race",
+                "test scores",
+            ],
+            "es": [
+                "examen SAT",
+                "puntaje SAT",
+                "mejor puntaje SAT",
+                "puntaje más alto",
+                "SAT de matemáticas",
+                "examen de admisión",
+                "exámenes universitarios",
+                "SAT por raza",
+                "calificaciones SAT",
+                "pruebas SAT",
+            ],
+        },
     )
 
 

@@ -23,13 +23,15 @@ Any other argument is rejected — this skill does not take topic names. Use `/f
 Run this Python script to pick the next topic. It reads `topic-status.yaml`, walks entries alphabetically, and returns the first topic where **all** of these hold:
 
 1. `approved: false`
-2. `data/bronze/{main}/{sub}/{topic}/bronze-data-structure.md` exists
-3. `src/etl/{main}/{sub}/{topic}/transform.py` does **not** exist yet
+2. **not** `retired: true` — a retired-id tombstone (bronze retained solely to feed derived split siblings, e.g. `certified_personnel`; see the bronze doc's banner) is never a candidate
+3. every bronze directory the topic reads has a `bronze-data-structure.md`: the directories its entry lists in a `bronze:` field (a topic built from shared bronze), else its own `data/bronze/{main}/{sub}/{topic}/` (`src/utils/bronze_dirs.py`)
+4. `src/etl/{main}/{sub}/{topic}/transform.py` does **not** exist yet
 
 ```bash
 uv run python -c "
 import yaml, sys
 from pathlib import Path
+from src.utils.bronze_dirs import BronzeFieldError, bronze_dirs
 
 status = yaml.safe_load(Path('topic-status.yaml').read_text())
 topics = status.get('topics', {}) or {}
@@ -41,14 +43,20 @@ for full_path in sorted(topics.keys()):
     entry = topics[full_path] or {}
     if entry.get('approved', False):
         continue
+    if entry.get('retired', False):
+        continue
     parts = full_path.split('/')
     if len(parts) != 3:
         continue
     main, sub, topic = parts
-    bronze_doc = Path(f'data/bronze/{main}/{sub}/{topic}/bronze-data-structure.md')
+    try:
+        dirs = bronze_dirs(main, sub, topic, status=topics)
+    except BronzeFieldError as exc:
+        print(f'SKIP {full_path}: {exc}')
+        continue
     transform_py = Path(f'src/etl/{main}/{sub}/{topic}/transform.py')
 
-    if not bronze_doc.exists():
+    if not all((d / 'bronze-data-structure.md').exists() for d in dirs):
         continue
     if transform_py.exists():
         awaiting_review.append(full_path)
@@ -93,7 +101,7 @@ Pass through `--allow-stale-bronze` verbatim when the user included it.
 
 After `/full-pipeline` returns (regardless of Overall status), print:
 
-> Review the gold output and the two data-review reports for `{main}/{sub}/{topic}`, then run `/approve-topic {main} {sub} {topic}` when satisfied.
+> Review the gold output and the three data-review reports for `{main}/{sub}/{topic}`, then run `/approve-topic {main} {sub} {topic}` when satisfied.
 
 This mirrors the "next topic" workflow note in root `CLAUDE.md` so the user is never left guessing what to do next.
 

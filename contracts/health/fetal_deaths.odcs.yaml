@@ -1,0 +1,897 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.fetal_deaths
+name: fetal_deaths
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Fetal deaths (stillbirths: deaths of a fetus at 20 or more weeks of gestation, before delivery)
+    to mothers who live in Georgia, by the mother''s county of residence, Georgia and its 159 counties,
+    2000-2025, from Georgia DPH OASIS (fetal death certificates): the fetal mortality rate per 1,000 live
+    births plus fetal deaths (key metric), the number of fetal deaths, and the live births plus fetal
+    deaths it divides by. Overall, by the mother''s race and ethnicity, and by the mother''s age (never
+    crossed). Infant deaths after a live birth are a separate topic (infant_deaths).'
+  usage: 'For a place''s fetal mortality rate pin demographic = ''all'' and mother_age = ''all'' and read
+    fetal_death_rate_per_1k; follow it over time (from 2008, the obstetric estimate) or compare places.
+    For a race group pin mother_age = ''all''; for a mother''s age group pin demographic = ''all'' (the
+    two are never crossed). Combine places or years by adding the counts: SUM(num_fetal_deaths) * 1000
+    / SUM(num_live_births_and_fetal_deaths) within one group (never to rebuild a withheld rate); never
+    add or average the rate. For a race group pool only rows with a denominator: the race mask NULLs it
+    (and sometimes the fetal deaths) in some county-years, so a race group''s sums across counties skip
+    them. Live births are num_live_births_and_fetal_deaths - num_fetal_deaths. Read directly with DuckDB
+    over Parquet.'
+  limitations: 'Fetal deaths at 20+ weeks of gestation, by the mother''s county of residence; rates are
+    per 1,000 live births plus fetal deaths. From 2008 OASIS dates gestation by the obstetric estimate,
+    lowering the rate: compare across 2008 with care. Race is the mother''s; in 2000-2010 9-17% of fetal
+    deaths a year lack it, so Georgia''s race-group rates then run low; race-group rates are NULL where
+    over 20% of fetal deaths or births lack it (our mask). OASIS withholds rates on 1-4 fetal deaths (NULL
+    here). A fetal death is OASIS''s: a death before complete delivery, with no sign of life after it,
+    reported on a fetal death certificate; OASIS counts those at 20 or more weeks of gestation, of Georgia
+    residents wherever the fetal death occurred. num_live_births_and_fetal_deaths is OASIS''s live births
+    (its births module, the same place, year and group, the mother''s race and age) plus the fetal deaths,
+    our sum; num_fetal_deaths x 1,000 / num_live_births_and_fetal_deaths reproduces every published rate,
+    which OASIS defines the same way (live births = num_live_births_and_fetal_deaths - num_fetal_deaths).
+    Gestational age: on 2015-12-15 OASIS moved from a gestational age based on the last menstrual period
+    to the obstetric estimate (the national standard) and applied it back to 2008; its known data issues
+    say the new method lowers gestational ages slightly (''~0.5 per 1,000''), so the fetal mortality rate
+    is lower than in 2007 (https://oasis.state.ga.us/dtt/content/KDIFetalDeath.htm). Georgia''s fetal
+    deaths fell from 1,292 (8.49) in 2007 to 1,088 (7.37) in 2008, its largest one-year fall; its rate
+    was 8.29-9.63 a year in 2000-2007 and 7.12-8.36 since. Race groups are the mother''s race and ethnicity
+    in the platform convention: hispanic is Hispanic of any race; white, black, asian, native_american
+    (American Indian or Alaska Native), pacific_islander (Native Hawaiian or Other Pacific Islander) and
+    multiracial are non-Hispanic. race_unknown is our calculation, the total minus those seven (unknown
+    ethnicity, or non-Hispanic of unknown race), so the race groups add up to all where every group''s
+    count is published (our race mask NULLs them in the place-years where race is mostly unknown); it
+    has no rate. demographic and mother_age are never crossed: a race group''s row has mother_age = ''all'',
+    and a mother''s age row has demographic = ''all''. Both the fetal deaths and the live births carry
+    the mother''s race and ethnicity. Fetal death certificates leave the mother''s ethnicity or race unrecorded
+    far more often than birth certificates: race_unknown is 9-17% of Georgia''s fetal deaths a year in
+    2000-2010 (at most 7% since) but at most 5% of its live births plus fetal deaths, so those fetal deaths
+    fall in no race group while their group''s births stay in the denominator. The births'' race recording
+    break of 2007-2008 reaches the denominator: multiracial live births plus fetal deaths were 654 in
+    2006, 3,542 in 2007 and 6,970 in 2008 (see the births topic). Counties break harder and for longer:
+    in 84 county-years of 2000-2012 (17 counties, most often Catoosa, Dade and Walker on the Tennessee
+    border) more than 25% of the live births plus fetal deaths have no recorded race or ethnicity of the
+    mother, up to 78%. There the live births lack it more often than the fetal deaths, so, unlike Georgia''s,
+    those counties'' race-group rates ran high: every nonzero race-group rate OASIS published in those
+    county-years (5) is above the county''s all-group rate (Ben Hill''s black rate in 2009 was 86.2: 5
+    fetal deaths, 58 live births plus fetal deaths, against 16.6 for all); they are NULL here. The rate
+    counts two recorded events with the mother''s race on each, so our mask (OASIS''s own 20% threshold
+    for missing items) measures the unknown share on each, on the mother_age = ''all'' rows: where race
+    or ethnicity is unknown for more than 20% of a place-year''s fetal deaths, every race group''s fetal
+    deaths for that place and year are NULL; its denominator (which contains them) is NULL there and also
+    where the mother''s race is unknown for more than 20% of the live births (the county-years the births
+    topic masks), and the rate goes with the denominator. Each group would miss its share of the unknowns,
+    so its rate runs low or high with the recording. A place-year with no fetal deaths has no fetal deaths''
+    share: its 0s stay. The all, mother''s age and race_unknown rows are kept. That covers 399 place-years
+    (2000-2025, 122 counties, 44 of them from 2013; never Georgia): 328 on the fetal deaths'' share (a
+    county''s few fetal deaths) and 97 on the live births'' (71 of them keep their fetal deaths). Compare
+    a county''s race-group rates over time from 2013 only (at most 17% since). mother_age is the mother''s
+    age at the delivery in OASIS''s groups (10_14, 15_17, 18_19, then five-year groups to 40_44, and 45_55);
+    the groups add up to all. Rates on few deliveries swing widely: the highest county fetal mortality
+    rate (all groups) is 63.6 (county 13193, 2025: 7 fetal deaths, 110 live births plus fetal deaths),
+    and the highest county rate of any row is 157.9 (county 13001, 2002, mother_age 30_34: 6 fetal deaths,
+    38 live births plus fetal deaths). 78% of rows with at least one fetal death have no rate (1-4 fetal
+    deaths in small counties and groups, or a race group''s denominator our mask NULLs). OASIS publishes
+    every count, however small, and withholds rates on 1-4 fetal deaths (NULL here); the platform adds
+    no small-cell suppression of its own (its race mask is a quality mask) and never recomputes a withheld
+    rate. A place and group with neither live births nor fetal deaths (num_live_births_and_fetal_deaths
+    0) has no rate (NULL): OASIS shows 0 there, but the rate is undefined and would rank as the lowest
+    (our mask). Counties add up to Georgia, and the race groups (with race_unknown) and mother''s ages
+    to all, except a race group''s counts in the place-years our race mask NULLs them: there a race group''s
+    counties fall short of Georgia''s row. Not served: OASIS''s SES-vulnerability rows (its SES rates
+    here divide by each group''s own live births plus fetal deaths, but the platform''s demographics have
+    no SES category yet); the fetal death page has no education, payer or sex breakdown. 2025 is the newest
+    year. tract_geoid is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- fetal_deaths
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/fetal_deaths/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/fetal_deaths/**/*.parquet
+  format: parquet
+schema:
+- name: fetal_deaths
+  logicalType: object
+  physicalType: parquet
+  physicalName: fetal_deaths
+  description: fetal_deaths fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, mother_age (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - mother_age
+  - property: key_metric
+    value: fetal_death_rate_per_1k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/fetal_deaths/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM fetal_deaths WHERE year = 2025 LIMIT 100
+    - description: Filter by mother_age = all
+      query: SELECT * FROM fetal_deaths WHERE mother_age = 'all' AND year = 2025 LIMIT 100
+  - property: pooled_min_count
+    value:
+      count: 5
+      reason: OASIS withholds rates based on 1-4 fetal deaths (shown as * on OASIS), so no figure combined
+        from fewer than 5 fetal deaths is given.
+  - property: search_aliases
+    value:
+      en:
+      - stillbirths
+      - stillborn babies
+      - fetal mortality
+      - pregnancy loss
+      - deaths before birth
+      - babies dying before birth
+      - fetal death counts
+      - maternal age stillbirth
+      es:
+      - mortinatos
+      - nacidos muertos
+      - muerte fetal
+      - muertes fetales
+      - mortalidad fetal
+      - defunciones fetales
+      - pérdida del embarazo
+      - bebés mortinatos
+      - muertes antes del nacimiento
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of the fetal death (delivery), 2000-2025; the live births are those of
+      the same year.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the mother's county of residence (FK to the counties dimension); NULL
+      on Georgia's statewide row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The mother''s race and ethnicity: all; hispanic (any race) and non-Hispanic white, black,
+      asian, native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian or
+      Other Pacific Islander) and multiracial, plus race_unknown (our calculation: all minus those seven;
+      unknown ethnicity, or non-Hispanic of unknown race; fetal deaths only). The race groups'' fetal
+      deaths add up to all, except in the place-years our race mask NULLs them. A race group''s row has
+      mother_age = ''all'' (never crossed).'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'hispanic'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'race_unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 25633
+      - value: 'asian'
+        first_year: 2000
+        last_year: 2025
+        rows: 2511
+      - value: 'black'
+        first_year: 2000
+        last_year: 2025
+        rows: 2157
+      - value: 'hispanic'
+        first_year: 2000
+        last_year: 2025
+        rows: 2862
+      - value: 'multiracial'
+        first_year: 2000
+        last_year: 2025
+        rows: 2595
+      - value: 'native_american'
+        first_year: 2000
+        last_year: 2025
+        rows: 1175
+      - value: 'pacific_islander'
+        first_year: 2000
+        last_year: 2025
+        rows: 804
+      - value: 'white'
+        first_year: 2000
+        last_year: 2025
+        rows: 2033
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: mother_age
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The mother''s age at the delivery, OASIS''s groups: all, 10_14, 15_17, 18_19, 20_24,
+      25_29, 30_34, 35_39, 40_44 and 45_55 (to 55 inclusive). The groups add up to all. A mother''s age
+      row has demographic = ''all'' (never crossed).'
+    examples:
+    - 'all'
+    enum:
+    - value: '10_14'
+    - value: '15_17'
+    - value: '18_19'
+    - value: '20_24'
+    - value: '25_29'
+    - value: '30_34'
+    - value: '35_39'
+    - value: '40_44'
+    - value: '45_55'
+    - value: 'all'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Mother Age
+    - property: short_description
+      value: Mother's age group at the delivery
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: '10_14'
+        first_year: 2000
+        last_year: 2025
+        rows: 1625
+      - value: '15_17'
+        first_year: 2000
+        last_year: 2025
+        rows: 3392
+      - value: '18_19'
+        first_year: 2000
+        last_year: 2025
+        rows: 3137
+      - value: '20_24'
+        first_year: 2000
+        last_year: 2025
+        rows: 2443
+      - value: '25_29'
+        first_year: 2000
+        last_year: 2025
+        rows: 2505
+      - value: '30_34'
+        first_year: 2000
+        last_year: 2025
+        rows: 2766
+      - value: '35_39'
+        first_year: 2000
+        last_year: 2025
+        rows: 3117
+      - value: '40_44'
+        first_year: 2000
+        last_year: 2025
+        rows: 3258
+      - value: '45_55'
+        first_year: 2000
+        last_year: 2025
+        rows: 1294
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 16233
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: fetal_death_rate_per_1k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s fetal mortality rate: fetal deaths (20+ weeks) per 1,000 live births plus fetal
+      deaths of the place, year and group (num_fetal_deaths x 1,000 / num_live_births_and_fetal_deaths,
+      reproduced on every row). Combine places as SUM(num_fetal_deaths) * 1000 / SUM(num_live_births_and_fetal_deaths)
+      over rows where both are published (the race mask NULLs a race group''s denominator, and sometimes
+      its fetal deaths); never add or average it across rows. 0 where there were no fetal deaths; NULL
+      on 1-4 fetal deaths (withheld) or no deliveries. Lower from 2008 (the obstetric estimate; see limitations).
+      Georgia 2024: 7.12 (906 fetal deaths, 127,210 live births plus fetal deaths). The highest county
+      rate (all groups), 63.6 (county 13193, 2025: 7 fetal deaths, 110 live births plus fetal deaths),
+      and of any row, 157.9 (county 13001, 2002, mother_age 30_34: 6 fetal deaths, 38 live births plus
+      fetal deaths), are preserved as published: rates on few deliveries.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Fetal Death Rate per 1k
+    - property: short_description
+      value: Fetal deaths per 1,000 live births plus fetal deaths
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: OASIS withholds rates based on 1-4 events (shown as * on OASIS) (code -5, 14,837
+        rows); no live births and no fetal deaths in the place and group (num_live_births_and_fetal_deaths
+        0), where OASIS shows 0: the rate is undefined (our mask, 14,576 rows) (row counts are totals
+        over all years). race_unknown rows never have one (our residual of fetal deaths only). Never recompute
+        a withheld rate from the counts. NULL on every race group''s row of a place-year whose fetal deaths
+        or live births are more than 20% of unknown race (our mask; 399 place-years).'
+    - property: key_metric
+      value: true
+  - name: num_fetal_deaths
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Fetal deaths at 20 or more weeks of gestation to mothers resident in the place, in the
+      group. OASIS publishes every count, however small. race_unknown is our subtraction from OASIS''s
+      counts. Georgia 2024: 906.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Fetal Deaths
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL on every race group's row of a place-year whose fetal deaths are more than 20% race_unknown
+        (our mask; 328 place-years). The all, mother's age and race_unknown rows always carry it.
+    - property: metric_component
+      value: numerator
+  - name: num_live_births_and_fetal_deaths
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Live births plus fetal deaths of the place, year and group, the rate''s denominator:
+      OASIS''s live births (its births module; the mother''s race and age, as in the births topic) plus
+      num_fetal_deaths, our sum. Live births are this minus num_fetal_deaths. 0 where the group had neither,
+      whose rate is then NULL. Georgia 2024: 127,210.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Live Births and Fetal Deaths
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL on race_unknown rows (our residual of fetal deaths; no rate). NULL on every race group's
+        row of a place-year whose fetal deaths or live births are more than 20% of unknown race (our mask;
+        399 place-years).
+    - property: metric_component
+      value: denominator
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian', 'black', 'hispanic', 'multiracial', 'native_american', 'pacific_islander', 'race_unknown',
+      'white')
+    mustBe: 0
+  - type: sql
+    name: mother_age_in_allowed_values
+    description: mother_age is one of the 10 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE mother_age IS NOT NULL AND mother_age NOT IN ('10_14',
+      '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55', 'all')
+    mustBe: 0
+  - type: sql
+    name: fetal_death_rate_per_1k_non_negative
+    description: fetal_death_rate_per_1k is a population-scaled rate (>= 0; events per N residents, e.g.
+      per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE fetal_death_rate_per_1k IS NOT NULL AND fetal_death_rate_per_1k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_fetal_deaths_non_negative
+    description: num_fetal_deaths is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_fetal_deaths IS NOT NULL AND num_fetal_deaths < 0
+    mustBe: 0
+  - type: sql
+    name: num_live_births_and_fetal_deaths_non_negative
+    description: num_live_births_and_fetal_deaths is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_live_births_and_fetal_deaths IS NOT NULL AND num_live_births_and_fetal_deaths
+      < 0
+    mustBe: 0
+  - type: sql
+    name: rate_is_fetal_deaths_per_1000_deliveries
+    description: fetal_death_rate_per_1k = num_fetal_deaths x 1,000 / num_live_births_and_fetal_deaths
+      wherever both are published and the denominator is above 0 (the components the key metric declares).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE fetal_death_rate_per_1k IS NOT NULL AND num_live_births_and_fetal_deaths
+      > 0 AND ABS(fetal_death_rate_per_1k - num_fetal_deaths * 1000.0 / num_live_births_and_fetal_deaths)
+      > 1e-6 * GREATEST(1, fetal_death_rate_per_1k)
+    mustBe: 0
+  - type: sql
+    name: fetal_deaths_within_denominator
+    description: num_fetal_deaths never exceeds num_live_births_and_fetal_deaths (it is part of it).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_live_births_and_fetal_deaths < num_fetal_deaths
+    mustBe: 0
+  - type: sql
+    name: rate_withheld_on_1_to_4_fetal_deaths
+    description: 'OASIS withholds rates on 1-4 fetal deaths: NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_fetal_deaths BETWEEN 1 AND 4 AND fetal_death_rate_per_1k
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: rate_published_unless_withheld
+    description: Every row but race_unknown has a rate unless it has 1-4 fetal deaths, a denominator of
+      0 or a denominator the race mask NULLs (OASIS uses no other code here).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE fetal_death_rate_per_1k IS NULL AND demographic <> 'race_unknown'
+      AND num_fetal_deaths NOT BETWEEN 1 AND 4 AND num_live_births_and_fetal_deaths <> 0
+    mustBe: 0
+  - type: sql
+    name: zero_fetal_deaths_zero_rate
+    description: A group with no fetal deaths has a rate of 0 where published (NULL where it also had
+      no live births).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_fetal_deaths = 0 AND COALESCE(fetal_death_rate_per_1k,
+      0) <> 0
+    mustBe: 0
+  - type: sql
+    name: no_rate_without_deliveries
+    description: 'No rate where num_live_births_and_fetal_deaths is 0: OASIS shows 0 there, which is undefined,
+      so the rate is NULL (our mask).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_live_births_and_fetal_deaths = 0 AND fetal_death_rate_per_1k
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: denominator_null_exactly_on_race_unknown
+    description: num_live_births_and_fetal_deaths is NULL on every race_unknown row (our residual of fetal
+      deaths) and wherever the fetal deaths are, and elsewhere only on a race group's rows the race mask
+      NULLs; present on every other row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE ((demographic = 'race_unknown' OR num_fetal_deaths IS NULL)
+      AND num_live_births_and_fetal_deaths IS NOT NULL) OR (num_live_births_and_fetal_deaths IS NULL AND
+      demographic NOT IN ('race_unknown', 'hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial'))
+    mustBe: 0
+  - type: sql
+    name: race_unknown_has_no_rate
+    description: 'race_unknown is a count of fetal deaths only: no rate.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'race_unknown' AND fetal_death_rate_per_1k
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: one_way_breakdowns
+    description: 'demographic and mother_age are never crossed: a row has at least one of them at all.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic <> 'all' AND mother_age <> 'all'
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all
+    description: 'num_fetal_deaths: the demographic values hispanic, white, black, asian, native_american,
+      pacific_islander, multiracial, race_unknown add up to all (where every part is published: the race
+      mask NULLs race groups).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN demographic = 'all' THEN num_fetal_deaths
+      END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN num_fetal_deaths END) AS parts, COUNT(CASE
+      WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial', 'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic IN ('hispanic', 'white',
+      'black', 'asian', 'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_fetal_deaths
+      END) AS k FROM {object} WHERE mother_age = 'all' GROUP BY year, county_fips) WHERE n <> 8 OR (k
+      = n AND (total IS NULL OR parts IS NULL OR total <> parts))
+    mustBe: 0
+  - type: sql
+    name: mother_ages_add_to_all
+    description: 'num_fetal_deaths: the mother_age values 10_14, 15_17, 18_19, 20_24, 25_29, 30_34, 35_39,
+      40_44, 45_55 add up to all (where every part is published: the race mask NULLs race groups).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN mother_age = 'all' THEN num_fetal_deaths
+      END) AS total, SUM(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34',
+      '35_39', '40_44', '45_55') THEN num_fetal_deaths END) AS parts, COUNT(CASE WHEN mother_age IN ('10_14',
+      '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55') THEN 1 END) AS n, COUNT(CASE
+      WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55')
+      THEN num_fetal_deaths END) AS k FROM {object} WHERE demographic = 'all' GROUP BY year, county_fips)
+      WHERE n <> 9 OR (k = n AND (total IS NULL OR parts IS NULL OR total <> parts))
+    mustBe: 0
+  - type: sql
+    name: mother_age_denominators_add_to_all
+    description: 'num_live_births_and_fetal_deaths: the mother_age values 10_14, 15_17, 18_19, 20_24,
+      25_29, 30_34, 35_39, 40_44, 45_55 add up to all (where every part is published: the race mask NULLs
+      race groups).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, SUM(CASE WHEN mother_age = 'all' THEN num_live_births_and_fetal_deaths
+      END) AS total, SUM(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34',
+      '35_39', '40_44', '45_55') THEN num_live_births_and_fetal_deaths END) AS parts, COUNT(CASE WHEN
+      mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_55')
+      THEN 1 END) AS n, COUNT(CASE WHEN mother_age IN ('10_14', '15_17', '18_19', '20_24', '25_29', '30_34',
+      '35_39', '40_44', '45_55') THEN num_live_births_and_fetal_deaths END) AS k FROM {object} WHERE demographic
+      = 'all' GROUP BY year, county_fips) WHERE n <> 9 OR (k = n AND (total IS NULL OR parts IS NULL OR
+      total <> parts))
+    mustBe: 0
+  - type: sql
+    name: race_group_denominators_within_all
+    description: The seven race groups' live births plus fetal deaths add to no more than all's (the rest
+      have no recorded race or ethnicity of the mother).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN demographic = 'all' AND mother_age
+      = 'all' THEN num_live_births_and_fetal_deaths END) AS total, SUM(CASE WHEN demographic IN ('hispanic',
+      'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') THEN num_live_births_and_fetal_deaths
+      END) AS parts FROM {object} GROUP BY year, county_fips) WHERE total IS NULL OR parts > total
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia
+    description: 'County fetal deaths add up to Georgia''s (where every county''s is published: the race
+      mask NULLs race groups'' in some county-years, skipped; race_group_counties_bounded_by_georgia bounds
+      those).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, mother_age, SUM(CASE WHEN county_fips IS NULL
+      THEN num_fetal_deaths END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_fetal_deaths
+      END) AS counties, COUNT(CASE WHEN county_fips IS NOT NULL AND num_fetal_deaths IS NULL THEN 1 END)
+      AS masked FROM {object} WHERE num_fetal_deaths IS NOT NULL OR demographic <> 'race_unknown' GROUP
+      BY year, demographic, mother_age) WHERE masked = 0 AND (state IS NULL OR counties IS NULL OR state
+      <> counties)
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_race_mostly_unknown
+    description: 'No race group''s fetal deaths, denominator or rate where the place-year''s fetal deaths
+      are more than 20% race_unknown (our mask; the live births'' half: race_groups_masked_where_births_mostly_unknown).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_fetal_deaths END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_fetal_deaths
+      END) AS t_unknown FROM {object} WHERE mother_age = 'all' GROUP BY year, county_fips) t ON f.year
+      = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE t.t_all > 0 AND t.t_unknown
+      > 0.2 * t.t_all AND f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') AND (f.num_fetal_deaths IS NOT NULL OR f.num_live_births_and_fetal_deaths
+      IS NOT NULL OR f.fetal_death_rate_per_1k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: fetal_deaths_null_only_where_mostly_unknown
+    description: num_fetal_deaths is NULL only on a race group's row of a place-year whose fetal deaths
+      are more than 20% race_unknown (our mask); a place-year with no fetal deaths keeps its 0s.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic
+      = 'all' THEN num_fetal_deaths END) AS fd_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_fetal_deaths
+      END) AS fd_unknown FROM {object} WHERE mother_age = 'all' GROUP BY year, county_fips) t ON f.year
+      = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE f.num_fetal_deaths IS NULL AND
+      NOT (f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND t.fd_all > 0 AND t.fd_unknown * 5 > t.fd_all)
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_births_mostly_unknown
+    description: 'No race group''s denominator or rate where the mother''s race or ethnicity is unknown
+      for more than 20% of the place-year''s live births (num_live_births_and_fetal_deaths - num_fetal_deaths:
+      all minus the seven groups''; our mask).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN demographic = 'all' THEN num_live_births_and_fetal_deaths
+      - num_fetal_deaths END) AS b_all, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial') THEN num_live_births_and_fetal_deaths - num_fetal_deaths
+      END) AS b_grp, COUNT(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') THEN num_live_births_and_fetal_deaths END) AS k FROM {object}
+      WHERE mother_age = 'all' GROUP BY year, county_fips) WHERE k > 0 AND b_all > 0 AND (b_all - b_grp)
+      * 5 > b_all
+    mustBe: 0
+  - type: sql
+    name: denominator_null_only_where_race_mostly_unknown
+    description: A race group's num_live_births_and_fetal_deaths is NULL exactly where the place-year's
+      fetal deaths are more than 20% race_unknown or on the 97 place-years whose live births are more
+      than 20% of unknown race or ethnicity of the mother (our mask; the births topic's county-years,
+      listed here because that share cannot be read back from the masked rows), and published everywhere
+      else.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (VALUES (2000, '13047'), (2000, '13049'), (2000,
+      '13083'), (2000, '13147'), (2000, '13239'), (2000, '13295'), (2001, '13047'), (2001, '13049'), (2001,
+      '13083'), (2001, '13147'), (2001, '13241'), (2001, '13295'), (2002, '13047'), (2002, '13049'), (2002,
+      '13083'), (2002, '13147'), (2002, '13295'), (2003, '13047'), (2003, '13049'), (2003, '13083'), (2003,
+      '13147'), (2003, '13295'), (2004, '13047'), (2004, '13083'), (2004, '13295'), (2005, '13047'), (2005,
+      '13083'), (2005, '13295'), (2006, '13001'), (2006, '13047'), (2006, '13049'), (2006, '13083'), (2006,
+      '13099'), (2006, '13295'), (2007, '13001'), (2007, '13017'), (2007, '13277'), (2007, '13287'), (2008,
+      '13017'), (2008, '13019'), (2008, '13047'), (2008, '13049'), (2008, '13075'), (2008, '13077'), (2008,
+      '13083'), (2008, '13149'), (2008, '13155'), (2008, '13277'), (2008, '13287'), (2008, '13295'), (2008,
+      '13315'), (2008, '13321'), (2009, '13017'), (2009, '13019'), (2009, '13047'), (2009, '13075'), (2009,
+      '13077'), (2009, '13083'), (2009, '13147'), (2009, '13155'), (2009, '13277'), (2009, '13287'), (2009,
+      '13295'), (2009, '13321'), (2010, '13017'), (2010, '13019'), (2010, '13047'), (2010, '13075'), (2010,
+      '13083'), (2010, '13155'), (2010, '13277'), (2010, '13287'), (2010, '13295'), (2010, '13321'), (2011,
+      '13017'), (2011, '13019'), (2011, '13047'), (2011, '13049'), (2011, '13075'), (2011, '13083'), (2011,
+      '13155'), (2011, '13277'), (2011, '13287'), (2011, '13295'), (2011, '13315'), (2011, '13321'), (2012,
+      '13017'), (2012, '13019'), (2012, '13047'), (2012, '13075'), (2012, '13083'), (2012, '13155'), (2012,
+      '13277'), (2012, '13287'), (2012, '13295'), (2012, '13315'), (2012, '13321')) m(y, c) ON f.year
+      = m.y AND f.county_fips IS NOT DISTINCT FROM m.c LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN
+      demographic = 'all' THEN num_fetal_deaths END) AS fd_all, MAX(CASE WHEN demographic = 'race_unknown'
+      THEN num_fetal_deaths END) AS fd_unknown FROM {object} WHERE mother_age = 'all' GROUP BY year, county_fips)
+      t ON f.year = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE f.demographic IN
+      ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') AND
+      ((f.num_live_births_and_fetal_deaths IS NULL) <> (m.y IS NOT NULL OR (t.fd_all > 0 AND t.fd_unknown
+      * 5 > t.fd_all)))
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_together
+    description: Where the race mask NULLs a column it NULLs it on all seven race groups of the place-year
+      or none; fetal deaths are NULL only with the denominator, and the rate is NULL wherever the denominator
+      is.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, COUNT(*) - COUNT(num_fetal_deaths) AS masked_fd,
+      COUNT(*) - COUNT(num_live_births_and_fetal_deaths) AS masked_den, SUM(CASE WHEN (num_fetal_deaths
+      IS NULL AND num_live_births_and_fetal_deaths IS NOT NULL) OR (num_live_births_and_fetal_deaths IS
+      NULL AND fetal_death_rate_per_1k IS NOT NULL) THEN 1 ELSE 0 END) AS partial FROM {object} WHERE
+      mother_age = 'all' AND demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') GROUP BY year, county_fips) WHERE masked_fd NOT IN (0, 7) OR
+      masked_den NOT IN (0, 7) OR partial > 0
+    mustBe: 0
+  - type: sql
+    name: county_denominators_add_to_georgia
+    description: 'County live births plus fetal deaths add up to Georgia''s for every group with a denominator
+      (where every county''s is published: the race mask NULLs race groups'' in some county-years, skipped;
+      race_group_county_denominators_bounded_by_georgia bounds those), so there the pooled rate of all
+      counties is Georgia''s.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, mother_age, SUM(CASE WHEN county_fips IS NULL
+      THEN num_live_births_and_fetal_deaths END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN
+      num_live_births_and_fetal_deaths END) AS counties, COUNT(CASE WHEN county_fips IS NOT NULL AND num_live_births_and_fetal_deaths
+      IS NULL THEN 1 END) AS masked FROM {object} WHERE num_live_births_and_fetal_deaths IS NOT NULL OR
+      demographic <> 'race_unknown' GROUP BY year, demographic, mother_age) WHERE masked = 0 AND (state
+      IS NULL OR counties IS NULL OR state <> counties)
+    mustBe: 0
+  - type: sql
+    name: race_group_counties_bounded_by_georgia
+    description: 'For each race group and year: Georgia''s fetal deaths minus the counties'' published
+      ones lie between 0 and the masked counties'' fetal deaths of known race (all minus race_unknown),
+      so 0 where the race mask NULLs no county''s: there the race groups'' counties add up to Georgia.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, SUM(CASE WHEN f.county_fips IS NULL THEN
+      f.num_fetal_deaths END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL THEN f.num_fetal_deaths
+      END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.num_fetal_deaths IS NULL
+      THEN k.cap END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_fetal_deaths
+      IS NULL AND k.cap IS NULL THEN 1 END) AS open, COUNT(CASE WHEN f.county_fips IS NOT NULL THEN 1
+      END) AS n FROM (SELECT * FROM {object} WHERE mother_age = 'all') f LEFT JOIN (SELECT year, county_fips,
+      MAX(CASE WHEN demographic = 'all' THEN num_fetal_deaths END) - MAX(CASE WHEN demographic = 'race_unknown'
+      THEN num_fetal_deaths END) AS cap FROM (SELECT * FROM {object} WHERE mother_age = 'all') WHERE county_fips
+      IS NOT NULL GROUP BY year, county_fips) k ON f.year = k.year AND f.county_fips = k.county_fips WHERE
+      f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') GROUP BY f.year, f.demographic) WHERE state IS NULL OR open > 0 OR n <> 159 OR state
+      - shown < 0 OR state - shown > hidden
+    mustBe: 0
+  - type: sql
+    name: race_group_county_denominators_bounded_by_georgia
+    description: 'For each race group and year: Georgia''s live births plus fetal deaths minus the counties''
+      published ones lie between 0 and the masked counties'' all-group denominators, so 0 where the race
+      mask NULLs no county''s: there the race groups'' county denominators add up to Georgia''s.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, SUM(CASE WHEN f.county_fips IS NULL THEN
+      f.num_live_births_and_fetal_deaths END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL
+      THEN f.num_live_births_and_fetal_deaths END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips
+      IS NOT NULL AND f.num_live_births_and_fetal_deaths IS NULL THEN k.cap END), 0) AS hidden, COUNT(CASE
+      WHEN f.county_fips IS NOT NULL AND f.num_live_births_and_fetal_deaths IS NULL AND k.cap IS NULL
+      THEN 1 END) AS open, COUNT(CASE WHEN f.county_fips IS NOT NULL THEN 1 END) AS n FROM (SELECT * FROM
+      {object} WHERE mother_age = 'all') f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic
+      = 'all' THEN num_live_births_and_fetal_deaths END) AS cap FROM (SELECT * FROM {object} WHERE mother_age
+      = 'all') WHERE county_fips IS NOT NULL GROUP BY year, county_fips) k ON f.year = k.year AND f.county_fips
+      = k.county_fips WHERE f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') GROUP BY f.year, f.demographic) WHERE state IS NULL OR open >
+      0 OR n <> 159 OR state - shown < 0 OR state - shown > hidden
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: Every year has 160 places x (9 groups + 9 mother's ages) = 2,880 rows.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n FROM {object} GROUP BY year) WHERE n <> 2880
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2000
+    description: No health topic goes back before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+customProperties:
+- property: title
+  value: Fetal Deaths and Fetal Mortality Rates
+- property: summary
+  value: Fetal deaths (stillbirths at 20+ weeks of gestation) and fetal mortality rates per 1,000 live
+    births plus fetal deaths by the mother's race, ethnicity and age, Georgia and its counties, 2000-2025
+    (DPH OASIS).
+- property: source
+  value: 'Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS
+    Data Table Tool, Fetal Deaths; live births: OASIS Births module'
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/fetaldeath
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: ea6c4884cee1384f86b19acae4306db98b890e162170025c706d495413d81f87
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

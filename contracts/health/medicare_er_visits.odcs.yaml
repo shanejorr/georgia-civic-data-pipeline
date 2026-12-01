@@ -1,0 +1,482 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.medicare_er_visits
+name: medicare_er_visits
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: Hospital emergency room (ER) visits by Original Medicare (fee-for-service) beneficiaries in
+    Georgia and each of its 159 counties, per 1,000 beneficiaries a year, with the visit and beneficiary
+    counts. A visit counts whether the person went home or was admitted. Statewide, 709 visits per 1,000
+    in 2014 and 564 in 2024; counties ranged from 372 to 873 in 2024. 2014-2024, from CMS's Medicare Geographic
+    Variation public use file. Medicare Advantage members are not counted (60% of Georgia's beneficiaries
+    with Part A and B in 2024).
+  usage: 'Star-schema fact table at state and county grain, one row per place, year and age bracket: state
+    rows have county_fips NULL, county rows join the counties dimension on county_fips; tract_geoid is
+    always NULL. Pin age_bracket = ''all'' to compare places (county rows are ''all'' only; ''under_65''
+    and ''65_plus'' are Georgia''s own rows, and they add up to ''all''). er_visits_per_1000_beneficiaries
+    is CMS''s rate, num_er_visits x 1,000 / num_om_beneficiaries. For several counties, pool as SUM(num_er_visits)
+    * 1000.0 / SUM(num_om_beneficiaries) within one year, over counties with both published, never a plain
+    average of county rates; for Georgia use the state row. Counts add across counties. Never add ER visits
+    to medicare_service_utilization''s hospital outpatient visits or evaluation and management events:
+    one ER visit counts in each. Read directly with DuckDB over Parquet.'
+  limitations: 'Original Medicare (fee-for-service) only: beneficiaries in Original Medicare Parts A and
+    B, counted for each month entitled, not all enrollees. In 2024 those beneficiaries were 35% of Georgia''s
+    Medicare beneficiaries and 20-49% of each county''s (Medicare Advantage up to 76%, Clayton County),
+    so county figures can describe a fee-for-service minority. Rates count ER visits, not people, per
+    1,000 of those beneficiaries. Georgia''s row is CMS''s own figure, not a sum of its counties. Who
+    is covered: CMS counts beneficiaries with Part A, Part B and Original Medicare for every month they
+    were entitled (num_om_beneficiaries), new enrollees and people who died during the year included;
+    anyone in Medicare Advantage at any point in the year, or with Part A or Part B alone, is left out.
+    An ER visit is a hospital emergency room visit whether the person went home or was admitted (CMS counts
+    inpatient and outpatient ER visits); each repeat visit by the same person counts. The same visit can
+    also appear in medicare_service_utilization, as a hospital outpatient visit (if the person went home)
+    and as the ER doctor''s evaluation and management event: never add ER visits to those. Georgia''s
+    rate fell 20% from 2019 to 2020, the first year of the COVID-19 pandemic (687 to 551 per 1,000), and
+    was still below its 2019 level in 2024 (564). Trends also reflect who stays in Original Medicare:
+    beneficiaries under 65 (entitled by disability or end-stage renal disease), whose rate is higher (862
+    vs 533 per 1,000 at 65 and over in 2024; higher in every year), fell from 20% to 9% of Georgia''s
+    Original Medicare beneficiaries between 2014 and 2024, which by itself pulls the all-ages rate down.
+    CMS suppresses figures built on fewer than 11 beneficiaries or service users (''*''); they are NULL
+    here and never filled in from other figures. No served figure is suppressed in this release. CMS''s
+    GA-UNKNOWN row (13000), beneficiaries placed in no county, is fully suppressed and left out. Georgia''s
+    row is CMS''s own figure, not a sum of the county rows: it also counts the handful of beneficiaries
+    CMS places in no county (GA-UNKNOWN), so the 159 counties need not add up to it exactly. age_bracket
+    ''under_65'' (beneficiaries entitled by disability or end-stage renal disease) and ''65_plus'' exist
+    for Georgia only; county rows are ''all''. The two brackets'' visits and beneficiaries add up to ''all''
+    exactly. CMS also publishes the share of beneficiaries with at least one ER visit; it counts people,
+    not visits, and is not in this table. From CMS''s 2014-2024 release (file updated 2026-04-29); each
+    release restates earlier years, so the figures here are replaced when the data is refreshed. tract_geoid
+    is always NULL.'
+tags:
+- health
+- centers for medicare & medicaid services
+- medicare_er_visits
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/medicare_er_visits/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/medicare_er_visits/**/*.parquet
+  format: parquet
+schema:
+- name: medicare_er_visits
+  logicalType: object
+  physicalType: parquet
+  physicalName: medicare_er_visits
+  description: medicare_er_visits fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, age_bracket (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: cms
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - age_bracket
+  - property: key_metric
+    value: er_visits_per_1000_beneficiaries
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/medicare_er_visits/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM medicare_er_visits WHERE year = 2024 LIMIT 100
+    - description: Filter by age_bracket = all
+      query: SELECT * FROM medicare_er_visits WHERE age_bracket = 'all' AND year = 2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - seniors in the ER
+      - older adults ER visits
+      - medicare emergency room
+      - medicare ER use
+      - ER utilization
+      - hospital ER medicare
+      - emergency care seniors
+      es:
+      - urgencias de medicare
+      - adultos mayores en emergencias
+      - uso de urgencias
+      - visitas a emergencias medicare
+      - sala de emergencias medicare
+      - urgencias en hospitales
+      - emergencias para mayores
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of service (claims by date of service, January to December), 2014-2024
+      (CMS's 2014-2024 release).
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code of the beneficiaries' residence (CMS BENE_GEO_CD); NULL on the
+      Georgia state row. CMS's GA-UNKNOWN (13000) is left out.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: CMS publishes state and county figures only. Kept for the health domain''s
+      standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: age_bracket
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Beneficiary age group (CMS BENE_AGE_LVL): ''all'' (every age), ''under_65'' (entitled
+      by disability or end-stage renal disease) and ''65_plus''. CMS publishes the two brackets for Georgia
+      only; county rows are ''all''. The brackets partition ''all'': their visits and beneficiaries add
+      up to it exactly and its rate lies between theirs. Pin ''all'' to compare places.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'under_65'
+    - value: '65_plus'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Age Bracket
+    - property: short_description
+      value: '''all'' = every beneficiary; ''under_65'' / ''65_plus'' (Georgia only).'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2014
+        last_year: 2024
+        rows: 1760
+      - value: 'under_65'
+        first_year: 2014
+        last_year: 2024
+        rows: 11
+      - value: '65_plus'
+        first_year: 2014
+        last_year: 2024
+        rows: 11
+    - property: total_row_years
+      value:
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: er_visits_per_1000_beneficiaries
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Hospital emergency room (ER) visits by the place''s Original Medicare (fee-for-service)
+      beneficiaries in the year, per 1,000 of them: num_er_visits x 1,000 / num_om_beneficiaries (CMS
+      ER_VISITS_PER_1000_BENES, as published, 4 decimals; checked against the two counts on every row).
+      Counts visits, not people: a visit counts whether the person went home or was admitted, and each
+      repeat visit counts. Not per 1,000 Medicare enrollees: Medicare Advantage members are not counted.
+      For several counties, pool as SUM(num_er_visits) * 1000.0 / SUM(num_om_beneficiaries), never an
+      average of the county rates.'
+    examples:
+    - 563.9321
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: ER Visits per 1,000 Original Medicare Beneficiaries
+    - property: short_description
+      value: Hospital emergency room visits per 1,000 Original Medicare beneficiaries in the year.
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'Suppressed by CMS (''*'': a rate built on fewer than 11 beneficiaries or fewer than 11 beneficiaries
+        with an ER visit): none on a served row in this release. Or not produced by CMS (''NA''): none
+        on a served row in this release. Never filled in from other figures.'
+    - property: key_metric
+      value: true
+  - name: num_er_visits
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Hospital emergency room visits by the place''s Original Medicare beneficiaries in the
+      year, inpatient or outpatient (CMS BENES_ER_VISITS_CNT: despite its name, a count of visits, not
+      of beneficiaries). The numerator of er_visits_per_1000_beneficiaries. Adds across counties; never
+      add it to medicare_service_utilization''s outpatient visits or evaluation and management events,
+      which count the same visits again.'
+    examples:
+    - 403825
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: ER Visits
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Suppressed by CMS (''*'': a count built on fewer than 11 beneficiaries or fewer than 11
+        beneficiaries with an ER visit): none on a served row in this release. Or not produced by CMS
+        (''NA''): none on a served row in this release. Never filled in from other figures.'
+    - property: metric_component
+      value: numerator
+  - name: num_om_beneficiaries
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Original Medicare (fee-for-service) beneficiaries living in the place: Part A, Part
+      B and Original Medicare for every month they were entitled, new enrollees and people who died during
+      the year included (CMS BENES_OM_CNT). Not every Medicare beneficiary: Medicare Advantage enrollees
+      and people with Part A or B alone are left out. The denominator of er_visits_per_1000_beneficiaries.'
+    examples:
+    - 716088
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Original Medicare Beneficiaries
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Suppressed by CMS (fewer than 11 beneficiaries). Not seen on any state or county row in the
+        current release.
+    - property: metric_component
+      value: denominator
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: age_bracket_in_allowed_values
+    description: age_bracket is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE age_bracket IS NOT NULL AND age_bracket NOT IN ('all',
+      'under_65', '65_plus')
+    mustBe: 0
+  - type: sql
+    name: er_visits_per_1000_beneficiaries_non_negative
+    description: er_visits_per_1000_beneficiaries is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE er_visits_per_1000_beneficiaries IS NOT NULL AND er_visits_per_1000_beneficiaries
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_er_visits_non_negative
+    description: num_er_visits is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_er_visits IS NOT NULL AND num_er_visits < 0
+    mustBe: 0
+  - type: sql
+    name: num_om_beneficiaries_non_negative
+    description: num_om_beneficiaries is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_om_beneficiaries IS NOT NULL AND num_om_beneficiaries
+      < 0
+    mustBe: 0
+  - type: sql
+    name: rate_is_visits_per_1000_beneficiaries
+    description: er_visits_per_1000_beneficiaries x num_om_beneficiaries / 1,000 equals num_er_visits
+      within the rate's 4-decimal precision on every row with all three published.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE er_visits_per_1000_beneficiaries IS NOT NULL AND num_er_visits
+      IS NOT NULL AND num_om_beneficiaries IS NOT NULL AND ABS(er_visits_per_1000_beneficiaries * num_om_beneficiaries
+      / 1000.0 - num_er_visits) > 0.01 + 0.0001 * num_om_beneficiaries / 1000.0
+    mustBe: 0
+  - type: sql
+    name: rate_and_visits_suppressed_together
+    description: er_visits_per_1000_beneficiaries and num_er_visits are published or NULL together (CMS
+      suppresses both on the same small cell).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (er_visits_per_1000_beneficiaries IS NULL) <> (num_er_visits
+      IS NULL)
+    mustBe: 0
+  - type: sql
+    name: state_row_never_suppressed
+    description: Georgia's rate and visit count are published every year, in every age bracket (statewide
+      counts are far above CMS's threshold of 11).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND (er_visits_per_1000_beneficiaries
+      IS NULL OR num_er_visits IS NULL)
+    mustBe: 0
+  - type: sql
+    name: state_at_least_published_counties
+    description: Georgia's all-ages num_er_visits and num_om_beneficiaries are never below the sum of
+      its published counties' (the counties are part of the state; CMS's GA-UNKNOWN beneficiaries only
+      add to it), per year.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, num_er_visits AS v, num_om_beneficiaries AS b FROM {object}
+      WHERE county_fips IS NULL AND age_bracket = 'all') s JOIN (SELECT year, SUM(num_er_visits) AS v,
+      SUM(num_om_beneficiaries) AS b FROM {object} WHERE county_fips IS NOT NULL GROUP BY year) c USING
+      (year) WHERE c.v > s.v OR c.b > s.b
+    mustBe: 0
+  - type: sql
+    name: age_brackets_add_up_to_all
+    description: On Georgia's rows under_65 + 65_plus = all for num_er_visits and num_om_beneficiaries
+      exactly, and the 'all' rate lies between the two bracket rates (within 0.0001 for rounding).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN age_bracket = 'all' THEN num_er_visits END)
+      AS v_0, MAX(CASE WHEN age_bracket = 'under_65' THEN num_er_visits END) AS v_1, MAX(CASE WHEN age_bracket
+      = '65_plus' THEN num_er_visits END) AS v_2, MAX(CASE WHEN age_bracket = 'all' THEN num_om_beneficiaries
+      END) AS b_0, MAX(CASE WHEN age_bracket = 'under_65' THEN num_om_beneficiaries END) AS b_1, MAX(CASE
+      WHEN age_bracket = '65_plus' THEN num_om_beneficiaries END) AS b_2, MAX(CASE WHEN age_bracket =
+      'all' THEN er_visits_per_1000_beneficiaries END) AS r_0, MAX(CASE WHEN age_bracket = 'under_65'
+      THEN er_visits_per_1000_beneficiaries END) AS r_1, MAX(CASE WHEN age_bracket = '65_plus' THEN er_visits_per_1000_beneficiaries
+      END) AS r_2 FROM {object} WHERE county_fips IS NULL GROUP BY year) WHERE v_0 <> v_1 + v_2 OR b_0
+      <> b_1 + b_2 OR r_0 < LEAST(r_1, r_2) - 0.0001 OR r_0 > GREATEST(r_1, r_2) + 0.0001
+    mustBe: 0
+  - type: sql
+    name: num_om_beneficiaries_never_null
+    description: CMS publishes the Original Medicare beneficiary count on every state and county row (only
+      the dropped GA-UNKNOWN row is suppressed).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_om_beneficiaries IS NULL
+    mustBe: 0
+  - type: sql
+    name: num_om_beneficiaries_at_least_11
+    description: CMS suppresses cells built on fewer than 11 beneficiaries, so a published count is at
+      least 11.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_om_beneficiaries < 11
+    mustBe: 0
+  - type: sql
+    name: years_within_release
+    description: Years run 2014-2024, the 2014-2024 release (after the health domain's 2000 floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2014 OR year > 2024
+    mustBe: 0
+  - type: sql
+    name: state_and_county_rows_only
+    description: 'Structural fact: CMS publishes Georgia and its counties, so tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: every_year_has_all_counties
+    description: Each year has rows for all 159 counties (CMS's GA-UNKNOWN row is left out).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT county_fips) AS n FROM {object} GROUP BY
+      year) WHERE n <> 159
+    mustBe: 0
+  - type: sql
+    name: every_year_has_state_rows_for_each_age_bracket
+    description: Each year has Georgia rows for 'all', 'under_65' and '65_plus'.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT age_bracket) FILTER (WHERE county_fips IS
+      NULL) AS n FROM {object} GROUP BY year) WHERE n <> 3
+    mustBe: 0
+  - type: sql
+    name: age_brackets_state_only
+    description: 'CMS publishes the under-65 and 65-and-over rows for Georgia only: county rows are age_bracket
+      ''all''.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND age_bracket <> 'all'
+    mustBe: 0
+customProperties:
+- property: title
+  value: Medicare Emergency Room Visits per 1,000 Beneficiaries (CMS)
+- property: summary
+  value: Hospital emergency room visits per 1,000 Original Medicare beneficiaries in Georgia and its counties.
+- property: source
+  value: Centers for Medicare & Medicaid Services (CMS), Medicare Geographic Variation - by National,
+    State & County, data.cms.gov dataset 6219697b-8f6c-4164-bed4-cd9317c58ebc, 2014-2024 release (2014-2024
+    Original Medicare Geographic Variation Public Use File.csv)
+- property: source_url
+  value: https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-geographic-comparisons/medicare-geographic-variation-by-national-state-county
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2014-2024
+- property: schema_hash
+  value: 070f9032c0a1465350f3a8b30cc6e3a597e7d9d5dee0a5f08c0895b93c2b7a14
+- property: available_years
+  value:
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

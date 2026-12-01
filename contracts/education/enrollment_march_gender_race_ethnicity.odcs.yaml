@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.enrollment_march_gender_race_ethnicity
 name: enrollment_march_gender_race_ethnicity
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -10,7 +10,7 @@ description:
   purpose: Georgia Insights (GaDOE) FTE Enrollment by Race/Ethnicity and Gender — the March Cycle 3 FTE
     headcount of Georgia public school students, cross-classified by gender and by seven mutually exclusive
     race/ethnicity buckets (Hispanic, American Indian, Asian, Black, Pacific Islander, White, Two or more
-    Races), for every school, district, and the state, fiscal years 2010-2025. This is the spring snapshot;
+    Races), for every school, district, and the state, fiscal years 2010-2026. This is the spring snapshot;
     the companion topic enrollment_october_gender_race_ethnicity reports the October Cycle 1 count. Source
     gender `Total` rows are dropped (redundant with Female + Male).
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
@@ -88,23 +88,44 @@ schema:
       scope: domain
   - property: example_queries
     value:
-    - description: Latest year (2025), schools detail
-      query: SELECT * FROM enrollment_march_gender_race_ethnicity WHERE year = 2025 LIMIT 100
-    - description: District 601 in 2025
+    - description: Latest year (2026), schools detail
+      query: SELECT * FROM enrollment_march_gender_race_ethnicity WHERE year = 2026 LIMIT 100
+    - description: District 601 in 2026
       query: SELECT * FROM enrollment_march_gender_race_ethnicity WHERE district_code = '601' AND year
-        = 2025 LIMIT 100
+        = 2026 LIMIT 100
     - description: Filter by race = black
-      query: SELECT * FROM enrollment_march_gender_race_ethnicity WHERE race = 'black' AND year = 2025
+      query: SELECT * FROM enrollment_march_gender_race_ethnicity WHERE race = 'black' AND year = 2026
         LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - spring headcount
+      - march count
+      - students by race
+      - boys and girls
+      - hispanic students
+      - black students
+      - latino students
+      - student demographics
+      es:
+      - conteo de marzo
+      - conteo de primavera
+      - estudiantes por raza
+      - niños y niñas
+      - estudiantes hispanos
+      - estudiantes latinos
+      - estudiantes por género
+      - matrícula por raza
+      - origen étnico
   properties:
   - name: year
     logicalType: integer
     physicalType: int
     required: true
-    description: Fiscal year of the March FTE count (2025 = March 2025, i.e. the 2024-2025 school year).
+    description: Fiscal year of the March FTE count (2026 = March 2026, i.e. the 2025-2026 school year).
       Sourced from the bronze filename, cross-checked against each file's preamble.
     examples:
-    - 2025
+    - 2026
     customProperties:
     - property: column_role
       value: year
@@ -116,8 +137,9 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: 3-digit GOSA district code (zero-padded) for standard districts; 7-digit code for state
-      charters. NULL for state-level rows. FK to districts dimension.
+    description: 3-digit GOSA district code (zero-padded) for standard districts; 7-digit code for single-school
+      charters (782xxxx state charters, 783xxxx State Charter Schools Commission charters) and the 799xxxx
+      state schools. NULL for state-level rows. FK to districts dimension.
     examples:
     - '601'
     relationships:
@@ -160,13 +182,13 @@ schema:
     examples:
     - 'black'
     enum:
-    - 'asian'
-    - 'black'
-    - 'hispanic'
-    - 'multiracial'
-    - 'native_american'
-    - 'pacific_islander'
-    - 'white'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'hispanic'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'white'
     customProperties:
     - property: column_role
       value: categorical
@@ -179,19 +201,50 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'asian'
+        first_year: 2010
+        last_year: 2026
+        rows: 19310
+      - value: 'black'
+        first_year: 2010
+        last_year: 2026
+        rows: 74525
+      - value: 'hispanic'
+        first_year: 2010
+        last_year: 2026
+        rows: 61108
+      - value: 'multiracial'
+        first_year: 2010
+        last_year: 2026
+        rows: 36206
+      - value: 'native_american'
+        first_year: 2010
+        last_year: 2026
+        rows: 1074
+      - value: 'pacific_islander'
+        first_year: 2010
+        last_year: 2026
+        rows: 647
+      - value: 'white'
+        first_year: 2010
+        last_year: 2026
+        rows: 68624
     primaryKey: true
     primaryKeyPosition: 4
   - name: gender
     logicalType: string
     physicalType: string
     required: true
-    description: Student gender (`female` / `male`). The source's third value, `Total`, equals Female
-      + Male on every fully published cell and is dropped during transform.
+    description: 'Student gender (`female` / `male`). The source''s third value, `Total`, equals Female
+      + Male on every fully published cell and is dropped during transform: add the two gender rows for
+      a total, which falls short of the true total when either cell is suppressed.'
     examples:
     - 'female'
     enum:
-    - 'female'
-    - 'male'
+    - value: 'female'
+    - value: 'male'
     customProperties:
     - property: column_role
       value: categorical
@@ -203,6 +256,16 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'female'
+        first_year: 2010
+        last_year: 2026
+        rows: 129624
+      - value: 'male'
+        first_year: 2010
+        last_year: 2026
+        rows: 131870
     primaryKey: true
     primaryKeyPosition: 5
   - name: num_students
@@ -211,7 +274,7 @@ schema:
     required: false
     description: FTE student headcount for the (year, geography, race, gender) cell. Raw count, not scaled.
       NULL when suppressed in source; every non-null value is >= 15 (the observed suppression floor across
-      all 32 bronze files). State-level cells are never suppressed.
+      all 34 bronze files). State-level cells are never suppressed.
     examples:
     - 309028
     customProperties:
@@ -226,7 +289,9 @@ schema:
       value: count
     - property: null_meaning
       value: Suppressed by GaDOE (bronze `*` marker) — small cells below the 15-student floor. Suppression
-        is per race/ethnicity cell, not per row.
+        is per race/ethnicity cell, not per row. American Indian and Pacific Islander cells are almost
+        all suppressed at the school level (over 99.6% of school cells in every year; no school-level
+        Pacific Islander cell is published in 2023 or 2026).
     - property: key_metric
       value: true
   quality:
@@ -256,9 +321,18 @@ schema:
     query: SELECT COUNT(*) FROM {object} WHERE num_students IS NOT NULL AND num_students < 0
     mustBe: 0
   - type: sql
+    name: complete_race_by_gender_partition_every_geography
+    description: 'Every (year, district_code, school_code) group carries the full race x gender partition:
+      exactly 14 rows, 7 distinct races and 2 distinct genders (verified on all 42,650 groups).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code, COUNT(*) AS n, COUNT(DISTINCT
+      race) AS n_race, COUNT(DISTINCT gender) AS n_gender FROM {object} GROUP BY year, district_code,
+      school_code) WHERE n <> 14 OR n_race <> 7 OR n_gender <> 2
+    mustBe: 0
+  - type: sql
     name: num_students_above_suppression_floor
     description: 'Every non-null num_students is at or above 15 — the observed GaDOE small-cell suppression
-      floor (verified: the minimum non-null value across all 32 bronze files 2010-2025 is exactly 15;
+      floor (verified: the minimum non-null value across all 34 bronze files 2010-2026 is exactly 15;
       smaller cells are suppressed to `*`).'
     dimension: accuracy
     query: SELECT COUNT(*) FROM {object} WHERE num_students IS NOT NULL AND num_students < 15
@@ -266,7 +340,7 @@ schema:
   - type: sql
     name: state_rows_never_suppressed
     description: 'State-level cells are never suppressed: every (year, race, gender) state row carries
-      a non-null num_students (verified: 0 suppressed state cells across all 32 bronze files).'
+      a non-null num_students (verified: 0 suppressed state cells across all 34 bronze files).'
     dimension: completeness
     query: SELECT COUNT(*) FROM {object} WHERE district_code IS NULL AND school_code IS NULL AND num_students
       IS NULL
@@ -280,12 +354,36 @@ schema:
     query: SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE district_code IS NULL AND school_code
       IS NULL GROUP BY year HAVING COUNT(*) <> 14) AS bad_years
     mustBe: 0
+  - type: sql
+    name: district_at_least_sum_of_schools
+    description: 'Per (year, district_code, race, gender), the sum of the published school cells never
+      exceeds the district cell, and a suppressed (NULL) district cell has no published school cell. No
+      tolerance: the counts are integers, and where every school cell is published the sum equals the
+      district exactly. Verified: 0 of 50,400 groups across 2010-2026 violate it.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, race, gender, MAX(CASE WHEN school_code IS
+      NULL THEN num_students END) AS district_count, SUM(CASE WHEN school_code IS NOT NULL THEN num_students
+      END) AS school_sum FROM {object} WHERE district_code IS NOT NULL GROUP BY year, district_code, race,
+      gender) t WHERE t.school_sum IS NOT NULL AND (t.district_count IS NULL OR t.school_sum > t.district_count)
+    mustBe: 0
+  - type: sql
+    name: state_at_least_sum_of_districts
+    description: 'Per (year, race, gender), the sum of the published district cells never exceeds the
+      state cell. No tolerance: the counts are integers, and the sum falls short of the state only where
+      district cells are suppressed (every group has some). Verified: 0 of 238 groups across 2010-2026
+      violate it.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, race, gender, MAX(CASE WHEN district_code IS NULL THEN num_students
+      END) AS state_count, SUM(CASE WHEN district_code IS NOT NULL AND school_code IS NULL THEN num_students
+      END) AS district_sum FROM {object} GROUP BY year, race, gender) t WHERE t.district_sum IS NOT NULL
+      AND (t.state_count IS NULL OR t.district_sum > t.state_count)
+    mustBe: 0
 customProperties:
 - property: title
   value: March Enrollment by Race and Gender
 - property: summary
   value: Public school student headcounts by race/ethnicity and gender from the March FTE count, per school,
-    district, and state, 2010-2025.
+    district, and state, 2010-2026.
 - property: source
   value: Georgia Insights (GaDOE)
 - property: source_url
@@ -293,7 +391,7 @@ customProperties:
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2010-2025
+  value: 2010-2026
 - property: schema_hash
   value: ed137f9d5a165e37f018c7a89234153a59494127b5d164105adc5cf4ce6628f2
 - property: available_years
@@ -314,5 +412,6 @@ customProperties:
   - 2023
   - 2024
   - 2025
+  - 2026
 - property: year_gaps
   value: []

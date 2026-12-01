@@ -1,9 +1,11 @@
 """Transform bronze direct_certification files into one multi-level gold table.
 
-Source: Governor's Office of Student Achievement (GOSA) — annual direct
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — annual direct
 certification rate for Georgia public schools and districts, fiscal years
-2014-2024. Direct certification identifies K-12 students automatically eligible
-for free school meals through enrollment in means-tested programs (SNAP, TANF,
+2014-2025. Direct certification identifies K-12 students automatically eligible
+for free school meals (from FY2024, free or reduced-price meals through the
+Medicaid category) through enrollment in means-tested programs (SNAP, TANF,
 FDPIR, Medicaid), or because the student is in foster care (from FY2018),
 homeless, migrant, runaway, or a Head Start enrollee — without a household
 application. The headline metric is the share of K-12 students directly
@@ -29,7 +31,7 @@ parquet filename per ``src/etl/education/CLAUDE.md`` and is dropped on export):
 - ``district`` — ``district_code`` populated, ``school_code`` NULL (district
   family standard/charter/state-agency/State-Schools rows).
 - ``state``   — both geography keys NULL (district family ``SYSTEM_ID=999``
-  "State of Georgia" row; published 2022-2024 only).
+  "State of Georgia" row; published 2022-2025 only).
 
 Because ``detail_level`` is not a stored column, the merged quality checks
 discriminate detail by the geography-key NULL pattern in the unioned table
@@ -43,7 +45,10 @@ changes routing and the contract, never the per-file value handling):
   Era 1 (2014, CSV): year column ``SCHOOL_YEAR``. Era 2 (2015-2016, CSV):
   ``FISCAL_YEAR``. Era 3 (2017-2019, .xls): the school family adds a redundant
   ``sys_sch`` column (``str(SYSTEM_ID)+str(SCHOOL_ID)`` — dropped). Era 4
-  (2020-2024, .xls): adds ``K12_POVERTY_STUDENT_CT`` / ``K12_STUDENT_COUNT``.
+  (2020-2025, .xls): adds ``K12_POVERTY_STUDENT_CT`` / ``K12_STUDENT_COUNT``.
+  The FY2025 files (added in the 2026-10 refresh) match the 2024 Era 4 column
+  sets exactly in both families, so no reader or era change was needed; the
+  two Era 4 ids were relabeled 2020_2024 -> 2020_2025 (manifest label only).
 - **2017/2018 methodology-note header quirk.** Both families' 2017 and 2018
   .xls files carry a free-text note on row 0 with the real header on row 1.
   The school family promotes row 0 in place (content-detected); the district
@@ -63,8 +68,8 @@ changes routing and the contract, never the per-file value handling):
   codes pass through; never truncate). ``school_code`` = ``SCHOOL_ID`` zfill(4)
   (school family only). The school family's redundant ``sys_sch`` is dropped.
 - **Statewide aggregate is partial**: the ``SYSTEM_ID=999`` state row exists
-  only 2022-2024; no state rows are synthesized for earlier years. The
-  published state counts equal the district-detail sums exactly in all three
+  only 2022-2025; no state rows are synthesized for earlier years. The
+  published state counts equal the district-detail sums exactly in all four
   years (pinned by ``state_counts_equal_district_sums``).
 - **No demographic column** (no era of either family publishes a breakdown);
   **no suppression** anywhere (``suppressed_to_null=False``; every file is
@@ -72,20 +77,37 @@ changes routing and the contract, never the per-file value handling):
   **no §4b masks** (every value is physically possible: rate ∈ [0,1] after
   scaling, counts ≥ 0, numerator ≤ denominator in every published row).
 - **Two methodology breaks documented, never mutated**: FY2017 excludes foster
-  students (FY2018+ include them); FY2024 adds the Medicaid DC-M category,
-  roughly doubling certified counts. Recorded in the contract and README; the
-  data passes through verbatim.
+  students (FY2018+ include them); from FY2024 onward the Medicaid DC-M
+  category is included (the GOEWS download page footnotes both 2023-24 and
+  2024-25), lifting the statewide rate from 0.304 to 0.539. FY2024 -> FY2025
+  is within one methodology. FY2025 rates are lower than FY2024 statewide
+  (0.539 -> 0.475) and in the district and school means; GOEWS's 2024-25
+  Direct Certification Memo attributes the drop mainly to Medicaid
+  disenrollment after eligibility redeterminations resumed, with no
+  definition change, so it is not a methodology break. Recorded in the
+  contract; the data passes through verbatim. Only FY2024 is declared as a
+  ``series_breaks`` entry (direct_cert_rate and num_direct_cert_students;
+  the K-12 base stays flat): every district rate rises, median +0.25. The
+  foster change is not declared: the median within-district change is
+  -0.015 into FY2017 and +0.007 into FY2018, the size of ordinary years
+  (-0.020 in FY2015, +0.010 in FY2016, -0.015 in FY2020).
 
 Judgment calls (non-interactive merge):
 
 1. ``default_detail`` is left to auto-derivation, which resolves to the finest
    level present (``schools``), matching the platform convention (e.g.
    ``attendance``). Not overridden.
-2. The cross-level "school rows sum to their district row" invariant is NOT
-   asserted: the school and district families are independent GOSA downloads
-   whose K-12 bases need not reconcile exactly, and neither source transform
-   verified it. Only the within-family ``state == sum(districts)`` identity
-   (verified in bronze) is pinned.
+2. The cross-level "school rows sum to their district row" invariant IS
+   asserted: although the school and district families are independent GOSA
+   downloads, they reconcile exactly — in every counts year (2020-2025) each
+   district's numerator and denominator equal the sums over its school rows
+   (enforced by the ``district_counts_equal_school_sums`` quality check), and
+   in 2014-2019 every district rate lies within its schools' rate range. That
+   check inner-joins district rows to their school sums, so a district row
+   with no school rows would escape it; ``district_rows_have_school_rows``
+   closes the gap (verified: zero such rows in every year 2014-2025, and no
+   school row lacks its district row). The within-family
+   ``state == sum(districts)`` identity is pinned as well.
 3. The rate↔counts reconciliation tolerance is the looser 0.002 of the two
    source transforms, which safely covers worst-case rounding for both
    families (max observed deviation in either is 0.0005).
@@ -97,6 +119,7 @@ from pathlib import Path
 import pandas as pd
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.utils.metadata import write_data_dictionary
 from src.utils.readers import (
     SUPPRESSION_VALUES,
@@ -134,7 +157,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "direct_certification"
 BRONZE_DIR = Path("data/bronze/education/gosa/direct_certification")
 GOLD_DIR = Path("data/gold/education/direct_certification")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Gold fact column order. `detail_level` is carried through dedup /
 # geography-nulling / export-splitting, then dropped by export_to_parquet().
@@ -176,7 +198,7 @@ NATURAL_KEYS: list[str] = ["year", "district_code", "school_code", "detail_level
 # Era 3 (adds the K12 counts), Era 3 a strict superset of Era 2 (adds sys_sch),
 # and Era 1 differs from Era 2 only in the year-column name.
 SCHOOL_ERA_SIGNATURES: dict[str, list[str]] = {
-    "era_4_2020_2024_xls_counts": [
+    "era_4_2020_2025_xls_counts": [
         "FISCAL_YEAR",
         "sys_sch",
         "SYSTEM_ID",
@@ -207,13 +229,13 @@ SCHOOL_ERA_SIGNATURES: dict[str, list[str]] = {
 }
 
 SCHOOL_ERA_YEAR_COLUMN: dict[str, str] = {
-    "era_4_2020_2024_xls_counts": "FISCAL_YEAR",
+    "era_4_2020_2025_xls_counts": "FISCAL_YEAR",
     "era_3_2017_2019_xls_sys_sch": "FISCAL_YEAR",
     "era_2_2015_2016_csv_fiscal_year": "FISCAL_YEAR",
     "era_1_2014_csv_school_year": "SCHOOL_YEAR",
 }
 
-SCHOOL_ERAS_WITH_COUNTS: frozenset[str] = frozenset({"era_4_2020_2024_xls_counts"})
+SCHOOL_ERAS_WITH_COUNTS: frozenset[str] = frozenset({"era_4_2020_2025_xls_counts"})
 
 
 def _promote_note_row_header(df: pl.DataFrame, label: str) -> pl.DataFrame:
@@ -385,7 +407,7 @@ STATE_SYSTEM_ID = "999"
 # superset of Era 2's (adds counts); Era 3 differs from Era 2 only by
 # SCHOOL_YEAR in place of FISCAL_YEAR.
 DISTRICT_ERA_SIGNATURES: dict[str, list[str]] = {
-    "era_1_2020_2024_with_counts": [
+    "era_1_2020_2025_with_counts": [
         "FISCAL_YEAR",
         "SYSTEM_ID",
         "SYSTEM_NAME",
@@ -408,12 +430,12 @@ DISTRICT_ERA_SIGNATURES: dict[str, list[str]] = {
 }
 
 DISTRICT_YEAR_SOURCE_BY_ERA: dict[str, str] = {
-    "era_1_2020_2024_with_counts": "FISCAL_YEAR",
+    "era_1_2020_2025_with_counts": "FISCAL_YEAR",
     "era_2_2015_2019_pct_only": "FISCAL_YEAR",
     "era_3_2014_school_year": "SCHOOL_YEAR",
 }
 
-DISTRICT_ERA_WITH_COUNTS = "era_1_2020_2024_with_counts"
+DISTRICT_ERA_WITH_COUNTS = "era_1_2020_2025_with_counts"
 
 
 def _read_district_file(path: Path) -> tuple[pl.DataFrame, dict]:
@@ -689,9 +711,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
-            "Share of K-12 students directly certified for free school meals "
-            "across Georgia public schools and districts, published by GOSA "
-            "for fiscal years 2014-2024 (FY2024 = the 2023-24 school year). "
+            "Share of K-12 students directly certified for school meals "
+            "(free meals; from FY2024 also free or reduced-price meals via "
+            "the Medicaid category) "
+            "across Georgia public schools and districts, published by GOEWS "
+            "(formerly GOSA) for fiscal years 2014-2025 (FY2025 = the 2024-25 "
+            "school year). "
             "Direct certification is the automatic, categorical-eligibility "
             "subset of free/reduced-price meal eligibility — a student is "
             "directly certified because their household participates in SNAP "
@@ -702,16 +727,16 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "school (one row per school), district (one row per district / "
             "system, including charters, state agencies, and State Schools), "
             "and state (the statewide 'State of Georgia' aggregate, published "
-            "2022-2024 only). From FY2020 the underlying numerator and "
+            "2022-2025 only). From FY2020 the underlying numerator and "
             "denominator counts are also published. Merges the formerly "
             "separate direct_certification_school and "
             "direct_certification_district topics."
         ),
         title="Direct Certification for Free School Meals",
         summary=(
-            "Share of K-12 students automatically eligible for free school "
-            "meals via SNAP/TANF and other programs, by Georgia school, "
-            "district, and state, 2014-2024."
+            "Share of K-12 students automatically certified for school meals "
+            "via SNAP/TANF and other programs (from FY2024 also Medicaid), by "
+            "Georgia school, district, and state, 2014-2025."
         ),
         columns=[
             {
@@ -733,7 +758,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": "601",
                 "null_meaning": (
                     "NULL only on the statewide aggregate (state) rows "
-                    "(2022-2024); populated on every school and district row."
+                    "(2022-2025); populated on every school and district row."
                 ),
                 "description": (
                     "GOSA district/system code (FK to districts dimension), "
@@ -765,7 +790,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "unique on its own). Populated on school rows only — "
                     "district and state aggregate rows carry NULL. The "
                     "2014-2016 CSVs publish the padded form natively; the "
-                    "2017-2024 .xls files publish unpadded 3/4-digit codes "
+                    "2017-2025 .xls files publish unpadded 3/4-digit codes "
                     "that are zero-filled to match."
                 ),
             },
@@ -776,13 +801,17 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "proportion",
                 "example": 0.69,
                 "short_description": (
-                    "Share of K-12 students automatically eligible for free "
-                    "meals (via SNAP/TANF, foster, homeless, migrant, or "
-                    "Medicaid), on a 0-1 scale."
+                    "Share of K-12 students automatically certified for "
+                    "school meals without an application (via SNAP/TANF, "
+                    "foster, homeless, or migrant status for free meals; from "
+                    "FY2024 also via Medicaid income for free or reduced-price "
+                    "meals), on a 0-1 scale."
                 ),
                 "description": (
-                    "Share of K-12 students directly certified for free school "
-                    "meals, on the 0-1 scale (0.69 = 69%%). Bronze publishes "
+                    "Share of K-12 students directly certified for school "
+                    "meals (free meals; from FY2024 the Medicaid category "
+                    "also certifies students for free or reduced-price "
+                    "meals), on the 0-1 scale (0.69 = 69%%). Bronze publishes "
                     "0-100 (integer percent in 2014-2016, one-decimal float "
                     "thereafter); divided by 100 per data-cleaning-standards "
                     "§4 and rounded to 3 decimals to strip .xls binary-float "
@@ -791,11 +820,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "suppression). Where the FY2020+ counts exist, the rate "
                     "reconciles with num_direct_cert_students / "
                     "num_k12_students to within one-decimal-percent rounding "
-                    "(max observed deviation 0.0005). Two methodology breaks: "
-                    "FY2017 excludes foster students (FY2018+ re-includes "
-                    "them), and FY2024 adds the Medicaid (DC-M) category — "
-                    "comparisons crossing 2016->2017, 2017->2018, or "
-                    "2023->2024 are not apples-to-apples."
+                    "(max observed deviation 0.0005). From FY2024 onward the "
+                    "Medicaid (DC-M) category is included, a methodology "
+                    "break: do not compare across 2023->2024. FY2017 "
+                    "excludes foster students (FY2018+ re-includes them), "
+                    "but the 2016-2018 year-to-year changes are of ordinary "
+                    "size, so the effect is small."
                 ),
             },
             {
@@ -838,7 +868,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
             },
         ],
-        source="GOSA",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
@@ -851,85 +881,106 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "Three detail levels (school, district, state) in one fact table, "
             "split by parquet filename; school_code is NULL on district/state "
             "rows and district_code is NULL on state rows. The statewide "
-            "aggregate exists only for 2022-2024; earlier years publish no "
+            "aggregate exists only for 2022-2025; earlier years publish no "
             "state row and pre-2020 years lack the counts needed to "
             "reconstruct one. The underlying counts (num_direct_cert_students, "
             "num_k12_students) are published only from FY2020 and are NULL "
-            "before that. School-level rows and district-level rows come from "
-            "two independent GOSA downloads whose K-12 bases need not "
-            "reconcile exactly, so school rows are NOT guaranteed to sum to "
-            "their district row. Two methodology breaks limit year-over-year "
-            "comparison: FY2017 rates EXCLUDE foster students (FY2018+ include "
-            "them), and FY2024 adds the Medicaid DC-M category, roughly "
-            "doubling certified counts — comparisons crossing 2016->2017, "
-            "2017->2018, or 2023->2024 are not apples-to-apples. The State "
+            "before that. School rows and district rows come from two "
+            "separate GOSA downloads, but they reconcile exactly: every "
+            "district row in every year 2014-2025 has at least one school "
+            "row, in every year with counts (2020-2025) each district's "
+            "numerator and denominator equal the sums over its school rows "
+            "(both enforced by quality checks), and in 2014-2019 every "
+            "district rate lies within its schools' rate range. One "
+            "methodology break limits year-over-year "
+            "comparison: from FY2024 onward the Medicaid DC-M category is "
+            "included (Georgia's USDA Direct Certification with Medicaid "
+            "Demonstration Project; the GOEWS download page footnotes both "
+            "2023-24 and 2024-25 with it), lifting the statewide certified "
+            "count from 517,526 (FY2023) to 916,859 (FY2024), so do not "
+            "compare across 2023->2024; 2024->2025 is within the same "
+            "methodology. FY2017 rates exclude foster students (FY2018+ "
+            "include them), but the 2016-2018 year-to-year changes are of "
+            "ordinary size (median "
+            "within-district change -0.015 into FY2017, +0.007 into "
+            "FY2018), so the effect is small. FY2025 rates are lower than "
+            "FY2024 statewide (0.539 -> 0.475; about 111,000 fewer students "
+            "certified on a nearly flat K-12 base) and in the district and "
+            "school means. GOEWS's 2024-25 Direct Certification Memo (linked "
+            "from https://goews.georgia.gov/directcert) attributes the decline "
+            "mainly to Medicaid disenrollment as Medicaid eligibility "
+            "redeterminations resumed after the pandemic (April 2023 to May "
+            "2024); the direct certification definition did not change, so "
+            "it is not a methodology break. The State "
             "Schools representation changes across eras: three individual "
             "7-digit rows (7991893-7991895) through 2019, one combined 799 "
             "row from 2020. No suppression exists in this topic — NULL never "
-            "means suppressed."
+            "means suppressed. No demographic breakdown is published: every "
+            "row covers all K-12 students."
         ),
-        notes=[
-            (
-                "Three detail levels: school (one row per school, both "
-                "geography keys populated), district (one row per "
-                "district/system, school_code NULL), and state (the "
-                "'State of Georgia' aggregate, 2022-2024 only, both geography "
-                "keys NULL). schools.parquet under every year partition, "
-                "districts.parquet under every year partition, states.parquet "
-                "for 2022-2024 only. detail_level is implicit in the filename "
-                "and is not a stored column."
-            ),
-            (
-                "direct_cert_rate is on the 0-1 scale (bronze publishes 0-100; "
-                "divided by 100 per data-cleaning-standards §4 and rounded to "
-                "3 decimals, lossless for the published precision). It is a "
-                "bounded proportion — the numerator is a subset of the "
-                "denominator by definition."
-            ),
-            (
-                "FY2017 methodology break (from the note embedded in the 2017 "
-                "and 2018 source files of both families): 2017 direct "
-                "certification counts exclude foster students and FY2018+ "
-                "include them — do not read 2017 -> 2018 movement as a trend. "
-                "Values are carried through verbatim."
-            ),
-            (
-                "FY2024 methodology break: Georgia joined the USDA Direct "
-                "Certification with Medicaid (DC-M) Demonstration Project in "
-                "2023-24 (per GOSA, https://gosa.georgia.gov/directcert), "
-                "adding a Medicaid income category. Rates jump sharply "
-                "(district mean ~0.38 -> ~0.63); verified in bronze. Values "
-                "are carried through verbatim."
-            ),
-            (
-                "Underlying counts are published only from FY2020 "
-                "(num_direct_cert_students, num_k12_students); 2014-2019 "
-                "rows are NULL for both. The published statewide row's counts "
-                "equal the sums over the district-detail rows exactly in all "
-                "three years it exists (2022-2024) — pinned by a quality "
-                "check."
-            ),
-            (
-                "Non-standard district codes kept as district rows: 799 "
-                "(combined State Schools, 2020+), 890 (Dept. of Corrections, "
-                "2019 only), 891 (Dept. of Juvenile Justice, 2017+), "
-                "7991893-7991895 (individual State Schools, 2014-2019), and "
-                "7-digit 782xxxx/783xxxx charter codes. All resolve in the "
-                "districts dimension."
-            ),
-            (
-                "School-level and district-level rows come from two "
-                "independent GOSA downloads. They share metric semantics but "
-                "their K-12 bases are not guaranteed to reconcile, so school "
-                "rows within a district are NOT asserted to sum to that "
-                "district's row."
-            ),
-            (
-                "No demographic column: neither family publishes any race, "
-                "gender, or economic-status breakdown in any era."
-            ),
+        tags=SOURCE_TAGS,
+        # FY2024 only (see module docstring): the foster steps into FY2017 and
+        # FY2018 are no larger than ordinary year-to-year changes.
+        series_breaks=[
+            {
+                "year": 2024,
+                "reason": (
+                    "From FY2024 direct certification also counts students "
+                    "certified through Medicaid (Georgia's USDA Direct "
+                    "Certification with Medicaid demonstration), so the "
+                    "statewide rate rises from 0.304 (FY2023) to 0.539 "
+                    "(FY2024), from 517,526 to 916,859 students on a flat "
+                    "K-12 base of about 1.7 million."
+                ),
+                "metrics": ["direct_cert_rate", "num_direct_cert_students"],
+            }
         ],
         quality_checks=[
+            {
+                "name": "district_counts_equal_school_sums",
+                "description": (
+                    "Partition identity across the two GOSA downloads: for every "
+                    "district row with counts (2020-2025), num_direct_cert_students "
+                    "and num_k12_students equal the sums over that district's school "
+                    "rows exactly (verified 1,352 of 1,352 district-years). "
+                    "District rows with no school rows are not joined here; "
+                    "district_rows_have_school_rows covers them."
+                ),
+                "dimension": "accuracy",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT d.year, d.district_code FROM "
+                    "{object} d JOIN (SELECT year, district_code, "
+                    "SUM(num_direct_cert_students) AS s_num, SUM(num_k12_students) AS "
+                    "s_den FROM {object} WHERE school_code IS NOT NULL GROUP BY year, "
+                    "district_code) s ON s.year = d.year AND s.district_code = "
+                    "d.district_code WHERE d.school_code IS NULL AND d.district_code "
+                    "IS NOT NULL AND d.num_k12_students IS NOT NULL AND "
+                    "(d.num_direct_cert_students <> s.s_num OR d.num_k12_students <> "
+                    "s.s_den)) AS bad"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "district_rows_have_school_rows",
+                "description": (
+                    "Counts district-detail rows (school_code NULL, "
+                    "district_code populated) that have no school-detail row "
+                    "with the same year and district_code, in any year "
+                    "2014-2025. Must be 0: the two GOSA downloads cover the "
+                    "same districts (verified: zero such rows in every year), "
+                    "and a district row with no schools would escape "
+                    "district_counts_equal_school_sums, which joins district "
+                    "rows to their school sums."
+                ),
+                "dimension": "completeness",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} d WHERE d.school_code IS NULL "
+                    "AND d.district_code IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "
+                    "{object} s WHERE s.school_code IS NOT NULL AND s.year = d.year "
+                    "AND s.district_code = d.district_code)"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "school_code_requires_district_code",
                 "description": (
@@ -981,7 +1032,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Neither family has suppression: every school, district, "
                     "and state row in every published year carries a numeric "
-                    "rate (verified across all 22 bronze files). A NULL means "
+                    "rate (verified across all 24 bronze files). A NULL means "
                     "a parsing regression or a new suppression regime — either "
                     "must be analyzed."
                 ),
@@ -1010,7 +1061,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "counts_present_2020_onward",
                 "description": (
                     "From FY2020 every row at every detail level publishes "
-                    "both counts (verified: zero NULLs in the 2020-2024 bronze "
+                    "both counts (verified: zero NULLs in the 2020-2025 bronze "
                     "files of both families). A NULL means a parsing/cast "
                     "regression — counts and rate must arrive together."
                 ),
@@ -1112,7 +1163,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "state_counts_equal_district_sums",
                 "description": (
                     "Component reconciliation: in every year that publishes a "
-                    "statewide row (2022-2024), its numerator and denominator "
+                    "statewide row (2022-2025), its numerator and denominator "
                     "equal the sums over the district-DETAIL rows exactly "
                     "(verified in bronze). District-detail rows are the "
                     "school_code IS NULL AND district_code IS NOT NULL rows — "
@@ -1139,6 +1190,29 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "automatic free meals",
+                "free school lunch",
+                "SNAP students",
+                "food stamp students",
+                "TANF families",
+                "no-application meals",
+                "poor students",
+                "school meal eligibility",
+                "students in poverty",
+            ],
+            "es": [
+                "almuerzo gratis automático",
+                "comidas escolares gratis",
+                "almuerzo escolar",
+                "estudiantes con SNAP",
+                "cupones de alimentos",
+                "estudiante pobre",
+                "estudiantes pobres",
+                "pobreza estudiantil",
+            ],
+        },
     )
 
 

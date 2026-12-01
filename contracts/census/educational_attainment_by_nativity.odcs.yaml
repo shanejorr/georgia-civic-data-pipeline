@@ -1,0 +1,791 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.educational_attainment_by_nativity
+name: educational_attainment_by_nativity
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'Educational attainment by place of birth from the American Community Survey 5-year estimates
+    (detailed table B06009, Place of Birth by Educational Attainment in the United States), for Georgia
+    at state, county, school district, and census tract geography, vintages 2020-2024: the share of adults
+    25 and over at each of five education levels (less than high school through graduate/professional
+    degree) among those born in Georgia, born in another state, native born abroad, and foreign born,
+    with the underlying counts and 90 percent margins of error.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the counties dimension
+    on county_fips; the tracts dimension on tract_geoid. Read directly with DuckDB over Parquet.
+  limitations: 'Universe: the population 25 years and over - each place-of-birth group''s five attainment
+    shares describe its adults 25+ only. There is no ''all'' attainment row; the group''s 25+ total (num_adults_25_plus)
+    rides every row instead. place_of_birth is a partition: all = born_in_state + born_other_state + native_born_abroad
+    + foreign_born, and ''born in state'' means born in Georgia (B06009''s ''born in state of residence'').
+    B06009 publishes five attainment bands, not the six of the educational_attainment topic: less_than_hs,
+    hs_grad, bachelors, and graduate are the same bands there, but some_college_or_associate combines
+    that topic''s some_college and associate levels and has no single counterpart in it - add those two
+    when comparing. hs_grad includes GED and other equivalency credentials. Published zeros are real estimates,
+    not suppression: small native-born-abroad and foreign-born groups in rural counties and many tracts
+    are 0 with a positive margin, and a NULL attainment_rate means the group''s adults 25+ are estimated
+    at 0 in the geography: no one in the group was sampled there, which is not proof there are none -
+    a zero estimate carries a margin of error like any other. Every count and count margin is a published
+    B06009 cell; attainment_rate_moe is derived with the Census ratio formula (addition-form fallback
+    whenever the subtraction form''s radicand is not positive, so a served margin is never zero; a 0 or
+    100 percent rate takes the Census''s own model margin for such estimates), and a degenerate small-sample
+    margin above 1.0 is set to NULL. The grand total for Clarke County and Clarke County School District
+    in 2022-2024 is a controlled estimate with no published margin, so num_adults_25_plus_moe and attainment_rate_moe
+    are NULL on those place_of_birth ''all'' rows. ACS 5-year period estimates: the year column is the
+    vintage END year and each estimate pools five years of survey responses (2024 = 2020-2024). Consecutive
+    vintages share about 80% of their sample, so the series is heavily smoothed - never difference overlapping
+    vintages as if they were annual change. Estimates are survey-based and carry 90% margins of error
+    (the *_moe columns); tract-level margins can be large relative to the estimate. All levels serve vintages
+    2020-2024 only, on 2020-vintage tract boundaries. State rows have NULL county_fips, district_code,
+    and tract_geoid; county rows carry only county_fips, district rows only district_code, tract rows
+    only tract_geoid. District rows cover the ~180 standard (city/county) districts only: the Census publishes
+    school-district estimates at unified school district geography, which has no codes for charter schools,
+    RESAs, or state agencies, and its few Census-only districts (e.g. the Fort Stewart military district)
+    have no GCD district code and are dropped.'
+tags:
+- census
+- u.s. census bureau, american community survey 5-year estimates
+- educational_attainment_by_nativity
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/educational_attainment_by_nativity/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/educational_attainment_by_nativity/**/*.parquet
+  format: parquet
+schema:
+- name: educational_attainment_by_nativity
+  logicalType: object
+  physicalType: parquet
+  physicalName: educational_attainment_by_nativity
+  description: educational_attainment_by_nativity fact table, year-partitioned Parquet (split by detail
+    level where present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid, place_of_birth,
+    attainment_level (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: acs
+  - property: detail_levels
+    value:
+    - districts
+    - counties
+    - tracts
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+    - place_of_birth
+    - attainment_level
+  - property: key_metric
+    value: attainment_rate
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/educational_attainment_by_nativity/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM educational_attainment_by_nativity WHERE year = 2024 LIMIT 100
+    - description: District 667 in 2024
+      query: SELECT * FROM educational_attainment_by_nativity WHERE district_code = '667' AND year = 2024
+        LIMIT 100
+    - description: Filter by place_of_birth = foreign_born
+      query: SELECT * FROM educational_attainment_by_nativity WHERE place_of_birth = 'foreign_born' AND
+        year = 2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - immigrant education
+      - education of immigrants
+      - immigrants with degrees
+      - education by birthplace
+      - degrees by birthplace
+      - foreign-born education
+      es:
+      - educación de inmigrantes
+      - nivel educativo inmigrantes
+      - inmigrantes con título
+      - escolaridad de inmigrantes
+      - estudios de extranjeros
+      - nivel educativo por origen
+      - inmigrantes
+      - inmigrante
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'ACS 5-year vintage END year: 2024 covers the pooled 2020-2024 survey period. Consecutive
+      vintages overlap.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county-level rows.
+    examples:
+    - '13135'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: GCD school district code (FK to the education districts dimension). Populated only on
+      district-level rows - Census unified-school-district estimates mapped onto the ~180 standard districts
+      via the dimension's district_census_id.
+    examples:
+    - '667'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 11-digit census tract GEOID (2020 boundaries). Populated only on tract-level rows.
+    examples:
+    - '13135050440'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: place_of_birth
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Place of birth. A partition of the total: all = born_in_state + born_other_state + native_born_abroad
+      + foreign_born (the first three together are the native population). ''all'' is the total row. ''Born
+      in state'' means born in Georgia, the state of residence. In this topic the universe is the population
+      25 years and over (B06009), and every place_of_birth value is crossed with all five attainment levels;
+      the partition holds on both counts at every level.'
+    examples:
+    - 'foreign_born'
+    enum:
+    - value: 'all'
+    - value: 'born_in_state'
+    - value: 'born_other_state'
+    - value: 'native_born_abroad'
+    - value: 'foreign_born'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Place of Birth
+    - property: short_description
+      value: 'Where adults 25+ were born: Georgia, another state, abroad as a citizen, or abroad as a
+        foreign national.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 78100
+      - value: 'born_in_state'
+        first_year: 2020
+        last_year: 2024
+        rows: 78085
+      - value: 'born_other_state'
+        first_year: 2020
+        last_year: 2024
+        rows: 78100
+      - value: 'native_born_abroad'
+        first_year: 2020
+        last_year: 2024
+        rows: 61370
+      - value: 'foreign_born'
+        first_year: 2020
+        last_year: 2024
+        rows: 75440
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: attainment_level
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Highest education level attained, in the five B06009 bands: less_than_hs (no high school
+      diploma), hs_grad (high school graduate, including GED/equivalency), some_college_or_associate (some
+      college with no degree, or an associate''s degree), bachelors, graduate (master''s, professional,
+      or doctorate). The five levels are mutually exclusive and partition each place-of-birth group''s
+      adults 25+ exactly - there is no ''all'' row (num_adults_25_plus carries the total). less_than_hs,
+      hs_grad, bachelors, and graduate match the educational_attainment topic''s levels; some_college_or_associate
+      equals that topic''s some_college + associate combined.'
+    examples:
+    - 'bachelors'
+    enum:
+    - value: 'less_than_hs'
+    - value: 'hs_grad'
+    - value: 'some_college_or_associate'
+    - value: 'bachelors'
+    - value: 'graduate'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Attainment Level
+    - property: short_description
+      value: Highest education level of adults 25+, in five bands.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'less_than_hs'
+        first_year: 2020
+        last_year: 2024
+        rows: 74219
+      - value: 'hs_grad'
+        first_year: 2020
+        last_year: 2024
+        rows: 74219
+      - value: 'some_college_or_associate'
+        first_year: 2020
+        last_year: 2024
+        rows: 74219
+      - value: 'bachelors'
+        first_year: 2020
+        last_year: 2024
+        rows: 74219
+      - value: 'graduate'
+        first_year: 2020
+        last_year: 2024
+        rows: 74219
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: attainment_rate
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Adults 25 and over in the place-of-birth group whose highest attainment falls in this
+      level, as a share of all the group''s adults 25 and over (0-1), derived as num_in_attainment_level
+      / num_adults_25_plus. NULL when the group''s adults-25+ estimate is 0 in the geography: no one in
+      the group was sampled there, which is not proof there are none (and not suppression). A group''s
+      five shares sum to 1.'
+    examples:
+    - 0.2144
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Attainment Rate
+    - property: short_description
+      value: Share of the place-of-birth group's adults 25+ at this education level.
+    - property: unit
+      value: proportion
+    - property: key_metric
+      value: true
+  - name: attainment_rate_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for attainment_rate, derived from the count margins with
+      the Census ratio formula: the subtraction form, with the Census addition-form fallback whenever
+      the radicand is not positive, so a served margin is always greater than zero; a result above 1.0
+      is set to NULL as known-bad. A rate of exactly 0 or 1 (0 or 100 percent) instead takes the Census''s
+      own model margin for such estimates, 1.645 * sqrt(R * (1 - R) * AW / N) with R = min(2.3 * AW /
+      N, 0.5), N the denominator and AW Georgia''s average survey weight for the vintage (18 in 2020,
+      19 in 2021-2024): the ratio formula would give a 0 percent rate only the zero count''s margin over
+      N, about half the width the Census publishes. Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Attainment Rate Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'No margin derivable: the group''s adults-25+ estimate is 0, a component margin was not published
+        (the controlled grand total for Clarke County / Clarke County School District, 2022-2024, on place_of_birth
+        ''all'' rows), or the derived margin exceeded 1.0 (degenerate small-sample cell; a 0 or 100 percent
+        rate''s model margin exceeds 1.0 only on a group of 12 adults or fewer).'
+  - name: num_in_attainment_level
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Adults 25 and over in the place-of-birth group whose highest attainment falls in this
+      level (the published B06009 band cell) - the rate's numerator. Published zeros are real.
+    examples:
+    - 227263
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number in Attainment Level
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL means the Census published an annotation code instead of an estimate for this cell;
+        no level count is masked in vintages 2020-2024.
+    - property: metric_component
+      value: numerator
+  - name: num_in_attainment_level_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 90 percent margin of error for num_in_attainment_level, as published (integer). Never
+      the headline metric.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number in Attainment Level Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Controlled estimate or annotation code in the source; every level margin is published in
+        vintages 2020-2024.
+  - name: num_adults_25_plus
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Total adults 25 and over in the place-of-birth group (the published B06009 subtotal:
+      001 for ''all'', 007 born in Georgia, 013 born in another state, 019 native born abroad, 025 foreign
+      born) - the rate''s denominator, repeated on each of the group''s five attainment rows.'
+    examples:
+    - 1059942
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Adults 25 Plus
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL means the Census published an annotation code instead of an estimate for the group total;
+        none is masked in vintages 2020-2024.
+    - property: metric_component
+      value: denominator
+  - name: num_adults_25_plus_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 90 percent margin of error for num_adults_25_plus, as published (integer). Never the
+      headline metric.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Adults 25 Plus Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Controlled estimate: the grand total (place_of_birth ''all'') is fixed to official population
+        estimates for Clarke County and Clarke County School District in 2022-2024, so the Census publishes
+        no sampling error (annotation -555555555 in the source). Every place-of-birth subtotal margin
+        is published.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: place_of_birth_in_allowed_values
+    description: place_of_birth is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE place_of_birth IS NOT NULL AND place_of_birth NOT IN ('all',
+      'born_in_state', 'born_other_state', 'native_born_abroad', 'foreign_born')
+    mustBe: 0
+  - type: sql
+    name: attainment_level_in_allowed_values
+    description: attainment_level is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE attainment_level IS NOT NULL AND attainment_level NOT IN
+      ('less_than_hs', 'hs_grad', 'some_college_or_associate', 'bachelors', 'graduate')
+    mustBe: 0
+  - type: sql
+    name: attainment_rate_within_unit_interval
+    description: attainment_rate is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE attainment_rate IS NOT NULL AND (attainment_rate < 0 OR
+      attainment_rate > 1)
+    mustBe: 0
+  - type: sql
+    name: attainment_rate_moe_within_unit_interval
+    description: attainment_rate_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE attainment_rate_moe IS NOT NULL AND (attainment_rate_moe
+      < 0 OR attainment_rate_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: num_in_attainment_level_non_negative
+    description: num_in_attainment_level is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_in_attainment_level IS NOT NULL AND num_in_attainment_level
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_in_attainment_level_moe_non_negative
+    description: num_in_attainment_level_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_in_attainment_level_moe IS NOT NULL AND num_in_attainment_level_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_adults_25_plus_non_negative
+    description: num_adults_25_plus is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_adults_25_plus IS NOT NULL AND num_adults_25_plus <
+      0
+    mustBe: 0
+  - type: sql
+    name: num_adults_25_plus_moe_non_negative
+    description: num_adults_25_plus_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_adults_25_plus_moe IS NOT NULL AND num_adults_25_plus_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: levels_sum_to_place_of_birth_total
+    description: 'The five attainment levels partition each place-of-birth group exactly: per year x geography
+      x place_of_birth, the five num_in_attainment_level counts sum to num_adults_25_plus (e.g. B06009
+      cells 008 + ... + 012 = 007; 002 + ... + 006 = 001). NULL-guarded (only groups with all five level
+      counts present), no tolerance.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, place_of_birth,    MAX(num_adults_25_plus)
+      AS total,    SUM(num_in_attainment_level) AS parts,    COUNT(num_in_attainment_level) AS n_parts  FROM
+      {object}  GROUP BY year, county_fips, district_code, tract_geoid, place_of_birth) WHERE total IS
+      NOT NULL AND n_parts = 5  AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: place_of_birth_partitions_all_on_both_counts
+    description: 'place_of_birth IS a partition: per year x geography x attainment_level, the ''all''
+      row''s num_in_attainment_level equals born_in_state + born_other_state + native_born_abroad + foreign_born
+      exactly (B06009 band cells, e.g. 008 + 014 + 020 + 026 = 002), and so does num_adults_25_plus (the
+      group totals 007 + 013 + 019 + 025 = 001). NULL-guarded, no tolerance - the source publishes an
+      exact partition and every served count is a published cell.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, attainment_level,    MAX(CASE
+      WHEN place_of_birth = 'all' THEN num_in_attainment_level END) AS n_0, MAX(CASE WHEN place_of_birth
+      = 'born_in_state' THEN num_in_attainment_level END) AS n_1, MAX(CASE WHEN place_of_birth = 'born_other_state'
+      THEN num_in_attainment_level END) AS n_2, MAX(CASE WHEN place_of_birth = 'native_born_abroad' THEN
+      num_in_attainment_level END) AS n_3, MAX(CASE WHEN place_of_birth = 'foreign_born' THEN num_in_attainment_level
+      END) AS n_4,    MAX(CASE WHEN place_of_birth = 'all' THEN num_adults_25_plus END) AS d_0, MAX(CASE
+      WHEN place_of_birth = 'born_in_state' THEN num_adults_25_plus END) AS d_1, MAX(CASE WHEN place_of_birth
+      = 'born_other_state' THEN num_adults_25_plus END) AS d_2, MAX(CASE WHEN place_of_birth = 'native_born_abroad'
+      THEN num_adults_25_plus END) AS d_3, MAX(CASE WHEN place_of_birth = 'foreign_born' THEN num_adults_25_plus
+      END) AS d_4  FROM {object}  GROUP BY year, county_fips, district_code, tract_geoid, attainment_level)
+      WHERE (n_0 IS NOT NULL AND n_1 IS NOT NULL AND n_2 IS NOT NULL AND n_3 IS NOT NULL AND n_4 IS NOT
+      NULL AND n_0 <> n_1 + n_2 + n_3 + n_4) OR (d_0 IS NOT NULL AND d_1 IS NOT NULL AND d_2 IS NOT NULL
+      AND d_3 IS NOT NULL AND d_4 IS NOT NULL AND d_0 <> d_1 + d_2 + d_3 + d_4)
+    mustBe: 0
+  - type: sql
+    name: denominator_constant_across_levels
+    description: 'Structural fact of the rider design: num_adults_25_plus and num_adults_25_plus_moe are
+      the place-of-birth group''s published 25+ total and margin, repeated identically on each of the
+      group''s five attainment_level rows (NULL on all five or on none).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, place_of_birth,
+      COUNT(*) AS n_rows,    MAX(num_adults_25_plus) AS d_max,    MIN(num_adults_25_plus) AS d_min,    COUNT(num_adults_25_plus)
+      AS d_n,    MAX(num_adults_25_plus_moe) AS m_max,    MIN(num_adults_25_plus_moe) AS m_min,    COUNT(num_adults_25_plus_moe)
+      AS m_n  FROM {object}  GROUP BY year, county_fips, district_code, tract_geoid, place_of_birth) WHERE
+      d_max <> d_min OR m_max <> m_min  OR d_n NOT IN (0, n_rows) OR m_n NOT IN (0, n_rows)
+    mustBe: 0
+  - type: sql
+    name: twenty_five_rows_per_geography
+    description: 'Shape the partition checks assume: every year x geography carries exactly 25 rows -
+      the full cross of the five place_of_birth values and the five attainment levels - and a non-NULL
+      grand total (place_of_birth ''all'') on all five of its level rows, so a missing row or masked total
+      surfaces as a failure instead of a silently skipped group.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, COUNT(*) AS n,    COUNT(DISTINCT
+      place_of_birth) AS n_places,    COUNT(DISTINCT attainment_level) AS n_levels,    COUNT(CASE WHEN
+      place_of_birth = 'all'          AND num_adults_25_plus IS NOT NULL THEN 1 END) AS n_total  FROM
+      {object}  GROUP BY year, county_fips, district_code, tract_geoid) WHERE n <> 25 OR n_places <> 5  OR
+      n_levels <> 5 OR n_total <> 5
+    mustBe: 0
+  - type: sql
+    name: rates_sum_to_one
+    description: 'Per year x geography x place_of_birth, the five attainment_rate shares sum to 1 within
+      1e-6 (NULL-guarded: only groups with all five rates present - a group with an empty 25+ total has
+      none).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, place_of_birth,    SUM(attainment_rate)
+      AS rate_sum,    COUNT(attainment_rate) AS n_rates  FROM {object}  GROUP BY year, county_fips, district_code,
+      tract_geoid, place_of_birth) WHERE n_rates = 5 AND ABS(rate_sum - 1.0) > 0.000001
+    mustBe: 0
+  - type: sql
+    name: rate_reconciles_with_components
+    description: attainment_rate equals num_in_attainment_level / num_adults_25_plus (tolerance 1e-6;
+      NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE attainment_rate IS NOT NULL AND num_in_attainment_level
+      IS NOT NULL AND num_adults_25_plus IS NOT NULL AND num_adults_25_plus > 0 AND ABS(attainment_rate
+      - CAST(num_in_attainment_level AS DOUBLE) / num_adults_25_plus) > 0.000001
+    mustBe: 0
+  - type: sql
+    name: attainment_rate_null_without_valid_components
+    description: 'Co-null rule: a rate never exists without valid components - attainment_rate is NULL
+      wherever the group''s 25+ total is zero/NULL or the level count is NULL (the transform''s nulling
+      rule, made enforceable at rest).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_adults_25_plus IS NULL OR num_adults_25_plus = 0 OR
+      num_in_attainment_level IS NULL) AND attainment_rate IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: attainment_rate_present_with_valid_components
+    description: 'Completeness direction of the co-null rule, which together with attainment_rate_null_without_valid_components
+      makes it a biconditional: attainment_rate is NULL if and only if the group''s 25+ total is zero/NULL
+      or the level count is NULL. A row with a positive total and a present level count always carries
+      a rate, so a regression that silently NULLs the key metric on valid rows fails here instead of passing
+      every other check.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_adults_25_plus IS NOT NULL AND num_adults_25_plus >
+      0 AND num_in_attainment_level IS NOT NULL AND attainment_rate IS NULL
+    mustBe: 0
+  - type: sql
+    name: attainment_rate_moe_null_when_rate_null
+    description: 'A margin never exists without its rate: attainment_rate_moe is NULL wherever attainment_rate
+      is NULL (empty group). The converse is not an invariant - a served rate carries a NULL margin when
+      a component margin is unpublished (the controlled Clarke total) or the derived margin exceeded 1.0
+      (the known-bad mask; see attainment_rate_moe_reconciles_with_components).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE attainment_rate IS NULL AND attainment_rate_moe IS NOT
+      NULL
+    mustBe: 0
+  - type: sql
+    name: attainment_rate_moe_reconciles_with_components
+    description: 'attainment_rate_moe equals the Census ratio formula recomputed from the served components
+      (_acs.moe_ratio): with p = num_in_attainment_level / num_adults_25_plus, a rate of exactly 0 or
+      1 (level = 0 or level = total) takes the Census 0%/100% model 1.645 * sqrt(R * (1 - R) * AW / total)
+      with R = min(2.3 * AW / total, 0.5) and AW the vintage''s pinned Georgia average weight (a CASE
+      on year); otherwise the addition form sqrt(MOE_level^2 + p^2 * MOE_total^2) / total when the exact-product
+      test MOE_level * total <= level * MOE_total holds (radicand not positive), else the subtraction
+      form. A served margin must match within 1e-9; a NULL margin on a rateable row is allowed only where
+      the recomputed value exceeds 1.0 (the known-bad mask). Rows with an empty total or a NULL component
+      or component margin are out of scope (covered by the co-null checks). Mirrors the shared helper:
+      if _acs.moe_ratio''s branch rule changes, re-author this check in the same change.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (  SELECT attainment_rate_moe,    CASE WHEN num_in_attainment_level =
+      0              OR num_in_attainment_level = num_adults_25_plus     THEN (1.645 * SQRT(LEAST(2.3
+      * (CASE year WHEN 2020 THEN 18 WHEN 2021 THEN 19 WHEN 2022 THEN 19 WHEN 2023 THEN 19 WHEN 2024 THEN
+      19 END) / CAST(num_adults_25_plus AS DOUBLE), 0.5) * (1 - LEAST(2.3 * (CASE year WHEN 2020 THEN
+      18 WHEN 2021 THEN 19 WHEN 2022 THEN 19 WHEN 2023 THEN 19 WHEN 2024 THEN 19 END) / CAST(num_adults_25_plus
+      AS DOUBLE), 0.5)) * (CASE year WHEN 2020 THEN 18 WHEN 2021 THEN 19 WHEN 2022 THEN 19 WHEN 2023 THEN
+      19 WHEN 2024 THEN 19 END) / CAST(num_adults_25_plus AS DOUBLE)))      WHEN CAST(num_in_attainment_level_moe
+      AS DOUBLE)              * num_adults_25_plus              <= CAST(num_in_attainment_level AS DOUBLE)              *
+      num_adults_25_plus_moe      THEN SQRT(POWER(CAST(num_in_attainment_level_moe AS DOUBLE), 2)        +
+      POWER(CAST(num_in_attainment_level AS DOUBLE)                / num_adults_25_plus, 2)        * POWER(CAST(num_adults_25_plus_moe
+      AS DOUBLE), 2))        / num_adults_25_plus      ELSE SQRT(GREATEST(        POWER(CAST(num_in_attainment_level_moe
+      AS DOUBLE), 2)        - POWER(CAST(num_in_attainment_level AS DOUBLE)                / num_adults_25_plus,
+      2)        * POWER(CAST(num_adults_25_plus_moe AS DOUBLE), 2), 0))        / num_adults_25_plus    END
+      AS expected_moe  FROM {object}  WHERE num_adults_25_plus IS NOT NULL    AND num_adults_25_plus >
+      0    AND num_in_attainment_level IS NOT NULL    AND num_in_attainment_level_moe IS NOT NULL    AND
+      num_adults_25_plus_moe IS NOT NULL) WHERE (attainment_rate_moe IS NOT NULL         AND ABS(attainment_rate_moe
+      - expected_moe) > 0.000000001)    OR (attainment_rate_moe IS NULL AND expected_moe <= 0.999999999)
+    mustBe: 0
+  - type: sql
+    name: attainment_rate_moe_positive_when_present
+    description: A served attainment_rate_moe is strictly positive. The Census ratio formula's subtraction
+      form returns exactly 0 when the numerator equals the denominator with equal margins (a zero radicand
+      - e.g. a one-person tract group), which would assert zero sampling uncertainty on a cell whose own
+      components carry margins; the transform serves the Census's own 0%/100% model margin for every rate
+      of exactly 0 or 1 instead, applies the addition-form fallback to any other non-positive radicand
+      (and NULLs results above 1.0), so no margin at rest may be zero or negative.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE attainment_rate_moe IS NOT NULL AND attainment_rate_moe
+      <= 0
+    mustBe: 0
+  - type: sql
+    name: level_count_within_universe
+    description: A level count never exceeds the place-of-birth group's 25+ total it is drawn from (strict
+      subset invariant).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_in_attainment_level IS NOT NULL AND num_adults_25_plus
+      IS NOT NULL AND num_in_attainment_level > num_adults_25_plus
+    mustBe: 0
+  - type: sql
+    name: count_moe_null_only_on_controlled_total
+    description: 'Co-null rule: the only annotation sentinel in the source is the controlled grand total''s
+      margin (-555555555 on B06009_001M, Clarke County and Clarke County School District, 2022-2024),
+      so a NULL margin beside a present estimate appears only on num_adults_25_plus_moe at place_of_birth
+      = ''all''; every level margin and every place-of-birth subtotal margin is published. The check pins
+      that exact location: a NULL num_adults_25_plus_moe is allowed only at place_of_birth = ''all'',
+      years 2022-2024, on the Clarke County row (county_fips 13059) or the Clarke County School District
+      row (district_code 629) with the other geography keys NULL. A NULL margin anywhere else (another
+      geography, another year, a subtotal or level margin) means a new sentinel in the source and must
+      be looked at, not passed; a new vintage that keeps Clarke controlled extends the year list here.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_in_attainment_level IS NOT NULL        AND num_in_attainment_level_moe
+      IS NULL)    OR (num_adults_25_plus IS NOT NULL        AND num_adults_25_plus_moe IS NULL        AND
+      NOT COALESCE(place_of_birth = 'all'                 AND year BETWEEN 2022 AND 2024                 AND
+      tract_geoid IS NULL                 AND ((county_fips = '13059'                       AND district_code
+      IS NULL)                   OR (district_code = '629'                       AND county_fips IS NULL)),
+      FALSE))
+    mustBe: 0
+  - type: sql
+    name: county_rows_sum_to_state
+    description: 'Geographic additivity: for every year x place_of_birth x attainment_level the 159 county
+      rows'' num_in_attainment_level and num_adults_25_plus sum exactly to the state row - ACS counts
+      at nested geographies of one vintage come from the same weighted microdata (verified exact on all
+      30 cells, 2020-2024). A dropped or duplicated county or a mis-assembled FIPS breaks this. District
+      rows are excluded on purpose: the two Census-only SDUs are dropped, so district rows are not additive
+      to the state (NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, place_of_birth, attainment_level,    MAX(CASE WHEN county_fips
+      IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_in_attainment_level END)      AS
+      state_n,    MAX(CASE WHEN county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL
+      THEN num_adults_25_plus END)      AS state_d,    SUM(CASE WHEN county_fips IS NOT NULL THEN num_in_attainment_level
+      END)      AS sum_n,    SUM(CASE WHEN county_fips IS NOT NULL THEN num_adults_25_plus END)      AS
+      sum_d,    COUNT(CASE WHEN county_fips IS NOT NULL          AND (num_in_attainment_level IS NULL               OR
+      num_adults_25_plus IS NULL) THEN 1 END) AS null_parts  FROM {object}  GROUP BY year, place_of_birth,
+      attainment_level) WHERE state_n IS NOT NULL AND state_d IS NOT NULL AND null_parts = 0  AND sum_n
+      IS NOT NULL AND sum_d IS NOT NULL  AND (sum_n <> state_n OR sum_d <> state_d)
+    mustBe: 0
+  - type: sql
+    name: tract_rows_sum_to_state
+    description: 'Geographic additivity at tract grain: for every year x place_of_birth x attainment_level
+      the 2,796 tract rows'' num_in_attainment_level and num_adults_25_plus sum exactly to the state row
+      (the 2020-vintage tracts tile the state). A dropped or duplicated tract or a mis-assembled GEOID
+      breaks this (NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, place_of_birth, attainment_level,    MAX(CASE WHEN county_fips
+      IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_in_attainment_level END)      AS
+      state_n,    MAX(CASE WHEN county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL
+      THEN num_adults_25_plus END)      AS state_d,    SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_in_attainment_level
+      END)      AS sum_n,    SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_adults_25_plus END)      AS
+      sum_d,    COUNT(CASE WHEN tract_geoid IS NOT NULL          AND (num_in_attainment_level IS NULL               OR
+      num_adults_25_plus IS NULL) THEN 1 END) AS null_parts  FROM {object}  GROUP BY year, place_of_birth,
+      attainment_level) WHERE state_n IS NOT NULL AND state_d IS NOT NULL AND null_parts = 0  AND sum_n
+      IS NOT NULL AND sum_d IS NOT NULL  AND (sum_n <> state_n OR sum_d <> state_d)
+    mustBe: 0
+  - type: sql
+    name: district_rows_nest_within_state
+    description: 'Geographic nesting at district grain: for every year x place_of_birth x attainment_level
+      the 180 served district rows'' num_in_attainment_level and num_adults_25_plus each sum to AT MOST
+      the state row. District rows are not exactly additive on purpose - the two Census-only SDUs (Fort
+      Stewart 00003, Remainder of Georgia 99999) are dropped, and their residents are the whole gap. Three
+      bounds, all NULL-guarded: (1) no district sum exceeds the state (a mis-joined SDU map - a charter
+      or second code receiving a host SDU''s estimates, or a duplicated SDU row); (2) the grand-total
+      gap (place_of_birth ''all'' num_adults_25_plus) is under 1 percent of the state (more means a standard
+      district was silently dropped - the SDU drop cap tolerates up to 5); (3) every row''s gap on either
+      count is at most that grand-total gap, the exact bound on what the dropped SDUs can hold.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT *,    MAX(CASE WHEN place_of_birth = 'all'          THEN state_d
+      - sum_d END) OVER (PARTITION BY year)      AS total_gap,    MAX(CASE WHEN place_of_birth = 'all'          THEN
+      state_d END) OVER (PARTITION BY year) AS total_state  FROM (    SELECT year, place_of_birth, attainment_level,      MAX(CASE
+      WHEN county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_in_attainment_level
+      END)        AS state_n,      MAX(CASE WHEN county_fips IS NULL AND district_code IS NULL AND tract_geoid
+      IS NULL THEN num_adults_25_plus END)        AS state_d,      SUM(CASE WHEN district_code IS NOT
+      NULL            THEN num_in_attainment_level END) AS sum_n,      SUM(CASE WHEN district_code IS
+      NOT NULL            THEN num_adults_25_plus END) AS sum_d,      COUNT(CASE WHEN district_code IS
+      NOT NULL            AND (num_in_attainment_level IS NULL                 OR num_adults_25_plus IS
+      NULL) THEN 1 END)        AS null_parts    FROM {object}    GROUP BY year, place_of_birth, attainment_level  ))
+      WHERE state_n IS NOT NULL AND state_d IS NOT NULL AND null_parts = 0  AND sum_n IS NOT NULL AND
+      sum_d IS NOT NULL  AND total_gap IS NOT NULL AND total_state IS NOT NULL  AND (sum_n > state_n OR
+      sum_d > state_d       OR total_gap > 0.01 * total_state       OR (state_n - sum_n) > total_gap       OR
+      (state_d - sum_d) > total_gap)
+    mustBe: 0
+  - type: sql
+    name: at_most_one_geography_fk_per_row
+    description: 'Structural fact: a row carries at most one geography FK (state rows none; county/district/tract
+      rows exactly their own).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (CASE WHEN county_fips IS NOT NULL THEN 1 ELSE 0 END  +
+      CASE WHEN district_code IS NOT NULL THEN 1 ELSE 0 END  + CASE WHEN tract_geoid IS NOT NULL THEN
+      1 ELSE 0 END) > 1
+    mustBe: 0
+customProperties:
+- property: title
+  value: Educational Attainment by Place of Birth (ACS)
+- property: summary
+  value: How education levels of adults 25 and over differ between residents born in Georgia, in other
+    states, and abroad - ACS 5-year estimates down to the census tract.
+- property: source
+  value: U.S. Census Bureau, American Community Survey 5-Year Estimates
+- property: source_url
+  value: https://data.census.gov/table/ACSDT5Y2024.B06009?g=040XX00US13
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2024
+- property: schema_hash
+  value: 43178600d573756d964e222a815b38fcd4e00e879bc285d93a8f6bc1d317a8c5
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

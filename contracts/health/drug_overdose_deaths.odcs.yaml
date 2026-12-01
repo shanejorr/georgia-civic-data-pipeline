@@ -1,0 +1,871 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.drug_overdose_deaths
+name: drug_overdose_deaths
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Drug overdose deaths of Georgia residents: deaths whose underlying cause is a drug poisoning
+    of any intent (unintentional, suicide, assault or undetermined; alcohol excluded), as Georgia DPH''s
+    OASIS publishes them. All overdoses, and those involving any opioid, natural, semi-synthetic or synthetic
+    opioids, synthetic opioids other than methadone (mostly fentanyl), heroin and methadone; the drug
+    types overlap. Georgia and each of its 159 counties, 2000-2025, overall, by race and ethnicity and
+    by sex: the age-adjusted death rate per 100,000 (key metric), the crude death rate per 100,000, the
+    number of deaths and the population. Unlike CDC MIOV''s overdose_deaths (unintentional and undetermined
+    intent only), it counts drug suicides and assaults, so the two never compare head to head.'
+  usage: 'Compare counties, race groups or sexes, or follow a place over time, with age_adjusted_death_rate_per_100k
+    within one drug_type: it removes differences in age mix, and never adds or averages across rows. Pin
+    drug_type = ''all'' and demographic = ''all'' for total overdose deaths. To combine places or groups,
+    add the counts within one drug_type, over the rows that have one: SUM(num_deaths) * 100000 / SUM(num_population)
+    over rows where num_deaths is not NULL is their crude death rate (pooled_rates), which equals death_rate_per_100k
+    wherever OASIS publishes that rate. Never compute it for a single row: where OASIS withholds a rate
+    (1-4 deaths), that would rebuild what OASIS withholds. Race rows the race mask NULLs (county-years
+    with over 20% of overdose deaths of unknown race or ethnicity) are left out of both sums, so a race
+    group pooled over counties in those years is not Georgia''s: use Georgia''s own row. Never sum num_deaths
+    or num_population across drug_type values: the types overlap and nest, and the population repeats
+    on every row. The share of overdose deaths involving a drug is that drug_type''s deaths divided by
+    drug_type = ''all'' deaths for the same place, year and group. CDC MIOV''s overdose_deaths counts
+    fewer intents: never mix the two in one series. Read directly with DuckDB over Parquet.'
+  limitations: 'Overdose deaths of every intent (unintentional, suicide, assault, undetermined) by home
+    county: not comparable with CDC MIOV''s overdose_deaths (unintentional and undetermined only). drug_type
+    rows overlap (a death counts under each drug involved; opioid types nest): never add across them.
+    OASIS withholds rates on 1-4 deaths. race_unknown is our count, with no rate. Race groups are NULL
+    in 33 county-years (2000-2006 and 2013) with over 20% unknown race; small groups are not trends before
+    2015. CDC MIOV also processes its records separately. Age-adjusted rates are OASIS''s: weighted averages
+    of age-specific rates with the year 2000 U.S. standard million as weights, so places and groups with
+    different age mixes compare fairly; they never add or average across rows. OASIS publishes every count,
+    however small, and withholds rates based on 1-4 events (NULL here); the platform adds no small-cell
+    suppression of its own and never recomputes a withheld rate. A group with no residents in a place
+    (num_population 0) has no rate (NULL): OASIS shows 0 there, but a rate on no population is undefined
+    and would rank as the lowest (our mask; the count stays 0 unless the race mask NULLs it). 73% of rows
+    with at least one death have no age-adjusted rate, mostly 1-4 deaths in small counties and groups:
+    in 2025, 71 of the 134 counties with an overdose death have a published age-adjusted rate, and the
+    other 63 had 1-4 deaths. The case definition is OASIS''s (NCHS specifications): underlying cause X40-X44,
+    X60-X64, X85 or Y10-Y14, any drug, alcohol excluded, and deaths coded to drug use disorders (ICD-10
+    F codes) not counted. The drug types are the drugs listed among the death''s other causes (ICD-10
+    T40): any_opioid contains natural_semisynthetic_or_synthetic_opioid (which contains synthetic_opioid_other_than_methadone
+    and methadone) and heroin, and a death involving two counts in both (Georgia 2020: natural_semisynthetic_or_synthetic_opioid
+    1,165 and heroin 393 against 1,300 any_opioid deaths, so at least 258 involved both). Deaths involving
+    no opioid (stimulants such as cocaine or methamphetamine, or other drugs) are in all only: OASIS publishes
+    no stimulant type. A drug type counts only drugs the death certificate names, so part of a type''s
+    change can be reporting, not deaths (our reading): in 2006 any_opioid fell to 181 (237 in 2005, 321
+    in 2007) while all overdose deaths rose (622, 705, 819). Opioids were involved in 57% of Georgia''s
+    overdose deaths in 2025 (74% at most, 2022); deaths peaked at 2,678 in 2022. Race groups follow the
+    platform convention from OASIS''s race x ethnicity cross: hispanic is Hispanic of any race; white,
+    black, asian, native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian
+    or Other Pacific Islander) and multiracial are non-Hispanic. race_unknown is our calculation, the
+    total minus those seven (unknown ethnicity, or non-Hispanic of unknown race), so the race groups add
+    up to all wherever the race mask (below) leaves them; it has no population and so no rate. Hispanic
+    ethnicity is under-reported on death certificates, so hispanic counts and rates may be low. 8-23 overdose
+    deaths a year in 2000-2006 are race_unknown, against at most 7 since (the all-cause death topics show
+    the same break), so the non-Hispanic groups are undercounted then, and the small groups'' series (multiracial,
+    native_american, pacific_islander) are too small and too unevenly recorded before 2015 to read as
+    trends. Where race or ethnicity is unknown for more than 20% of a place-year''s overdose deaths (race_unknown
+    / all), the race groups'' counts and rates for that place and year are NULL (our mask, OASIS''s own
+    20% threshold for missing items): each group''s count would miss its share of the unknowns, so its
+    rate runs low and its trend follows the recording, not the group. The all, sex and race_unknown rows
+    are kept, so the unknown share stays visible. It applies to 33 county-years (28 counties, 2000-2006
+    and 2013, never Georgia), on every drug type: in those years a race group''s county deaths can add
+    up to less than Georgia''s race row, which counts every county. num_population is OASIS''s own population
+    (its population module) for the place, year and group, the denominator of every crude rate (num_deaths
+    / num_population x 100,000 reproduces each published crude rate); the race groups'' populations add
+    to all, as do male and female. Deaths are placed by county of residence as OASIS geocodes it. 2025
+    is the newest year; OASIS marks no year provisional. Counties add up to Georgia, except a race group''s
+    deaths in a year the race mask NULLs some of its county rows. Not served: OASIS''s SES-vulnerability
+    rows (its SES ''rates'' divide by the whole place''s population), age and education breakdowns, and
+    the percent-of-deaths measure. tract_geoid is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- drug_overdose_deaths
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/drug_overdose_deaths/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/drug_overdose_deaths/**/*.parquet
+  format: parquet
+schema:
+- name: drug_overdose_deaths
+  logicalType: object
+  physicalType: parquet
+  physicalName: drug_overdose_deaths
+  description: drug_overdose_deaths fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, drug_type (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - drug_type
+  - property: key_metric
+    value: age_adjusted_death_rate_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/drug_overdose_deaths/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM drug_overdose_deaths WHERE year = 2025 LIMIT 100
+    - description: Filter by drug_type = all
+      query: SELECT * FROM drug_overdose_deaths WHERE drug_type = 'all' AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: drug_type
+      reason: 'The drug types overlap and nest: a death involving several drugs counts under each, all
+        contains every overdose death and any_opioid every opioid one, so deaths summed across drug types
+        count the same deaths more than once; num_population is the place and group''s whole population,
+        repeated on every drug_type row.'
+  - property: pooled_rates
+    value:
+    - column: death_rate_per_100k
+      numerator: num_deaths
+      denominator: num_population
+  - property: pooled_min_count
+    value:
+      count: 5
+      reason: OASIS withholds rates based on 1-4 deaths (shown as * on OASIS), so no figure combined from
+        fewer than 5 deaths is given.
+  - property: search_aliases
+    value:
+      en:
+      - overdose deaths
+      - opioid deaths
+      - fentanyl deaths
+      - heroin deaths
+      - dying of overdose
+      - opioid epidemic
+      - drug death rates
+      - opioid mortality
+      - deaths from drugs
+      - methadone deaths
+      es:
+      - muertes por sobredosis
+      - muertes por opioides
+      - muertes por fentanilo
+      - muertes por heroína
+      - muertes por drogas
+      - morir de sobredosis
+      - epidemia de opioides
+      - mortalidad por opioides
+      - defunciones por sobredosis
+      - muerte por drogas
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of death, 2000-2025.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the decedent's county of residence (FK to the counties dimension); NULL
+      on Georgia's statewide row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The group: all; race groups hispanic (any race) and non-Hispanic white, black, asian,
+      native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian or Other Pacific
+      Islander) and multiracial, plus race_unknown (our calculation: all minus those seven; unknown ethnicity,
+      or non-Hispanic of unknown race); gender male and female. The race groups add up to all (except
+      in the county-years the race mask NULLs), and so do male and female.'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'female'
+    - value: 'hispanic'
+    - value: 'male'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'race_unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 16998
+      - value: 'asian'
+        first_year: 2000
+        last_year: 2025
+        rows: 24328
+      - value: 'black'
+        first_year: 2000
+        last_year: 2025
+        rows: 21930
+      - value: 'female'
+        first_year: 2000
+        last_year: 2025
+        rows: 18432
+      - value: 'hispanic'
+        first_year: 2000
+        last_year: 2025
+        rows: 23828
+      - value: 'male'
+        first_year: 2000
+        last_year: 2025
+        rows: 17632
+      - value: 'multiracial'
+        first_year: 2000
+        last_year: 2025
+        rows: 24499
+      - value: 'native_american'
+        first_year: 2000
+        last_year: 2025
+        rows: 24556
+      - value: 'pacific_islander'
+        first_year: 2000
+        last_year: 2025
+        rows: 21226
+      - value: 'white'
+        first_year: 2000
+        last_year: 2025
+        rows: 16969
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: drug_type
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Which overdose deaths the row counts, by the drugs involved (ICD-10 codes as OASIS defines
+      them): all (every drug overdose death, OASIS''s All Drug Overdoses: underlying cause X40-X44, X60-X64,
+      X85 or Y10-Y14, any drug, alcohol excluded); any_opioid (OASIS''s All Opioids: any opioid (T40.0-T40.4,
+      T40.6) among the other causes listed); natural_semisynthetic_or_synthetic_opioid (T40.2-T40.4: prescription
+      opioid pain relievers such as oxycodone, hydrocodone and morphine, methadone, and synthetic opioids
+      such as fentanyl and tramadol); synthetic_opioid_other_than_methadone (T40.4: synthetic opioids
+      other than methadone, such as fentanyl (prescription or illicitly made) and tramadol; OASIS''s Synthetic
+      Opioids (e.g. Fentanyl) other than Methadone); heroin (T40.1); methadone (T40.3). The types overlap:
+      a death involving several drugs counts under each, and they nest: any_opioid is within all; natural_semisynthetic_or_synthetic_opioid
+      and heroin are within any_opioid; synthetic_opioid_other_than_methadone and methadone are within
+      natural_semisynthetic_or_synthetic_opioid. Never sum across drug_type. Definitions: https://oasis.state.ga.us/dtt/content/DefMortDrugOD.html.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'any_opioid'
+    - value: 'natural_semisynthetic_or_synthetic_opioid'
+    - value: 'synthetic_opioid_other_than_methadone'
+    - value: 'heroin'
+    - value: 'methadone'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Drug Type
+    - property: short_description
+      value: Drug involved in the overdose death
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 32062
+      - value: 'any_opioid'
+        first_year: 2000
+        last_year: 2025
+        rows: 33440
+      - value: 'natural_semisynthetic_or_synthetic_opioid'
+        first_year: 2000
+        last_year: 2025
+        rows: 33527
+      - value: 'synthetic_opioid_other_than_methadone'
+        first_year: 2000
+        last_year: 2025
+        rows: 35974
+      - value: 'heroin'
+        first_year: 2000
+        last_year: 2025
+        rows: 38532
+      - value: 'methadone'
+        first_year: 2000
+        last_year: 2025
+        rows: 36863
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: age_adjusted_death_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s age-adjusted drug overdose death rate per 100,000 residents of the place and
+      group (weighted by the year 2000 U.S. standard million): the fair comparison across places, groups
+      and years with different age mixes. Never add or average it across rows. 0 where the group had no
+      such deaths; NULL where it has no residents in the place (num_population 0). Georgia 2025, all overdoses:
+      14.8. The highest, 152.8 (all, white, county 13081, 2023: 12 deaths), is preserved as published:
+      a small group''s rate on few deaths.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Age Adjusted Death Rate per 100k
+    - property: short_description
+      value: Overdose deaths per 100,000 residents, adjusted for age
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the population OASIS divides by is zero in one of the place and group''s age groups,
+        here only on rows with 1-4 deaths, where the crude rate is withheld too (code -2, 89 rows); OASIS
+        withholds rates based on 1-4 events (shown as * on OASIS) (code -5, 34,139 rows); no residents
+        in the group (population 0) and no deaths, where OASIS shows 0: a rate on no population is undefined
+        (our mask, 3,642 rows) (row counts are totals over all years). race_unknown rows never have one
+        (there is no population for unknown race or ethnicity). Never recompute a withheld rate from the
+        counts. Also NULL on the race groups'' rows (hispanic and the six non-Hispanic groups) of 33 county-years
+        where race or ethnicity is unknown for more than 20% of the county-year''s overdose deaths (race_unknown
+        / all on the topic''s total): our mask, OASIS''s own 20% threshold for missing items; the all,
+        sex and race_unknown rows and the population are kept.'
+    - property: key_metric
+      value: true
+  - name: death_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s crude drug overdose death rate: deaths per 100,000 residents of the place and
+      group (num_deaths / num_population x 100,000). Combine places or groups as SUM(num_deaths) * 100000
+      / SUM(num_population), within one drug_type, over the rows with a num_deaths (race rows the race
+      mask NULLs left out). 0 where the group had no such deaths; NULL where it has no residents in the
+      place (num_population 0). Georgia 2025, all overdoses: 14.9.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Death Rate per 100k
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: OASIS withholds rates based on 1-4 events (shown as * on OASIS) (code -5, 34,228
+        rows); no residents in the group (population 0) and no deaths, where OASIS shows 0: a rate on
+        no population is undefined (our mask, 3,642 rows) (row counts are totals over all years). race_unknown
+        rows never have one (there is no population for unknown race or ethnicity). Also NULL on the race
+        groups'' rows (hispanic and the six non-Hispanic groups) of 33 county-years where race or ethnicity
+        is unknown for more than 20% of the county-year''s overdose deaths (race_unknown / all on the
+        topic''s total): our mask, OASIS''s own 20% threshold for missing items; the all, sex and race_unknown
+        rows and the population are kept.'
+  - name: num_deaths
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Drug overdose deaths of residents of the place and group involving the drug type (drug_type
+      = ''all'': every overdose death). OASIS publishes every count, however small; NULL only by the race
+      mask. The types overlap, so never sum across drug_type. race_unknown is our subtraction from OASIS''s
+      counts. Georgia 2025, all overdoses: 1,679.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Deaths
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL on the race groups'' rows (hispanic and the six non-Hispanic groups) of 33 county-years
+        where race or ethnicity is unknown for more than 20% of the county-year''s overdose deaths (race_unknown
+        / all on the topic''s total): our mask, OASIS''s own 20% threshold for missing items; the all,
+        sex and race_unknown rows and the population are kept.'
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: OASIS's population of the place and group (all ages; OASIS's population module), the
+      crude rate's denominator. The same on every drug_type row of a place and group, so never sum it
+      across drug types. 0 for a group with no residents in the place, whose rates are then NULL.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL only on race_unknown rows: OASIS has no population for unknown race or ethnicity.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 11 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian', 'black', 'female', 'hispanic', 'male', 'multiracial', 'native_american', 'pacific_islander',
+      'race_unknown', 'white')
+    mustBe: 0
+  - type: sql
+    name: drug_type_in_allowed_values
+    description: drug_type is one of the 6 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE drug_type IS NOT NULL AND drug_type NOT IN ('all', 'any_opioid',
+      'natural_semisynthetic_or_synthetic_opioid', 'synthetic_opioid_other_than_methadone', 'heroin',
+      'methadone')
+    mustBe: 0
+  - type: sql
+    name: age_adjusted_death_rate_per_100k_non_negative
+    description: age_adjusted_death_rate_per_100k is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE age_adjusted_death_rate_per_100k IS NOT NULL AND age_adjusted_death_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: death_rate_per_100k_non_negative
+    description: death_rate_per_100k is a population-scaled rate (>= 0; events per N residents, e.g. per
+      100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k IS NOT NULL AND death_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_deaths_non_negative
+    description: num_deaths is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths IS NOT NULL AND num_deaths < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: crude_rate_is_deaths_over_population
+    description: death_rate_per_100k = num_deaths / num_population x 100,000 wherever published and the
+      population is positive (the pooled_rates declaration).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k IS NOT NULL AND num_population > 0
+      AND ABS(death_rate_per_100k - num_deaths * 100000.0 / num_population) > 1e-6 * GREATEST(1, death_rate_per_100k)
+    mustBe: 0
+  - type: sql
+    name: rates_withheld_on_1_to_4_deaths
+    description: 'OASIS withholds rates on 1-4 deaths: both rates NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths BETWEEN 1 AND 4 AND (death_rate_per_100k IS
+      NOT NULL OR age_adjusted_death_rate_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: zero_deaths_zero_rates
+    description: A group with no deaths has rates of 0 where published; where it has no residents they
+      are NULL (no_rate_without_population).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths = 0 AND (COALESCE(death_rate_per_100k, 0) <>
+      0 OR COALESCE(age_adjusted_death_rate_per_100k, 0) <> 0)
+    mustBe: 0
+  - type: sql
+    name: no_rate_without_population
+    description: 'No rate where the group has no residents (num_population 0): OASIS shows 0 there, which
+      is undefined, so both rates are NULL (our mask).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_population = 0 AND (death_rate_per_100k IS NOT NULL
+      OR age_adjusted_death_rate_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: race_unknown_has_no_population_or_rate
+    description: 'race_unknown is a count only: no population, no rate.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'race_unknown' AND (num_population IS NOT
+      NULL OR (death_rate_per_100k IS NOT NULL OR age_adjusted_death_rate_per_100k IS NOT NULL))
+    mustBe: 0
+  - type: sql
+    name: population_present_except_race_unknown
+    description: Every row but race_unknown carries num_population.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE demographic <> 'race_unknown' AND num_population IS NULL
+    mustBe: 0
+  - type: sql
+    name: population_same_on_every_drug_type
+    description: num_population is the place and group's, the same on every drug_type.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, COUNT(DISTINCT num_population)
+      AS n FROM {object} GROUP BY year, county_fips, demographic) WHERE n > 1
+    mustBe: 0
+  - type: sql
+    name: drug_types_never_exceed_all
+    description: 'In every place, year and demographic, the deaths of any_opioid never exceed all''s:
+      each is a subset of it (the types overlap, so they need not add up to it). Rows the race mask NULLs
+      are left out.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, MAX(CASE WHEN drug_type = 'all'
+      THEN num_deaths END) AS p, MAX(CASE WHEN drug_type = 'any_opioid' THEN num_deaths END) AS any_opioid
+      FROM (SELECT * FROM {object} WHERE num_deaths IS NOT NULL) GROUP BY year, county_fips, demographic)
+      WHERE p IS NULL OR any_opioid IS NULL OR any_opioid > p
+    mustBe: 0
+  - type: sql
+    name: drug_types_never_exceed_any_opioid
+    description: 'In every place, year and demographic, the deaths of natural_semisynthetic_or_synthetic_opioid,
+      heroin never exceed any_opioid''s: each is a subset of it (the types overlap, so they need not add
+      up to it). Rows the race mask NULLs are left out.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, MAX(CASE WHEN drug_type = 'any_opioid'
+      THEN num_deaths END) AS p, MAX(CASE WHEN drug_type = 'natural_semisynthetic_or_synthetic_opioid'
+      THEN num_deaths END) AS natural_semisynthetic_or_synthetic_opioid, MAX(CASE WHEN drug_type = 'heroin'
+      THEN num_deaths END) AS heroin FROM (SELECT * FROM {object} WHERE num_deaths IS NOT NULL) GROUP
+      BY year, county_fips, demographic) WHERE p IS NULL OR natural_semisynthetic_or_synthetic_opioid
+      IS NULL OR natural_semisynthetic_or_synthetic_opioid > p OR heroin IS NULL OR heroin > p
+    mustBe: 0
+  - type: sql
+    name: drug_types_never_exceed_natural_semisynthetic_or_synthetic_opioid
+    description: 'In every place, year and demographic, the deaths of synthetic_opioid_other_than_methadone,
+      methadone never exceed natural_semisynthetic_or_synthetic_opioid''s: each is a subset of it (the
+      types overlap, so they need not add up to it). Rows the race mask NULLs are left out.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, MAX(CASE WHEN drug_type = 'natural_semisynthetic_or_synthetic_opioid'
+      THEN num_deaths END) AS p, MAX(CASE WHEN drug_type = 'synthetic_opioid_other_than_methadone' THEN
+      num_deaths END) AS synthetic_opioid_other_than_methadone, MAX(CASE WHEN drug_type = 'methadone'
+      THEN num_deaths END) AS methadone FROM (SELECT * FROM {object} WHERE num_deaths IS NOT NULL) GROUP
+      BY year, county_fips, demographic) WHERE p IS NULL OR synthetic_opioid_other_than_methadone IS NULL
+      OR synthetic_opioid_other_than_methadone > p OR methadone IS NULL OR methadone > p
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all
+    description: The seven race groups plus race_unknown add up to all (county-years the race mask NULLs
+      left out).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, drug_type, SUM(CASE WHEN demographic = 'all'
+      THEN num_deaths END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_deaths END) AS parts,
+      COUNT(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial', 'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic IN ('hispanic', 'white',
+      'black', 'asian', 'native_american', 'pacific_islander', 'multiracial', 'race_unknown') AND num_deaths
+      IS NULL THEN 1 END) AS masked FROM {object} GROUP BY year, county_fips, drug_type) WHERE masked
+      = 0 AND (total IS NULL OR parts IS NULL OR total <> parts OR n <> 8)
+    mustBe: 0
+  - type: sql
+    name: sexes_add_to_all
+    description: male + female = all (OASIS has no unknown sex).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, drug_type, SUM(CASE WHEN demographic = 'all'
+      THEN num_deaths END) AS total, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_deaths END)
+      AS parts, COUNT(CASE WHEN demographic IN ('male', 'female') THEN 1 END) AS n FROM {object} GROUP
+      BY year, county_fips, drug_type) WHERE total IS NULL OR parts IS NULL OR total <> parts OR n <>
+      2
+    mustBe: 0
+  - type: sql
+    name: race_group_populations_add_to_all
+    description: The seven race groups' populations add up to all's.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, drug_type, SUM(CASE WHEN demographic = 'all'
+      THEN num_population END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial') THEN num_population END) AS parts, COUNT(CASE
+      WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') THEN 1 END) AS n FROM {object} GROUP BY year, county_fips, drug_type) WHERE total
+      IS NULL OR parts IS NULL OR total <> parts
+    mustBe: 0
+  - type: sql
+    name: sex_populations_add_to_all
+    description: male + female populations = all's.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, drug_type, SUM(CASE WHEN demographic = 'all'
+      THEN num_population END) AS total, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_population
+      END) AS parts, COUNT(CASE WHEN demographic IN ('male', 'female') THEN 1 END) AS n FROM {object}
+      GROUP BY year, county_fips, drug_type) WHERE total IS NULL OR parts IS NULL OR total <> parts
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia
+    description: 'County deaths add up to Georgia''s row (groups the race mask NULLs left out: race_group_counties_bounded_by_georgia
+      bounds them).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, drug_type, SUM(CASE WHEN county_fips IS NULL
+      THEN num_deaths END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_deaths END) AS counties,
+      COUNT(CASE WHEN num_deaths IS NULL THEN 1 END) AS nulls FROM {object} GROUP BY year, demographic,
+      drug_type) WHERE nulls = 0 AND (state IS NULL OR counties IS NULL OR state <> counties)
+    mustBe: 0
+  - type: sql
+    name: race_group_counties_bounded_by_georgia
+    description: 'For each race group, year and drug type, Georgia''s deaths minus the unmasked counties''
+      are at least 0 and at most the masked counties'' known-race deaths (all minus race_unknown): 0 where
+      the race mask NULLs no county, so the race groups'' counties add up to Georgia there.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, f.drug_type, SUM(CASE WHEN f.county_fips
+      IS NULL THEN f.num_deaths END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL THEN f.num_deaths
+      END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.num_deaths IS NULL THEN
+      k.known END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_deaths IS NULL AND
+      k.known IS NULL THEN 1 END) AS open, COUNT(CASE WHEN f.county_fips IS NOT NULL THEN 1 END) AS n
+      FROM {object} f LEFT JOIN (SELECT year, county_fips, drug_type, SUM(CASE WHEN demographic = 'all'
+      THEN num_deaths END) - SUM(CASE WHEN demographic = 'race_unknown' THEN num_deaths END) AS known
+      FROM {object} WHERE county_fips IS NOT NULL GROUP BY year, county_fips, drug_type) k ON f.year =
+      k.year AND f.county_fips = k.county_fips AND f.drug_type = k.drug_type WHERE f.demographic IN ('hispanic',
+      'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') GROUP BY f.year,
+      f.demographic, f.drug_type) WHERE state IS NULL OR open > 0 OR n <> 159 OR state - shown < 0 OR
+      state - shown > hidden
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_counties_exact
+    description: 'For each year and drug_type with race rows: Georgia''s race groups'' deaths minus the
+      unmasked counties'' race groups'' equal the masked counties'' known-race deaths (all minus race_unknown)
+      exactly, and 0 where the race mask NULLs no county.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.drug_type, SUM(CASE WHEN f.county_fips IS NULL AND f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      THEN f.num_deaths END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      THEN f.num_deaths END), 0) AS shown, COALESCE(SUM(CASE WHEN m.county_fips IS NOT NULL AND f.demographic
+      = 'all' THEN f.num_deaths END), 0) - COALESCE(SUM(CASE WHEN m.county_fips IS NOT NULL AND f.demographic
+      = 'race_unknown' THEN f.num_deaths END), 0) AS hidden, COUNT(CASE WHEN f.demographic IN ('hispanic',
+      'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') THEN 1 END) AS
+      n FROM {object} f LEFT JOIN (SELECT DISTINCT year, county_fips FROM {object} WHERE county_fips IS
+      NOT NULL AND demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND num_deaths IS NULL) m ON f.year = m.year AND f.county_fips = m.county_fips GROUP
+      BY f.year, f.drug_type) WHERE n > 0 AND (state IS NULL OR state - shown <> hidden)
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_race_mostly_unknown
+    description: No race group's figures where race or ethnicity is unknown for more than 20% of the place-year's
+      total (our mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_deaths END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_deaths
+      END) AS t_unknown FROM {object} WHERE drug_type = 'all' GROUP BY year, county_fips) t ON f.year
+      = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE t.t_all > 0 AND t.t_unknown
+      > 0.2 * t.t_all AND f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') AND (f.age_adjusted_death_rate_per_100k IS NOT NULL OR f.death_rate_per_100k
+      IS NOT NULL OR f.num_deaths IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: counts_null_only_where_race_mostly_unknown
+    description: num_deaths are NULL only on the race groups' rows of a place-year whose unknown share
+      is above 20% (the race mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic
+      = 'all' THEN num_deaths END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_deaths
+      END) AS t_unknown FROM {object} WHERE drug_type = 'all' GROUP BY year, county_fips) t ON f.year
+      = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE (f.num_deaths IS NULL) AND NOT
+      (f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND COALESCE(t.t_all, 0) > 0 AND t.t_unknown > 0.2 * t.t_all)
+    mustBe: 0
+  - type: sql
+    name: county_populations_add_to_georgia
+    description: County populations add up to Georgia's for every group but race_unknown (the race mask
+      keeps them), so the pooled crude rate of all counties is Georgia's for all, male and female, and
+      for a race group in a year the race mask NULLs none of its county rows.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, drug_type, SUM(CASE WHEN county_fips IS NULL
+      THEN num_population END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_population END)
+      AS counties FROM {object} WHERE demographic <> 'race_unknown' GROUP BY year, demographic, drug_type)
+      WHERE state IS NULL OR counties IS NULL OR state <> counties
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: Every year has 160 places x 11 groups x 6 drug types = 10,560 rows.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n FROM {object} GROUP BY year) WHERE n <> 10560
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2000
+    description: No health topic goes back before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+customProperties:
+- property: title
+  value: Drug Overdose Deaths
+- property: summary
+  value: Age-adjusted and crude drug overdose death rates and deaths, all intents, overall and by opioid
+    type, race and ethnicity, and sex, Georgia and its counties, 2000-2025 (DPH OASIS).
+- property: source
+  value: 'Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS
+    Data Table Tool, Drug Overdose Mortality; population: OASIS population module (Census Bureau estimates
+    as OASIS publishes them)'
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/mortalitydrugoverdoses
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: ecfdd55396eaa8875f7df19b592dc159630e126efd00682690111632ebefd1b1
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

@@ -1,120 +1,143 @@
-# Data Review: postsecondary_c11_report
+# Data Review: postsecondary_c11
 
 ## Verdict
 
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: bronze file coverage, row expansion, recodes, contract schema, validator checks, and sampled values all match; no transform accuracy fixes required.
+Summary: The new 2023 cohort and all earlier cohorts reconcile exactly from the current bronze files to gold at the natural key and both metric values; no transform accuracy defect was found.
 
 ## Summary
 
-- Review date: 2026-06-11
-- Review mode: Contract-and-manifest-first
-- Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH - bronze freshness passed; transform mtime 2026-06-11T00:50:46Z is older than manifest 2026-06-11T01:17:52Z, contract 2026-06-11T01:17:52Z, and validation 2026-06-11T01:17:52Z.
+- Review date: 2026-10-25
+- Review mode: Contract-and-manifest-first, with an independent complete bronze-to-gold comparison
+- Scope: bronze → `transform.py` → ODCS contract → generic validator → gold, prioritizing `postsecondary_c_11_report_2025.csv` (cohort 2023)
+- Artifact freshness: FRESH — all 14 bronze SHA-256 values occur in the current bronze profile; the 2025 file's digest is `d2b248fe98c31f7784cd57b5391a0260cc3cb5ee115c9afd7398c2cfa245c0b3`. The transform modification precedes manifest generation, which precedes passing validation. The contract and gold include 2023.
 
 ## Files Reviewed
 
-- Transform: `src/etl/education/gosa/postsecondary_c11_report/transform.py`
-- Contract: `contracts/education/postsecondary_c11_report.odcs.yaml`
-- Bronze files: 13 files, `postsecondary_c_11_report_2012.xlsx` through `postsecondary_c_11_report_2024.csv`
-- Gold files: 39 parquet files under `data/gold/education/postsecondary_c11_report/year=2010` through `year=2022`
-- Manifest: `data/gold/education/postsecondary_c11_report/_transform_manifest.json`
-- Validation report: `data/gold/education/postsecondary_c11_report/_validation.json`
-- Supporting docs: `docs/contract-creation.md`, `docs/codex-review-contract.md`, `data/bronze/education/gosa/postsecondary_c11_report/bronze-data-structure.md`, `src/etl/education/CLAUDE.md`, data-cleaning standards and review/fix skills
+- Transform: `src/etl/education/gosa/postsecondary_c11/transform.py`
+- Contract: `contracts/education/postsecondary_c11.odcs.yaml`
+- Bronze files: all 14 `postsecondary_c_11_report_2012.xlsx` through `postsecondary_c_11_report_2025.csv` in `data/bronze/education/gosa/postsecondary_c11/`; the 2025 CSV received a separate full cell comparison
+- Gold files: all 42 `year=2010` through `year=2023` district, school, and state parquet files in `data/gold/education/postsecondary_c11/`
+- Manifest: `data/gold/education/postsecondary_c11/_transform_manifest.json`
+- Validation report: `data/gold/education/postsecondary_c11/_validation.json`
+- Supporting docs: `data/bronze/education/gosa/postsecondary_c11/bronze-data-structure.md`, `docs/contract-creation.md`, `docs/codex-review-contract.md`, data-cleaning standards and education ETL conventions
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS - all parquet files use `year`, `district_code`, `school_code`, `demographic`, `graduate_count`, `num_enrolled_in_college` in contract order.
-- Column roles and grain: PASS - contract grain is year + nullable geography keys + demographic, matching the natural fact grain and aggregate geography nulling.
-- Metric units and derived quality checks: PASS - both metrics are `unit: count`; contract quality checks enforce non-negative counts plus topic-specific invariants.
-- Categorical enums: PASS - contract enum, manifest `gold_values_produced`, and gold distinct values all contain the same 14 demographics; no `asian_pacific_islander` rows are emitted.
-- Detail levels and layout metadata: PASS - contract declares `schools`, `districts`, and `states`, with `education/postsecondary_c11_report/year={year}/{detail}.parquet`.
-- Foreign-key descriptors: PASS - district, composite school, and demographic FKs are present and match dimension contracts.
-- Schema hash/version consistency: PASS - version is `1.0.0`, schema hash is `eda332ef3584a7a2c7a6d5d4a665fccbfb645779aef6b10f3ffb28a06ea01e96`, and available years are 2010-2022 with no gaps.
+- Schema/parquet column match: PASS — all files have the contract's ordered six columns: `year`, `district_code`, `school_code`, `demographic`, `num_graduates`, `num_enrolled_in_college`; physical types are Int32, String, String, String, Int64, Int64.
+- Column roles and grain: PASS — year, district and composite school geography, demographic, then two metrics. Natural keys are unique at each detail level; geography NULLs identify higher levels.
+- Metric units and derived quality checks: PASS — both metrics are `count`; the contract includes nonnegative checks and eight authored topic checks, including enrollment ≤ graduates, suppression implications and threshold, state gender/race partitions, and Pacific Islander era coverage.
+- Categorical enums: PASS — the demographic enum contains the 14 actual canonical values; 2010 intentionally has 13, omitting `pacific_islander`.
+- Detail levels and layout metadata: PASS — `schools`, `districts`, `states`; `year` partitions; path template and local/S3 servers agree with files.
+- Foreign-key descriptors: PASS — district, composite `(district_code, school_code)` school, and global demographic targets are declared.
+- Schema hash/version consistency: PASS — version `1.0.0`, schema hash `fefe20f103fc68dec4568063837984ab90785e1fe39416526a59b20e4bc02d7e`, and year range `2010-2023` agree with the unchanged six-column shape and emitted coverage.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS - validation timestamp is newer than the manifest and reports `passed: true`.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS - 21 pass, 0 fail, 0 warning; all 12 contract quality SQL checks pass.
-- Validator warnings explained: N/A - validation reports no warnings.
-- Section 15b quality-check coverage (cross-column invariants authored): PASS - checks cover `num_enrolled_in_college <= graduate_count`, suppression threshold, suppressed graduate implication, unsuppressed state rows, state gender and race partitions, and Pacific Islander structural coverage.
+- `_validation.json` fresh + passing: PASS — manifest generated `2026-10-25T14:11:08Z`; validation ran `2026-10-25T14:14:57Z`, reports `passed: true` and 24 passes.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — each named check passes, including all 12 contract SQL checks.
+- Validator warnings explained: N/A — zero warnings.
+- §15b quality-check coverage (cross-column invariants authored): PASS — the two counts, disclosure threshold, state partitions, and 2010/2011 Pacific Islander transition are pinned. The source has no derived rate or collapsed-row formula to check.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS - manifest processes all 13 current bronze files, with cohort years 2010-2022 and the documented filename year = cohort year + 2 offset.
-- Categorical and recode coverage: PASS - `demographic` has 0 unmapped values; every observed bronze label maps to the expected canonical demographic.
-- Row-count reconciliation: PASS - total bronze rows 8,156 expand to 113,596 gold rows; 2010 expands by 13 groups and 2011-2022 by 14 groups, exactly matching actual gold counts.
-- Metric stats sanity: PASS - counts are non-negative, published minima are 10, null rates are stable and source-backed suppression is about 47-56 percent by metric/year.
+- Files processed coverage: PASS — 14 source files, one each for cohorts 2010-2023; 2025 CSV records 651 raw rows, cohort 2023, and Era 4's 35 columns. No unprocessed data file, unexpected gold partition, or unacknowledged read-loss event was found.
+- Categorical and recode coverage: PASS — all 27 distinct raw label spellings/tokens map to 14 canonical values, `unmapped_count: 0`; the 2025 file has all 14 expected tokens. Actual gold distinct values match the contract.
+- Row-count reconciliation: PASS — manifest totals 8,807 wide bronze rows and 122,710 long gold rows. Every cohort's gold count equals source entities × 13 groups in 2010 or × 14 in 2011-2023; independent key-and-value comparison found zero missing, extra, or changed gold rows across all 14 files.
+- Metric stats sanity: PASS — cohort 2023 has 9,114 rows; graduates: 5,011 published/4,103 NULL, min 10, max 115,065; college: 4,213 published/4,901 NULL, min 10, max 74,105. These null counts equal the 2025 CSV's per-cell `TFS` counts exactly.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS - every current bronze data file is processed; no ignored source data files remain.
-- Filter accounting: N/A - no row filters are applied; `total_filtered` is 0 and row expansion matches the wide-to-long design.
-- Join accounting: N/A - transform performs no data joins or lookups; validator and direct checks show 0 unmatched district, school, or demographic keys.
-- Deduplication accounting: PASS - source entity keys are unique per file, final natural-key duplicates are 0, and no dedup row loss is observed.
-- Aggregation/unpivot accounting: PASS - transform unpivots one source entity row into 13 or 14 demographic rows; it does not aggregate or collapse source rows.
+| Cohort | Bronze entities | Groups per entity | Expected and actual gold rows |
+| --- | ---: | ---: | ---: |
+| 2010 | 588 | 13 | 7,644 |
+| 2011 | 592 | 14 | 8,288 |
+| 2012 | 608 | 14 | 8,512 |
+| 2013 | 612 | 14 | 8,568 |
+| 2014 | 618 | 14 | 8,652 |
+| 2015 | 628 | 14 | 8,792 |
+| 2016 | 626 | 14 | 8,764 |
+| 2017 | 634 | 14 | 8,876 |
+| 2018 | 644 | 14 | 9,016 |
+| 2019 | 646 | 14 | 9,044 |
+| 2020 | 649 | 14 | 9,086 |
+| 2021 | 652 | 14 | 9,128 |
+| 2022 | 659 | 14 | 9,226 |
+| **2023** | **651** | **14** | **9,114** |
+
+- Bronze file/year disposition: PASS — every file's in-file cohort year, publication-year offset, expected demographic pairs, and reported row count agree with the manifest. Each of the 651 new entities is 1 state, 189 districts, or 461 schools; the gold split is 14, 2,646, and 6,454 rows respectively.
+- Filter accounting: N/A — no data rows are filtered; the Excel header/note rows and the SQL reference sheets are source structure, and names plus CSV report fields are excluded dimension/metadata attributes.
+- Join accounting: N/A — `transform.py` has no joins. Independent membership checks against the current dimension tables found zero unmatched district codes, composite school keys, or demographics across gold.
+- Deduplication accounting: PASS — zero duplicate geography pairs in each bronze file and zero duplicate natural keys after unpivot across all years. The safety-net deduplication therefore removes zero rows.
+- Aggregation/unpivot accounting: PASS — 1:13 or 1:14 wide-to-long expansion only, with no source-row collapse or metric recomputation. Every source demographic metric pair has one matching gold row; there is no collapsed-row formula to recompute.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS - bronze checksums match `bronze-data-structure.md`; no unanalyzed files were found.
-- Contract freshness: PASS - contract was emitted after the manifest in the same transform run and has no `_metadata.json` dependency.
-- Year coverage: PASS - bronze publication years 2012-2024 map to gold cohort years 2010-2022.
-- Row preservation: PASS - independent file ledger by year/detail exactly matches gold row counts.
-- Column coverage: PASS - fact keys, demographic labels, and the two metric families are represented; names, report name, and publication year are validly excluded.
-- Recode accuracy: PASS - labels such as `Total All`/`TOTAL`, `Free Reduced Lunch`/`FRL`, `Disability`/`SWD`, `Two or More Race(s)`/`TWOORMORE`, `American Indian or Alaskan Native`/`NATIVE`, and `Pacific Islander`/`PACIFIC` map correctly.
-- Asian-family demographic recodes (section 5b): PASS - the topic uses the split convention: 2011-2022 have separate Asian and Pacific Islander rows, 2010 has no Pacific Islander source group, and gold emits no combined `asian_pacific_islander` rows.
-- Demographic mutual exclusivity (section 5a - no rollup row alongside split source rows in the same category): PASS - there are 0 natural-key groups containing combined Asian/Pacific Islander alongside split Asian or Pacific Islander.
-- Demographic collision aggregation before dedup (section 5): N/A - observed source labels map to distinct canonical demographics, so there are no demographic collisions to aggregate.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, section 1): PASS - parquet order is year, district_code, school_code, demographic, graduate_count, num_enrolled_in_college.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, sections 11/12): PASS - gold parquet contains only keys and metrics; `detail_level` is encoded by filename.
-- Canonical column vocabulary (section 16): PASS - `graduate_count` is canonical and `num_enrolled_in_college` matches the sibling postsecondary schema; no forbidden variants appear.
-- Shared categorical utilities applied (section 10a): PASS - demographic normalization uses `normalize_demographic_column`; there are no grade or subject columns.
-- Tidy long format (section 9): PASS - demographic groups are rows, not metric-family columns.
-- FK keys present in dimension tables (section 13): PASS - direct dimension checks found 0 unmatched districts, 0 unmatched composite school keys, and 0 unmatched demographics.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS - contract roles expose demographic as the only categorical filter and FKs are dimension-joinable.
-- Standards compliance (catch-all for sections 1-16 items not enumerated above): PASS - suppression, count scale, geography nulling, ID formatting, manifest completeness, and validation all conform.
+- Artifact freshness: PASS — bronze digests match the profile; manifest covers the current inventory; gold and validation follow the current transform.
+- Contract freshness: PASS — year range, available years, schema, detail files, and quality checks describe current gold; there is no `_metadata.json` dependency.
+- Year coverage: PASS — cohorts 2010-2023, including the new 2023 cohort, and no other year.
+- Row preservation: PASS — exhaustive independent comparison of all 122,710 gold keys and both metric values to all 14 bronze files found zero bronze-only keys, gold-only keys, or metric differences.
+- Column coverage: PASS — source cohort, two geography codes, demographic group and both counts have direct lineage; district/school names and report metadata are appropriately excluded.
+- Recode accuracy: PASS — Excel labels and CSV tokens resolve to the observed canonical demographics; `TFS` becomes NULL, `ALL` becomes geography NULL, and school codes retain four-character padding.
+- Asian-family demographic recodes (§5b): PASS — separate Asian and Pacific Islander source columns remain separate `asian` and `pacific_islander` values. The 2023 state's seven race counts sum exactly to its 115,065 graduates and 74,105 enrolled; no combined Asian/Pacific Islander row is made.
+- Demographic mutual exclusivity (§5a — no rollup row alongside split source rows in the same category): PASS — the 2023 state has one row for each of seven race groups plus the permitted `all` total; male and female also sum to the state total for both metrics.
+- Demographic collision aggregation before dedup (§5): PASS — all 13/14 source group names normalize distinctly within each file; no collision requires aggregation.
+- Fact-table column order (year → geo → demographic → categoricals → metrics, §1): PASS — confirmed in parquet and contract.
+- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS.
+- Canonical column vocabulary (§16): PASS — graduate and college-enrollment count names are consistent with the education vocabulary and sibling topic.
+- Shared categorical utilities applied (§10a): N/A — no `grade_level` or `subject` column. Shared demographic normalization is used.
+- Tidy long format (§9): PASS — one demographic row with two counts per source entity; no demographic-specific metric columns remain.
+- FK keys present in dimension tables (§13): PASS — zero unmatched district, composite school, or demographic keys.
+- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS — contract grain and FK descriptors agree with actual keys and enum.
+- Standards compliance (§1–§16): PASS — types, suppression, geography nulling, year partitions, metric scale, manifest coverage, and quality checks conform for this topic.
 
 ## Spot Checks
 
-### Check 1
+### Check 1 — new state rollup and race partition
 
-- Bronze: `postsecondary_c_11_report_2012.xlsx`, year 2010, Towns County High School (`district=739`, `school=204`), `Black` has `TFS` / `TFS`.
-- Transform path: `_read_excel_stitched()` and `_unpivot_to_long()` lines 329-555 convert `TFS` to NULL, zero-pad school code, and map `Black` to `black`.
-- Gold: `year=2010`, `district_code='739'`, `school_code='0204'`, `demographic='black'`, both metrics NULL.
-- Result: MATCH
+- Bronze: `postsecondary_c_11_report_2025.csv`, data row 1, `ALL/ALL`, `SCHOOL_YEAR=2023`: TOTAL 115,065 graduates and 74,105 enrolled; male 56,569/32,305, female 58,496/41,800. The seven race pairs sum to 115,065/74,105.
+- Transform path: `transform_file()` checks report/cohort years; `_csv_group_pairs()` and `_unpivot_to_long()` expand each pair and null the `ALL` codes.
+- Gold: `year=2023/states.parquet`, `demographic=all` is 115,065/74,105; all 14 demographic rows and the state partitions match source values.
+- Result: MATCH — source state row reshaped without aggregation.
 
-### Check 2
+### Check 2 — new suppressed cell and district geography
 
-- Bronze: `postsecondary_c_11_report_2012.xlsx`, same source row, `White` has 55 graduates and 43 enrolled.
-- Transform path: `_unpivot_to_long()` lines 475-555.
-- Gold: `year=2010`, `district_code='739'`, `school_code='0204'`, `demographic='white'`, `graduate_count=55`, `num_enrolled_in_college=43`.
-- Result: MATCH
+- Bronze: 2025 CSV, Appling district `601/ALL`, `MIGRANT_HS_GRADS=11`, `MIGRANT_IN_COLLEGE=TFS`.
+- Transform path: `_unpivot_to_long()` normalizes MIGRANT, casts the published count, turns the suppressed cell to NULL, and removes the school sentinel.
+- Gold: `year=2023/districts.parquet`, `601/NULL/migrant` is 11/NULL.
+- Result: MATCH — one source cell preserved and one suppressed cell correctly NULLed.
 
-### Check 3
+### Check 3 — new school-level value and split subgroup
 
-- Bronze: `postsecondary_c_11_report_2013.xlsx`, state row (`ALL` / `ALL`), `Pacific Islander` has 67 graduates and 44 enrolled.
-- Transform path: `transform_file()` lines 571-666 and `_unpivot_to_long()` lines 475-555.
-- Gold: `year=2011`, state file with `district_code=NULL`, `school_code=NULL`, `demographic='pacific_islander'`, values 67 and 44.
-- Result: MATCH
+- Bronze: 2025 CSV, Fulton `660/0205` (Alpharetta High School), `FRL_HS_GRADS=45`, `FRL_IN_COLLEGE=32`, `BLACK_HS_GRADS=95`, `BLACK_IN_COLLEGE=76`.
+- Transform path: `_csv_group_pairs()` and `_unpivot_to_long()` map FRL and BLACK to separate demographic rows.
+- Gold: `year=2023/schools.parquet`, keys `660/0205/economically_disadvantaged` and `660/0205/black` are 45/32 and 95/76.
+- Result: MATCH — both metric pairs and the padded school code are preserved.
 
-### Check 4
+### Check 4 — 2012 Excel header era
 
-- Bronze: `postsecondary_c_11_report_2019.xlsx`, Appling County district aggregate (`district=601`, `school=ALL`), `Total All` has 198 graduates and 118 enrolled.
-- Transform path: geography sentinel handling in `_unpivot_to_long()` lines 500-529 and shared nulling in `main()` lines 709-715.
-- Gold: `year=2017`, `district_code='601'`, `school_code=NULL`, `demographic='all'`, values 198 and 118.
-- Result: MATCH
+- Bronze: `postsecondary_c_11_report_2012.xlsx`, first data row after three header rows, `601/103`, Total All 200/133; Asian is `TFS/TFS`; no Pacific Islander source pair.
+- Transform path: `_read_excel_stitched()` joins merged group and metric headers; `_unpivot_to_long()` pads `103` to `0103` and emits 13 groups.
+- Gold: `year=2010/schools.parquet`, `601/0103/all` is 200/133, `asian` is NULL/NULL, and no `pacific_islander` row exists.
+- Result: MATCH.
 
-### Check 5
+### Check 5 — 2013 Excel header era
 
-- Bronze: `postsecondary_c_11_report_2024.csv`, Appling County High School (`district=601`, `school=0103`), `TOTAL` has 220 graduates and 109 enrolled.
-- Transform path: CSV read and pair resolution in `transform_file()` lines 591-628, then `_unpivot_to_long()` lines 475-555.
-- Gold: `year=2022`, `district_code='601'`, `school_code='0103'`, `demographic='all'`, values 220 and 109.
-- Result: MATCH
+- Bronze: `postsecondary_c_11_report_2013.xlsx`, first data row after two header rows, `601/0103`, Total All 162/100; Asian and Pacific Islander both `TFS/TFS`.
+- Transform path: two-row stitch, shared demographic mapping, and 14-group unpivot.
+- Gold: `year=2011/schools.parquet`, `all` is 162/100 and separate `asian` and `pacific_islander` rows are NULL/NULL.
+- Result: MATCH.
+
+### Check 6 — 2015 Excel header era
+
+- Bronze: `postsecondary_c_11_report_2015.xlsx`, first data row after three header rows, `601/103`, Total All 174/109; Asian and Pacific Islander both `TFS/TFS`.
+- Transform path: Era 3 three-row stitch and 14-group unpivot.
+- Gold: `year=2013/schools.parquet`, `601/0103/all` is 174/109, with separate NULL/NULL Asian and Pacific Islander rows.
+- Result: MATCH.
 
 ## Notes
 
-- No previous `data-review-claude.md` or `data-review-codex.md` was read before writing this report.
-- No collapsed-row formula trace is required because the transform does not aggregate or collapse bronze rows; independent checks instead verified unpivot expansion and state-level gender/race reconciliation.
-- The bronze profiling prose has a minor 2010 detail-count typo, but the actual 2012 workbook contains 1 state, 179 district, and 408 school rows; gold matches the actual file exactly.
+- The 2025 source omits four single-school state charters that appear in the 2024 source (district codes `7820108`, `7830210`, `7830103`, `7830310`, totaling 502 prior-cohort graduates). They are absent from both 2025 bronze and 2023 gold. The contract states this source coverage limit. The 2023 district-level published graduate counts sum to 115,058 versus the source state total of 115,065; the seven-person difference is consistent with a suppressed district cell, not a transform filter.
+- No source rows were intentionally filtered, no joins occurred, and no multiple bronze rows were collapsed into one gold row, so there is no negative-disposition or collapsed-formula example to trace.

@@ -1,0 +1,679 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.school_attendance_zones
+name: school_attendance_zones
+version: 1.0.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'School attendance zones for Georgia''s public school districts: the polygons that assign a
+    home address to its zoned elementary, middle and high school. One row per zoned school, level and
+    grade band, for the 2026-27 school year. Districts with one zoned school per grade carry the district
+    outline as each school''s zone. Built from each district''s own GIS layers, routing-vendor lookup
+    APIs, georeferenced PDF and image maps, and published street lists, and, by owner decision where no
+    newer map exists, the NCES School Attendance Boundary Survey 2015-16 lines, then clipped to the district''s
+    Census TIGER/Line boundary. Join school_code (with district_code) to the schools dimension for names,
+    NCES ids and coordinates.'
+  usage: 'Point lookups: test a point against the full-resolution geometry (zones.parquet), filtered by
+    zone_level and by grade_low <= grade <= grade_high. Plotting: use _zones_display.parquet. Never sum
+    anything across zone_level: an address normally sits in one zone per level (a few documented overlaps
+    return two schools).'
+  limitations: 'Not an official enrollment determination: confirm any assignment with the district. A
+    zone is the default assignment, not the only option: students can attend another public school by
+    transfer or at charter, magnet and other choice schools (see the attendance_rules route). Coverage
+    varies by district (see the coverage table); a point inside a district but outside every zone of a
+    level is a gap, never filled by guessing a school: usually the source assigns it to no school, sometimes
+    a sliver where the source''s line and the Census district line differ (the coverage table''s reason
+    counts the residents in both). Digitized maps do have their road and label holes, and unaddressed
+    street-list blocks, given to the nearest zone. Some districts'' choice or transfer areas (such as
+    Social Circle''s Zone 5) are not zones and are not modelled. Digitized zones carry georeferencing
+    error (positional_rmse_m) and approximate reconstructions are coarser still. Some lines predate adopted
+    changes (currency_status = stale_known_changes). Charter, magnet, alternative, virtual and special-program
+    schools have no zones: the school status table (_school_status.parquet, served at /school_status)
+    lists every school of the 180 standard districts with whether it has a zone here and, if not, why.'
+tags:
+- education
+- geometry
+- school_attendance_zones
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/school_attendance_zones/year=*/zones.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/school_attendance_zones/year=*/zones.parquet
+  format: parquet
+schema:
+- name: school_attendance_zones
+  logicalType: object
+  physicalType: parquet
+  physicalName: school_attendance_zones
+  description: 'school_attendance_zones geometry table: one feature per row, GeoParquet (WKB, OGC:CRS84),
+    one zones.parquet per year partition.'
+  dataGranularityDescription: One row per year, district_code, school_code, zone_level, grade_low.
+  customProperties:
+  - property: sub_topic
+    value: school_zones
+  - property: contract_kind
+    value: geometry
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - zone_level
+    - grade_low
+  - property: geometry
+    value:
+      encoding: WKB
+      crs: OGC:CRS84
+      geometry_types:
+      - MultiPolygon
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/school_attendance_zones/year={year}/zones.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+  - property: companion_files
+    value:
+    - file: _zones_display.parquet
+      description: The same rows simplified for plotting (about 7 m tolerance, simplified as a coverage
+        so neighbouring zones keep shared edges). Never used for lookups.
+    - file: _coverage.parquet
+      description: 'One row per standard district (all 180): tier, status, per-level land and population
+        coverage, methods, and the reason for anything short of complete. Served by the /coverage endpoint;
+        columns below.'
+      columns:
+      - name: year
+        description: School year, as its ending year (2027 = 2026-27).
+      - name: district_code
+        description: GOSA district code.
+      - name: tier
+        description: 'Source tier: A (vector layer or polygon API), B (partial, recent or vendor vector),
+          C (map images or PDFs, or street lists), N (one zoned school per grade: the district outline
+          is each zone), D (address lookup only) or E (no current source; D and E publish only their single-school
+          levels).'
+      - name: status
+        description: complete (each level's zones cover at least 98% of the district's land at every grade
+          of the level, and a multi-school level's at least 98% of its 2020 population; reason lists small
+          known gaps), partial (some level falls short; reason says why), one_school_per_grade (Tier N),
+          or not_available (no zones published).
+      - name: levels_covered
+        description: Levels with zones, comma-separated.
+      - name: level_status_elementary
+        description: 'Per level (also level_status_middle, level_status_high): zoned, one_school_per_grade
+          (one school, the district outline), partial (zones that leave a grade of the level, or more
+          than 2% of its land or, for a multi-school level, of its 2020 population, unassigned, or a new
+          school''s zone withheld), not_available (no zones published at this level), or served_by_other_district.'
+      - name: pct_land_area_elementary
+        description: 'Per level (also _middle, _high): share of the district''s 2020 land blocks the level''s
+          zones cover, at the level''s worst grade (k-05, 06-08, 09-12; a grade counts as covered by a
+          zone of any level that assigns it). Null when the level has no zones.'
+      - name: pct_population_elementary
+        description: 'Per level (also _middle, _high): share of the district''s 2020 residents (blocks
+          by interior point, including blocks the Census Block Assignment File gives the district outside
+          its current TIGER outline) in a zone, at the level''s worst grade.'
+      - name: zone_count
+        description: Number of zone rows in the district.
+      - name: methods
+        description: The zones' method values, comma-separated.
+      - name: accuracy_classes
+        description: The zones' accuracy_class values, comma-separated.
+      - name: currency_statuses
+        description: The zones' currency_status values, comma-separated.
+      - name: reason
+        description: 'Why the district falls short of complete, and its known gaps: the residents (2020)
+          no zone covers, slivers along the district line, and residents of Block Assignment File blocks
+          outside its outline. A lookup in a gap returns it.'
+      - name: best_lead
+        description: 'Tier D/E: the most promising way to obtain the zones.'
+      - name: extension_note
+        description: What a lookup says in a Department of Defense area the district serves at some grades
+          (Fort Benning's on-post high-school choice).
+      - name: served_elsewhere
+        description: 'Levels the district does not operate: zone_level, the receiving district_code and
+          school_code, and the reason.'
+      - name: geometry
+        description: The district's TIGER outline, simplified for display.
+    - file: _school_status.parquet
+      description: 'One row per school of the 180 standard districts (their active schools in the 2024-25
+        NCES directory, plus those opened since that have a zone source): whether the school has a zone
+        here and, if not, why. Plain Parquet, no geometry. Schools of other districts (state charter schools,
+        state schools, regional agencies) and schools no longer active have no row. Served by the /school_status
+        endpoint; columns below.'
+      columns:
+      - name: year
+        description: School year, as its ending year (2027 = 2026-27).
+      - name: district_code
+        description: GOSA district code.
+      - name: school_code
+        description: GOSA school code; with district_code, the key to the schools dimension (the school's
+          name, grades, NCES id and coordinates).
+      - name: zone_status
+        description: 'zoned (the school has at least one zone in zones.parquet), no_zone (it has no attendance
+          zone by design; no_zone_category and reason say why) or not_yet_collected (it should have a
+          zone and none is published here yet; reason is the district''s coverage reason). A zoned school
+          can still lack a zone for some of its grades: this table does not show that (compare zones.parquet''s
+          grade_low and grade_high with the school''s grades).'
+      - name: zone_levels
+        description: The levels the school's zones carry (elementary, middle, high), comma-separated in
+          that order. Null unless zoned.
+      - name: no_zone_category
+        description: 'Why a no_zone school has no zone: charter, virtual, alternative, special_education,
+          vocational (career and technical), pre_k_only, no_grades (no grade span on record), magnet_or_choice
+          (a magnet, theme, career or other school students apply to or choose), residential_or_treatment
+          (a school within a residential or treatment program), closed_or_consolidated (closed, or merged
+          into another school, since the schools dimension''s 2025-26 snapshot) or other. Null unless
+          no_zone.'
+      - name: reason
+        description: 'One or more plain sentences: for no_zone, why this school has no attendance zone;
+          for not_yet_collected, why its district''s zones are missing or incomplete (the coverage table''s
+          reason). Null when zoned.'
+  - property: search_aliases
+    value:
+      en:
+      - school boundaries
+      - school zoning
+      - zoned school
+      - catchment area
+      - attendance area
+      - boundary map
+      - school assignment
+      - school by address
+      - assigned school
+      es:
+      - zonas escolares
+      - límites escolares
+      - escuela asignada
+      - mapa de zonas
+      - zona de asistencia
+      - escuela por dirección
+      - zonificación escolar
+      - a qué escuela corresponde
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: School year the zones are in effect for, as its ending calendar year (2027 = 2026-27).
+      The lines themselves may be older; see boundary_vintage.
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: GOSA district code (FK to the districts dimension).
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: GOSA school code; with district_code, FK to the schools dimension (which carries the
+      school's name, level, NCES id and coordinates).
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: zone_level
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Assignment band the polygon answers: elementary, middle or high. Within a district,
+      level and grade a point normally lies in one zone; a few documented overlaps (the source''s own)
+      return two schools, and a point in a gap returns none.'
+    enum:
+    - value: 'elementary'
+    - value: 'middle'
+    - value: 'high'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Zone Level
+    - property: has_total
+      value: false
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: grade_low
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Lowest grade this polygon assigns (pk, k, 01-12). Can be narrower than the school''s
+      own span: a K-8 school has an elementary k-05 row and a middle 06-08 row.'
+    enum:
+    - value: 'pk'
+    - value: 'k'
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Grade Low
+    - property: has_total
+      value: false
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: grade_high
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Highest grade this polygon assigns (pk, k, 01-12).
+    enum:
+    - value: 'pk'
+    - value: 'k'
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Grade High
+    - property: has_total
+      value: false
+  - name: source_school_name
+    logicalType: string
+    physicalType: string
+    required: true
+    description: The school's name exactly as printed in the source (provenance). Use the schools dimension
+      for the current name.
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Source School Name
+  - name: method
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'How the polygon was obtained: official_gis (the district''s, county''s or city''s own
+      vector layer or drawing: a GIS service, KML or My Maps), vendor_api (a routing or planning vendor''s
+      lookup service or map layer), nces_sabs_copy (lines copied from the NCES School Attendance Boundary
+      Survey 2015-16, used by owner decision where no newer map exists: read from the NCES layer, or re-served
+      unchanged by the district''s vendor; see boundary_vintage), geopdf_vector (vector paths of a georeferenced
+      PDF), pdf_vector_georeferenced (a vector PDF with no georeferencing, registered to the district
+      by its drawn outline, or by its road network where that fits better), raster_digitized (a map image
+      registered by its outline, or by a GeoPDF''s own control points, and traced), tile_digitized (georeferenced
+      map tiles), street_list_reconstructed (a street/address-range list assigned to census blocks), feeder_union
+      (a level no source draws, built as the union of another level''s zones by a feeder pattern: the
+      district''s published feeder key, or for Polk County one inferred from enrollment cohorts; the lines,
+      accuracy_class and positional_rmse_m are those of the zones it is built from), district_outline
+      (a level with one zoned school: the zone is the district, or for a district in separate parts, the
+      part holding the school).'
+    enum:
+    - value: 'district_outline'
+    - value: 'feeder_union'
+    - value: 'geopdf_vector'
+    - value: 'nces_sabs_copy'
+    - value: 'official_gis'
+    - value: 'pdf_vector_georeferenced'
+    - value: 'raster_digitized'
+    - value: 'street_list_reconstructed'
+    - value: 'tile_digitized'
+    - value: 'vendor_api'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Method
+    - property: has_total
+      value: false
+  - name: accuracy_class
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'authoritative_vector (the source''s own geometry), derived_from_official_map (digitized
+      from an official map: by this platform, see positional_rmse_m, or, for nces_sabs_copy, by the NCES
+      survey from the lines the district reported for 2015-16), approximate_reconstruction (hand-drawn
+      or low-resolution source, or rebuilt from a street list), district_outline (a level with one zoned
+      school, or one school per separate part of the district).'
+    enum:
+    - value: 'approximate_reconstruction'
+    - value: 'authoritative_vector'
+    - value: 'derived_from_official_map'
+    - value: 'district_outline'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Accuracy Class
+    - property: has_total
+      value: false
+  - name: positional_rmse_m
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'How well a traced map was placed, in metres: the trimmed RMS distance between the traced
+      map''s outer edge and the TIGER district line (or, for a map registered by its roads, between its
+      roads and TIGER roads). For geopdf_vector, the RMS residual of the PDF''s own georeferencing control
+      points (how consistently the file places its page, not how far the map maker''s lines lie from the
+      ground), or, for a map drawn as lines, the distance of its drawn county line from TIGER. A registration
+      residual, not an independent accuracy measure of each zone line: on a coarse image the lines themselves
+      can be off by more. A feeder_union row carries the largest figure of the zones it is built from.
+      Null for vector sources, NCES survey copies, street-list reconstructions and district outlines.'
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: label
+      value: Positional Rmse M
+    - property: null_meaning
+      value: 'Not a traced map: the geometry is the source''s own vector geometry (or the NCES survey''s),
+        a street-list reconstruction on census blocks, or the district outline.'
+  - name: boundary_vintage
+    logicalType: string
+    physicalType: string
+    required: true
+    description: When the lines were drawn or adopted, and how that is known (e.g. 'adopted 2024-06-17',
+      'layer last edited 2026-07', 'unknown').
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Boundary Vintage
+  - name: currency_status
+    logicalType: string
+    physicalType: string
+    required: true
+    description: current_stated (the source says it is current), current_presumed (no evidence of a later
+      change), stale_known_changes (a later adopted change could not be applied; the lookup warns).
+    enum:
+    - value: 'current_presumed'
+    - value: 'current_stated'
+    - value: 'stale_known_changes'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Currency Status
+    - property: has_total
+      value: false
+  - name: currency_note
+    logicalType: string
+    physicalType: string
+    required: false
+    description: For a stale_known_changes zone, what changed and when, in one short sentence (for example
+      the adopted change the source does not show, its board date and about how many students it moves);
+      the lookup's currency_warning quotes it. At most 254 bytes, so it survives the shapefile export
+      whole, unlike a long boundary_vintage.
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Currency Note
+    - property: null_meaning
+      value: 'No known later change: the zone is current_stated or current_presumed (a current zone may
+        still carry a note).'
+  - name: source_url
+    logicalType: string
+    physicalType: string
+    required: true
+    description: The source the polygon came from, verbatim.
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Source Url
+  - name: source_publisher
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Who publishes the source: district, county, city, regional_commission, vendor (a routing
+      vendor serving the district), federal (Census TIGER/Line, or NCES SABS 2015-16).'
+    enum:
+    - value: 'city'
+    - value: 'county'
+    - value: 'district'
+    - value: 'federal'
+    - value: 'regional_commission'
+    - value: 'vendor'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Source Publisher
+    - property: has_total
+      value: false
+  - name: retrieved_on
+    logicalType: date
+    physicalType: date
+    required: true
+    description: Date the source was retrieved.
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Retrieved on
+  - name: area_sq_mi
+    logicalType: number
+    physicalType: double
+    required: true
+    description: Zone area in square miles, measured in the CONUS Albers equal-area projection (EPSG:5070).
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: label
+      value: Area Sq Mi
+  - name: bbox_xmin
+    logicalType: number
+    physicalType: double
+    required: true
+    description: Bounding box west edge (longitude); lets a reader prefilter without a spatial extension.
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: label
+      value: Bbox Xmin
+  - name: bbox_ymin
+    logicalType: number
+    physicalType: double
+    required: true
+    description: Bounding box south edge (latitude).
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: label
+      value: Bbox Ymin
+  - name: bbox_xmax
+    logicalType: number
+    physicalType: double
+    required: true
+    description: Bounding box east edge (longitude).
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: label
+      value: Bbox Xmax
+  - name: bbox_ymax
+    logicalType: number
+    physicalType: double
+    required: true
+    description: Bounding box north edge (latitude).
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: label
+      value: Bbox Ymax
+  - name: geometry
+    physicalType: binary
+    required: true
+    description: 'The zone: a MultiPolygon as ISO WKB, longitude/latitude (OGC:CRS84), counterclockwise
+      exterior rings, clipped to the district''s Census TIGER/Line boundary.'
+    customProperties:
+    - property: column_role
+      value: geometry
+    - property: label
+      value: Geometry
+    - property: geometry
+      value:
+        encoding: WKB
+        crs: OGC:CRS84
+        geometry_types:
+        - MultiPolygon
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: grain_unique
+    description: Rows are unique on (year, district_code, school_code, zone_level, grade_low).
+    dimension: uniqueness
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code, zone_level, grade_low FROM {object}
+      GROUP BY year, district_code, school_code, zone_level, grade_low HAVING COUNT(*) > 1)
+    mustBe: 0
+  - type: sql
+    name: zone_level_in_allowed_values
+    description: zone_level is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE zone_level IS NOT NULL AND zone_level NOT IN ('elementary',
+      'middle', 'high')
+    mustBe: 0
+  - type: sql
+    name: grade_low_in_allowed_values
+    description: grade_low is one of the 14 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE grade_low IS NOT NULL AND grade_low NOT IN ('pk', 'k',
+      '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: grade_high_in_allowed_values
+    description: grade_high is one of the 14 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE grade_high IS NOT NULL AND grade_high NOT IN ('pk', 'k',
+      '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: method_in_allowed_values
+    description: method is one of the 10 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE method IS NOT NULL AND method NOT IN ('district_outline',
+      'feeder_union', 'geopdf_vector', 'nces_sabs_copy', 'official_gis', 'pdf_vector_georeferenced', 'raster_digitized',
+      'street_list_reconstructed', 'tile_digitized', 'vendor_api')
+    mustBe: 0
+  - type: sql
+    name: accuracy_class_in_allowed_values
+    description: accuracy_class is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE accuracy_class IS NOT NULL AND accuracy_class NOT IN ('approximate_reconstruction',
+      'authoritative_vector', 'derived_from_official_map', 'district_outline')
+    mustBe: 0
+  - type: sql
+    name: currency_status_in_allowed_values
+    description: currency_status is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE currency_status IS NOT NULL AND currency_status NOT IN
+      ('current_presumed', 'current_stated', 'stale_known_changes')
+    mustBe: 0
+  - type: sql
+    name: source_publisher_in_allowed_values
+    description: source_publisher is one of the 6 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE source_publisher IS NOT NULL AND source_publisher NOT IN
+      ('city', 'county', 'district', 'federal', 'regional_commission', 'vendor')
+    mustBe: 0
+  - type: sql
+    name: grade_range_ordered
+    description: grade_low is not above grade_high.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE list_position(['pk','k','01','02','03','04','05','06','07','08','09','10','11','12'],
+      grade_low) > list_position(['pk','k','01','02','03','04','05','06','07','08','09','10','11','12'],
+      grade_high)
+    mustBe: 0
+  - type: sql
+    name: digitized_rows_carry_rmse
+    description: Every row digitized from a map image, tiles, a fitted vector PDF or a GeoPDF records
+      its georeferencing residual.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE method IN ('raster_digitized', 'tile_digitized', 'pdf_vector_georeferenced',
+      'geopdf_vector') AND positional_rmse_m IS NULL
+    mustBe: 0
+  - type: sql
+    name: outline_rows_are_outline_class
+    description: district_outline method and accuracy class always go together.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (method = 'district_outline') <> (accuracy_class = 'district_outline')
+    mustBe: 0
+customProperties:
+- property: title
+  value: School Attendance Zones
+- property: summary
+  value: Polygons assigning an address to its zoned elementary, middle and high school, 2026-27, for the
+    Georgia districts collected (see the coverage table).
+- property: source
+  value: Georgia school districts, counties and regional commissions (GIS layers, maps, street lists);
+    routing vendors' public lookups; NCES School Attendance Boundary Survey 2015-16 (where no newer map
+    exists); U.S. Census Bureau TIGER/Line
+- property: source_url
+  value: https://georgiacivicdata.org
+- property: update_frequency
+  value: as zones change
+- property: year_range
+  value: 2027-2027
+- property: schema_hash
+  value: baa829d34cea19b5a59fbc49aa50527f8ec1d8446c907a60f24edd91e0d3d91c
+- property: available_years
+  value:
+  - 2027

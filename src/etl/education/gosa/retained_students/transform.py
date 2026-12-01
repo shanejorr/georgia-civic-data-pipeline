@@ -1,22 +1,24 @@
 """Transform bronze retained_students files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — Retained K-12
-report, school years 2003-04 through 2023-24 (21 bronze files, one per
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — Retained K-12
+report, school years 2003-04 through 2024-25 (22 bronze files, one per
 year). For every Georgia public school, district, and the state, reports
 the number of K-12 students retained (held back), the total K-12
 enrollment (2011 onward only), and a demographic breakdown of the
 retained population: counts and shares of retained by race (6 buckets)
 and gender.
 
-Design decisions (every invariant re-verified against THIS topic's 21
-bronze files during authoring — see bronze-data-structure.md, including
-its Corrections section):
+Design decisions (every invariant verified against THIS topic's 21
+bronze files during authoring and re-verified on the 2025 file at the
+2026-10 refresh — see bronze-data-structure.md, including its
+Corrections section):
 
 - **Four bronze eras, three transform paths.**
-    * tidy (2011-2024): explicit ``Data Reporting Level``, split district/
+    * tidy (2011-2025): explicit ``Data Reporting Level``, split district/
       school code columns, ``Total Enrolled`` + ``Total Retained``, and one
       ``Number of {demo}`` / ``Percentage of {demo}`` pair per demographic.
-      2023-2024 (era 1) uses underscore separators and adds a constant
+      2023-2025 (era 1) uses underscore separators and adds a constant
       ``#RPT_NAME`` column ("Retained K-12", guarded); 2011-2022 (era 2)
       uses space separators. One function handles both via an era-1 rename.
     * wide_v1 (2007-2008): cryptic ``Retained_T{X}``/``_P{X}`` suffix codes
@@ -40,9 +42,9 @@ its Corrections section):
 - **Asian / Pacific Islander is the combined bucket (§5b).** The source has
   exactly 6 race buckets and never a separate Pacific Islander row. The
   math test proves the convention: the 6 race-bucket retained counts sum
-  EXACTLY to the total retained at the state row in every year 2004-2024
+  EXACTLY to the total retained at the state row in every year 2004-2025
   (and at every row where all 6 are published — 0 mismatches across all
-  21 files). Bare bronze "Asian"/"Asians" is remapped to
+  22 files). Bare bronze "Asian"/"Asians" is remapped to
   "Asian/Pacific Islander" before normalization so it canonicalizes to
   ``asian_pacific_islander``. Never split, no synthesized rollup rows.
 
@@ -92,11 +94,32 @@ its Corrections section):
   (manifest-recorded). 2022 has no genuine District rows for those codes,
   so no collision (the guard would catch one).
 
-- **Suppression markers** (all → NULL): ``TFS`` (2021-2024), ``Too Few
+- **Suppression markers** (all → NULL): ``TFS`` (2021-2025), ``Too Few
   Students`` (2011-2020, 2010), literal ``NULL`` strings (5-8 rows in
   2005-2007; nulled by the readers/casts), true empty cells (2009, plus
   1-2 strays in 2010). 2004 and 2008 have no markers. ``read_bronze_file``
   plus strict=False casts cover every variant.
+
+- **2026-10 refresh (2025 file added, 2024 file re-issued).** The 2025
+  file has exactly the era-1 columns and takes the tidy path unchanged.
+  The re-issued 2023-24 file differs from the one it replaced only in
+  ``Grades Served`` (not carried to gold), so 2024 gold is unchanged.
+  Extreme-but-conceivable values preserved:
+  three alternative state-charter high schools retain 72-78% of enrollment
+  in 2025 (alternative / credit-recovery schools top the school-level rate
+  every year; retained <= enrolled holds everywhere), so nothing is masked.
+
+- **Single-school charter district rows copied (D-9).** The source
+  publishes no District row for some single-school state charters
+  (7-digit 782/783 codes: 6 in 2018, 2 in 2019, 14 in 2023 and 2024, 24
+  in 2025). Where such a charter does publish one, it equals its school
+  row on every demographic and metric (all years; re-checked on every run
+  by ``single_school_charter_district_rows_equal_school_rows``), so
+  ``_charter_district_rows.add_single_school_charter_district_rows``
+  copies the school rows to the district level from 2018 on
+  (manifest ``derived``). Still missing, never rebuilt: 770 in 2007 (one
+  fully suppressed school row) and, since 2023, ``799`` / ``891``
+  (several schools, suppressed cells).
 
 - **Dedup tie-break.** Years never overlap across files and the bronze
   grain is unique within every file after the 2010 bronze-level dedup, so
@@ -106,11 +129,15 @@ its Corrections section):
 
 - **Quality checks (§15b).** Race and gender partition sums are authored
   as NULL-guarded conditional-aggregation checks at every level (verified:
-  0 mismatches across all 21 files where all components are published);
+  0 mismatches across all 22 files where all components are published);
   plus retained<=enrollment, the structural num_students availability
-  rule, and pct-NULL-on-all. Percent partition sums are NOT authored: the
+  rule, and pct-NULL-on-all. Added at the 2026-10 refresh: an aggregate
+  row is never below any one of its children (max-child form only; the
+  sum form is not a reliable equality), and no row is keyed under the
+  charter umbrella codes 782/783 (both are valid dimension rows, so the
+  FK check cannot catch it). Percent partition sums are NOT authored: the
   tidy-era source rounds shares to whole percents (state sums range
-  99-101) and 2023/2024 suppress the state American Indian share, so the
+  99-101) and 2023-2025 suppress the state American Indian share, so the
   count-based checks pin the same invariant exactly without the fragility.
 """
 
@@ -119,6 +146,11 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
+from src.etl.education.gosa._charter_district_rows import (
+    add_single_school_charter_district_rows,
+    charter_district_quality_check,
+)
 from src.utils.demographics import (
     DEMOGRAPHIC_ALIASES,
     normalize_demographic_column,
@@ -160,7 +192,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "retained_students"
 BRONZE_DIR = Path("data/bronze/education/gosa/retained_students")
 GOLD_DIR = Path("data/gold/education/retained_students")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Aggregate-row sentinel: tidy-era `School District Code` (state rows) and
 # `School Code` (state + district rows), and both halves of the wide-era
@@ -180,7 +211,7 @@ DETAIL_LEVEL_MAP: dict[str, str] = {
 # era 2 after accounting for the `_` vs ` ` separator; the wide eras are
 # disambiguated by their unique total-retained column names).
 ERA_SIGNATURES: dict[str, list[str]] = {
-    "tidy_era1_2023_2024": ["#RPT_NAME", "School_Year", "Data_Reporting_Level"],
+    "tidy_era1_2023_2025": ["#RPT_NAME", "School_Year", "Data_Reporting_Level"],
     "tidy_era2_2011_2022": ["School Year", "Data Reporting Level"],
     "wide_v1_2007_2008": ["SysSchoolid", "Retained_NN", "Retained_TN"],
     "wide_v2_2004_2010": ["SysSchoolid", "Retained Total Students"],
@@ -318,7 +349,7 @@ def _raw_demographic_label(bronze_label: str) -> str:
 
     This source has only 6 race buckets and the race-bucket retained counts
     sum exactly to the total retained at the state row in every year
-    2004-2024 — Pacific Islanders are folded in, not dropped (§5b math
+    2004-2025 — Pacific Islanders are folded in, not dropped (§5b math
     test). Mapping the bare label through DEMOGRAPHIC_ALIASES would
     canonicalize to `asian` and falsely imply an Asian-only bucket; the
     remap canonicalizes to `asian_pacific_islander` instead.
@@ -615,6 +646,13 @@ def _transform_wide_v2(
             year,
             sorted(corrupted),
         )
+        # Ledger the repair so its blast radius is auditable from the
+        # manifest (one gold row per entity per corrupted demographic).
+        manifest.record_reclassified(
+            year,
+            df.height * len(corrupted),
+            "derived_pct_from_counts_corrupt_source_percent",
+        )
     demo_specs = []
     for label in WIDE_V2_DEMO_LABELS:
         count_col = f"Retained Total {label}"
@@ -646,14 +684,14 @@ def _transform_wide_v2(
 def _transform_tidy(
     df: pl.DataFrame, year: int, manifest: TransformManifest, era: str
 ) -> pl.DataFrame:
-    """Transform a tidy-era (2011-2024) file into gold long rows.
+    """Transform a tidy-era (2011-2025) file into gold long rows.
 
     The only era with enrollment: `Total Enrolled` lands on the `all` row's
     `num_students` (bronze publishes no per-demographic enrollment). Era 1
-    (2023-2024) differs from era 2 only by `_` separators and the constant
+    (2023-2025) differs from era 2 only by `_` separators and the constant
     `#RPT_NAME` column, unified here by a rename.
     """
-    if era == "tidy_era1_2023_2024":
+    if era == "tidy_era1_2023_2025":
         # Era 1 constant guard: foreign #RPT_NAME values mean non-retained
         # report rows are mixed into this topic's bronze — fail loudly.
         rpt = df["#RPT_NAME"].drop_nulls().unique().to_list()
@@ -874,6 +912,11 @@ def main() -> None:
     combined = pl.concat(all_dfs)
     logger.info("Combined %d rows across %d files", combined.height, len(all_dfs))
 
+    # 2b. Single-school charters whose district row the source omits
+    # (2018 on): copy the one school's rows to the district level (D-9; see
+    # the module docstring). Before the collision guard so it sees them.
+    combined = add_single_school_charter_district_rows(combined, manifest=manifest)
+
     # 3. Collision guard BEFORE dedup: duplicate keys with divergent metrics
     # mean an alias/reclassification bug and must raise, not be deduped away.
     # (No demographic collisions exist: 8 bronze labels + synthetic `all`
@@ -945,10 +988,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     """
     race_list = ", ".join(f"'{k}'" for k in RACE_BUCKET_KEYS)
     write_data_dictionary(
+        # 1.1.0: removed the metric_component "denominator" tag from
+        # num_students (§4c fix — additive-metadata change, non-breaking).
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
-            "Georgia Office of Student Achievement (GOSA) Retained K-12 "
+            "Governor's Office of Education and Workforce Strategy (GOEWS, "
+            "formerly GOSA) Retained K-12 "
             "dataset. For every Georgia public school, school district, and "
             "the state as a whole, reports the total number of students "
             "retained (held back) in grades K-12 during the school year, "
@@ -960,14 +1007,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "is a combined Asian/Pacific Islander bucket, with no separate "
             "Pacific Islander row — `black`, `hispanic`, `multiracial`, "
             "`white`); gender is `male`/`female`. Coverage spans the "
-            "2003-04 school year (filename year 2004) through the 2023-24 "
-            "school year (filename year 2024) — 21 files."
+            "2003-04 school year (filename year 2004) through the 2024-25 "
+            "school year (filename year 2025) — 22 files."
         ),
         title="Retained (Held-Back) K-12 Students",
         summary=(
             "Students held back a grade in Georgia public schools, with "
             "counts and the race/gender makeup of the retained group, by "
-            "school and district, 2004-2024."
+            "school and district, 2004-2025."
         ),
         columns=[
             {
@@ -978,7 +1025,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Ending calendar year of the school year (2024 = "
                     "2023-2024). Sourced from the bronze `School Year` / "
-                    "`School_Year` column for 2011-2024 (cross-checked "
+                    "`School_Year` column for 2011-2025 (cross-checked "
                     "against the filename); from the filename for 2004-2010 "
                     "(no year column in those eras)."
                 ),
@@ -1048,7 +1095,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             {
                 "name": "num_students",
                 "type": "int64",
-                "metric_component": "denominator",
+                # No metric_component tag (§4c fix, 2026-07): the key metric
+                # pct_of_retained_cohort = num_retained(demographic) /
+                # num_retained(all) — a cross-row share whose denominator is
+                # not a column. num_students composes the retention *rate*
+                # (a different statistic) and stays as a criterion-3
+                # superset column; tagging it "denominator" made analysis
+                # dispatch model retained/enrollment instead of the
+                # published cohort share.
                 "unit": "count",
                 "example": 3237,
                 "null_meaning": (
@@ -1062,7 +1116,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "description": (
                     "Total K-12 enrollment at this entity. Populated only "
-                    "on `demographic = all` rows in 2011 and 2013-2024. "
+                    "on `demographic = all` rows in 2011 and 2013-2025. "
                     "NULL for every non-`all` row (bronze publishes no "
                     "per-demographic enrollment) and for every row in "
                     "2004-2010 (the wide-era bronze publishes no enrollment "
@@ -1073,7 +1127,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "the known-source-defect rule; 2012 `num_retained` is "
                     "internally consistent and preserved. With "
                     "`num_retained` on `all` rows this yields an overall "
-                    "retention rate."
+                    "retention rate. School rates above 50% appear every "
+                    "year at a few alternative and credit-recovery high "
+                    "schools (1-10 schools a year; up to 87% in 2024, and "
+                    "72-78% at three alternative state-charter high schools "
+                    "in 2025). They are extreme but possible (retained never "
+                    "exceeds enrolled), so they are preserved as published."
                 ),
             },
             {
@@ -1088,30 +1147,38 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "retention rate, and NULL on the 'all' row."
                 ),
                 "null_meaning": (
-                    "NULL on `demographic = all` rows (the share is 100%% "
-                    "by definition and not emitted) and when suppressed."
+                    "NULL on `demographic = all` rows (the share is 100% "
+                    "by definition and not emitted), when suppressed, and - "
+                    "for white / multiracial in 2009 only - when the "
+                    "count-derived replacement share has no usable "
+                    "denominator (the entity's total retained is suppressed "
+                    "or zero): 1,229 rows whose num_retained is published."
                 ),
                 "description": (
                     "Share of the entity's total retained cohort who belong "
                     "to this demographic, 0-1 scale (bronze 0-100 divided "
-                    "by 100; whole-percent precision in 2011-2024). NOT a "
+                    "by 100; whole-percent precision in 2011-2025, so one "
+                    "entity's race shares, or its gender shares, sum to "
+                    "0.99-1.01 rather than exactly 1). NOT a "
                     "within-demographic retention rate. In 2009 the "
                     "published White and Multiracial percent columns are "
                     "corrupt (both repeat the Male share); for those two "
                     "demographics in 2009 the share is derived as "
                     "num_retained / total retained from the internally "
-                    "consistent counts instead."
+                    "consistent counts instead (NULL on the 1,229 rows where "
+                    "that total is suppressed or zero even though the "
+                    "demographic's count is published)."
                 ),
             },
         ],
-        source="Governor's Office of Student Achievement (GOSA)",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
         limitations=(
             "`num_students` (total K-12 enrollment) is available only on "
-            "`demographic = all` rows for 2011 and 2013-2024. It is NULL "
+            "`demographic = all` rows for 2011 and 2013-2025. It is NULL "
             "for every non-`all` demographic row (bronze has no "
             "per-demographic enrollment), for every row in 2004-2010 (the "
             "wide-format bronze publishes no enrollment column), and for "
@@ -1119,87 +1186,55 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "is NULLed); 8 2016 `all` rows are also NULL where source "
             "enrollment was unpublished. An overall retention rate "
             "(`num_retained` / `num_students`) is therefore computable "
-            "only on `demographic = all` rows in 2011 and 2013-2024. "
+            "only on `demographic = all` rows in 2011 and 2013-2025. "
             "`pct_of_retained_cohort` is a SHARE of the total retained "
             "cohort that belongs to each demographic (it sums toward 1.0 "
             "across race demographics and across gender demographics "
             "within an entity), NOT a within-demographic retention rate; "
             "it is NULL on `demographic = all` rows (100%% by definition). "
             "Suppressed cells (cohort below the privacy threshold) null "
-            "`num_retained` and `pct_of_retained_cohort`."
+            "`num_retained` and `pct_of_retained_cohort`. Some entities "
+            "have school rows but no district row in the source file. For "
+            "a single-school state charter (7-digit district code) the "
+            "district row is then a copy of its one school row, from 2018 "
+            "on (6 charters in 2018, 2 in 2019, 14 in 2023 and 2024, 24 in "
+            "2025); where the source does publish such a charter's "
+            "district row, it equals the school row. Still missing: "
+            "district 770 in 2007 (its one school row is fully suppressed) "
+            "and, from 2023, districts `799` (state schools) and `891` "
+            "(Department of Juvenile Justice), which have several schools "
+            "and suppressed cells, so a district-level query returns "
+            "nothing for them in those years and a sum over district rows "
+            "leaves their students out."
         ),
-        notes=[
-            (
-                "Percentage scale: `pct_of_retained_cohort` is 0-1 decimal "
-                "(bronze 0-100 divided by 100). The tidy-era source rounds "
-                "shares to whole percents, so race/gender shares within an "
-                "entity sum to 0.99-1.01 in 2011-2024."
-            ),
-            (
-                "The wide-era (2004-2010) total columns — `Retained_NN` "
-                "(2007-2008) and `Retained Total Students` (2004-2006, "
-                "2009-2010) — are TOTAL RETAINED counts, not enrollment: at "
-                "every state row their value equals both the race-bucket "
-                "sum and the male+female sum of retained counts and is "
-                "~3.5%% of Georgia's ~1.6M K-12 enrollment."
-            ),
-            (
-                "Suppression markers by era, all NULL in gold: `TFS` "
-                "(2021-2024), `Too Few Students` (2011-2020 and 2010), "
-                "literal `NULL` strings (5-8 rows each in 2005-2007), true "
-                "blank cells (2009, plus 1-2 strays in 2010). 2004 and "
-                "2008 publish no suppressed cells."
-            ),
-            (
-                "Asian/Pacific Islander is the combined pre-1997 OMB bucket "
-                "(`asian_pacific_islander`): the source has exactly six "
-                "race buckets and their retained counts sum exactly to the "
-                "total retained wherever all six are published (0 "
-                "mismatches across all 21 files), so Pacific Islanders are "
-                "folded in rather than dropped. The split asian / "
-                "pacific_islander keys are never emitted."
-            ),
-            (
-                "2009 source defect, repaired: `Retained Percent White` and "
-                "`Retained Percent Multiracial` are corrupt (both repeat "
-                "the Male share; 656 White and 57 Multiracial rows off by "
-                ">1pp). The transform derives those two shares from the "
-                "internally consistent counts (count / total retained)."
-            ),
-            (
-                "2012 source defect, masked: `Total Enrolled` is inflated "
-                "~17x at every detail level; `num_students` is NULLed for "
-                "all 2012 rows (num_retained preserved)."
-            ),
-            (
-                "2010 source defects: one malformed export row "
-                "(`SysSchoolid=' Few Students'`, all metrics NULL) is "
-                "dropped; 53 duplicated SysSchoolid keys (52 identical "
-                "pairs, 1 incomplete twin) are deduplicated keeping the "
-                "most complete row per key."
-            ),
-            (
-                "2022 source defect, repaired: two state-charter district "
-                "aggregate rows (districts 7830627, 7830636) are mislabeled "
-                "School while carrying the School Code=ALL sentinel; "
-                "reclassified to district detail."
-            ),
-            (
-                "Redundant bronze columns never selected: wide_v1's "
-                "`Retained_N{A,B,F,H,M,U,W}` are copies of `Retained_NN`; "
-                "wide_v2's no-'Total' `Retained {Demo}` columns (2004-2006, "
-                "2009) are copies of `Retained Total Students`; 2009 also "
-                "carries two stray unnamed Excel-artifact columns."
-            ),
-            (
-                "State-level rows have NULL district_code and school_code; "
-                "district rows have NULL school_code. Bronze sentinels "
-                "(`ALL`, `ALL:ALL`, `All Column Values`) become NULL. Names "
-                "and `Grades Served` live in the dimension tables, not in "
-                "this fact table."
-            ),
-        ],
+        tags=SOURCE_TAGS,
         quality_checks=[
+            {
+                "name": "pct_matches_count_over_total",
+                "description": (
+                    "The key metric's defining identity: pct_of_retained_cohort equals "
+                    "this row's num_retained over the entity's demographic='all' "
+                    "num_retained, within source rounding (measured ceiling 0.0005 in "
+                    "2004-2010 and 0.0055 in 2011-2025 - whole-percent half-ULP; "
+                    "0.011 tolerance). Catches the 2009-class defect (a mis-stamped "
+                    "percent column, deviations 0.29-0.59) or a lost /100 in one era. "
+                    "NULL- and zero-total-guarded."
+                ),
+                "dimension": "accuracy",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} f JOIN (SELECT year, district_code, "
+                    "school_code, MAX(CASE WHEN demographic = 'all' THEN num_retained "
+                    "END) AS total FROM {object} GROUP BY year, district_code, "
+                    "school_code) t ON f.year = t.year AND f.district_code IS NOT "
+                    "DISTINCT FROM t.district_code AND f.school_code IS NOT DISTINCT "
+                    "FROM t.school_code WHERE f.demographic <> 'all' AND t.total IS "
+                    "NOT NULL AND t.total > 0 AND f.num_retained IS NOT NULL AND "
+                    "f.pct_of_retained_cohort IS NOT NULL AND "
+                    "ABS(f.pct_of_retained_cohort - f.num_retained * 1.0 / t.total) > "
+                    "0.011"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "num_retained_le_num_students",
                 "description": (
@@ -1220,7 +1255,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "pct_of_retained_cohort_null_for_all",
                 "description": (
                     "pct_of_retained_cohort is NULL on `demographic = all` "
-                    "rows (the share is 100%% by definition and not "
+                    "rows (the share is 100% by definition and not "
                     "emitted)."
                 ),
                 "dimension": "consistency",
@@ -1234,7 +1269,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "num_students_only_on_all_rows_in_published_years",
                 "description": (
                     "num_students is structurally NULL outside `demographic "
-                    "= all` rows in 2011 and 2013-2024: the bronze publishes "
+                    "= all` rows in 2011 and 2013-2025: the bronze publishes "
                     "no per-demographic enrollment, no enrollment at all for "
                     "2004-2010, and corrupt (masked) enrollment for 2012."
                 ),
@@ -1253,7 +1288,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "retained cohort: wherever all six race num_retaineds "
                     "and the `all` total are published for an entity, the "
                     "race sum equals the total exactly (the §5b math test; "
-                    "verified with 0 mismatches across all 21 bronze "
+                    "verified with 0 mismatches across all 22 bronze "
                     "files). NULL-guarded: suppressed cells exempt the "
                     "entity."
                 ),
@@ -1279,7 +1314,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "male + female num_retained equals the `all` total "
                     "wherever all three are published for an entity "
-                    "(verified with 0 mismatches across all 21 bronze "
+                    "(verified with 0 mismatches across all 22 bronze "
                     "files). NULL-guarded: suppressed cells exempt the "
                     "entity."
                 ),
@@ -1301,7 +1336,103 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "mustBe": 0,
             },
+            {
+                "name": "aggregate_count_never_below_child_count",
+                "description": (
+                    "Every district and state row is published by the "
+                    "source (a single-school charter's district row the "
+                    "source omits is a copy of its school row), never "
+                    "summed from children, so this guards against a "
+                    "garbled or swapped aggregate: a district row's "
+                    "num_retained / num_students is never below any single "
+                    "one of its schools' for the same year and demographic, "
+                    "and the state row's never below any district's or "
+                    "school's (0 violations across all 22 years, 2004-2025: "
+                    "348,670 parent-child pairs for num_retained, 66,751 for "
+                    "num_students). Only the max-child form is asserted: the "
+                    "sum form is not a reliable equality (a district can "
+                    "exceed the sum of its schools, e.g. 2008 district 715 "
+                    "+4 retained, 2025 district 699 +4 enrolled; districts "
+                    "with no published row leave the state above the "
+                    "district sum). NULL-guarded."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} p JOIN {object} c ON "
+                    "p.year = c.year AND p.demographic = c.demographic AND "
+                    "((p.district_code IS NULL AND c.district_code IS NOT "
+                    "NULL) OR (p.school_code IS NULL AND c.school_code IS "
+                    "NOT NULL AND p.district_code = c.district_code)) "
+                    "WHERE p.school_code IS NULL AND ((p.num_retained IS "
+                    "NOT NULL AND c.num_retained IS NOT NULL AND "
+                    "p.num_retained < c.num_retained) OR (p.num_students IS "
+                    "NOT NULL AND c.num_students IS NOT NULL AND "
+                    "p.num_students < c.num_students))"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "no_rows_keyed_under_charter_parent_codes",
+                "description": (
+                    "Every file keys each state / commission charter by its "
+                    "own 7-digit district code (782xxxx / 783xxxx); the "
+                    "3-digit umbrella codes 782 (State Charter Schools) and "
+                    "783 (State Charter Schools II) never appear as fact "
+                    "keys in any year 2004-2025 (verified in all 22 files, "
+                    "including the 2025 file). Both codes are valid rows in "
+                    "the districts dimension, so the FK check cannot catch "
+                    "a mis-keyed row; a row under 782/783 means a future "
+                    "file changed the charter keying and needs re-keying "
+                    "before it is served."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE "
+                    "district_code IN ('782', '783')"
+                ),
+                "mustBe": 0,
+            },
+            charter_district_quality_check(
+                keys=["demographic"],
+                metrics=["num_retained", "num_students", "pct_of_retained_cohort"],
+                float_metrics=["pct_of_retained_cohort"],
+                description=(
+                    "A single-school state charter (7-digit district code "
+                    "starting 782 or 783 whose rows carry one school code "
+                    "that year) has a district row for every school row, "
+                    "on the same demographic, with the same num_retained, "
+                    "num_students and pct_of_retained_cohort (the share to "
+                    "1e-9 times the larger of 1 and the value), and no other "
+                    "district row; checked in every year 2004-2025. It "
+                    "covers the district rows the source publishes (the "
+                    "evidence that copying is exact) and the ones copied "
+                    "from the school row where the source omits them (2018 "
+                    "on)."
+                ),
+            ),
         ],
+        search_aliases={
+            "en": [
+                "grade retention",
+                "repeating a grade",
+                "failing a grade",
+                "held back students",
+                "retention by race",
+                "retained by gender",
+                "left back",
+                "kids repeating grade",
+            ],
+            "es": [
+                "repetir el grado",
+                "retención escolar",
+                "reprobar el grado",
+                "estudiantes reprobados",
+                "retenidos por raza",
+                "repetidores",
+                "niños retenidos",
+                "retención por género",
+            ],
+        },
     )
 
 

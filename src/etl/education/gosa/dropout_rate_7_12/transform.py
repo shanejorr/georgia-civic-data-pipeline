@@ -1,14 +1,16 @@
 """Transform bronze dropout_rate_7_12 files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — 7-12 Dropouts,
-2011-2024 (14 bronze files, one school year each). For every Georgia public
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — 7-12 Dropouts,
+2011-2025 (15 bronze files, one school year each: 2010-11 through 2024-25).
+For every Georgia public
 school, plus official district and state rollups, reports the number of
 grade 7-12 dropouts (``num_dropouts``) and the dropout rate
 (``dropout_rate``) by demographic subgroup.
 
 Design decisions (from bronze-data-structure.md and data-cleaning-standards):
 
-- **Two near-identical eras, one pipeline.** Era 1 (2023-2024) adds a leading
+- **Two near-identical eras, one pipeline.** Era 1 (2023-2025) adds a leading
   constant ``#RPT_NAME`` column ("7-12 Dropouts"); Era 2 (2011-2022) is the
   same 10 columns without it. Both route through one transform function; the
   era difference is detection-only (``detect_era_by_columns``, most-specific
@@ -16,31 +18,58 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
 - **All-string bronze read.** Files are read with ``infer_schema_length=0``
   so geography codes keep leading zeros and the ``ALL`` sentinels can never
   be schema-inference casualties. Suppression markers are handled at read
-  time by ``read_bronze_file`` (2011-2020 blank cells and 2021-2024 ``TFS``
+  time by ``read_bronze_file`` (2011-2020 blank cells and 2021-2025 ``TFS``
   literals both arrive as NULL); metrics are cast explicitly afterwards.
 - **Heavy suppression is bronze-real.** GOSA suppresses any cell below the
-  n=10 reporting threshold, which blanks ~78-83%% of school-level rows in
-  every year. ``num_dropouts`` and ``dropout_rate`` are always co-suppressed
-  (verified across all 14 files: zero rows where exactly one is missing) and
+  n=10 reporting threshold, which blanks ~80-85%% of school-level rows in
+  every year (~77-84%% of all rows; 2025 is the high end at 85.2%% / 83.6%%).
+  ``num_dropouts`` and ``dropout_rate`` are always co-suppressed
+  (verified across all 15 files: zero rows where exactly one is missing) and
   every published count is >= 10 — both pinned as contract quality checks.
 - **Asian / Pacific Islander is the combined bucket (§5b).** The bronze
   publishes the explicit label ``Asian/Pacific Islander`` as one of six race
   buckets and never a separate Pacific Islander row. The §5b math test
   confirms the convention: at the state level the six race-bucket counts sum
   EXACTLY to the ALL Students total in every year 2011-2024 (as do
-  male+female), so Pacific Islanders are folded in, not dropped. The shared
+  male+female), so Pacific Islanders are folded in, not dropped. (2025 cannot
+  repeat the exact test because its state American Indian/Alaskan cell is
+  suppressed — see below — but the five published buckets sum to 17,519 of
+  the 17,584 total, consistent with it.) The shared
   alias maps the label to ``asian_pacific_islander`` (pre-1997 OMB combined
   bucket) — never split, no synthesized rollup rows.
+- **2025: first suppressed state-level cell, kept NULL.** The 2025 state row
+  for American Indian/Alaskan is ``TFS`` — the only suppressed state cell in
+  the series (2011-2024 state rows are all published). Its implied value
+  (17,584 - 17,519 = 65) is NOT imputed. The state-never-suppressed check
+  exempts exactly that cell, and the state race-partition check demands an
+  exact sum only in years where all six race buckets are published (a year
+  with a suppressed bucket must still sum to no more than the total). The
+  gender, economic and disability partitions still sum exactly in 2025.
+- **Single-school charters with school rows but no district rows: copied
+  from 2018 on (D-9).** ``7820620`` (State Specialty Schools I- Discovery
+  Regional High School, school ``0620``, new in 2025) publishes 14 school
+  rows but no District rows — the dropped-district-row pattern seen in other
+  2024-25 GOEWS files; so does ``7820618`` in 2018 (its first year, 15 rows)
+  and ``7830610`` in 2015. Where a single-school charter does publish its
+  District rows they equal its school rows (every year; re-checked on every
+  run by ``single_school_charter_district_rows_equal_school_rows``), so
+  ``_charter_district_rows.add_single_school_charter_district_rows`` copies
+  the school rows to the district level for 2018 and 2025 (manifest
+  ``derived``). 2015 (before 2018) is left as published. No 2025 row uses
+  the bare ``782``/``783`` parent codes. The re-issued 2024 file (2026-10-24) differs
+  from the copy it replaced only in ``GRADES_SERVED_DESC``, which is not in
+  gold.
 - **Demographic labels carry a constant prefix.** Every ``LABEL_LVL_1_DESC``
   starts with ``"7-12 Drop Outs -"``; the prefix is stripped and the
   remainder normalized via the shared ``normalize_demographic_column()``
   (15 labels -> 15 distinct canonical keys; no subgroup collisions, so
   ``aggregate_demographic_collisions`` is not needed — the collision guard
   in ``main()`` would catch any surprise).
-- **Limited English Proficient gap.** The 2020-2022 files drop the Limited
-  English Proficient subgroup (14 labels instead of 15); it returns in 2023.
-  The transform maps whatever labels appear; the gap is pinned as a quality
-  check so a silent reappearance/disappearance is caught.
+- **Limited English Proficient gap.** The 2020-2022 and 2025 files drop the
+  Limited English Proficient subgroup (14 labels instead of 15); it is
+  present 2011-2019 and 2023-2024. The transform maps whatever labels
+  appear; the gap years are pinned as a quality check so a silent
+  reappearance in them is caught.
 - **2022 mislabeled district aggregates, reclassified.** The 2022 file
   labels the district-aggregate rows of two state-charter districts —
   7830627 (State Charter Schools II- Atlanta SMART Academy) and 7830636
@@ -52,7 +81,7 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   to district detail (logged per file; the natural-key collision guard
   protects against a reclassified row colliding with a genuine district
   row — 2022 has none for these codes).
-- **No §4b masks.** A full scan of all 14 bronze files found no impossible
+- **No §4b masks.** A full scan of all 15 bronze files found no impossible
   values: ``PROGRAM_TOTAL`` spans [10, 24061] (non-negative integers) and
   ``PROGRAM_PERCENT`` spans [0.2, 93.6] on the 0-100 source scale — nothing
   outside the metrics' defined domains, so no ``_null_*`` helper exists and
@@ -71,6 +100,11 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
+from src.etl.education.gosa._charter_district_rows import (
+    add_single_school_charter_district_rows,
+    charter_district_quality_check,
+)
 from src.utils.demographics import (
     DEMOGRAPHIC_ALIASES,
     normalize_demographic_column,
@@ -112,7 +146,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "dropout_rate_7_12"
 BRONZE_DIR = Path("data/bronze/education/gosa/dropout_rate_7_12")
 GOLD_DIR = Path("data/gold/education/dropout_rate_7_12")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Every LABEL_LVL_1_DESC value starts with this constant prefix (note the
 # space inside "Drop Outs" and the unspaced trailing hyphen).
@@ -179,8 +212,8 @@ NATURAL_KEYS: list[str] = [
     "detail_level",
 ]
 
-# The 15 canonical demographic keys this topic publishes (14 in 2020-2022,
-# which lack english_learners). Used for the contract enum and the
+# The 15 canonical demographic keys this topic publishes (14 in 2020-2022
+# and 2025, which lack english_learners). Used for the contract enum and the
 # partition-sum quality checks.
 DEMOGRAPHIC_VALUES: list[str] = sorted(
     [
@@ -204,7 +237,8 @@ DEMOGRAPHIC_VALUES: list[str] = sorted(
 
 # The six mutually exclusive race buckets (combined Asian/PI convention —
 # see module docstring). At the state level these sum exactly to the `all`
-# total in every year, which the partition-sum quality check enforces.
+# total in every year all six are published (2011-2024; 2025 suppresses
+# native_american), which the partition-sum quality check enforces.
 RACE_BUCKET_KEYS: list[str] = [
     "asian_pacific_islander",
     "black",
@@ -457,13 +491,18 @@ def main() -> None:
     combined = pl.concat(all_dfs)
     logger.info("Combined %d rows across %d files", combined.height, len(all_dfs))
 
+    # 2b. Single-school charters whose district row the source omits
+    # (2018 on): copy the one school's rows to the district level (D-9; see
+    # the module docstring). Before the collision guard so it sees them.
+    combined = add_single_school_charter_district_rows(combined, manifest=manifest)
+
     # 3. Collision guard BEFORE dedup: duplicate keys with divergent metrics
     # mean an alias/reclassification bug and must raise, not be deduped away.
     assert_no_natural_key_collisions(
         combined, natural_keys=NATURAL_KEYS, metric_cols=METRIC_COLUMNS
     )
     # Tie-break: each bronze file is a distinct school year with no overlap,
-    # and the per-file grain is unique (verified across all 14 files), so no
+    # and the per-file grain is unique (verified across all 15 files), so no
     # duplicates are expected; prefer the row with a reported (non-null,
     # larger) num_dropouts over a suppressed placeholder as the safety net.
     combined = deduplicate_by_detail_level(
@@ -482,8 +521,8 @@ def main() -> None:
         geography_rules=EDUCATION_DOMAIN_CONFIG["detail_level_geography_rules"],
     )
 
-    # Pre-export sanity. Suppression NULL rates are heavy (~78-83% of school
-    # rows) but uniform across years, so no spike is expected.
+    # Pre-export sanity. Suppression NULL rates are heavy (~80-85% of school
+    # rows, ~77-84% of all rows) but uniform across years, so no spike is expected.
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike_result.status == "warning":
         logger.warning("NULL-rate spikes: %s", spike_result.details)
@@ -529,12 +568,13 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "schools, with official district and state rollups, by "
             "demographic subgroup (race/ethnicity, gender, economic status, "
             "English proficiency, migrant status, disability status). "
-            "Published by GOSA for school years 2010-11 through 2023-24."
+            "Published by GOEWS (formerly GOSA) for school years 2010-11 "
+            "through 2024-25."
         ),
         title="Grade 7-12 Dropout Rates",
         summary=(
             "Number and rate of grade 7-12 students who dropped out, by "
-            "Georgia school, district, and demographic subgroup, 2011-2024."
+            "Georgia school, district, and demographic subgroup, 2011-2025."
         ),
         columns=[
             {
@@ -586,14 +626,18 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "asian_pacific_islander key (pre-1997 OMB convention): "
                     "the source publishes a single 'Asian/Pacific Islander' "
                     "label and its six race buckets sum exactly to the 'all' "
-                    "total at the state level in every year, so Pacific "
-                    "Islanders are folded in, never published separately. "
-                    "english_learners rows are absent in 2020-2022 (the "
-                    "source dropped the Limited English Proficient subgroup "
-                    "in those files). 'all' is the unfiltered total and "
-                    "overlaps every other value; subgroups are mutually "
-                    "exclusive only within their own category (race, gender, "
-                    "economic, special population)."
+                    "total at the state level in every year all six are "
+                    "published (2011-2024), so Pacific Islanders are folded "
+                    "in, never published separately. english_learners rows "
+                    "are absent in 2020-2022 and 2025 (the source dropped "
+                    "the Limited English Proficient subgroup in those "
+                    "files). 'all' is the unfiltered total and "
+                    "overlaps every other value. The other values fall in the "
+                    "demographics dimension's categories race, gender, "
+                    "economic_status and sped (disability), each of which "
+                    "partitions 'all', plus esol (english_learners) and "
+                    "migrant_status (migrant), single groups with no "
+                    "complement row that overlap the rest."
                 ),
             },
             {
@@ -603,16 +647,22 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "count",
                 "example": 27,
                 "null_meaning": (
-                    "Suppressed by GOSA (cell below the n=10 reporting "
-                    "threshold; blank cells in 2011-2020 sources, TFS "
-                    "literals in 2021-2024)."
+                    "Suppressed by the publisher (GOSA, now GOEWS): blank "
+                    "cells in 2011-2020 sources, TFS literals in 2021-2025. "
+                    "Almost always a cell below the n=10 reporting "
+                    "threshold. Exception: in 2025 every native_american "
+                    "cell is suppressed at every level, including cells well "
+                    "above 10 (the statewide cell's implied count is 65 and "
+                    "DeKalb County's is 12), so a 2025 native_american NULL "
+                    "does not mean fewer than 10."
                 ),
                 "description": (
                     "Number of students in grades 7-12 who dropped out "
                     "during the school year. Published values are always "
-                    ">= 10 because GOSA suppresses smaller cells; ~78-83%% "
-                    "of school-level rows are suppressed (NULL) in every "
-                    "year. Always co-suppressed with dropout_rate."
+                    ">= 10 because GOSA suppresses smaller cells; ~80-85%% "
+                    "of school-level rows (~77-84%% of all rows) are "
+                    "suppressed (NULL) in every year. Always co-suppressed "
+                    "with dropout_rate."
                 ),
             },
             {
@@ -627,19 +677,35 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "better."
                 ),
                 "null_meaning": (
-                    "Suppressed by GOSA (cell below the n=10 reporting "
-                    "threshold; always co-suppressed with num_dropouts)."
+                    "Suppressed by the publisher (GOSA, now GOEWS); always "
+                    "co-suppressed with num_dropouts. Almost always a cell "
+                    "below the n=10 reporting threshold. Exception: in 2025 "
+                    "every native_american cell is suppressed at every "
+                    "level, including cells well above 10 dropouts (the "
+                    "statewide cell's implied count is 65 and DeKalb "
+                    "County's is 12), so a 2025 native_american NULL does "
+                    "not mean fewer than 10."
                 ),
                 "description": (
                     "Grade 7-12 dropout rate as a proportion (0-1 scale): "
-                    "dropouts divided by the subgroup's grade 7-12 "
-                    "enrollment. The source publishes 0-100 percentages with "
+                    "the subgroup's dropouts divided by the number of its "
+                    "grade 7-12 students who attended during the school "
+                    "year. GOEWS (formerly GOSA) counts as attending any "
+                    "student reported in its Student Record collection, "
+                    "no-shows excluded, so the denominator is a cumulative "
+                    "count of everyone enrolled at some point in the year "
+                    "and is larger than a fall snapshot: the 2024 state rate "
+                    "(20,203 dropouts at 2.3%) implies about 878,000 "
+                    "students, against 816,057 in the fall count of grades "
+                    "7-12 (enrollment_by_grade). Recomputing the rate from "
+                    "fall enrollment overstates it. The source publishes "
+                    "0-100 percentages with "
                     "one decimal place (observed 0.2-93.6 across all years); "
                     "divided by 100. Always co-suppressed with num_dropouts."
                 ),
             },
         ],
-        source="GOSA",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
@@ -647,76 +713,75 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         # Derived prose plus the suppression-scale caveat consumers need.
         limitations=(
             "Suppressed cells are NULL (not zero): GOSA suppresses any cell "
-            "below the n=10 reporting threshold, which blanks ~78-83%% of "
-            "school-level rows in every year — school-level analyses should "
+            "below the n=10 reporting threshold, which blanks ~80-85%% of "
+            "school-level rows in every year (~77-84%% of all rows) — "
+            "school-level analyses should "
             "expect sparse coverage, and summing only published subgroup "
             "counts undercounts true totals at school grain (use district or "
-            "state rows for official aggregates). State rows have NULL "
+            "state rows for official aggregates). Exception to the n=10 "
+            "rule: in 2025 the source suppresses every native_american "
+            "cell at every level, including cells well above 10 (the "
+            "statewide cell's implied count is 65 = 17,584 - 17,519, and "
+            "DeKalb County's is 12), so a 2025 native_american NULL does "
+            "not mean fewer than 10; the suppressed values are never "
+            "imputed. State rows are published "
+            "in every year except one 2025 cell: the 2025 state "
+            "native_american row is suppressed, so that year's state race "
+            "buckets sum to less than the 'all' total. State rows have NULL "
             "district_code and school_code; district rows have NULL "
             "school_code. The race axis uses the combined "
             "asian_pacific_islander bucket — not comparable row-for-row "
             "with split-convention topics without aggregating those topics' "
             "asian + pacific_islander rows at query time. english_learners "
-            "rows are absent in 2020-2022."
+            "rows are absent in 2020-2022 and 2025. Three single-school "
+            "state charters have school rows but no district rows in the "
+            "source file in one year: 7830610 in 2015, 7820618 (Coastal "
+            "Plains Charter High School) in 2018 and 7820620 (Discovery "
+            "Regional High School) in 2025. From 2018 on the district row "
+            "is a copy of the one school row (where the source does publish "
+            "a single-school charter's district row, it equals the school "
+            "row); 7830610 has no 2015 district row. School rows include "
+            "middle schools, because the report counts grade 7-8 dropouts. "
+            "economically_disadvantaged (and so "
+            "not_economically_disadvantaged) is not a like-for-like group "
+            "across years: statewide it is 67% of dropouts in 2020, 63% in "
+            "2021, 60% in 2022, 68% in 2023 and 75% in 2024 and 2025, and "
+            "Cobb County puts 99.8% of its dropouts in the group in 2021, "
+            "against 3-8% in 2011-2014, 60-66% in 2015-2020 and 41% in 2022. "
+            "GOEWS does not document these shifts; check the group's share "
+            "of num_dropouts before comparing it across years or districts."
         ),
-        notes=[
-            (
-                "Suppression representation differs by era and both become "
-                "NULL: 2011-2020 sources use blank cells, 2021-2024 sources "
-                "use the literal 'TFS' (too few students). num_dropouts and "
-                "dropout_rate are always co-suppressed (verified: zero rows "
-                "in any year where exactly one of the two is missing)."
-            ),
-            (
-                "Published num_dropouts values are always >= 10 — the "
-                "source's n=10 cell-size suppression threshold. Enforced by "
-                "a quality check so a future sub-threshold value surfaces."
-            ),
-            (
-                "Asian/Pacific Islander is the combined pre-1997 OMB bucket "
-                "(asian_pacific_islander), per data-cleaning-standards §5b: "
-                "the source publishes six race buckets whose state-level "
-                "counts sum EXACTLY to the ALL Students total in every year "
-                "2011-2024 (male+female do too), proving Pacific Islanders "
-                "are folded into the bucket rather than dropped. The split "
-                "asian / pacific_islander keys are never emitted."
-            ),
-            (
-                "2022 source defect, repaired: the 2022 file labels the "
-                "district-aggregate rows of two state-charter districts as "
-                "School-level while carrying the INSTN_NUMBER=ALL aggregate "
-                "sentinel — 7830627 (State Charter Schools II- Atlanta SMART "
-                "Academy) and 7830636 (State Charter Schools II- Northwest "
-                "Classical Academy), 28 rows, all suppressed. 2023 and 2024 "
-                "publish the same rows correctly as District; the transform "
-                "reclassifies sentinel-bearing School rows to district "
-                "detail (logged)."
-            ),
-            (
-                "The demographic axis has 15 subgroups in most years but 14 "
-                "in 2020-2022, where the source dropped the Limited English "
-                "Proficient subgroup (it returns in 2023). Pinned by a "
-                "quality check."
-            ),
-            (
-                "Middle schools appear in this report: grade 7-8 dropouts "
-                "occur at schools serving only grades 5-8 or 6-8. The "
-                "source's GRADES_SERVED_DESC (grade span served) is "
-                "institution metadata, not carried into the fact table; "
-                "district and school names live in the dimension tables."
-            ),
-            (
-                "Metric NULL rates are high (~78-83%% of school rows) but "
-                "uniform across years — heavy suppression is bronze-real, "
-                "not a transform defect."
-            ),
-        ],
+        tags=SOURCE_TAGS,
         quality_checks=[
+            {
+                "name": "school_count_never_exceeds_district_count",
+                "description": (
+                    "A school's published num_dropouts can never exceed its district's "
+                    "published num_dropouts for the same year and demographic "
+                    "(verified 0 violations across all bronze years). A violation "
+                    "means a scale, column-swap, or detail-level mislabel error at one "
+                    "level."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, district_code, demographic, "
+                    "MAX(CASE WHEN school_code IS NULL THEN num_dropouts END) "
+                    "AS district_count, "
+                    "MAX(CASE WHEN school_code IS NOT NULL THEN num_dropouts END) "
+                    "AS max_school_count "
+                    "FROM {object} WHERE district_code IS NOT NULL "
+                    "AND num_dropouts IS NOT NULL "
+                    "GROUP BY year, district_code, demographic) "
+                    "WHERE district_count IS NOT NULL AND max_school_count IS NOT NULL "
+                    "AND district_count < max_school_count"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "dropout_metrics_co_suppressed",
                 "description": (
                     "GOSA suppresses num_dropouts and dropout_rate together "
-                    "in every era (blank cells 2011-2020, TFS 2021-2024): no "
+                    "in every era (blank cells 2011-2020, TFS 2021-2025): no "
                     "row may have exactly one of the two metrics NULL."
                 ),
                 "dimension": "consistency",
@@ -729,16 +794,20 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             {
                 "name": "state_rows_never_suppressed",
                 "description": (
-                    "GOSA publishes unsuppressed statewide aggregates in "
-                    "every year: state-level rows (district_code and "
-                    "school_code both NULL) must carry non-NULL "
-                    "num_dropouts and dropout_rate."
+                    "GOSA publishes unsuppressed statewide aggregates: "
+                    "state-level rows (district_code and school_code both "
+                    "NULL) must carry non-NULL num_dropouts and "
+                    "dropout_rate, with exactly one documented exception — "
+                    "the 2025 native_american state cell, which the source "
+                    "suppresses (TFS). Any other suppressed state cell "
+                    "fails."
                 ),
                 "dimension": "completeness",
                 "query": (
                     "SELECT COUNT(*) FROM {object} WHERE district_code IS "
                     "NULL AND school_code IS NULL "
-                    "AND (num_dropouts IS NULL OR dropout_rate IS NULL)"
+                    "AND (num_dropouts IS NULL OR dropout_rate IS NULL) "
+                    "AND NOT (year = 2025 AND demographic = 'native_american')"
                 ),
                 "mustBe": 0,
             },
@@ -761,21 +830,38 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "state_race_partition_sums_to_all",
                 "description": (
                     "At the state level the six mutually exclusive race "
-                    "buckets partition the dropout population: their "
-                    "num_dropouts values sum exactly to the 'all' total in "
-                    "every year (the §5b math test that proves the combined "
-                    "Asian/Pacific Islander convention). State rows are "
-                    "never suppressed, so the sum is NULL-safe."
+                    "buckets partition the dropout population: in every "
+                    "year where all six state race cells are published "
+                    "(2011-2024) their num_dropouts values sum exactly to "
+                    "the 'all' total (the §5b math test that proves the "
+                    "combined Asian/Pacific Islander convention). In a "
+                    "year with a suppressed race cell (2025: "
+                    "native_american) the published buckets must sum to no "
+                    "more than the total; the suppressed cell is never "
+                    "imputed. Every year must also carry all six state race "
+                    "rows (published or suppressed), so a dropped state race "
+                    "row fails."
                 ),
                 "dimension": "consistency",
                 "query": (
-                    "SELECT COUNT(*) FROM (SELECT year FROM {object} "
-                    "WHERE district_code IS NULL AND school_code IS NULL "
-                    "GROUP BY year HAVING "
+                    "SELECT COUNT(*) FROM (SELECT year, "
                     f"SUM(CASE WHEN demographic IN ({race_list}) "
-                    "THEN num_dropouts ELSE 0 END) <> "
+                    "THEN num_dropouts END) AS race_sum, "
+                    f"COUNT(CASE WHEN demographic IN ({race_list}) "
+                    "THEN num_dropouts END) AS race_published, "
+                    f"COUNT(CASE WHEN demographic IN ({race_list}) "
+                    "THEN 1 END) AS race_rows, "
                     "MAX(CASE WHEN demographic = 'all' THEN num_dropouts "
-                    "END)) AS bad_years"
+                    "END) AS total "
+                    "FROM {object} "
+                    "WHERE district_code IS NULL AND school_code IS NULL "
+                    "GROUP BY year) "
+                    f"WHERE race_rows <> {len(RACE_BUCKET_KEYS)} OR "
+                    "(total IS NOT NULL AND ("
+                    f"(race_published = {len(RACE_BUCKET_KEYS)} "
+                    "AND race_sum <> total) "
+                    f"OR (race_published < {len(RACE_BUCKET_KEYS)} "
+                    "AND race_sum > total)))"
                 ),
                 "mustBe": 0,
             },
@@ -784,8 +870,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "At the state level male + female num_dropouts sums "
                     "exactly to the 'all' total in every year (verified "
-                    "across all bronze years; state rows are never "
-                    "suppressed)."
+                    "across all bronze years, 2011-2025; these state cells "
+                    "are published in every year, so a suppressed one "
+                    "would leave the sum short and fail the check)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -805,8 +892,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "At the state level economically_disadvantaged + "
                     "not_economically_disadvantaged num_dropouts sums "
                     "exactly to the 'all' total in every year (verified "
-                    "across all bronze years; state rows are never "
-                    "suppressed)."
+                    "across all bronze years, 2011-2025; these state cells "
+                    "are published in every year, so a suppressed one "
+                    "would leave the sum short and fail the check)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -828,8 +916,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "At the state level students_with_disabilities + "
                     "students_without_disabilities num_dropouts sums "
                     "exactly to the 'all' total in every year (verified "
-                    "across all bronze years; state rows are never "
-                    "suppressed)."
+                    "across all bronze years, 2011-2025; these state cells "
+                    "are published in every year, so a suppressed one "
+                    "would leave the sum short and fail the check)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -846,22 +935,62 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
             {
-                "name": "english_learners_absent_2020_2022",
+                "name": "english_learners_absent_2020_2022_2025",
                 "description": (
                     "The source dropped the Limited English Proficient "
-                    "subgroup in the 2020, 2021, and 2022 files (present in "
-                    "all other years): no english_learners rows may exist "
-                    "in those years."
+                    "subgroup in the 2020, 2021, 2022, and 2025 files "
+                    "(present 2011-2019 and 2023-2024): no english_learners "
+                    "rows may exist in those years."
                 ),
                 "dimension": "consistency",
                 "query": (
                     "SELECT COUNT(*) FROM {object} WHERE "
                     "demographic = 'english_learners' "
-                    "AND year IN (2020, 2021, 2022)"
+                    "AND year IN (2020, 2021, 2022, 2025)"
                 ),
                 "mustBe": 0,
             },
+            charter_district_quality_check(
+                keys=["demographic"],
+                metrics=["num_dropouts", "dropout_rate"],
+                float_metrics=["dropout_rate"],
+                description=(
+                    "A single-school state charter (7-digit district code "
+                    "starting 782 or 783 whose rows carry one school code "
+                    "that year) has a district row for every school row, "
+                    "on the same demographic, with the same num_dropouts "
+                    "and dropout_rate (to 1e-9 times the larger of 1 and "
+                    "the value), and no other district row; checked in "
+                    "every year 2011-2025. It covers the district rows the "
+                    "source publishes (the evidence that copying is exact) "
+                    "and the ones copied from the school row where the "
+                    "source omits them (2018 and 2025)."
+                ),
+            ),
         ],
+        search_aliases={
+            "en": [
+                "dropouts",
+                "dropout rate",
+                "students quitting school",
+                "middle school dropouts",
+                "junior high dropouts",
+                "grades 7 to 12",
+                "leaving school early",
+                "early school leavers",
+                "students in poverty",
+            ],
+            "es": [
+                "abandono escolar",
+                "deserción escolar",
+                "estudiantes que abandonan",
+                "dejar la escuela",
+                "abandono en secundaria",
+                "grados 7 a 12",
+                "desertores escolares",
+                "estudiantes en pobreza",
+            ],
+        },
     )
 
 

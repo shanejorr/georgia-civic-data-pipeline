@@ -1,37 +1,47 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.retained_students
 name: retained_students
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
 description:
-  purpose: Georgia Office of Student Achievement (GOSA) Retained K-12 dataset. For every Georgia public
-    school, school district, and the state as a whole, reports the total number of students retained (held
-    back) in grades K-12 during the school year, the total K-12 enrollment (2011 onward only), and a demographic
-    breakdown of the retained population — counts and shares of retained by race and gender. The race
-    axis carries six canonical codes (`native_american`, `asian_pacific_islander` — the bronze `Asian`/`Asians`
-    label is a combined Asian/Pacific Islander bucket, with no separate Pacific Islander row — `black`,
-    `hispanic`, `multiracial`, `white`); gender is `male`/`female`. Coverage spans the 2003-04 school
-    year (filename year 2004) through the 2023-24 school year (filename year 2024) — 21 files.
+  purpose: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA) Retained K-12
+    dataset. For every Georgia public school, school district, and the state as a whole, reports the total
+    number of students retained (held back) in grades K-12 during the school year, the total K-12 enrollment
+    (2011 onward only), and a demographic breakdown of the retained population — counts and shares of
+    retained by race and gender. The race axis carries six canonical codes (`native_american`, `asian_pacific_islander`
+    — the bronze `Asian`/`Asians` label is a combined Asian/Pacific Islander bucket, with no separate
+    Pacific Islander row — `black`, `hispanic`, `multiracial`, `white`); gender is `male`/`female`. Coverage
+    spans the 2003-04 school year (filename year 2004) through the 2024-25 school year (filename year
+    2025) — 22 files.
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code; the demographics dimension on demographic. Read directly with DuckDB
     over Parquet.
   limitations: '`num_students` (total K-12 enrollment) is available only on `demographic = all` rows for
-    2011 and 2013-2024. It is NULL for every non-`all` demographic row (bronze has no per-demographic
+    2011 and 2013-2025. It is NULL for every non-`all` demographic row (bronze has no per-demographic
     enrollment), for every row in 2004-2010 (the wide-format bronze publishes no enrollment column), and
     for all of 2012 (corrupt bronze `Total Enrolled`, inflated ~17x, is NULLed); 8 2016 `all` rows are
     also NULL where source enrollment was unpublished. An overall retention rate (`num_retained` / `num_students`)
-    is therefore computable only on `demographic = all` rows in 2011 and 2013-2024. `pct_of_retained_cohort`
+    is therefore computable only on `demographic = all` rows in 2011 and 2013-2025. `pct_of_retained_cohort`
     is a SHARE of the total retained cohort that belongs to each demographic (it sums toward 1.0 across
     race demographics and across gender demographics within an entity), NOT a within-demographic retention
     rate; it is NULL on `demographic = all` rows (100% by definition). Suppressed cells (cohort below
-    the privacy threshold) null `num_retained` and `pct_of_retained_cohort`.'
+    the privacy threshold) null `num_retained` and `pct_of_retained_cohort`. Some entities have school
+    rows but no district row in the source file. For a single-school state charter (7-digit district code)
+    the district row is then a copy of its one school row, from 2018 on (6 charters in 2018, 2 in 2019,
+    14 in 2023 and 2024, 24 in 2025); where the source does publish such a charter''s district row, it
+    equals the school row. Still missing: district 770 in 2007 (its one school row is fully suppressed)
+    and, from 2023, districts `799` (state schools) and `891` (Department of Juvenile Justice), which
+    have several schools and suppressed cells, so a district-level query returns nothing for them in those
+    years and a sum over district rows leaves their students out.'
 tags:
 - education
-- governor's office of student achievement
+- governor's office of education and workforce strategy
 - retained_students
+- goews
+- gosa
 servers:
 - server: s3_gold
   type: s3
@@ -105,17 +115,37 @@ schema:
       scope: global
   - property: example_queries
     value:
-    - description: Latest year (2024), schools detail
-      query: SELECT * FROM retained_students WHERE year = 2024 LIMIT 100
-    - description: District 601 in 2024
-      query: SELECT * FROM retained_students WHERE district_code = '601' AND year = 2024 LIMIT 100
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM retained_students WHERE year = 2025 LIMIT 100
+    - description: District 601 in 2025
+      query: SELECT * FROM retained_students WHERE district_code = '601' AND year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - grade retention
+      - repeating a grade
+      - failing a grade
+      - held back students
+      - retention by race
+      - retained by gender
+      - left back
+      - kids repeating grade
+      es:
+      - repetir el grado
+      - retención escolar
+      - reprobar el grado
+      - estudiantes reprobados
+      - retenidos por raza
+      - repetidores
+      - niños retenidos
+      - retención por género
   properties:
   - name: year
     logicalType: integer
     physicalType: int
     required: true
     description: Ending calendar year of the school year (2024 = 2023-2024). Sourced from the bronze `School
-      Year` / `School_Year` column for 2011-2024 (cross-checked against the filename); from the filename
+      Year` / `School_Year` column for 2011-2025 (cross-checked against the filename); from the filename
       for 2004-2010 (no year column in those eras).
     examples:
     - 2024
@@ -175,15 +205,15 @@ schema:
     relationships:
     - to: demographics.demographic
     enum:
-    - 'all'
-    - 'asian_pacific_islander'
-    - 'black'
-    - 'female'
-    - 'hispanic'
-    - 'male'
-    - 'multiracial'
-    - 'native_american'
-    - 'white'
+    - value: 'all'
+    - value: 'asian_pacific_islander'
+    - value: 'black'
+    - value: 'female'
+    - value: 'hispanic'
+    - value: 'male'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'white'
     customProperties:
     - property: column_role
       value: fk_demographic
@@ -198,6 +228,66 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'asian_pacific_islander'
+        first_year: 2004
+        last_year: 2025
+        rows: 15834
+      - value: 'black'
+        first_year: 2004
+        last_year: 2025
+        rows: 23168
+      - value: 'female'
+        first_year: 2004
+        last_year: 2025
+        rows: 22118
+      - value: 'hispanic'
+        first_year: 2004
+        last_year: 2025
+        rows: 18035
+      - value: 'male'
+        first_year: 2004
+        last_year: 2025
+        rows: 26122
+      - value: 'multiracial'
+        first_year: 2004
+        last_year: 2025
+        rows: 14613
+      - value: 'native_american'
+        first_year: 2004
+        last_year: 2025
+        rows: 15871
+        missing_years:
+        - 2024
+      - value: 'white'
+        first_year: 2004
+        last_year: 2025
+        rows: 21234
+    - property: total_row_years
+      value:
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
     primaryKey: true
     primaryKeyPosition: 4
   - name: num_retained
@@ -225,12 +315,15 @@ schema:
     physicalType: bigint
     required: false
     description: 'Total K-12 enrollment at this entity. Populated only on `demographic = all` rows in
-      2011 and 2013-2024. NULL for every non-`all` row (bronze publishes no per-demographic enrollment)
+      2011 and 2013-2025. NULL for every non-`all` row (bronze publishes no per-demographic enrollment)
       and for every row in 2004-2010 (the wide-era bronze publishes no enrollment at all — its total columns
       are retained counts). 2012 is fully NULL: the 2012 bronze `Total Enrolled` is corrupt (inflated
       ~17x at every detail level, state row 27,864,309 vs ~1.65M expected) and is NULLed per the known-source-defect
       rule; 2012 `num_retained` is internally consistent and preserved. With `num_retained` on `all` rows
-      this yields an overall retention rate.'
+      this yields an overall retention rate. School rates above 50% appear every year at a few alternative
+      and credit-recovery high schools (1-10 schools a year; up to 87% in 2024, and 72-78% at three alternative
+      state-charter high schools in 2025). They are extreme but possible (retained never exceeds enrolled),
+      so they are preserved as published.'
     examples:
     - 3237
     customProperties:
@@ -245,17 +338,17 @@ schema:
         enrollment exists), every row in 2004-2010 (the wide-format bronze publishes no enrollment column)
         and in 2012 (corrupt source enrollment, NULLed per §4b), plus 8 2016 `all` rows whose source enrollment
         was unpublished. NOT a suppression marker.'
-    - property: metric_component
-      value: denominator
   - name: pct_of_retained_cohort
     logicalType: number
     physicalType: double
     required: false
     description: Share of the entity's total retained cohort who belong to this demographic, 0-1 scale
-      (bronze 0-100 divided by 100; whole-percent precision in 2011-2024). NOT a within-demographic retention
+      (bronze 0-100 divided by 100; whole-percent precision in 2011-2025, so one entity's race shares,
+      or its gender shares, sum to 0.99-1.01 rather than exactly 1). NOT a within-demographic retention
       rate. In 2009 the published White and Multiracial percent columns are corrupt (both repeat the Male
       share); for those two demographics in 2009 the share is derived as num_retained / total retained
-      from the internally consistent counts instead.
+      from the internally consistent counts instead (NULL on the 1,229 rows where that total is suppressed
+      or zero even though the demographic's count is published).
     examples:
     - 0.22
     customProperties:
@@ -269,8 +362,10 @@ schema:
     - property: unit
       value: proportion
     - property: null_meaning
-      value: NULL on `demographic = all` rows (the share is 100%% by definition and not emitted) and when
-        suppressed.
+      value: 'NULL on `demographic = all` rows (the share is 100% by definition and not emitted), when
+        suppressed, and - for white / multiracial in 2009 only - when the count-derived replacement share
+        has no usable denominator (the entity''s total retained is suppressed or zero): 1,229 rows whose
+        num_retained is published.'
     - property: key_metric
       value: true
   quality:
@@ -308,6 +403,21 @@ schema:
       < 0 OR pct_of_retained_cohort > 1)
     mustBe: 0
   - type: sql
+    name: pct_matches_count_over_total
+    description: 'The key metric''s defining identity: pct_of_retained_cohort equals this row''s num_retained
+      over the entity''s demographic=''all'' num_retained, within source rounding (measured ceiling 0.0005
+      in 2004-2010 and 0.0055 in 2011-2025 - whole-percent half-ULP; 0.011 tolerance). Catches the 2009-class
+      defect (a mis-stamped percent column, deviations 0.29-0.59) or a lost /100 in one era. NULL- and
+      zero-total-guarded.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, district_code, school_code, MAX(CASE WHEN
+      demographic = 'all' THEN num_retained END) AS total FROM {object} GROUP BY year, district_code,
+      school_code) t ON f.year = t.year AND f.district_code IS NOT DISTINCT FROM t.district_code AND f.school_code
+      IS NOT DISTINCT FROM t.school_code WHERE f.demographic <> 'all' AND t.total IS NOT NULL AND t.total
+      > 0 AND f.num_retained IS NOT NULL AND f.pct_of_retained_cohort IS NOT NULL AND ABS(f.pct_of_retained_cohort
+      - f.num_retained * 1.0 / t.total) > 0.011
+    mustBe: 0
+  - type: sql
     name: num_retained_le_num_students
     description: 'num_retained never exceeds num_students where both are populated (retained students
       are a subset of enrollment). Verified on bronze: zero violations in every tidy-era year.'
@@ -317,14 +427,14 @@ schema:
     mustBe: 0
   - type: sql
     name: pct_of_retained_cohort_null_for_all
-    description: pct_of_retained_cohort is NULL on `demographic = all` rows (the share is 100%% by definition
+    description: pct_of_retained_cohort is NULL on `demographic = all` rows (the share is 100% by definition
       and not emitted).
     dimension: consistency
     query: SELECT COUNT(*) FROM {object} WHERE demographic = 'all' AND pct_of_retained_cohort IS NOT NULL
     mustBe: 0
   - type: sql
     name: num_students_only_on_all_rows_in_published_years
-    description: 'num_students is structurally NULL outside `demographic = all` rows in 2011 and 2013-2024:
+    description: 'num_students is structurally NULL outside `demographic = all` rows in 2011 and 2013-2025:
       the bronze publishes no per-demographic enrollment, no enrollment at all for 2004-2010, and corrupt
       (masked) enrollment for 2012.'
     dimension: consistency
@@ -335,7 +445,7 @@ schema:
     name: race_partition_sums_to_total
     description: 'The six mutually exclusive race buckets partition the retained cohort: wherever all
       six race num_retaineds and the `all` total are published for an entity, the race sum equals the
-      total exactly (the §5b math test; verified with 0 mismatches across all 21 bronze files). NULL-guarded:
+      total exactly (the §5b math test; verified with 0 mismatches across all 22 bronze files). NULL-guarded:
       suppressed cells exempt the entity.'
     dimension: consistency
     query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code, MAX(CASE WHEN demographic =
@@ -348,7 +458,7 @@ schema:
   - type: sql
     name: gender_partition_sums_to_total
     description: 'male + female num_retained equals the `all` total wherever all three are published for
-      an entity (verified with 0 mismatches across all 21 bronze files). NULL-guarded: suppressed cells
+      an entity (verified with 0 mismatches across all 22 bronze files). NULL-guarded: suppressed cells
       exempt the entity.'
     dimension: consistency
     query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code, MAX(CASE WHEN demographic =
@@ -357,20 +467,72 @@ schema:
       n_published FROM {object} WHERE demographic IN ('all', 'male', 'female') GROUP BY year, district_code,
       school_code) WHERE total IS NOT NULL AND n_published = 2 AND gender_sum <> total
     mustBe: 0
+  - type: sql
+    name: aggregate_count_never_below_child_count
+    description: 'Every district and state row is published by the source (a single-school charter''s
+      district row the source omits is a copy of its school row), never summed from children, so this
+      guards against a garbled or swapped aggregate: a district row''s num_retained / num_students is
+      never below any single one of its schools'' for the same year and demographic, and the state row''s
+      never below any district''s or school''s (0 violations across all 22 years, 2004-2025: 348,670 parent-child
+      pairs for num_retained, 66,751 for num_students). Only the max-child form is asserted: the sum form
+      is not a reliable equality (a district can exceed the sum of its schools, e.g. 2008 district 715
+      +4 retained, 2025 district 699 +4 enrolled; districts with no published row leave the state above
+      the district sum). NULL-guarded.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} p JOIN {object} c ON p.year = c.year AND p.demographic = c.demographic
+      AND ((p.district_code IS NULL AND c.district_code IS NOT NULL) OR (p.school_code IS NULL AND c.school_code
+      IS NOT NULL AND p.district_code = c.district_code)) WHERE p.school_code IS NULL AND ((p.num_retained
+      IS NOT NULL AND c.num_retained IS NOT NULL AND p.num_retained < c.num_retained) OR (p.num_students
+      IS NOT NULL AND c.num_students IS NOT NULL AND p.num_students < c.num_students))
+    mustBe: 0
+  - type: sql
+    name: no_rows_keyed_under_charter_parent_codes
+    description: Every file keys each state / commission charter by its own 7-digit district code (782xxxx
+      / 783xxxx); the 3-digit umbrella codes 782 (State Charter Schools) and 783 (State Charter Schools
+      II) never appear as fact keys in any year 2004-2025 (verified in all 22 files, including the 2025
+      file). Both codes are valid rows in the districts dimension, so the FK check cannot catch a mis-keyed
+      row; a row under 782/783 means a future file changed the charter keying and needs re-keying before
+      it is served.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE district_code IN ('782', '783')
+    mustBe: 0
+  - type: sql
+    name: single_school_charter_district_rows_equal_school_rows
+    description: A single-school state charter (7-digit district code starting 782 or 783 whose rows carry
+      one school code that year) has a district row for every school row, on the same demographic, with
+      the same num_retained, num_students and pct_of_retained_cohort (the share to 1e-9 times the larger
+      of 1 and the value), and no other district row; checked in every year 2004-2025. It covers the district
+      rows the source publishes (the evidence that copying is exact) and the ones copied from the school
+      row where the source omits them (2018 on).
+    dimension: consistency
+    query: WITH codes AS (SELECT year, district_code FROM {object} WHERE school_code IS NOT NULL AND LENGTH(district_code)
+      = 7 AND SUBSTR(district_code, 1, 3) IN ('782', '783') GROUP BY year, district_code HAVING COUNT(DISTINCT
+      school_code) = 1), d AS (SELECT o.* FROM {object} o JOIN codes c ON o.year = c.year AND o.district_code
+      = c.district_code WHERE o.school_code IS NULL), s AS (SELECT o.* FROM {object} o JOIN codes c ON
+      o.year = c.year AND o.district_code = c.district_code WHERE o.school_code IS NOT NULL) SELECT (SELECT
+      COUNT(*) FROM d LEFT JOIN s ON s.year = d.year AND s.district_code = d.district_code AND s.demographic
+      IS NOT DISTINCT FROM d.demographic WHERE s.district_code IS NULL OR (s.district_code IS NOT NULL
+      AND (s.num_retained IS DISTINCT FROM d.num_retained OR s.num_students IS DISTINCT FROM d.num_students
+      OR ((s.pct_of_retained_cohort IS NULL) <> (d.pct_of_retained_cohort IS NULL) OR ABS(s.pct_of_retained_cohort
+      - d.pct_of_retained_cohort) > 1e-9 * GREATEST(1, ABS(d.pct_of_retained_cohort)))))) + (SELECT COUNT(*)
+      FROM s JOIN (SELECT DISTINCT year, district_code FROM d) dy ON s.year = dy.year AND s.district_code
+      = dy.district_code LEFT JOIN d ON s.year = d.year AND s.district_code = d.district_code AND s.demographic
+      IS NOT DISTINCT FROM d.demographic WHERE d.district_code IS NULL)
+    mustBe: 0
 customProperties:
 - property: title
   value: Retained (Held-Back) K-12 Students
 - property: summary
   value: Students held back a grade in Georgia public schools, with counts and the race/gender makeup
-    of the retained group, by school and district, 2004-2024.
+    of the retained group, by school and district, 2004-2025.
 - property: source
-  value: Governor's Office of Student Achievement (GOSA)
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - property: source_url
-  value: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2004-2024
+  value: 2004-2025
 - property: schema_hash
   value: 9a026e84857d0d0136be180ff026b8048541bc83f9f39b8af94c71c926420296
 - property: available_years
@@ -396,5 +558,6 @@ customProperties:
   - 2022
   - 2023
   - 2024
+  - 2025
 - property: year_gaps
   value: []

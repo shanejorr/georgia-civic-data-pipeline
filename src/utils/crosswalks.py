@@ -395,7 +395,7 @@ def add_census_district_code(
 
 
 # =============================================================================
-# County name -> FIPS (criminal_justice and other county-grain domains)
+# County name -> FIPS (county-grain data)
 # =============================================================================
 
 # Default path to the global counties dimension (built by
@@ -403,7 +403,7 @@ def add_census_district_code(
 COUNTIES_DIMENSION_PATH = Path("data/gold/_dimensions/counties.parquet")
 
 # Manual mapping from normalized source county names to normalized dimension
-# names. Sources (GSA jail report, GDC PDFs, DDS) sometimes use consolidated
+# names. Source reports sometimes use consolidated
 # city-county government names; the Census county list uses the county name.
 COUNTY_NAME_OVERRIDES: dict[str, str] = {
     # Consolidated city-county governments
@@ -420,8 +420,8 @@ COUNTY_NAME_OVERRIDES: dict[str, str] = {
     "macon bibb": "bibb",
     # NOTE: no bare "macon" entry — Macon County (FIPS 13193) is a real,
     # separate Georgia county, so bare "Macon" is ambiguous (it silently
-    # misattributed Macon County youths to Bibb in the juvenile clearinghouse
-    # source). A source that publishes bare "Macon" MEANING Macon-Bibb must
+    # misattributes Macon County records to Bibb). A source that publishes
+    # bare "Macon" MEANING Macon-Bibb must
     # resolve it topic-locally, never via this global default.
     "cusseta-chattahoochee": "chattahoochee",
     "cusseta chattahoochee": "chattahoochee",
@@ -431,9 +431,9 @@ COUNTY_NAME_OVERRIDES: dict[str, str] = {
     "georgetown": "quitman",
     "preston-webster": "webster",
     "preston webster": "webster",
-    # Spacing variant: OJJDP EZAPOP publishes "De Kalb County"; the Census
-    # county list (and the counties dimension) spells it "DeKalb". Unambiguous
-    # (there is no other Kalb), so the mapping is safe as a global default.
+    # Spacing variant: some sources publish "De Kalb County"; the Census county
+    # list (and the counties dimension) spells it "DeKalb". Unambiguous (there
+    # is no other Kalb), so the mapping is safe as a global default.
     "de kalb": "dekalb",
 }
 

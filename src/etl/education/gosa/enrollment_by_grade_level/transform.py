@@ -1,8 +1,9 @@
 """Transform bronze enrollment_by_grade_level files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — student enrollment
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — student enrollment
 counts by grade level for every Georgia public school, school district, and
-the state, school years 2010-11 through 2023-24 (14 bronze CSV files; the
+the state, school years 2010-11 through 2024-25 (15 bronze CSV files; the
 filename year equals the ending calendar year of the school year and is
 cross-checked against the in-file LONG_SCHOOL_YEAR). Each (geography, grade,
 period) cell carries one metric: the number of enrolled students, snapshotted
@@ -11,14 +12,19 @@ collection cycles).
 
 Design decisions (from bronze-data-structure.md and data-cleaning-standards):
 
-- **Two eras, one transform body.** Era 1 (2023-2024) adds a constant
-  ``#RPT_NAME`` column ("Enrollment_by_Grade") and emits sparse rows (only
-  grade x entity combinations with data — ~28.5k rows/year); Era 2
+- **Two eras, one transform body.** Era 1 (2023-2025) adds a constant
+  ``#RPT_NAME`` column ("Enrollment_by_Grade") and emits sparse school rows
+  (~28k rows/year): a school row exists for exactly the grades in that
+  school's published ``GRADES_SERVED_DESC`` (verified 2023, 2024, 2025),
+  while district and state rows stay dense (every published district carries
+  all 13 grades x 2 periods; a grade it does not serve is a TFS row). Era 2
   (2011-2022) has no ``#RPT_NAME`` and emits a dense set (~65k rows/year:
   every present (entity, period) pair carries all 13 grade rows, with 0 or
   TFS for grades not served). After uppercasing column names and dropping
   ``#RPT_NAME``, both eras share the same 7 working columns, so a single
   body handles both. Era detection is by column signature, never year range.
+  The 2025 file has Era 1's exact 11-column signature and needs no new
+  handling.
 - **2012 casing quirk.** The 2012 file alone names the metric column
   ``Enrollment_Count``; every other file uses ``ENROLLMENT_COUNT``. All
   column names are uppercased immediately after read to absorb this.
@@ -26,9 +32,9 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   (1) 2011-2020 — no suppression; ``0`` is a true zero (grade not served)
   and is preserved as a real value, never NULLed; (2) 2021-2022 — any cell
   <10 (including true zeros) is the literal ``TFS``, mapped to NULL by
-  ``read_bronze_file``'s shared suppression markers; (3) 2023-2024 — TFS
-  continues AND rows for non-applicable (entity x grade) combinations are
-  no longer emitted at all (row count roughly halves).
+  ``read_bronze_file``'s shared suppression markers; (3) 2023-2025 — TFS
+  continues AND school rows for grades outside the school's grades-served
+  list are no longer emitted at all (row count roughly halves).
 - **2022 School+ALL sentinel twins are dropped (52 rows).** The 2022 file
   alone emits rows with ``DETAIL_LVL_DESC='School'`` but
   ``INSTN_NUMBER='ALL'`` for two single-school charter districts (7830627
@@ -37,11 +43,12 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   matching school-coded row's ENROLLMENT_COUNT for the same (district,
   period, grade), and neither district has District-level rows in 2022 —
   so the ALL-row is a redundant copy of the lone school, not a real
-  district aggregate. Reclassifying to district level would fabricate 52
-  district facts with no bronze counterpart; the rows are dropped instead,
-  guarded by an exact-duplicate assertion (the drop hard-fails if a twin
-  ever lacks a matching school-coded row) and recorded via
-  ``manifest.record_filtered``.
+  district aggregate. The rows are dropped, guarded by an exact-duplicate
+  assertion (the drop hard-fails if a twin ever lacks a matching
+  school-coded row) and recorded via ``manifest.record_filtered``. Both
+  districts are single-school charters with no 2022 District rows, so the
+  D-9 copy (below) then builds their 52 district rows from the school rows:
+  the same values the twins carried.
 - **Grade encoding.** Bronze mixes ``K`` with ordinal-suffix strings
   (``1st``..``12th``); gold uses the canonical §16 vocabulary via the
   shared ``normalize_grade_column`` (``'k'``, ``'01'``..``'12'``). This
@@ -49,15 +56,42 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   ``'all'`` never appear.
 - **No demographic column.** No file publishes any demographic breakdown —
   every row is a total count, so the column is omitted per §5.
-- **ID formatting.** ``district_code`` zfill(3) (3-char standard codes;
-  7-char state-charter 782 / commission-charter 783 / state-school 799
-  codes pass through unchanged — present in EVERY year 2011-2024, not just
-  recent ones); ``school_code`` zfill(4). The bronze ``ALL`` sentinel in
+- **ID formatting.** ``district_code`` zfill(3) (3-char standard codes,
+  plus state agency 891 and, from 2020, the combined State Schools code
+  799; 7-char state-charter 782 / commission-charter 783 codes pass through
+  unchanged — present in EVERY year 2011-2025, not just recent ones — as do
+  the 7-char state-school codes 7991893-7991895 in 2011-2019);
+  ``school_code`` zfill(4). The bronze ``ALL`` sentinel in
   either ID column becomes NULL. All codes join the districts/schools
-  dimensions with zero misses (verified across all 14 years).
+  dimensions with zero misses (verified across all 15 years).
+- **Revised 2024 file used as published.** The publisher re-issued the
+  2023-24 file (bronze replaced 2026-10-24). Against the earlier copy, state
+  and district rows are identical; school rows lose 162 and gain 116 keys
+  (0 value changes on shared keys) because those schools'
+  ``GRADES_SERVED_DESC`` lists changed in the revision (every removed row is
+  a grade the revised list drops, every added row one it adds). 41 removed
+  and 58 added rows carry real
+  counts, so this is not suppression-only. The transform takes the file
+  as published and does not restore removed rows (bronze-faithful).
+- **District-row coverage; single-school charters copied (D-9).**
+  School-only entities (School rows, no District rows) are 16 in 2023-2024
+  and 26 in 2025: single-school state charters (7-digit 782/783 codes: 14,
+  14 and 24) plus 799 and 891; also 6 charters in 2018, 2 in 2019 and the
+  2 twin-drop charters in 2022. Where a single-school charter does publish
+  its District rows they are exactly its school rows, plus, in the sparse
+  era, a NULL (TFS) row for every (period, grade) the school does not
+  serve (all 1,134 such rows in 2023-2025 are NULL; re-checked on every run
+  by ``single_school_charter_district_rows_equal_school_rows``). So
+  ``_charter_district_rows.add_single_school_charter_district_rows`` copies
+  the school rows to the district level from 2018 on, and
+  ``_pad_copied_districts_to_full_grid`` adds the NULL rows in sparse-era
+  years (both on the manifest as ``derived``). 799 and 891 (several
+  schools) are never rebuilt; the limitations state the district-sum
+  shortfall they leave. School 714/0111 (new in 2025) has Spring rows only
+  — a real source shape, not a defect.
 - **Dedup tie-break.** Each bronze file covers exactly one school year and
   no file overlaps another; verified zero duplicate (year, geography,
-  period, grade) keys across all 831k rows post twin-drop, so dedup is
+  period, grade) keys across all 859k rows post twin-drop, so dedup is
   purely defensive. ``sort_col="num_students"`` documents the safety net:
   if a future republication introduces duplicates, prefer the row with a
   reported (non-NULL) count over a suppressed placeholder. The collision
@@ -70,14 +104,19 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   partition-sum or co-null shapes exist. Authored checks pin structural
   facts proven against bronze: exactly 13 state rows per (year, period)
   and 26 per year; the 2011-2022 dense-era invariant that every
-  (geography, period) group carries all 13 grade rows; NULL counts only
-  from 2021 onward (no suppression existed before); and ID length facts
-  (district_code 3 or 7 chars, school_code 4 chars).
+  (geography, period) group carries all 13 grade rows; its 2023-onward
+  counterpart that every district carries all 26 (period, grade) rows
+  (only school rows are sparse; copied charter districts are padded to
+  match); NULL counts only from 2021 onward (no
+  suppression existed before); and ID length facts (district_code 3 or 7
+  chars, school_code 4 chars).
 
 Judgment calls (non-interactive run):
 
 1. Dropped (not reclassified) the 52 School+ALL twin rows in 2022 — see
-   above; exact-duplicate guard makes the decision self-verifying.
+   above; exact-duplicate guard makes the decision self-verifying. (Since
+   D-9 the single-school charter copy rebuilds the same 52 district rows
+   from the school rows.)
 2. Named the gold metric ``num_students`` (§16 canonical for an
    enrollment-slice count) over the structure doc's suggested
    ``enrollment_count``; the doc predates the vocabulary registry entry.
@@ -92,6 +131,11 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
+from src.etl.education.gosa._charter_district_rows import (
+    add_single_school_charter_district_rows,
+    charter_district_quality_check,
+)
 from src.utils.grades import GRADE_LEVEL_MAP, normalize_grade_column
 from src.utils.metadata import write_data_dictionary
 from src.utils.readers import list_bronze_files, read_bronze_file
@@ -125,7 +169,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "enrollment_by_grade_level"
 BRONZE_DIR = Path("data/bronze/education/gosa/enrollment_by_grade_level")
 GOLD_DIR = Path("data/gold/education/enrollment_by_grade_level")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Bronze sentinel marking aggregate rows in the two ID columns:
 # SCHOOL_DSTRCT_CD='ALL' on state rows; INSTN_NUMBER='ALL' on state and
@@ -147,7 +190,7 @@ ENROLLMENT_PERIOD_MAP: dict[str, str] = {
 # Era 1's signature is Era 2's plus #RPT_NAME, so Era 1 must be checked
 # before Era 2 (whose columns are a subset of Era 1's).
 ERA_SIGNATURES: dict[str, list[str]] = {
-    "era_1_2023_2024_rpt_name_sparse": [
+    "era_1_2023_2025_rpt_name_sparse": [
         "#RPT_NAME",
         "LONG_SCHOOL_YEAR",
         "DETAIL_LVL_DESC",
@@ -220,6 +263,79 @@ NATURAL_KEYS: list[str] = [
 
 # Canonical grade vocabulary this source publishes (no 'pk', no 'all').
 GRADE_LEVEL_VALUES: list[str] = [f"{n:02d}" for n in range(1, 13)] + ["k"]
+
+# Era whose school rows are sparse (Era 1): a copied district is padded to
+# the full grid in these files' years (see _pad_copied_districts_to_full_grid).
+SPARSE_ERA = "era_1_2023_2025_rpt_name_sparse"
+
+
+# NULL rows added to a copied district (D-9) in a sparse-era year, so it
+# carries all 26 (period, grade) rows like every district the source
+# publishes in that era (manifest `derived` events, this reason).
+DISTRICT_GRID_PAD_REASON = (
+    "single-school charter district copied from its school rows (D-9), "
+    "padded with NULL rows to the full 2 periods x 13 grades grid that "
+    "every published district carries in the sparse era (2023 onward)"
+)
+
+
+def _pad_copied_districts_to_full_grid(
+    combined: pl.DataFrame,
+    copied: pl.DataFrame,
+    sparse_years: set[int],
+    manifest: TransformManifest,
+) -> pl.DataFrame:
+    """Give each copied district the dense grid of a published district.
+
+    In the sparse era (Era 1, 2023 onward) school rows exist only for the
+    grades a school serves, while every district the source publishes
+    carries all 26 (period, grade) rows, a grade it does not serve being a
+    TFS (NULL) row. A single-school charter's published district rows are
+    exactly its school rows plus such NULL rows (all 1,134 extra rows in
+    2023-2025 are NULL), so a district copied from the school rows by
+    ``add_single_school_charter_district_rows`` is padded the same way. In
+    the dense era (2011-2022) the school rows already carry every grade of
+    each period they publish, so nothing is added.
+
+    Args:
+        combined: The frame after the copy (school, district, state rows).
+        copied: (year, district_code) of the copied districts.
+        sparse_years: Years read from an Era 1 (sparse) file.
+        manifest: Receives one ``record_derived`` event per padded year.
+    """
+    targets = copied.filter(pl.col("year").is_in(sorted(sparse_years)))
+    if targets.height == 0:
+        return combined
+    grid = pl.DataFrame(
+        {"enrollment_period": list(ENROLLMENT_PERIOD_MAP.values())}
+    ).join(pl.DataFrame({"grade_level": GRADE_LEVEL_VALUES}), how="cross")
+    full = targets.join(grid, how="cross")
+    present = combined.filter(pl.col("detail_level") == "district").select(
+        "year", "district_code", "enrollment_period", "grade_level"
+    )
+    pad = (
+        full.join(
+            present,
+            on=["year", "district_code", "enrollment_period", "grade_level"],
+            how="anti",
+        )
+        .with_columns(
+            pl.lit(None, dtype=pl.Utf8).alias("school_code"),
+            pl.lit("district").alias("detail_level"),
+            pl.lit(None, dtype=pl.Int64).alias("num_students"),
+        )
+        .select(STANDARD_COLUMNS)
+    )
+    per_year = (
+        pad.group_by("year")
+        .agg(pl.len().alias("n"), pl.col("district_code").unique().sort())
+        .sort("year")
+    )
+    for year, count, codes in per_year.iter_rows():
+        manifest.record_derived(
+            int(year), int(count), DISTRICT_GRID_PAD_REASON, codes=codes
+        )
+    return pl.concat([combined, pad], how="vertical")
 
 
 # =============================================================================
@@ -475,6 +591,28 @@ def main() -> None:
     combined = pl.concat(all_dfs)
     logger.info(f"Combined {combined.height:,} rows across {len(all_dfs)} files")
 
+    # 2b. Single-school charters whose district rows the source omits
+    # (2018 on): copy the one school's rows to the district level (D-9; see
+    # the module docstring), then pad each copy in a sparse-era year to the
+    # full 26-row grid every published district carries. Before the
+    # collision guard so it sees them.
+    before = combined.filter(pl.col("detail_level") == "district").select(
+        "year", "district_code"
+    )
+    combined = add_single_school_charter_district_rows(combined, manifest=manifest)
+    copied = (
+        combined.filter(pl.col("detail_level") == "district")
+        .select("year", "district_code")
+        .unique()
+        .join(before.unique(), on=["year", "district_code"], how="anti")
+    )
+    sparse_years = {
+        int(f["year"]) for f in manifest.files_processed if f["era"] == SPARSE_ERA
+    }
+    combined = _pad_copied_districts_to_full_grid(
+        combined, copied, sparse_years, manifest
+    )
+
     # 3. Collision guard BEFORE dedup: duplicate keys with divergent counts
     # would mean an era-routing or sentinel-handling bug and must raise.
     # Verified zero duplicate keys in current bronze (post twin-drop).
@@ -516,7 +654,7 @@ def main() -> None:
     )
 
     # Expected NULL-rate spike: 2011-2020 have 0% NULL num_students, while
-    # the TFS years 2021-2022 (~58%) and 2023-2024 (~4%) exceed the median —
+    # the TFS years 2021-2022 (~58%) and 2023-2025 (~3-4%) exceed the median —
     # a documented consequence of the suppression-regime change.
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike_result.status == "warning":
@@ -558,12 +696,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     declaration order MUST match STANDARD_COLUMNS minus ``detail_level``.
     """
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
             "Student enrollment counts by grade level for every Georgia "
             "public school, school district, and the state, published by "
-            "GOSA for school years 2010-11 through 2023-24. Each row is the "
+            "GOEWS (formerly GOSA) for school years 2010-11 through 2024-25. "
+            "Each row is the "
             "total number of students enrolled in one grade (K through 12) "
             "at one entity in one enrollment-snapshot period — GaDOE counts "
             "enrollment twice per school year (Fall and Spring collection "
@@ -575,7 +715,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         summary=(
             "Student enrollment counts by grade (K-12) for each Georgia "
             "school, district, and the state, per Fall/Spring snapshot, "
-            "2011-2024."
+            "2011-2025."
         ),
         columns=[
             {
@@ -597,11 +737,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "GOSA district code (FK to districts dimension): "
                     "3-character zero-padded code for standard county/city "
-                    "districts, or 7-character code for state-charter (782 "
-                    "prefix), commission-charter (783 prefix), and state "
-                    "school (799 prefix) entities — 7-character codes appear "
-                    "in every year 2011-2024. NULL on state-level aggregate "
-                    "rows (bronze sentinel 'ALL')."
+                    "districts, the state agency 891 (Dept. of Juvenile "
+                    "Justice, 2016 onward) and, from 2020, the combined "
+                    "State Schools code 799; 7-character code for "
+                    "state-charter (782 prefix) and commission-charter (783 "
+                    "prefix) entities in every year 2011-2025, and for the "
+                    "individual state schools (7991893-7991895) in "
+                    "2011-2019. NULL on state-level aggregate rows (bronze "
+                    "sentinel 'ALL')."
                 ),
             },
             {
@@ -663,9 +806,13 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "null_meaning": (
                     "Varies by year: never NULL in 2011-2020 (zeros are real "
                     "and preserved); in 2021-2022 NULL is a TFS suppression "
-                    "that conflates true zeros with counts 1-9; in 2023-2024 "
-                    "NULL means a suppressed <10 cell (and non-applicable "
-                    "grade x entity cells are absent rows, not NULLs)."
+                    "that conflates true zeros with counts 1-9; in 2023-2025 "
+                    "NULL means a suppressed <10 cell. In 2023-2025 a school "
+                    "row exists only for the grades in the school's "
+                    "published grades-served list, so any other grade is an "
+                    "absent row, not a NULL; district and state rows still "
+                    "carry all 13 grades in both periods, so a grade a "
+                    "district does not serve is a NULL (suppressed) row."
                 ),
                 "short_description": (
                     "Number of students enrolled in this grade and period "
@@ -678,13 +825,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "zero (grade not served) and is preserved; (2) 2021-2022 "
                     "— the source replaces both true zeros and counts 1-9 "
                     "with 'TFS' (Too Few Students), stored as NULL here; "
-                    "(3) 2023-2024 — TFS suppression continues AND rows for "
-                    "non-applicable grade x entity combinations are no "
-                    "longer emitted, roughly halving the row count per year."
+                    "(3) 2023-2025 — TFS suppression continues AND school "
+                    "rows for grades outside the school's published "
+                    "grades-served list are no longer emitted, roughly "
+                    "halving the row count per year (district and state "
+                    "rows still carry all 13 grades in both periods)."
                 ),
             },
         ],
-        source="Governor's Office of Student Achievement (GOSA)",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
@@ -697,57 +846,87 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "Suppressed cells are NULL (not zero). State rows have NULL "
             "district_code and school_code. District rows have NULL "
             "school_code. State and district rows are independently "
-            "published GOSA aggregates and may differ from the sum of their "
-            "component rows by up to ~0.02%% (e.g., students enrolled in "
-            "more than one district during a collection period); do not "
-            "treat component sums as exact reconciliations."
+            "published GOSA aggregates, not derived sums (except a "
+            "single-school charter's district rows, see below). In "
+            "2011-2022, year-period grand totals of district rows and of "
+            "school rows are within 0.07%% of the state row (at most "
+            "0.068%%, 2022 Fall school rows), and each state (period, "
+            "grade) cell is within 0.2%% of its summed district rows and of "
+            "its summed school rows. A district row can differ much more from "
+            "its own school rows: state-agency district 891 (Dept. of "
+            "Juvenile Justice) publishes district rows up to 138 students "
+            "above the sum of its facility rows (2020 Fall grade 9: 215 vs "
+            "77); in 2011-2020 every other district row is within 10 "
+            "students of the sum of its school rows. Some entities "
+            "publish School rows but no District rows: single-school state "
+            "charters (7-digit district codes; 6 in 2018, 2 in 2019, 2 in "
+            "2022, 14 in 2023 and 2024, 24 in 2025) and, from 2023, 799 "
+            "(State Schools) and 891 (DJJ). For a single-school charter the "
+            "district rows are then a copy of its one school's rows, with a "
+            "NULL row for each (period, grade) the school does not serve "
+            "from 2023 on, exactly as the source's own district rows for "
+            "such a charter look. 799 and 891 have several schools and stay "
+            "missing, so from 2023 summed district rows fall short of the "
+            "state row: 0.02%% in 2023 (about 320-330 students per period), "
+            "0.09-0.10%% in 2024 (about 1,490-1,650) and 0.05%% in 2025 "
+            "(about 860-870), and at most 0.24%% in an individual (period, "
+            "grade) cell. Also in "
+            "2023-2025, a school row exists only for the grades in that "
+            "school's published grades-served list, so a grade the source "
+            "leaves off a school's list is absent even when the district "
+            "row counts those students (clearest in 2024, from the "
+            "publisher's revised file: Carrollton City's 6th grade has a "
+            "district row of 414 in Fall but no unsuppressed school row). "
+            "Do not treat component sums as exact reconciliations, and do "
+            "not use district rows as a statewide rollup for 2023 onward."
         ),
-        notes=[
-            (
-                "No demographic breakdown: every row is a total student "
-                "count for its (year, geography, period, grade) cell, so "
-                "the demographic column is omitted per "
-                "data-cleaning-standards §5."
-            ),
-            (
-                "Three suppression regimes: 2011-2020 publish every value "
-                "exactly (including true zeros for grades an entity doesn't "
-                "serve); 2021-2022 publish TFS for any count <10 (stored as "
-                "NULL); 2023-2024 keep TFS and additionally stop emitting "
-                "rows for non-applicable grade x entity combinations."
-            ),
-            (
-                "Row-count asymmetry by design: 2011-2022 are dense (~65k "
-                "rows/year — every present (entity, period) pair carries "
-                "all 13 grade rows), 2023-2024 are sparse (~28.5k rows/year "
-                "— only cells with data). The grain is unchanged; only the "
-                "sparsity of no-enrollment rows differs."
-            ),
-            (
-                "2022 bronze quirk: 52 School-level rows carrying the "
-                "INSTN_NUMBER='ALL' sentinel for two single-school charter "
-                "districts (7830627 Atlanta SMART Academy, 7830636 "
-                "Northwest Classical Academy) were dropped — each exactly "
-                "duplicates the matching school-coded row's count, and "
-                "neither district publishes District-level rows in 2022. "
-                "The drop is guarded by an exact-duplicate assertion."
-            ),
-            (
-                "The 2012 file alone names the metric column "
-                "Enrollment_Count (mixed case); all column names are "
-                "uppercased after read to absorb the quirk."
-            ),
-            (
-                "State-level sanity invariant: every year publishes exactly "
-                "26 state rows (2 periods x 13 grades) — pinned as a "
-                "quality check."
-            ),
-            (
-                "Files are split by detail level per year partition: "
-                "schools.parquet, districts.parquet, states.parquet."
-            ),
-        ],
+        tags=SOURCE_TAGS,
         quality_checks=[
+            {
+                "name": "district_never_below_any_own_school",
+                "description": (
+                    "Hierarchy monotonicity: a published district aggregate is never "
+                    "smaller than any single school row of the same (year, period, "
+                    "grade) in that district (0 violations on 701,455 non-NULL "
+                    "district/school pairs across 79,731 district cells, 2011-2025; "
+                    "NULL cells drop out, so suppression cannot false-positive). The "
+                    "reverse direction is deliberately unchecked because the source "
+                    "publishes levels independently."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT d.year, d.district_code, "
+                    "d.enrollment_period, d.grade_level FROM {object} d "
+                    "JOIN {object} s ON s.year = d.year "
+                    "AND s.district_code = d.district_code "
+                    "AND s.enrollment_period = d.enrollment_period "
+                    "AND s.grade_level = d.grade_level AND s.school_code IS NOT NULL "
+                    "WHERE d.school_code IS NULL AND d.district_code IS NOT NULL "
+                    "AND d.num_students IS NOT NULL AND s.num_students IS NOT NULL "
+                    "AND d.num_students < s.num_students) t"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "state_never_below_any_district",
+                "description": (
+                    "Hierarchy monotonicity one level up: the state aggregate is never "
+                    "smaller than any single district row of the same (year, period, "
+                    "grade) (0 violations on 79,782 non-NULL state/district pairs, "
+                    "2011-2025)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT st.year, st.enrollment_period, "
+                    "st.grade_level FROM {object} st JOIN {object} d ON d.year = "
+                    "st.year AND d.enrollment_period = st.enrollment_period AND "
+                    "d.grade_level = st.grade_level AND d.district_code IS NOT NULL "
+                    "AND d.school_code IS NULL WHERE st.district_code IS NULL AND "
+                    "st.num_students IS NOT NULL AND d.num_students IS NOT NULL AND "
+                    "st.num_students < d.num_students) t"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "state_rows_exactly_26_per_year",
                 "description": (
@@ -755,7 +934,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "enrollment periods x 13 grades K-12). Fewer means data "
                     "loss; more means a dedup or sentinel-routing bug. State "
                     "rows are those with NULL district_code AND NULL "
-                    "school_code. Verified to hold for all 14 years."
+                    "school_code. Verified to hold for all 15 years."
                 ),
                 "dimension": "completeness",
                 "query": (
@@ -795,8 +974,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "for grades not served. Verified to hold for all 12 "
                     "dense years after the 2022 sentinel-twin drop. GROUP BY "
                     "treats NULL geography keys as equal, so one scan covers "
-                    "state, district, and school levels. 2023-2024 are "
-                    "sparse by design and excluded."
+                    "state, district, and school levels. 2023 onward school "
+                    "rows are sparse by design, so those years are excluded "
+                    "here (their district rows are pinned by "
+                    "sparse_years_district_rows_full_grade_set)."
                 ),
                 "dimension": "completeness",
                 "query": (
@@ -810,11 +991,34 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
             {
+                "name": "sparse_years_district_rows_full_grade_set",
+                "description": (
+                    "Sparse-era structural fact (2023 onward): only school "
+                    "rows are sparse. Every district with district rows "
+                    "carries all 26 (period, grade) rows (2 periods x 13 "
+                    "grades), with a suppressed-NULL count for a grade it "
+                    "does not serve; a single-school charter's district "
+                    "rows copied from its school rows are padded the same "
+                    "way. Verified 2023 (224 districts, 14 of them copied), "
+                    "2024 (232, 14) and 2025 (232, 24). Grain uniqueness "
+                    "caps a group at 26, so 26 means complete."
+                ),
+                "dimension": "completeness",
+                "query": (
+                    "SELECT COUNT(*) FROM ("
+                    "SELECT year, district_code, COUNT(*) AS n FROM {object} "
+                    "WHERE year >= 2023 AND district_code IS NOT NULL "
+                    "AND school_code IS NULL "
+                    "GROUP BY year, district_code) t WHERE t.n <> 26"
+                ),
+                "mustBe": 0,
+            },
+            {
                 "name": "num_students_suppression_floor_from_2021",
                 "description": (
                     "From 2021 onward the source suppresses any cell below "
                     "10 as TFS (stored as NULL), so no published "
-                    "num_students under 10 can exist in 2021-2024 — a value "
+                    "num_students under 10 can exist in 2021-2025 — a value "
                     "0-9 in those years means a suppression-handling or cast "
                     "regression. Verified: gold minimum is 10 in every "
                     "suppression-era year."
@@ -870,7 +1074,45 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "mustBe": 0,
             },
+            charter_district_quality_check(
+                keys=["enrollment_period", "grade_level"],
+                metrics=["num_students"],
+                allow_null_padding=True,
+                description=(
+                    "A single-school state charter (7-digit district code "
+                    "starting 782 or 783 whose rows carry one school code "
+                    "that year) has a district row for every school row, "
+                    "on the same enrollment_period and grade_level, with "
+                    "the same num_students; any other district row it has "
+                    "is a NULL row for a (period, grade) its school does "
+                    "not publish (the sparse-era grid). Checked in every "
+                    "year 2011-2025. It covers the district rows the "
+                    "source publishes (the evidence that copying is exact) "
+                    "and the ones copied from the school row where the "
+                    "source omits them (2018 on)."
+                ),
+            ),
         ],
+        search_aliases={
+            "en": [
+                "K-12 headcount",
+                "students per grade",
+                "grade-level enrollment",
+                "how many students",
+                "fall and spring counts",
+                "FTE count",
+                "school size",
+            ],
+            "es": [
+                "matrícula K-12",
+                "estudiantes por grado",
+                "cuántos estudiantes",
+                "conteo otoño y primavera",
+                "inscripción por grado",
+                "número de alumnos",
+                "matrícula escolar",
+            ],
+        },
     )
 
 

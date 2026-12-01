@@ -1,186 +1,262 @@
 # Data Review: georgia_student_growth_model_end_of_course
 
-**Date**: 2026-06-12
+**Date**: 2026-09-03
 **Reviewer**: Claude (automated data review)
 **Status**: NEEDS FIXES
 
 ## Summary
 
-Gold data is accurate: **v1 parity MATCH (byte-identical, `9deafb8c…`)**, all 23,861 bronze rows land in gold with zero filtering, every value-level trace across all three eras MATCHes, the 9999-sentinel mask and 191 charter promotions are verified against bronze, and all five authored quality-check claims reproduce exactly in gold. The only findings are two LOW prose-only inaccuracies in shipped metadata (a wrong row-population figure in one contract quality-check description, and a "one stray NULL literal" claim that is actually 33 cells — handling is correct either way; the 2017 null counts reconcile to bronze exactly). The shared `_charter_district_promotion.py` module is unmodified (clean `git status`/`git diff`).
+Value-level accuracy is clean: all 18 workbooks (6 years x 3 detail levels, 52 sheets) were read completely (bronze 23,861 = gold 23,861, 0 filtered), every one of the 100 subject-label recodings is semantically correct, every metric's global max and min row traces byte-for-byte to bronze, and every suppression marker type (`----`, `TFS`, `--`, the 33 stray `NULL` literals, the 11-row `9999` sentinel) lands as NULL with its row preserved. The bronze-published aggregates pass the feasibility screen with zero violations (district count >= max school count everywhere; 4,537 fully-covered district medians all inside the school-median envelope; 2,940 single-school districts with identical medians). v1 parity DIFFERS, fully explained: commit 38f21e24 (2026-06-24) renamed three gold columns (`num_received_sgp` -> `num_sgp_received`, `pct_received_sgp` -> `sgp_received_rate`, `pct_typical_or_high_growth` -> `pct_sgp_typical_or_high_growth`); row counts (23,861) and logic are unchanged and commit 03c10a1f recorded parity MATCH pre-rename. One MEDIUM fix: the §4b `9999` mask is documented in only 2 of the 5 masked columns' served descriptions, and the transform's `notes=` block that documents it (plus the era suppression-marker catalog) is silently discarded by the emitter.
 
 ## Manifest Verification
 
-### Categorical map summary
+### Categorical map table
 
-| Column | Map entries | Bronze values seen | Unmapped | Status |
+| column | entries | bronze seen | unmapped | status |
 |---|---|---|---|---|
-| subject | 97 | 97 (all mapped; `seen-but-unmapped: []`) | 0 | PASS |
+| `subject` | 100 (83 stem-layout sheet names + 11 Subject/Content Area column values + 6 2023 sheet labels) | 100 | 0 | PASS — `gold_values_produced` (10) == contract `enum` (10), verified programmatically (`equal: True`); the shared `apply_subject_normalization` backstop leaves all 10 values unchanged |
 
-`gold_values_produced` (10) equals the contract `enum` (10) exactly. Gold subject counts per year: 2015 = 8, 2016 = 10, 2017–2019 = 6, 2023 = 2 — matches the structure doc's coverage narrative.
+**2a Completeness.** Every stem the structure doc lists (`9LIT`, `AMLIT`, `CAL`, `AGE`, `ALG`, `GEO`, `BIO`, `PHY`, `USH`, `ECO`) and every documented column value (`Ninth Grade Literature & Composition`, `American Literature & Composition`, `Coordinate Algebra`, `Analytic Geometry`, `Algebra I`, `Geometry`, `Biology`, `Physical Science`, `United States History`, `Economics` [2015], `Economics/Business/Free Enterprise` [2016+]) and all six 2023 `<Level> - <Subject>` labels appear in `bronze_values_seen`. Sheet inventory (pandas `ExcelFile.sheet_names` on all 18 files): 52 sheets, every one present in the ledger; no documented value was skipped. `BIO`/`PHY`/`USH`/`ECO` appear only for 2015–2016 and `ALG`/`GEO` only from 2016 — exactly as the structure doc's stem table says.
 
-### Full map review (all 97 entries, grouped by rule)
+**2b Correctness — every entry (bronze → gold | correct?).**
 
-Programmatic check: every `EOC_<STEM>_<YYYY>_<Level>` entry was re-derived from the stem table and compared — `stem-map mismatches: []` (0 of 84 sheet-name entries deviate).
-
-| Bronze entries | → Gold value | Correct? |
+| gold value | bronze keys (verbatim from `map_used`) | correct? |
 |---|---|---|
-| `EOC_9LIT_{2015–2019}_{State,System,School}` (11), "Ninth Grade Literature & Composition" | `9th_grade_literature_and_composition` | YES — §16 canonical |
-| `EOC_AMLIT_*` (11), "American Literature & Composition" | `american_literature_and_composition` | YES |
-| `EOC_CAL_*` (11), "Coordinate Algebra", "School/State/System - Coordinate Algebra" (3) | `coordinate_algebra` | YES — kept distinct from algebra_i (curriculum-era distinction, per domain CLAUDE) |
-| `EOC_AGE_*` (11), "Analytic Geometry" | `analytic_geometry` | YES — kept distinct from geometry |
-| `EOC_ALG_{2016–2019}_*` (8), "Algebra I", "School/State/System - Algebra I" (3) | `algebra_i` | YES |
-| `EOC_GEO_{2016–2019}_*` (8), "Geometry" | `geometry` | YES |
-| `EOC_BIO_{2015,2016}_*` (5), "Biology" | `biology` | YES — BIO only exists 2015–2016, matching doc |
-| `EOC_PHY_{2015,2016}_*` (5), "Physical Science" | `physical_science` | YES |
-| `EOC_USH_{2015,2016}_*` (5), "United States History" | `us_history` | YES — §16 canonical short form |
-| `EOC_ECO_{2015,2016}_*` (5), "Economics", "Economics/Business/Free Enterprise" | `economics_business_free_enterprise` | YES — 2015 short label "Economics" correctly folded into the 2016 long form (structure doc consideration 15 / §16) |
+| `9th_grade_literature_and_composition` | `EOC_9LIT_2015_School`, `EOC_9LIT_2015_State`, `EOC_9LIT_2015_System`, `EOC_9LIT_2016_School`, `EOC_9LIT_2016_System`, `EOC_9LIT_2017_School`, `EOC_9LIT_2017_System`, `EOC_9LIT_2018_School`, `EOC_9LIT_2018_System`, `EOC_9LIT_2019_School`, `EOC_9LIT_2019_System`, `Ninth Grade Literature & Composition` | YES — 9LIT stem = Ninth Grade Literature & Composition (structure doc stem table); canonical §16 spelling |
+| `american_literature_and_composition` | `EOC_AMLIT_2015_School`, `EOC_AMLIT_2015_State`, `EOC_AMLIT_2015_System`, `EOC_AMLIT_2016_School`, `EOC_AMLIT_2016_System`, `EOC_AMLIT_2017_School`, `EOC_AMLIT_2017_System`, `EOC_AMLIT_2018_School`, `EOC_AMLIT_2018_System`, `EOC_AMLIT_2019_School`, `EOC_AMLIT_2019_System`, `American Literature & Composition` | YES |
+| `coordinate_algebra` | `EOC_CAL_2015_School`, `EOC_CAL_2015_State`, `EOC_CAL_2015_System`, `EOC_CAL_2016_School`, `EOC_CAL_2016_System`, `EOC_CAL_2017_School`, `EOC_CAL_2017_System`, `EOC_CAL_2018_School`, `EOC_CAL_2018_System`, `EOC_CAL_2019_School`, `EOC_CAL_2019_System`, `Coordinate Algebra`, `School - Coordinate Algebra`, `State - Coordinate Algebra`, `System - Coordinate Algebra` | YES — kept distinct from `algebra_i` (curriculum-era distinction, education CLAUDE.md) |
+| `analytic_geometry` | `EOC_AGE_2015_School`, `EOC_AGE_2015_State`, `EOC_AGE_2015_System`, `EOC_AGE_2016_School`, `EOC_AGE_2016_System`, `EOC_AGE_2017_School`, `EOC_AGE_2017_System`, `EOC_AGE_2018_School`, `EOC_AGE_2018_System`, `EOC_AGE_2019_School`, `EOC_AGE_2019_System`, `Analytic Geometry` | YES — AGE = Analytic Geometry; distinct from `geometry` |
+| `algebra_i` | `EOC_ALG_2016_School`, `EOC_ALG_2016_System`, `EOC_ALG_2017_School`, `EOC_ALG_2017_System`, `EOC_ALG_2018_School`, `EOC_ALG_2018_System`, `EOC_ALG_2019_School`, `EOC_ALG_2019_System`, `Algebra I`, `School - Algebra I`, `State - Algebra I`, `System - Algebra I` | YES |
+| `geometry` | `EOC_GEO_2016_School`, `EOC_GEO_2016_System`, `EOC_GEO_2017_School`, `EOC_GEO_2017_System`, `EOC_GEO_2018_School`, `EOC_GEO_2018_System`, `EOC_GEO_2019_School`, `EOC_GEO_2019_System`, `Geometry` | YES |
+| `biology` | `EOC_BIO_2015_School`, `EOC_BIO_2015_State`, `EOC_BIO_2015_System`, `EOC_BIO_2016_School`, `EOC_BIO_2016_System`, `Biology` | YES |
+| `physical_science` | `EOC_PHY_2015_School`, `EOC_PHY_2015_State`, `EOC_PHY_2015_System`, `EOC_PHY_2016_School`, `EOC_PHY_2016_System`, `Physical Science` | YES |
+| `us_history` | `EOC_USH_2015_School`, `EOC_USH_2015_State`, `EOC_USH_2015_System`, `EOC_USH_2016_School`, `EOC_USH_2016_System`, `United States History` | YES — `us_history` is the §16 canonical spelling of United States History |
+| `economics_business_free_enterprise` | `EOC_ECO_2015_School`, `EOC_ECO_2015_State`, `EOC_ECO_2015_System`, `EOC_ECO_2016_School`, `EOC_ECO_2016_System`, `Economics`, `Economics/Business/Free Enterprise` | YES — structure doc ETL consideration 15: "`EOC_ECO_2015` was `Economics` (short) but `EOC_ECO_2016` was `Economics/Business/Free Enterprise` (long) — map both stems to the 2016 long form" |
 
-Completeness (2a): every sheet name the structure doc lists per file appears in `bronze_values_seen` (8 sheets × 3 levels 2015; 10 × School/System 2016; 6 × School/System 2017–2019; combined-state Subject values 2016–2019; 6 level-label sheets 2023); ALG/GEO entries correctly absent for 2015, BIO/PHY/USH/ECO correctly absent after 2016. No documented value is missing from the manifest. Unmapped (2d): 0.
+No entry maps a label to a different subject; the stem-layout keys also embed the year and level, which the reader asserts against the filename (belt-and-suspenders), and the redundant 2015-State `Subject` / 2023-State `Content Area` columns were cross-checked against the sheet stem/label (a mismatch raises). **2c** contract enum equals `gold_values_produced`. **2d** `unmapped_count` = 0.
 
-**2e Asian/PI conflation: N/A** — this topic has no `demographic` column anywhere in bronze (every row is All Students; structure doc consideration 10) and gold has no race columns. **2f mutual exclusivity: N/A** — same reason.
+**2e Asian / Pacific Islander (Risk 1): N/A.** `grep -iE 'pacific[ _-]?islander|native[ _-]?hawaiian|nhpi' bronze-data-structure.md` → `NO_NHPI_LABEL_IN_BRONZE`. Snippet output verbatim:
+
+```
+gold columns: ['year', 'district_code', 'school_code', 'subject', 'num_tested', 'num_sgp_received', 'sgp_received_rate', 'sgp_median', 'pct_proficient_learner_or_above', 'pct_developing_learner_or_above', 'pct_sgp_typical_or_high_growth', 'pct_sgp_low_growth', 'pct_sgp_typical_growth', 'pct_sgp_high_growth']
+SKIP: no demographic column
+pct_asian in gold: False | any column containing asian: []
+```
+
+The topic has no demographic breakdowns at all (every bronze row is "All Students"; structure doc ETL consideration 10/14), so `demographic` is correctly omitted.
+
+**2f Demographic mutual exclusivity (Risk 6): N/A** — no demographic column.
 
 ### Row-count reconciliation
 
-| Year | Bronze | Filtered | Gold | Expansion | Verdict |
+| year | files (bronze rows: school / district / state) | bronze | filtered | gold | expansion |
 |---|---|---|---|---|---|
-| 2015 | 5,797 | 0 | 5,797 | 1.0 | PASS |
-| 2016 | 6,507 | 0 | 6,507 | 1.0 | PASS |
-| 2017 | 3,586 | 0 | 3,586 | 1.0 | PASS |
-| 2018 | 3,337 | 0 | 3,337 | 1.0 | PASS |
-| 2019 | 3,540 | 0 | 3,540 | 1.0 | PASS |
-| 2023 | 1,094 | 0 | 1,094 | 1.0 | PASS |
+| 2015 | `GSGM_EOC_2015_School.xls` 4,283 / `_System.xls` 1,506 / `_State.xls` 8 | 5,797 | 0 | 5,797 | 1.0 |
+| 2016 | `GSGM_EOC_2016_School_Level.xls` 4,805 / `_System_Level.xls` 1,692 / `_State_Level.xls` 10 | 6,507 | 0 | 6,507 | 1.0 |
+| 2017 | `GSGM_EOC_2017_School_Level.xlsx` 2,685 / `_System_Level.xlsx` 895 / `_State_Level.xlsx` 6 | 3,586 | 0 | 3,586 | 1.0 |
+| 2018 | `GSGM_EOC_2018_School_Level.xlsx` 2,512 / `_System_Level.xlsx` 819 / `_State_Level.xlsx` 6 | 3,337 | 0 | 3,337 | 1.0 |
+| 2019 | `GSGM_EOC_2019_School_Level.xlsx` 2,671 / `_System_Level.xlsx` 863 / `_State_Level.xlsx` 6 | 3,540 | 0 | 3,540 | 1.0 |
+| 2023 | `SGP_EOC_Aggs_School_Level_2023.xlsx` 881 / `_System_Level_2023.xlsx` 211 / `_State_Level_2023.xlsx` 2 | 1,094 | 0 | 1,094 | 1.0 |
+| **total** | 18 files | **23,861** | 0 | **23,861** | 1.0 |
 
-Actual parquet rows = 23,861 = manifest `total_gold` (3b PASS). Detail split: schools 17,837 / districts 5,986 / states 38 — equals the per-file manifest sums (e.g. school files 4,283+4,805+2,685+2,512+2,671+881 = 17,837). 18 parquet files (6 years × 3 levels), no empty files. 2019 district analytic_geometry = 63 rows — confirms the `EOC_AGE_2019_System` 119 blank rows + the orphan lone-`TFS` row (raw row 184, quoted below) were dropped as structural padding, not data. 2023 raw reads carry exactly one all-blank spacer row (`School - Algebra I`: 834 raw → 833 data, first row all-null = True).
+Assessment: expansion factor is exactly 1.0 in every year (one bronze row → one gold row; no unpivots, no derived rows, no filtering). Independent recount with pandas (`header=1, dtype=str`, drop all-blank rows) reproduces every file's manifest `bronze_rows` exactly, with one expected exception: `GSGM_EOC_2019_System_Level.xlsx` recounts to 864 vs manifest 863 because my recount did not null `TFS` — the extra row is the documented orphan whose only content is a lone `TFS` in `% Received SGP` (structure doc Corrections); re-reading `EOC_AGE_2019_System` with the markers as NA gives 63 non-blank rows (= gold's 63 analytic_geometry district rows for 2019). The 2023 spacer rows (one per sheet) are likewise structural and dropped. **3b** actual parquet rows = 23,861 = manifest `total_gold` (per-partition: 2015 4283/1506/8, 2016 4805/1692/10, 2017 2685/895/6, 2018 2512/819/6, 2019 2671/863/6, 2023 881/211/2 for schools/districts/states). All years the structure doc lists (2015–2019, 2023) are present; 2020–2022 are absent in bronze (COVID gap), so no partitions are expected.
+
+The per-file title row (row 0) carries the same year as the filename for all 18 files (2023 files read "Full Year 2022-2023", i.e. school-year-end 2023) — the filename-driven `year` is confirmed.
 
 ## Column Coverage
 
-| Bronze column | Gold column | Verdict |
+| bronze column | gold column | status |
 |---|---|---|
-| (filename year) | `year` | MAPPED — filename-driven, asserted against sheet-name year for stem layouts |
-| Key (2015–2017 School) | `district_code` + `school_code` | MAPPED — `zfill(7)` → slice(0,3)/slice(3,4); the structure doc's original `[1:4]`/`[4:]` constant-leading-6 claim is WRONG and the Corrections entry is verified below |
-| System Code | `district_code` | MAPPED (zfill 3; 7-digit charter campus codes preserved) |
-| School Code (2018+, 2023) | `school_code` | MAPPED (zfill 4) |
-| Subject / Content Area / (sheet name) | `subject` | MAPPED — redundant columns cross-checked against sheet name then dropped (raise on mismatch) |
-| State (2015–2017 State) | — | CORRECTLY EXCLUDED (constant "Georgia") |
-| System Name / School Name | — | CORRECTLY EXCLUDED (dimension attributes) |
-| RESA (2023) | — | CORRECTLY EXCLUDED (district dimension attribute; bronze value even truncated, `CENTRAL SAVANNAH RIV`) |
-| N Tested / Number Tested | `num_tested` | MAPPED |
-| N Received SGP / Number Received SGP | `num_received_sgp` | MAPPED (§16 canonical name, supersedes doc's `n_received_sgp`) |
-| % Received SGP | `pct_received_sgp` | MAPPED, /100 |
-| Median SGP / SGP Median | `sgp_median` | MAPPED, natural 1–99 scale (not divided) |
-| % Proficient/Developing Learner and above/Above | `pct_proficient_learner_or_above` / `pct_developing_learner_or_above` | MAPPED, /100, case drift handled by uppercase canonicalization |
-| % Typical or High Growth | `pct_typical_or_high_growth` | MAPPED, /100, NOT merged with 2023 bands (correct) |
-| % SGP Low/Typical/High Growth | `pct_sgp_low_growth` / `pct_sgp_typical_growth` / `pct_sgp_high_growth` | MAPPED, /100, 2023 only |
-| (title row 0) | — | CORRECTLY EXCLUDED (header=1 read) |
+| (filename year) | `year` | MAPPED — `_parse_filename` regex `20\d{2}`; sheet-name year asserted equal for stem layouts |
+| `Key` (2015–2017 School) | `district_code` + `school_code` | MAPPED — `zfill(7)` → `slice(0,3)` + `slice(3,4)` (structure doc Corrections: no constant leading 6; `6010103` → `601`/`0103`, `7214562` → `721`/`4562`, verified in traces) |
+| `System Code` (all non-state) | `district_code` | MAPPED — `cast Utf8`, strip `.0`, `zfill(3)`; 7-digit charter codes preserved (662 rows; lengths observed: 3 → 23,161 rows, 7 → 662 rows, nothing else) |
+| `School Code` (2018–2019, 2023 School) | `school_code` | MAPPED — `zfill(4)` (2018 `103` → `0103` verified); all 17,837 school rows have 4-char codes |
+| sheet stem / `Subject` / `Content Area` | `subject` | MAPPED (see 2b) |
+| `State` (2015–2017 State) | — | CORRECTLY EXCLUDED — constant `Georgia`; state rows carry NULL geography |
+| `System Name` | — | CORRECTLY EXCLUDED — `district_name` in districts dimension |
+| `School Name` | — | CORRECTLY EXCLUDED — `school_name` in schools dimension |
+| `N Tested` / `Number Tested` | `num_tested` | MAPPED (Int64; NULL in 2023 — not published) |
+| `N Received SGP` / `Number Received SGP` (incl. `Number\nReceived SGP`) | `num_sgp_received` | MAPPED — canonical §16 name per `src/utils/vocabulary.py` (see Judgment Call 2 on the stale doc name `num_received_sgp`) |
+| `% Received SGP` | `sgp_received_rate` | MAPPED, /100 |
+| `Median SGP` / `Median \nSGP` / `SGP Median` | `sgp_median` | MAPPED, natural 1–99 scale (3,711 half-point values preserved, e.g. `63.5`) |
+| `% Proficient Learner and above` / `and Above` | `pct_proficient_learner_or_above` | MAPPED, /100 (uppercase canonical header covers both spellings) |
+| `% Developing Learner and above` / `and Above` | `pct_developing_learner_or_above` | MAPPED, /100 |
+| `% Typical or High Growth` | `pct_sgp_typical_or_high_growth` | MAPPED, /100; NULL in 2023 by design |
+| `% SGP Low Growth` / `% SGP Typical Growth` / `% SGP High Growth` | `pct_sgp_low_growth` / `pct_sgp_typical_growth` / `pct_sgp_high_growth` | MAPPED, /100; 2023 only |
+| `RESA` / `RESA ` (2023) | — | CORRECTLY EXCLUDED — district attribute (structure doc consideration 8) |
+| title row 0 | — | CORRECTLY EXCLUDED |
 
-No gold column lacks a bronze source (no fabrication). `_rename_and_drop` raises on unknown headers, so a header drift cannot silently drop a column.
+No gold column lacks a bronze source (no fabrication). `_rename_and_drop` raises on any header outside `_HEADER_MAP`, so a new/renamed bronze header cannot silently become NULL. Header canonicalization (`_canonical_header`: newline → space, whitespace collapse, uppercase) covers the documented `Median \nSGP`, `%\n Received SGP`, `Number\nReceived SGP`, `RESA ` variants — confirmed by the 2019/2023 traces below reading through those exact headers.
+
+**Contract prose fidelity.** Audited `purpose`, `limitations`, `null_semantics`, and every column `description` against the structure doc for contradictions: year coverage (2015–2019 + 2023, no 2020–2022), subject coverage per era (8 / 10 / 6 / 2), percentage scale (bronze 0–100 → 0–1; `sgp_median` natural 1–99), `num_sgp_received` "suppressed in the 2019 files only" (structure doc: 2019 School `N Received SGP` and — per Corrections — 2019 System `Number Received SGP`, 112 `TFS` cells; 2018 count is never suppressed; gold null_count is 576 in 2019 and 0 in all other years), `num_tested` "never suppressed where published" (gold null_count 0 in 2015–2019), the 2023 band definitions (Low < 35, Typical 35–65, High > 65), and the `not_in_gold` claims. No contradictions found. The example query "District 601 in 2023" returns 2 rows (district + school 0103, algebra_i).
 
 ## Value-Level Spot Checks
 
-All traces use raw bronze reads (`header=1, dtype=str`); verdicts quote the bronze line.
+All bronze values below were read directly from the named file/sheet with pandas (`header=1, dtype=str`); gold values were queried from the parquet partitions. Percent columns are expected as bronze/100; counts and `sgp_median` verbatim.
 
-### Extreme rows (4a)
+### 4a Extreme-row traces (global max / min of every metric)
 
-| Trace | Bronze (quoted) | Gold | Verdict |
+| metric | extreme | bronze (file :: sheet :: row) | gold (year, district, school, subject) | verdict |
+|---|---|---|---|---|
+| `num_tested` | MAX 149,583 | `GSGM_EOC_2015_State.xls :: EOC_CAL_2015_State :: State=Georgia`: `N Tested=149583, N Received SGP=134577, % Received SGP=90, Median SGP=50, Prof=35, Dev=71, TOH=64` | (2015, NULL, NULL, coordinate_algebra): 149583, 134577, 0.9, 50.0, 0.35, 0.71, 0.64 | MATCH |
+| `num_tested` | MIN 1 (539 rows) | `GSGM_EOC_2015_System.xls :: EOC_PHY_2015_System :: System Code=752`: `N Tested=1, N Received SGP=1, all five metrics ----` | (2015, 752, NULL, physical_science): 1, 1, NULL x5 | MATCH |
+| `num_sgp_received` | MAX 134,577 | same 2015 state CAL row | same | MATCH |
+| `num_sgp_received` | MIN 1 (648 rows) | `EOC_PHY_2015_System :: System Code=731`: `N Tested=2, N Received SGP=1, metrics ----` | (2015, 731, NULL, physical_science): 2, 1, NULL x5 | MATCH |
+| `sgp_received_rate` | MAX 1.0 (1,441 rows) | `EOC_BIO_2015_System :: System Code=604`: `19, 19, 100, 60, 5, 21, 74` | (2015, 604, NULL, biology): 19, 19, 1.0, 60.0, 0.05, 0.21, 0.74 | MATCH |
+| `sgp_received_rate` | MIN 0.03 | `EOC_BIO_2015_System :: System Code=664`: `459, 16, 3, 39.5, 38, 44, 56` | (2015, 664, NULL, biology): 459, 16, 0.03, 39.5, 0.38, 0.44, 0.56 | MATCH (a real 3% — 16 of 459 tested received an SGP; not a scale error) |
+| `sgp_median` | MAX 97 | `GSGM_EOC_2015_School.xls :: EOC_PHY_2015_School :: Key=7214562`: `109, 106, 97, 97, 86, 100, 100` | (2015, 721, 4562, physical_science): 109, 106, 0.97, 97.0, 0.86, 1.0, 1.0 | MATCH — Key split 721/4562 correct |
+| `sgp_median` | MIN 1 (2 rows) | `EOC_AGE_2015_School :: Key=6671010`: `17, 17, 100, 1, ----, 76, ----`; `EOC_CAL_2015_School :: Key=7070101`: `16, 16, 100, 1, ----, 25, ----` | (2015, 667, 1010, analytic_geometry): 17, 17, 1.0, 1.0, NULL, 0.76, NULL; (2015, 707, 0101, coordinate_algebra): 16, 16, 1.0, 1.0, NULL, 0.25, NULL | MATCH (bronze publishes median 1 with partial suppression) |
+| `pct_proficient_learner_or_above` | MAX 1.0 (444 rows) | `EOC_9LIT_2015_System :: System Code=7820212`: `19, 18, 95, 55.5, 100, 100, 72` | (2015, 7820212, NULL, 9th_grade_lit): 19, 18, 0.95, 55.5, 1.0, 1.0, 0.72 | MATCH — 7-digit system-level charter code preserved |
+| `pct_proficient_learner_or_above` | MIN 0.0 (281 rows) | `GSGM_EOC_2016_System_Level.xls :: EOC_CAL_2016_System :: System Code=608`: `17, 14, 82, 53.5, 0, 14, 79` | (2016, 608, NULL, coordinate_algebra): 17, 14, 0.82, 53.5, 0.0, 0.14, 0.79 | MATCH (real zero, kept per `zero_is_real`) |
+| `pct_developing_learner_or_above` | MAX 1.0 (1,722 rows) | same 7820212 row | 1.0 | MATCH |
+| `pct_developing_learner_or_above` | MIN 0.0 (22 rows) | `EOC_BIO_2016_System :: System Code=685`: `15, 13, 87, 34, 0, 0, 46` | (2016, 685, NULL, biology): 15, 13, 0.87, 34.0, 0.0, 0.0, 0.46 | MATCH |
+| `pct_sgp_typical_or_high_growth` | MAX 1.0 (31 rows) | `EOC_9LIT_2015_System :: System Code=604`: `17, 15, 88, 74, 40, 87, 100` | (2015, 604, NULL, 9th_grade_lit): 17, 15, 0.88, 74.0, 0.4, 0.87, 1.0 | MATCH |
+| `pct_sgp_typical_or_high_growth` | MIN 0.0 (3 rows) | `GSGM_EOC_2016_School_Level.xls :: EOC_AMLIT_2016_School :: Key=6270111`: `16, 14, 88, 6.5, 0, 14, 0`; `GSGM_EOC_2019_School_Level.xlsx :: EOC_ALG_2019_School :: 769/0111`: `40, 40, 100, 11, 60, 100, 0` | (2016, 627, 0111, am_lit): 16, 14, 0.88, 6.5, 0.0, 0.14, 0.0; (2019, 769, 0111, algebra_i): 40, 40, 1.0, 11.0, 0.6, 1.0, 0.0 | MATCH |
+| `pct_sgp_low_growth` | MAX 0.95 | `SGP_EOC_Aggs_School_Level_2023.xlsx :: School - Algebra I :: 721/0394`: `Number Received SGP=20, SGP Median=10, Low=95, Typical=5, High=0` | (2023, 721, 0394, algebra_i): 20, 10.0, 0.95, 0.05, 0.0 | MATCH |
+| `pct_sgp_low_growth` | MIN 0.0364 | `School - Algebra I :: 628/0297`: `55, 82, 3.6363636363636362, 25.454545454545453, 70.9090909090909` | (2023, 628, 0297): 55, 82.0, 0.03636…, 0.25454…, 0.70909… | MATCH |
+| `pct_sgp_typical_growth` | MAX 0.6667 | `School - Algebra I :: 683/0201`: `18, 48.5, 16.666…, 66.666…, 16.666…` | (2023, 683, 0201): 18, 48.5, 0.1667, 0.6667, 0.1667 | MATCH |
+| `pct_sgp_typical_growth` | MIN 0.0 | `School - Algebra I :: 706/2067`: `21, 13, 90.476…, 0, 9.523…` | (2023, 706, 2067): 21, 13.0, 0.9048, 0.0, 0.0952 | MATCH |
+| `pct_sgp_high_growth` | MAX 0.7692 | `School - Algebra I :: 631/0215`: `39, 91, 7.692…, 15.384…, 76.923…` | (2023, 631, 0215): 39, 91.0, 0.0769, 0.1538, 0.7692 | MATCH |
+| `pct_sgp_high_growth` | MIN 0.0 (18 rows) | `SGP_EOC_Aggs_System_Level_2023.xlsx :: System - Algebra I :: System Code=700`: `46, 12.5, 86.956…, 13.043…, 0` | (2023, 700, NULL, algebra_i): 46, 12.5, 0.8696, 0.1304, 0.0 | MATCH |
+
+Manifest per-year max/min agree with these (e.g. `sgp_median` 2015 max 97 / min 1; 2018 min 7.5; `num_sgp_received` 2019 min 9 because 2019 suppresses the count itself). No unit, scale, or column-swap error at any extreme.
+
+### 4b Ordinary traces — one entity per era and per sheet layout, all columns
+
+| era / layout | bronze (file :: sheet :: row) | gold | verdict |
 |---|---|---|---|
-| Global max `num_tested`/`num_received_sgp`: 2015 State CAL | `Georgia, Coordinate Algebra, 149583, 134577, 90, 50, 35, 71, 64` | year=2015 state row: 149583, 134577, 0.9, 50.0 | MATCH |
-| Global max `sgp_median`=97: 2015 School PHY | `Key 7214562, Richmond County, Davidson Magnet School, 109, 106, 97, 97, 86, 100, 100` | 721/4562 physical_science: num_tested 109, num_received 106, sgp_median 97.0 | MATCH (Key split 721+4562 correct — Richmond County is 721) |
-| Global min `sgp_median`=1: 2015 School AGE | `Key 6671010, Gwinnett County, Bay Creek Middle School, 17, 17, 100, 1, ----, 76, ----` | 667/1010 analytic_geometry: 17, 17, 1.0, sgp_median 1.0, pct_proficient NULL, pct_developing 0.76, pct_typical NULL | MATCH (also the `----` suppression trace) |
-| Global max `pct_sgp_low_growth`=0.95: 2023 School ALG | `721, 0394, RICHMOND COUNTY, BELAIR K-8 SCHOOL, 20, 10, 95, 5, 0, CENTRAL SAVANNAH RIV` | 721/0394 algebra_i: num_received 20, sgp_median 10.0, bands 0.95/0.05/0.0 | MATCH |
-| 2019 min `num_received_sgp`=9: 2019 System AMLIT | `731, Taliaferro County, 9, 9, TFS, TFS, TFS, TFS, TFS` | 731 district row: num_tested 9, num_received 9, all pct + sgp_median NULL | MATCH (counts published while percentages suppressed — the doc-corrected non-row-uniform 2019 suppression) |
+| Era 1, 2015 School (`per_subject_stem`, `.xls`, compound Key) | `GSGM_EOC_2015_School.xls :: EOC_9LIT_2015_School :: Key=6010103` (Appling County High School): `287, 259, 90, 40, 25, 72, 53` | (2015, 601, 0103, 9th_grade_lit): 287, 259, 0.9, 40.0, 0.25, 0.72, 0.53; bands NULL | MATCH |
+| Era 1, 2015 State (`per_subject_stem`, redundant `Subject` column) | `GSGM_EOC_2015_State.xls :: EOC_BIO_2015_State :: State=Georgia, Subject=Biology`: `133743, 119501, 89, 49, 39, 64, 64` | (2015, NULL, NULL, biology): 133743, 119501, 0.89, 49.0, 0.39, 0.64, 0.64 | MATCH |
+| Era 1, 2016 State (`state_combined`) | `GSGM_EOC_2016_State_Level.xls :: EOC_2016_State :: Subject=Algebra I`: `Number Tested=109378, N Received SGP=91244, 83, 50, 39, 74, 64` | (2016, NULL, NULL, algebra_i): 109378, 91244, 0.83, 50.0, 0.39, 0.74, 0.64 | MATCH |
+| Era 1, 2016 System | `GSGM_EOC_2016_System_Level.xls :: EOC_ECO_2016_System :: System Code=601`: `239, 236, 99, 44, 48, 78, 61` | (2016, 601, NULL, economics_business_free_enterprise): 239, 236, 0.99, 44.0, 0.48, 0.78, 0.61 | MATCH |
+| Era 1, 2017 School (`.xlsx`, Key) | `GSGM_EOC_2017_School_Level.xlsx :: EOC_9LIT_2017_School :: Key=6090291` (Fitzgerald High, structure-doc sample): `244, 232, 95, 36, 33, 69, 52` | (2017, 609, 0291, 9th_grade_lit): 244, 232, 0.95, 36.0, 0.33, 0.69, 0.52 | MATCH |
+| Era 2, 2018 School (split int codes) | `GSGM_EOC_2018_School_Level.xlsx :: EOC_9LIT_2018_School :: System Code=601, School Code=103`: `279, 267, 96, 33, 31, 73, 49` | (2018, 601, **0103**, 9th_grade_lit): 279, 267, 0.96, 33.0, 0.31, 0.73, 0.49 | MATCH — `103` zero-padded to `0103` (same school as the 2015 Key `6010103`) |
+| Era 2, 2019 System (string codes, float pcts, `Median  SGP` header) | `GSGM_EOC_2019_System_Level.xlsx :: EOC_ALG_2019_System :: System Code=601`: `338, 315, 93.195266, 61, 38.730159, 77.460317, 76.507937` | (2019, 601, NULL, algebra_i): 338, 315, 0.93195266, 61.0, 0.38730159, 0.77460317, 0.76507937 | MATCH |
+| Era 2, 2019 State (`state_combined`, float) | `GSGM_EOC_2019_State_Level.xlsx :: EOC_2019_State :: Subject=Geometry`: `113342, 105029, 92.665561, 49, 45.016138, 73.513982, 64.323187` | (2019, NULL, NULL, geometry): 113342, 105029, 0.92665561, 49.0, 0.45016138, 0.73513982, 0.64323187 | MATCH |
+| Era 3, 2023 School (`level_label`) | `SGP_EOC_Aggs_School_Level_2023.xlsx :: School - Algebra I :: 655/0193` (Fannin County MS, structure-doc sample): `Number Received SGP=27, SGP Median=28, 51.851…, 33.333…, 14.814…, RESA=PIONEER` | (2023, 655, 0193, algebra_i): num_tested NULL, 27, rate NULL, 28.0, prof/dev/toh NULL, 0.5185, 0.3333, 0.1481 | MATCH — RESA dropped; Era-1/2 metrics NULL by design |
+| Era 3, 2023 School, half-point median | `School - Algebra I :: 636/0193` (Riverside MS): `80, 63.5, 21.25, 31.25, 47.5` | (2023, 636, 0193): 80, 63.5, 0.2125, 0.3125, 0.475 | MATCH |
+| Era 3, 2023 System | `SGP_EOC_Aggs_System_Level_2023.xlsx :: System - Algebra I :: System Code=601`: `242, 61, 21.487…, 35.950…, 42.561…` | (2023, 601, NULL, algebra_i): 242, 61.0, 0.21488, 0.35950, 0.42562 | MATCH |
+| Era 3, 2023 State (redundant `Content Area`) | `SGP_EOC_Aggs_State_Level_2023.xlsx :: State - Algebra I :: Content Area=Algebra I`: `112408, 49, 35.355…, 31.326…, 33.317…` | (2023, NULL, NULL, algebra_i): 112408, 49.0, 0.35355, 0.31327, 0.33318 | MATCH |
 
-### Ordinary traces (4b), one per era
+**Charter promotion trace (manifest `reclassified`, 191 rows).** `GSGM_EOC_2015_School.xls :: EOC_9LIT_2015_School :: Key=7820108` ("State Charter Schools- Mountain Education Charter High School"): `86, 28, 33, 59.5, 21, 82, 71` → gold (2015, **7820108**, 0108, 9th_grade_lit): 86, 28, 0.33, 59.5, 0.21, 0.82, 0.71 (bare `782` + `0108` promoted to the campus code). The same campus in `GSGM_EOC_2018_School_Level.xlsx :: EOC_9LIT_2018_School` is natively `System Code=7820108, School Code=108` → gold (2018, 7820108, 0108): 95, 64, 0.67, 64.0 — identical representation across eras, and `7820108` resolves in the districts dimension (`Mountain Education High School`, `state_charter`). Gold 7-digit school-row counts by year (2015: 69, 2016: 78, 2017: 44) equal the ledger exactly; zero bare `782`/`783` codes remain on school rows, and district-level 782/783 aggregate rows are untouched (0 exist in bronze at system level — the System files publish campus codes directly).
 
-| Era | Bronze (quoted) | Gold | Verdict |
+### 4c Sentinel year-attribution (Risk 3): N/A
+
+`grep -nE '20[0-2][0-9]|FY[0-2][0-9]' transform.py` hits only docstrings/comments; the code's single year source is the filename regex `20\d{2}` (`_parse_filename`), asserted against the stem sheet-name year. No year-bearing value strings exist in the data; the row-0 title year matches the filename year in all 18 files (see row-count section).
+
+### 4d Aggregate-row reconciliation (Risk 4) — feasibility screen (aggregates come from bronze)
+
+The transform derives nothing; state and district rows are published. Screen results (gold, all years):
+
+- 5,966 of 5,986 district rows join to at least one school row for the same (year, district, subject).
+- District `num_tested` < max school `num_tested`: **0** rows. District `num_sgp_received` < max school `num_sgp_received`: **0** rows.
+- School-sum / district `num_tested` ratio: median 1.0 in every year; q05 ≥ 0.998; max 1.0 (school sum never exceeds the district count; 0 rows over 1.02). Low tails (2016 min 0.33, 2018 min 0.18) are districts whose school rows do not cover all tested students — plausible (unlisted programs), not impossible.
+- Median feasibility: for the 4,537 districts fully covered by school rows with no NULLs (e = 0), **0** district `sgp_median` values fall outside [min school median, max school median]; for the 2,940 single-school districts the district median equals the school median in every case (0 mismatches).
+- State vs sum of districts: `num_tested` ratio 0.9872–1.0 (composition drift only); `num_sgp_received` sum equals the state count **exactly** in 2015–2018 and 2023 (ratio 1.0) and 0.9977–0.9998 in 2019, where 5–35 district cells per subject are suppressed. No swaps or garbling.
+
+### 4e Dedup tie-break (Risk 5): N/A
+
+`files_processed` shows exactly one file per (year, detail_level) — no year is covered by two eras. `assert_no_natural_key_collisions` runs before the defensive dedup and bronze = gold = 23,861, so dedup removed nothing.
+
+### 4f Suppression semantics — one trace per marker type
+
+| marker | bronze (file :: sheet :: row) | gold | verdict |
 |---|---|---|---|
-| Era 1 (2017 School 9LIT) | `Key 6090291, Ben Hill County, Fitzgerald High School, 244, 232, 95, 36, 33, 69, 52` | 609/0291: 244, 232, 0.95, 36.0, 0.33, 0.69, 0.52 | MATCH |
-| Era 1 state_combined (2016 State, Subject column) | `Georgia, Geometry, 39321, 32986, 84, 50, 46, 75, 64` | 2016 state geometry: 39321, 32986, 0.84, 50.0, 0.46, 0.75, 0.64 | MATCH |
-| Era 2 (2019 School 9LIT, float era) | `622, 3050, Bowdon High School, 92, 86, 93.478261, 40.5, 73.255814, 93.023256, 59.302326` | 622/3050: 92, 86, 0.934783, 40.5, 0.732558, 0.930233, 0.593023 | MATCH (full float precision /100) |
-| Era 3 (2023 School Algebra I) | `761, 4058, FREDERICK DOUGLASS HIGH SCHOOL, 262, 49.5, 34.732824427, 31.679389313, 33.58778626, METRO` | 761/4058 algebra_i: num_received 262, sgp_median 49.5, bands 0.347328/0.316794/0.335878; num_tested + 2015-era metrics NULL | MATCH |
+| `----` (2015–2016) | `GSGM_EOC_2015_School.xls :: EOC_9LIT_2015_School :: Key=6110407`: `N Tested=3, N Received SGP=1, % Received SGP=----, Median SGP=----, Prof=----, Dev=----, TOH=----` (51 `----` medians in that sheet) | (2015, 611, 0407): 3, 1, NULL x5 (row kept) | MATCH |
+| `----` residue in 2017 `% Proficient…` (Corrections) | `GSGM_EOC_2017_School_Level.xlsx :: EOC_GEO_2017_School :: Key=7050108`: `106, 83, 78, 42, ----, 25, 52` (5 in School, 10 in System — counts reproduced) | prof NULL, dev 0.25 — see asymmetry reconciliation below | MATCH |
+| `TFS` (2017–2019) | `EOC_9LIT_2017_School :: Key=6690105` (Lanier Career Academy, doc sample): `19, 9, TFS x5` | (2017, 669, 0105): 19, 9, NULL x5 | MATCH |
+| `TFS` in the 2019 count column | `GSGM_EOC_2019_School_Level.xlsx :: EOC_9LIT_2019_School :: 712/0189` (Pickens County JH): `N Tested=1, N Received SGP=TFS, rest TFS`; `GSGM_EOC_2019_System_Level.xlsx :: EOC_9LIT_2019_System :: 731`: `14, TFS, …` (112 `TFS` in System `Number Received SGP`, = Corrections) | (2019, 712, 0189): 1, **NULL**, NULL x5 | MATCH — `num_sgp_received` correctly NULL, `num_tested` kept |
+| `NULL` literal (2017 School) | counts by column reproduced: `% Proficient…` 31, `% Developing…` 1, `% Typical or High…` 1 (= 33). `EOC_AMLIT_2017_School :: Key=7991893`: `23, 19, 83, 27, NULL, NULL, 32`; `EOC_ALG_2017_School :: Key=7260107`: `21, 21, 100, 6, 10, 71, NULL`; `EOC_9LIT_2017_School :: Key=6340195`: `32, 24, 75, 41.5, NULL, 25, 54` | (2017, 726, 0107, algebra_i): sgp_median 6.0, dev 0.71, toh NULL (one of exactly 3 rows in 2015–2019 with median present and toh NULL — the other two are the `----` rows 667/1010 and 707/0101 above) | MATCH |
+| `--` (2023) | `School - Algebra I :: 688/0193` (Lee County HS): `Number Received SGP=4, SGP Median=--, Low=--, Typical=--, High=--` | (2023, 688, 0193): 4, NULL x4 | MATCH — count kept |
+| `9999` (2016 System PHY, §4b) | full scan of every column of every sheet in all 18 files: exactly **55** cells = 11 rows x 5 columns in `GSGM_EOC_2016_System_Level.xls :: EOC_PHY_2016_System` (System Codes 630, 664, 731, 747, 752, 764, 771, 779, 7830610, 786, 7991894; all with `N Tested` ≤ 10), none in any count column | all 11 district rows: `num_tested`/`num_sgp_received` preserved (9/8, 2/1, 8/8, 4/2, 1/1, 1/1, 2/2, 2/2, 10/9, 3/2, 8/5), the five metrics NULL; no `9999` or `99.99` survives in any gold metric (0 rows) | MATCH — manifest `masked_values` 5 x 11 (year 2016) exact |
 
-### Charter promotion trace (2015–2017 ledgered reclassifications)
-
-Bronze `GSGM_EOC_2015_School.xls:EOC_9LIT_2015_School` row 525: `Key 7820108, State Charter Schools- Mountain Education Charter High School, 86, 28, 33, 59.5, 21, 82, 71`. Naive Key split gives district `782` + school `0108`; gold publishes **district_code `7820108`, school_code `0108`** with metrics 86/28/0.33/59.5/0.21/0.82/0.71 — the promoted campus code, byte-matching the bronze 2015 **System** file's own row for the same entity (`System Code 7820108`, identical metrics). Gold school-level 7-digit district codes: 2015 = 69, 2016 = 78, 2017 = 44 — exactly the manifest `reclassified` ledger; 2018/2019/2023 counts (56/54/20) come straight from bronze `System Code` (no promotion needed, none ledgered). Prefixes confined to 782/783/799. PASS.
-
-### Suppression traces (4f), one per marker
-
-| Marker | Bronze (quoted) | Gold | Verdict |
-|---|---|---|---|
-| `----` (2015–2016 + 2017 residue) | Bay Creek 2015 AGE above: `----` in % Proficient and % Typical | both NULL, neighbors 0.76 / sgp_median 1.0 intact | MATCH |
-| `TFS` (2017–2019) | Lanier Career Academy 2017 9LIT: `Key 6690105, 19, 9, TFS, TFS, TFS, TFS, TFS` | 669/0105: num_tested 19, num_received 9, all 5 metrics NULL | MATCH |
-| `--` (2023) | Tybee Island 2023 ALG: `625, 0125, 10, --, --, --, --` | 625/0125: num_received 10, sgp_median + bands NULL | MATCH |
-| `NULL` literal (2017 School) | Coffee County 2017 9LIT: `Key 6340195, 32, 24, 75, 41.5, NULL, 25, 54` | 634/0195: 32, 24, 0.75, 41.5, pct_proficient NULL, 0.25, 0.54 | MATCH |
-| `9999` sentinel (§4b) | see Validation Cross-Read | 11 rows × 5 columns NULL, counts intact | MATCH |
-
-**Marker-to-NULL reconciliation, 2017 (exhaustive, all 3 files, `keep_default_na=False`):** bronze non-numeric cells vs gold 2017 nulls — `pct_received_sgp` 651=651, `sgp_median` 651=651, `pct_proficient_learner_or_above` 697=697 (524 TFS + 5 `----` + 31 `NULL` school; 127 TFS + 10 `----` system), `pct_developing_learner_or_above` 652=652, `pct_typical_or_high_growth` 652=652, counts 0=0. **All MATCH** — no value was lost to `strict=False` beyond documented markers.
-
-### 4c sentinel year-attribution: N/A-equivalent PASS
-
-No year-bearing data strings exist (year comes only from the filename; no year column). The stem-layout sheets embed the year and the transform **asserts** sheet year == filename year (`_read_per_subject_stem`), so a mis-filed workbook would crash, not mis-attribute. Title-row years were spot-confirmed by the structure doc.
-
-### 4d aggregate feasibility screen (aggregates come from bronze)
-
-- State vs sum-of-district rows: `num_tested` 36 pairs, ratio range [0.9872, 1.0000]; `num_received_sgp` 38 pairs, [0.9977, 1.0000] — 0 outside tolerance, no swaps/garbling.
-- District vs school rows: 5,966 joined (year, district, subject) groups; **0** districts below their max school (impossibly-low check); school-sum/district ratio median = p05 = p95 = max = 1.0000 — school rows sum to the published district row exactly. PASS.
-
-### 4e dedup tie-break: N/A
-
-Each (year, detail_level) slice is fed by exactly one bronze file; no overlap years exist. `assert_no_natural_key_collisions` runs before the defensive dedup, so a divergent duplicate would have failed the transform.
+Asymmetric suppression reconciliation (rows with `pct_proficient_learner_or_above` NULL but `pct_developing_learner_or_above` populated): gold 2015 = 137, 2016 = 3, 2017 = 45; bronze (Prof non-numeric & Dev numeric, per file) 2015 School 122 + System 15 = 137, 2016 System 3, 2017 School 35 + System 10 = 45 — every NULL is bronze-sourced (`----`, `NULL` literals), none transform-induced. Empirical suppression threshold: `num_sgp_received` ≤ 14 where `sgp_median` is NULL, ≥ 10 where present (2015–2019; 2023 is a clean 15 cut) — consistent with the structure doc's "< 15" note with publisher exceptions.
 
 ## Validation Cross-Read
 
-- `_validation.json`: **20 pass / 0 fail / 1 warning**, `passed: true`, timestamp fresh vs manifest. `contract_parquet_schema`, `contract_quality_sql` (17 checks), `grain_uniqueness`, `foreign_keys` (district 210 keys, school 1,049 keys — all resolve) all pass. The single warning is the documented null-spike set: the five 2015–2019-only columns at 100% NULL in 2023 plus (by the same sweep, run here) the three band columns NULL 2015–2019 — all genuine bronze design gaps per the 2023 redesign, correctly described in the contract column descriptions and notes. Explained, not escalated.
-- Contract `schema_hash`: `3f59c82cb62f615ccd7365b3b927db2707b1bfddca3b0106c90a7bc84fd7874e`.
-- **§4b masking audit (5b): PASS.** One `_null_*` helper (`_null_9999_sentinel`). Manifest `masked_values`: 5 entries (pct_received_sgp, sgp_median, pct_proficient…, pct_developing…, pct_typical_or_high_growth) × 11 cells, year 2016, reason cites the file and the impossibility argument. Bronze verified: exactly 11 rows in `EOC_PHY_2016_System` hold `9999` in all five metric columns (Clay 630, Gordon 664, Taliaferro 731, Walton 747, Webster 752, Buford 764, Commerce 771, Jefferson 779, Coweta Charter 7830610, Social Circle 786, GA Academy for the Blind 7991894 — all tiny cohorts, num_tested ≤ 10, consistent with suppression); **0** `9999` in any count column; full-file scan total = 55 cells. Gold: all 11 rows have the 5 metrics NULL with both counts preserved. Contract documents the mask in the `sgp_median` and `pct_proficient_learner_or_above` descriptions; range guards (proportion [0,1], percentile [1,99]) keep the mask enforceable. v1 parity MATCH confirms the masked cells are byte-identical to v1 (which nulled the same cells via `na_values` but never ledgered them — the ledger is the improvement, the data is unchanged).
-- **§15b coverage judgment (5c): PASS.** The five authored cross-column invariants cover the topic's real structure, and each was re-verified directly against gold: subset (0 violations / 22,191 both-counts rows), pct↔count reconciliation (n = 20,004, max dev 0.0050 ≤ 0.02 band), nested cumulatives (0 / 19,809), band partition (964 rows, max |sum−1| = 2.2e-16), era mutual exclusivity (0 co-occurrence rows). The non-authorable invariant (typical_or_high = typical + high) is correctly documented as impossible (families never co-occur). No missing obvious invariant.
-- **v1 parity (5d)**, executed output verbatim:
+- **5a** `_validation.json` (2026-07-17T01:12:52Z): `passed: true`, 20 pass / 0 fail / 1 warning. `contract_parquet_schema` (18 files) PASS, `contract_quality_sql` (17 checks) PASS, `grain_uniqueness` on (`year`, `district_code`, `school_code`, `subject`) PASS, `foreign_keys` PASS (`district_code` → districts: all 210 keys; `school_code` → schools: all 1,049 keys), geography nulling PASS for all three levels. The single warning (`null_rate_spikes`: `num_tested`, `sgp_received_rate`, `pct_proficient_learner_or_above`, `pct_developing_learner_or_above`, `pct_sgp_typical_or_high_growth` 100% NULL in 2023) is the documented 2023 metric redesign (structure doc Era 3: "`N Tested` and `% Received SGP` are not reported at all"; achievement percentages and typical-or-high "are gone") — legitimate, not a rename bug (2023 bronze has no such columns; the 2023 traces above confirm). Contract `schema_hash`: `b61cbc13276d29f15eb1165e51a0bae4fe514b4bb6dd4989f5be02a6433e4db1`.
+- **5b §4b masking audit.** One `_null_*` helper: `_null_9999_sentinel` (sweeps the five percent/`sgp_median` columns for string `9999`, deliberately excluding count columns). Manifest `masked_values`: 5 events x count 11, year 2016, reason names the file — counts verified against bronze (55 cells) and gold (11 rows NULL). Range guards present (`sgp_median` `value_min`/`value_max` 1–99 → `sgp_median_within_range`; proportions → `[0,1]` checks), so a leaked 9999 (or 99.99 after /100) would fail validation. Contract description: documented on `sgp_median` and `pct_proficient_learner_or_above` only; **not** on `sgp_received_rate`, `pct_developing_learner_or_above`, `pct_sgp_typical_or_high_growth` → Fix 1. (`_null_residual_markers` is a defensive marker sweep for whitespace-wrapped suppression strings, not a §4b value mask; the nulling it can do is already covered by `na_values`.)
+- **5c §15b coverage.** Authored checks: `num_sgp_received_le_num_tested` (subset), `sgp_received_rate_matches_counts` (rate = ratio ±0.02), `proficient_le_developing_or_above` (nesting), `sgp_growth_bands_sum_to_one` (partition), `era_growth_metrics_mutually_exclusive` (era design). These cover the topic's real cross-column invariants. Two further invariants hold in the data with 0 violations and are not authored (Judgment Call 1): "`sgp_median` present ⇒ `num_sgp_received` present" (the key metric's denominator) and 2023 "`sgp_median` NULL ⇔ all three bands NULL".
+- **5d v1 parity** — output verbatim:
 
 ```
-MATCH — byte-identical with v1 gold
-hash: 9deafb8c2a9753925c75c38adce94dc45b2f59ec958ecd8988de3cd15ef0a9de
+key present in baseline: True
+DIFFERS from v1
+  v1:  9deafb8c2a9753925c75c38adce94dc45b2f59ec958ecd8988de3cd15ef0a9de
+  now: 8336c5bfc30f34d6d83c3b570ec3ddd06937671fd35d0426ce59503080b57d63
+approved_gold_sha256 in topic-status: 8336c5bfc30f34d6d83c3b570ec3ddd06937671fd35d0426ce59503080b57d63 | equals current: True
 ```
+
+  Explanation: `git log v1-pipeline..HEAD -- transform.py` lists six commits; 03c10a1f (2026-06-12, "Phase 4 batch 24 — SGM EOC + EOG (parity MATCH ×2)") records byte-identical parity with v1 at 23,861 rows; 38f21e24 (2026-06-24, "standardize dataset & column names") renamed `num_received_sgp` → `num_sgp_received`, `pct_received_sgp` → `sgp_received_rate`, `pct_typical_or_high_growth` → `pct_sgp_typical_or_high_growth` (diff is rename-only, plus adding `sgp_received_rate` to `_PCT_COLUMNS` so the /100 still applies) and replaced the topic-status baseline hash `9deafb8c…` in the same commit. The remaining commits (4372fb2d key metric, 4690954d docs tier, aadf24f6 value_coverage) touch contract prose only. The v1-era review reports the same 23,861 bronze = gold rows, and the v1 transform already contained the charter promotion and the 9999 sentinel handling (as an `na_values` entry rather than a ledgered mask). Parity-DIFFERS is therefore a schema rename with identical data.
 
 ## Cross-Era Consistency
 
-- **Overlap years**: none (one file per year × level) — N/A.
-- **Era boundaries**: 2017→2018 (Era 1→2) and 2019→2023 (Era 2→3). State-level means are smooth across all adjacent pairs: sgp_median 48.7/47.7/48.4/48.6/48.7 → 45.7 (2023); pct_typical_or_high_growth 0.642/0.641/0.650/0.655/0.651; num_tested state means decline gently (122.8k → 90.4k, tracking subject-count contraction). No >10x jumps, no cumulative-publication signature.
-- **Cross-year NULL sweep (3c)**: flags only the documented era gaps — `num_tested`/`pct_received_sgp`/`pct_proficient…`/`pct_developing…`/`pct_typical_or_high_growth` 100% NULL in 2023 only; the three band columns 100% NULL 2015–2019 only. No column is NULL in every year. No rename-typo signature.
-- **Key-format era shift verified**: the structure-doc Correction is confirmed against bronze — 2015–2017 School `Key` prefixes span 601–799 plus 891 (84–85 of ~184 prefixes do NOT start with 6; `6010103`, `8915001`, `7820108` all present), so the original "constant leading-6, `[1:4]`/`[4:]`" parse would have produced garbage districts (e.g. `010`). The transform's district(3)+school(4) split is correct, and the same entities' 2018–2019 `System Code`/`School Code` values match the split.
+- **Overlap years**: none (each year has exactly one State, one System, one School file). Dedup N/A.
+- **Era boundaries**: 2015→2016 (State layout changes from 8 per-subject sheets to one combined sheet; `N Tested` → `Number Tested`; ALG/GEO added): state rows for both years trace to bronze. 2016→2017 (BIO/PHY/USH/ECO dropped; `TFS` replaces `----` except residual `----` in `% Proficient…`): gold has no biology/physical_science/us_history/economics rows after 2016 (contract `value_coverage` last_year 2016), and the 15 residual `----` cells are NULL. 2017→2018 (Key split into int `System Code`/`School Code`; `\n` headers): school 601/0103 identical entity across the boundary; 7-digit charter school rows 44 (2017, promoted) vs 56 (2018, native). 2018→2019 (string zero-padded codes, float percentages, `and Above`): 601 ALG 2019 trace reads `93.195266` → 0.93195266. 2019→2023 (redesign): the three band columns appear and the five Era-1/2 metrics vanish exactly at 2023, `era_growth_metrics_mutually_exclusive` enforced.
+- **State-level continuity (3d)**: pooled state `sgp_median` mean 49.9 / 49.9 / 50.0 / 49.8 / 49.7 / 49.5 (2015–2019, 2023); `pct_sgp_typical_or_high_growth` 0.64–0.66 every year; `pct_proficient` 0.37 → 0.45 gradually. Per-subject `num_tested` shows no >10x jumps except the real curriculum shifts documented in bronze (coordinate_algebra 149,583 → 33,401 in 2016 when algebra_i (109,378) appears; analytic_geometry 102,605 → 28,912 in 2017 when geometry reaches 105,557) — the 2015 and 2016 state values were traced to bronze above. No cumulative-publication or scale signature.
+- **Cross-year NULL sweep (3c)** — output verbatim:
+
+```
+FLAG num_tested: ~100% NULL only in [2023]
+FLAG sgp_received_rate: ~100% NULL only in [2023]
+FLAG pct_proficient_learner_or_above: ~100% NULL only in [2023]
+FLAG pct_developing_learner_or_above: ~100% NULL only in [2023]
+FLAG pct_sgp_typical_or_high_growth: ~100% NULL only in [2023]
+FLAG pct_sgp_low_growth: ~100% NULL only in [2015, 2016, 2017, 2018, 2019]
+FLAG pct_sgp_typical_growth: ~100% NULL only in [2015, 2016, 2017, 2018, 2019]
+FLAG pct_sgp_high_growth: ~100% NULL only in [2015, 2016, 2017, 2018, 2019]
+```
+
+  All eight flags are the documented 2023 redesign (Era 3 publishes only `Number Received SGP`, `SGP Median`, and the three bands) — the 2023 bronze headers contain no `N Tested` / `% Received SGP` / achievement / typical-or-high columns, so nothing was lost to a rename miss (`_rename_and_drop` would have raised on an unknown header). No column is NULL in every year.
 
 ## Transform Logic Risks
 
-| Risk | Severity | Verdict / details |
+| risk | severity | details |
 |---|---|---|
-| Silent column drops | — | PASS — `_rename_and_drop` raises on any header not in `_HEADER_MAP` |
-| Era routing correctness | — | PASS — structural sheet-name layout detection; stem-layout year+level asserted against filename |
-| Filter logic logged + justified | — | PASS — only fully-blank spacer rows dropped (logged); defensive NULL-subject filter logged; orphan lone-TFS row reduces to blank after marker nulling (verified: 1 non-blank among 120 null-System-Code tail rows, content = lone `TFS` in % Received SGP) |
-| Normalization map completeness | — | PASS — both subject maps raise on unmapped labels; manifest unmapped = 0 |
-| `strict=False` casts | — | PASS — 2017 exhaustive marker-to-NULL reconciliation matches exactly on every column; no undocumented residue consumed |
-| Dedup keys + tie-break | — | PASS — collision guard precedes purely-defensive dedup; no overlap years |
-| Year extraction | — | PASS — filename regex, both patterns carry exactly one year token; belt-and-suspenders sheet assertion |
-| §4b mask (5b) | — | PASS — ledgered, documented, range-guarded, bronze-verified (see Validation Cross-Read) |
+| Silent column drops | PASS | `_rename_and_drop` raises on any header not in `_HEADER_MAP`; the only drops are the three documented `_drop_*` destinations (State, names, RESA) |
+| Era / layout routing | PASS | Layout detected structurally from sheet-name shapes (`_detect_layout`), never from year ranges; stem sheets assert year + level against the filename; 52/52 sheets read (manifest rows = independent recount) |
+| Filter logic logged + justified | PASS | Only fully-blank rows are dropped (2023 spacer rows; the 2019 AGE orphan `TFS` row) — logged, `filtered = 0` in the manifest is correct because they are not records |
+| Normalization map completeness vs structure doc | PASS | All 10 stems and 11 column labels mapped; unmapped labels raise (`_canonical_subject_value`, `SHEET_STEM_TO_SUBJECT.get` guard) |
+| `strict=False` casts | PASS | Applied only after `na_values` + `_null_residual_markers`; full scan shows no non-numeric residue other than the documented markers, so no value is silently lost (bronze `----`/`TFS`/`--`/`NULL`/`9999` counts reproduced) |
+| Dedup keys + tie-break | PASS (N/A) | One file per (year, level); `assert_no_natural_key_collisions` guards divergent duplicates before dedup; 0 rows removed |
+| Year extraction | PASS | Filename regex; title rows agree for all 18 files |
+| Charter SYSTEM→CAMPUS promotion | PASS | 191 school rows (69/78/44) promoted, ledgered; traced 7820108; 0 bare 782/783 school rows remain; FK check passes |
+| §4b mask (Step 5b) | FLAG — Fix 1 | Mask correctly ledgered and range-guarded; contract description missing on 3 of 5 masked columns; `notes=` content is discarded by the emitter |
 
 ## Required Fixes
 
-### Fix 1: Contract subset-check description cites the wrong verified-row population (20,004 vs 22,191)
-- **Severity**: LOW
-- **Issue**: The `num_received_sgp_le_num_tested` quality-check description claims "verified 0 violations across all 20,004 bronze rows publishing both counts". The actual both-counts population is **22,191** rows; 20,004 is the population of the *other* check (`pct_received_sgp_matches_counts`, where the rate is also present). Data is unaffected — 0 violations hold across all 22,191 rows (re-verified in gold this review).
-- **Evidence**: Executed against gold: `rows with both counts: 22191; subset violations: 0` vs `pct vs count: n = 20004, max dev = 0.0050…`. Decomposition: 19,227 rows (2015–2018, counts never suppressed) + 2,964 (2019 rows with num_received_sgp published) = 22,191; subtracting rows whose pct_received_sgp is suppressed (336+773+651+426+1) = 20,004.
-- **Location**: `transform.py` `main()` → `write_data_dictionary(quality_checks=[...])`, the `num_received_sgp_le_num_tested` entry's `description`.
-- **Suggested fix**: Change "all 20,004 bronze rows publishing both counts" to "all 22,191 bronze rows publishing both counts" (or drop the figure). Re-run the transform to re-emit the contract; parquet bytes are untouched so v1 parity stays MATCH.
+### Fix 1: Document the 2016 PHY `9999` §4b mask on all five masked columns (and stop relying on the discarded `notes=` block)
+- **Severity**: MEDIUM
+- **Issue**: The manifest ledgers the `9999` sentinel mask on five columns (`sgp_received_rate`, `sgp_median`, `pct_proficient_learner_or_above`, `pct_developing_learner_or_above`, `pct_sgp_typical_or_high_growth`; 11 values each, year 2016), but the served contract documents it only in the `sgp_median` and `pct_proficient_learner_or_above` descriptions. The transform's `notes=[…]` list — which does describe the sentinel, the per-era suppression markers, and the charter promotion — never reaches the contract: `src/utils/metadata.py` line 299 says `notes: Accepted for backward compatibility; unused since the gold README was retired`. The contract's `limitations` is the generic auto-derived sentence, so a Data Talk / MCP consumer reading `pct_developing_learner_or_above` (or the other two) sees no explanation for 11 NULLed 2016 district values.
+- **Evidence**: Contract `pct_developing_learner_or_above` description: "Share of tested students at the Developing Learner achievement level or higher on the EOC assessment (0-1 scale). Published 2015-2019 only; NULL in 2023." — no mention of the mask. Same for `sgp_received_rate` ("… NULL in 2023 (not reported).") and `pct_sgp_typical_or_high_growth`. Manifest `masked_values` lists all five columns with count 11. Bronze `GSGM_EOC_2016_System_Level.xls :: EOC_PHY_2016_System` rows 630, 664, 731, 747, 752, 764, 771, 779, 7830610, 786, 7991894 carry `9999` in all five columns; gold has NULL in all five for those rows.
+- **Location**: `main()` → `write_data_dictionary(...)` column declarations for `sgp_received_rate`, `pct_developing_learner_or_above`, `pct_sgp_typical_or_high_growth`, and the `notes=[...]` kwarg.
+- **Suggested fix**: Append to each of the three descriptions a sentence equivalent to the one on `pct_proficient_learner_or_above` ("The 9999 sentinel note on sgp_median also applies (11 NULLed values in 2016 Physical Science system rows)."). Move the durable content of `notes=` (era suppression markers `----`/`TFS`/`--`/`NULL`, the 9999 sentinel, the 2023 redesign, the charter promotion) into the `limitations=` override so it is actually served, then re-run the transform (contract-only change; gold bytes unchanged, so the approved hash should still match — verify with `scripts/check_approved_topics.py`).
 
-### Fix 2: "One stray NULL literal" is actually 33 NULL-literal cells across 3 columns
-- **Severity**: LOW
-- **Issue**: The transform docstring ("one stray ``NULL`` literal (2017 School)"), the contract notes ("one stray 'NULL' literal in 2017 School"), and the original bronze-doc suppression table ("plus one literal `NULL` string … in % Proficient Learner and above") all undercount. Raw bronze (`keep_default_na=False`) shows **33** `NULL` literals in `GSGM_EOC_2017_School_Level.xlsx`: 31 in `% Proficient Learner and above` (sheets 9LIT 2, AMLIT 7, CAL 5, AGE 4, ALG 13), 1 in `% Developing Learner and above` (AMLIT, Key 7991893), 1 in `% Typical or High Growth` (ALG, Key 7260107). Gold is unaffected — all 33 land as NULL (pandas default NA plus the explicit `na_values` both cover `NULL`), and the 2017 null reconciliation (e.g. % Proficient: 524 TFS + 5 `----` + 31 NULL + 137 system = 697 = gold null count) proves it.
-- **Evidence**: `NULL literals in 2017 School: [('EOC_9LIT_2017_School', '% Proficient Learner and above', 2, ['6340195', '6350112']), ('EOC_AMLIT_2017_School', '% Proficient Learner and above', 7, …), …, ('EOC_ALG_2017_School', '% Typical or High Growth', 1, ['7260107'])]`; gold trace of Key 6340195 shows the cell NULL with neighbors intact.
-- **Location**: `transform.py` module docstring (suppression bullet) and the fourth `notes=` entry in `write_data_dictionary`; optionally the bronze-data-structure.md Corrections section (the 8-item amendment did not catch this original-doc undercount).
-- **Suggested fix**: Reword to "33 stray `NULL` literals in the 2017 School file (31 in % Proficient Learner and above, 1 each in % Developing Learner and above and % Typical or High Growth)". Prose-only; no data change, parity unaffected.
+## NEEDS_JUDGMENT
+
+### Judgment Call 1: Two co-null invariants hold in the data but are not authored as quality checks
+- **Severity if confirmed**: LOW
+- **Suspicion**: The contract enforces subset/rate/nesting/partition/era invariants but not (a) "`sgp_median IS NOT NULL AND num_sgp_received IS NULL`" = 0 (a median implies a cohort count — the key metric's declared denominator) and (b) 2023 "`sgp_median IS NULL` ⇔ all three band shares NULL" (2023 suppression is row-uniform).
+- **Evidence available**: Gold today: (a) 0 violations across 2015–2019 and 2023; (b) 0 rows where `sgp_median` NULL XOR `pct_sgp_low_growth` NULL, 0 partially-NULL band triples. The reverse of (a)-style row-uniformity does not hold in 2015–2019 (3 rows have a median but NULL `pct_sgp_typical_or_high_growth`, 185 have Dev but not Prof — all bronze-sourced), so only the two directions above are authorable.
+- **Why uncertain**: §15b asks for "obvious" invariants; the five authored checks already cover the topic's core cross-column facts, and whether a future publication could legitimately break (b) is a publisher-policy question.
+- **Location**: `quality_checks=[...]` in `main()`.
+- **If confirmed, suggested fix**: Author `sgp_median_requires_num_sgp_received` (`… WHERE sgp_median IS NOT NULL AND num_sgp_received IS NULL`, mustBe 0) and `sgp_bands_conull_with_median` (`… WHERE (pct_sgp_low_growth IS NOT NULL OR pct_sgp_typical_growth IS NOT NULL OR pct_sgp_high_growth IS NOT NULL) AND sgp_median IS NULL`, mustBe 0).
+
+### Judgment Call 2: Stale canonical name for the SGP count in two docs (`num_received_sgp` vs gold `num_sgp_received`)
+- **Severity if confirmed**: LOW
+- **Suspicion**: Gold/contract use `num_sgp_received`, which is what `src/utils/vocabulary.py` (lines 44–47 map `n_received_sgp`, `number_received_sgp`, `num_received_sgp` → `num_sgp_received`) and `data-cleaning-standards` §16 (line 1249: "use **`num_sgp_received`** … Do NOT use `num_received_sgp`") declare canonical, and the validator's `canonical_vocabulary` check passes. But `src/etl/education/CLAUDE.md` line 202 ("SGP count | `num_received_sgp`") and line 150 (`sgp_median` → `num_received_sgp`), and this topic's `bronze-data-structure.md` Corrections ("gold uses the canonical names `num_received_sgp`"), still name the pre-38f21e24 spelling.
+- **Evidence available**: `grep -rn 'num_sgp_received\|num_received_sgp'` across `src/utils`, the standards skill, and the CLAUDE.md files (quoted above); all four SGP-bearing contracts use `num_sgp_received`, none use `num_received_sgp`.
+- **Why uncertain**: Gold is correct per the code-level vocabulary; the inconsistency is documentation drift outside this transform, and a human should confirm which artifact is authoritative before a future transform author follows the CLAUDE.md table.
+- **Location**: `src/etl/education/CLAUDE.md` lines 150 and 202; `data/bronze/education/georgiainsights/georgia_student_growth_model_end_of_course/bronze-data-structure.md` Corrections (last bullet). No transform.py change.
+- **If confirmed, suggested fix**: Update both docs to `num_sgp_received` (no gold change).
 
 ## Notes
 
-- `schema_hash`: `3f59c82cb62f615ccd7365b3b927db2707b1bfddca3b0106c90a7bc84fd7874e`; validation 20 pass / 0 fail / 1 warning (documented 2023 null spike); v1 parity **MATCH** (`9deafb8c2a9753925c75c38adce94dc45b2f59ec958ecd8988de3cd15ef0a9de`).
-- Both Required Fixes are metadata-prose corrections; neither touches gold parquet. Re-running the transform after fixing them must keep parity MATCH (deterministic writes).
-- Shared module check: `src/etl/education/georgiainsights/_charter_district_promotion.py` has no working-tree modifications (consumed READ-ONLY as required).
-- Read-loss ledger is empty by construction (whole-sheet Excel reads); manifest carries `masked_values` (5 × 11) and `reclassified` (69/78/44) instead — both verified.
-- The 2018/2019/2023 school-level 7-digit charter district codes (56/54/20 rows) come directly from bronze `System Code` and are intentionally NOT in the promotion ledger (only 2015–2017 Key-derived rows needed promotion) — consistent with the structure-doc Correction that system-level files publish campus codes in every year.
-- Bronze checksums in the structure doc were generated 2026-05-22; no unanalyzed files (18/18 listed and processed).
+- **Freshness (Precondition 2).** Snippet output: `transform mtime : 2026-07-18T17:12:06.892889+00:00`, `manifest gen : 2026-07-17T01:12:52.100206+00:00`, `validation ts : 2026-07-17T01:12:52.203365+00:00`, `validation pass : True`, `STALE`, `read_loss events: 0 (0 unacknowledged)`. The mtime staleness is a checkout artifact: `git status --porcelain -- src/etl/education/georgiainsights/georgia_student_growth_model_end_of_course/` is empty (clean tree), and `git log -1 --format='%cI %h %s' -- …/transform.py` → `2026-07-16T21:19:19-04:00 aadf24f6 chore(contracts): regenerate 43 contracts with value_coverage` (a 1-line insertion) — i.e. 2026-07-17T01:19:19Z, 6.5 minutes AFTER the manifest's `generated_at` (run-then-commit). The transform.py mtime (2026-07-18) comes from the bulk checkout. Artifacts treated as FRESH.
+- **Approved gold on disk.** `topic-status.yaml`: `approved: true`, `approved_at: 2026-06-12`, `approved_gold_sha256: 8336c5bf…57d63`; `compute_gold_sha256` on the current parquet returns the same hash (`equals current: True`). The orchestrator's read-only `scripts/check_approved_topics.py` run on 2026-09-03 reported all 56 approved topics (this one included) and all 4 dimension baselines matching — gold on disk is the approved gold.
+- Contract `schema_hash`: `b61cbc13276d29f15eb1165e51a0bae4fe514b4bb6dd4989f5be02a6433e4db1`; contract `version` 1.1.0.
+- Validation summary: 20 pass / 0 fail / 1 warning (null-rate spikes, all explained above). 17 contract quality checks pass; FK: 210 district keys, 1,049 school keys resolve.
+- Read loss: `read_loss` section absent from the manifest (whole-sheet Excel reads cannot drop records; sheet recount confirms). `reclassified`: 69 / 78 / 44 (2015–2017) charter promotions. `masked_values`: 5 x 11 (2016).
+- Manifest `files_processed` `era` values are the structural layout names (`per_subject_stem`, `state_combined`, `level_label`), not the structure doc's Era 1/2/3 — both frames were checked (Era 1 = 2015–2017, Era 2 = 2018–2019, Era 3 = 2023).
+- Caveat on 4d: the school-sum coverage ratio's low tail (some districts' school rows cover only 18–33% of the district's tested students in 2016–2018) is a bronze publication property (unlisted programs/alternative schools), not something the transform can or should reconcile; district counts are never below the max school count, which is the impossibility test.
+- No file other than this report was created or modified; the transform was not re-run.

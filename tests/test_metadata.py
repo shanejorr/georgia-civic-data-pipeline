@@ -206,3 +206,31 @@ def test_infer_columns_from_dataframe_uses_shared_logic():
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def test_write_data_dictionary_forwards_additivity_declarations(tmp_path, monkeypatch):
+    """``non_additive`` / ``value_implications`` reach the contract emitter."""
+    import src.utils.metadata as metadata
+
+    seen: dict = {}
+
+    def fake_write_contract(output_dir, **kwargs):
+        seen.update(kwargs)
+        return tmp_path / "contract.yaml"
+
+    monkeypatch.setattr(metadata, "write_contract", fake_write_contract)
+    non_additive = [{"column": "offense_group", "reason": "overlap"}]
+    implications = [{"when": {"a": ["x"]}, "implies": {"b": "y"}, "reason": "because"}]
+    metadata.write_data_dictionary(
+        output_dir=tmp_path,
+        name="t",
+        description="d",
+        title="T",
+        summary="s",
+        columns=[],
+        source="src",
+        non_additive=non_additive,
+        value_implications=implications,
+    )
+    assert seen["non_additive"] == non_additive
+    assert seen["value_implications"] == implications

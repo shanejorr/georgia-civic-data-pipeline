@@ -1,0 +1,478 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.certified_personnel_compensation
+name: certified_personnel_compensation
+version: 1.1.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'Governor''s Office of Education and Workforce Strategy (GOEWS, formerly GOSA) certified-personnel
+    compensation dataset, compiled from local school systems'' Certified/Classified Personnel Information
+    (CPI) submissions. For every Georgia public school, for each school district (all but `799` State
+    Schools in 2024-25; see limitations), and for the state as a whole, publishes four position measures
+    per employee group (Administrators, PK-12 Teachers, Support Personnel): the full-time-equivalent (FTE)
+    count of certified positions and the average annual salary, average daily salary, and average contract
+    days of those positions. A school or district has a row only for the employee groups it reports positions
+    in. Coverage runs from the 2010-11 school year through 2024-25. This is one of three topics split
+    from the retired certified_personnel dataset, all reading the same GOSA source: staff headcounts by
+    certificate level, certification status, gender, employment status, and race/ethnicity live in certified_personnel_composition,
+    and years-of-experience band headcounts live in certified_personnel_experience.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
+    on district_code + school_code. Read directly with DuckDB over Parquet.
+  limitations: 'This source has no suppression markers in any year (2010-11 through 2024-25): every value
+    is published and no zero is a suppressed cell. fte_positions and avg_contract_days are non-null on
+    every row; avg_annual_salary and avg_daily_salary are NULL only on the 118 masked cells below. avg_annual_salary,
+    avg_daily_salary, and avg_contract_days are entity-level means — never sum them across entities, and
+    a state average is not the sum (or mean) of district averages; use the published district/state rows
+    for aggregate analysis. avg_annual_salary is 0.0 at 5 small cells; the source does not say whether
+    this means unpaid or unreported. At 7 state/commission charter districts (7820110 Odyssey Charter
+    School every year 2016-2025, 7820120, 7820119, 7820212, 7820616, 7830613, 7830619) the source published
+    average salaries about 1/100 of the same school''s pay in other years, a units error: those 114 cells
+    (2012-2025, school rows and their district rows) are NULL in avg_annual_salary and avg_daily_salary,
+    with fte_positions and avg_contract_days kept. Four other cells under $5,000 are NULL too: none is
+    about 1/100 of a neighbouring year, but none is a plausible average salary (daily rates $0.47-$21.05)
+    and the source gives no reason: 7820512 support personnel in 2012 ($2,194.20 on 1 FTE; school and
+    district rows), district 605 school 6104 support personnel in 2013 ($89.00 on 3 FTE) and district
+    660 school 0307 PK-12 teachers in 2023 ($4,000.00 on 1 FTE). A school or district has a row only for
+    the employee groups it reports positions in (about one school-year in seven lacks at least one group).
+    fte_positions is an FTE-style fractional position count (part-time positions count as fractions),
+    and it is the N behind the three averages; do not sum school rows to rebuild district or state position
+    totals. District rows are served where the source publishes them. For a single-school state charter
+    (7-digit district code) whose district row the source omits, the district row is a copy of its one
+    school row (6 charters in 2017-18, 2 in 2018-19, 29 in 2024-25); where the source does publish such
+    a charter''s district row, it equals the school row. `799` State Schools has school rows but no district
+    row in 2024-25; its schools and the state rows are still served, and no other district row is built
+    from school rows. State rows have NULL district_code and school_code; district rows have NULL school_code.'
+tags:
+- education
+- governor's office of education and workforce strategy
+- certified_personnel_compensation
+- goews
+- gosa
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/certified_personnel_compensation/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/certified_personnel_compensation/**/*.parquet
+  format: parquet
+schema:
+- name: certified_personnel_compensation
+  logicalType: object
+  physicalType: parquet
+  physicalName: certified_personnel_compensation
+  description: certified_personnel_compensation fact table, year-partitioned Parquet (split by detail
+    level where present).
+  dataGranularityDescription: One row per year, district_code, school_code, employee_type (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: gosa
+  - property: detail_levels
+    value:
+    - schools
+    - districts
+    - states
+  - property: default_detail
+    value: schools
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - employee_type
+  - property: key_metric
+    value: avg_annual_salary
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/certified_personnel_compensation/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+  - property: example_queries
+    value:
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM certified_personnel_compensation WHERE year = 2025 LIMIT 100
+    - description: District 644 in 2025
+      query: SELECT * FROM certified_personnel_compensation WHERE district_code = '644' AND year = 2025
+        LIMIT 100
+    - description: Filter by employee_type = pk_12_teachers
+      query: SELECT * FROM certified_personnel_compensation WHERE employee_type = 'pk_12_teachers' AND
+        year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: school_code
+      reason: Some positions are carried only on the district row, with no school row, so school rows
+        can add up to less than the published district or state figure.
+      metrics:
+      - fte_positions
+  - property: search_aliases
+    value:
+      en:
+      - teacher pay
+      - teacher salaries
+      - average salary
+      - administrator salaries
+      - support staff pay
+      - contract days
+      - FTE positions
+      - how much teachers earn
+      es:
+      - salarios de maestros
+      - sueldo de docentes
+      - pago a maestros
+      - salario promedio
+      - salarios de administradores
+      - días de contrato
+      - personal de apoyo
+      - cuánto ganan los maestros
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Ending calendar year of the school year. Year 2024 = 2023-2024 school year. Derived from
+      the bronze `LONG_SCHOOL_YEAR` column's ending year.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'GOSA district code (FK to the education districts dimension): 3-digit zero-padded for
+      standard districts, 7-digit for state/commission charter schools (present from 2012 onward). NULL
+      for state-level aggregate rows (the bronze sentinel `ALL`).'
+    examples:
+    - '644'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 4-digit zero-padded GOSA school code (FK to the education schools dimension, composite
+      key with district_code). NULL for district-level and state-level aggregate rows (the bronze sentinel
+      `ALL`).
+    examples:
+    - '0189'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: employee_type
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Certified employee group this row''s position and compensation figures cover. Snake_case
+      recode of bronze EMPLOYEE_TYPE: `administrators`, `pk_12_teachers`, `support_personnel`.'
+    examples:
+    - 'pk_12_teachers'
+    enum:
+    - value: 'administrators'
+    - value: 'pk_12_teachers'
+    - value: 'support_personnel'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Employee Type
+    - property: short_description
+      value: 'Which staff group the row covers: administrators, PK-12 teachers, or support personnel.'
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'administrators'
+        first_year: 2011
+        last_year: 2025
+        rows: 42629
+      - value: 'pk_12_teachers'
+        first_year: 2011
+        last_year: 2025
+        rows: 39707
+      - value: 'support_personnel'
+        first_year: 2011
+        last_year: 2025
+        rows: 41687
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: fte_positions
+    logicalType: number
+    physicalType: double
+    required: true
+    description: Full-time-equivalent (FTE) count of certified positions for this employee group (bronze
+      Positions/Number). An FTE-style count, so legitimately fractional — part-time positions contribute
+      fractions of a position. This is the N behind the three salary/contract-day averages (their denominator).
+      Do not sum school rows to rebuild district or state totals — use the published aggregate rows.
+    examples:
+    - 52.5
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: FTE Positions
+    - property: short_description
+      value: Full-time-equivalent count of certified positions in this staff group — fractional because
+        part-time positions count as fractions.
+    - property: unit
+      value: count
+    - property: metric_component
+      value: denominator
+  - name: avg_annual_salary
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Average annual salary in US dollars across this entity''s certified positions in the
+      employee group (bronze Positions/Average Annual Salary). An entity-level mean: never sum across
+      entities, and a state average is not the sum (or mean) of district averages. Equals avg_daily_salary
+      x avg_contract_days up to the rounding of the three published figures (enforced by a quality check).
+      5 cells publish 0.0; the source does not say whether this means unpaid or unreported. NULL on 114
+      cells (2012-2025) at 7 state/commission charter districts (7820110 Odyssey Charter School every
+      year 2016-2025; 7820120 Georgia Cyber Academy 2015, 2016 and 2018; 7820119 2014; 7820212 2012; 7820616
+      2017; 7830613 2017-2018; 7830619 2018-2019), where the source published about 1/100 of the same
+      school''s pay in other years at similar FTE and contract days (e.g. 7820120 PK-12 teachers $38,681.49
+      in 2016-17, $395.69 in 2017-18, $40,680.74 in 2018-19 on 360-393 FTE): a units error, not pay. Also
+      NULL on 4 other cells under $5,000 that are not plausible average salaries (see limitations). Observed
+      max: 250,831.94.'
+    examples:
+    - 62108.55
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Annual Salary
+    - property: short_description
+      value: Average annual salary (US dollars) of this staff group's certified positions.
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: 'Masked, not suppressed: the source published an average about 1/100 of the school''s real
+        pay (a units error) at 114 cells of 7 state/commission charter schools, 2012-2025, school rows
+        and their district rows; and at 4 cells under $5,000 that are not a plausible average salary (cause
+        unknown; see limitations). fte_positions and avg_contract_days are still served for those cells.
+        No other cell is NULL.'
+    - property: key_metric
+      value: true
+  - name: avg_daily_salary
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Average daily salary in US dollars across this entity''s certified positions in the
+      employee group (bronze Positions/Average Daily Salary). An entity-level mean: never sum across entities.
+      Multiplied by avg_contract_days it reproduces avg_annual_salary up to the rounding of the published
+      figures (observed max: 2,764.56). NULL wherever avg_annual_salary is masked (118 cells; see avg_annual_salary).'
+    examples:
+    - 328.62
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Daily Salary
+    - property: short_description
+      value: Average daily salary (US dollars) of this staff group's certified positions.
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: Masked with avg_annual_salary on the same 118 cells (114 unit errors, 4 implausible; the
+        daily figure is the annual one divided by contract days, so it carries the same error). No other
+        cell is NULL.
+  - name: avg_contract_days
+    logicalType: number
+    physicalType: double
+    required: true
+    description: 'Average number of contract days per year across this entity''s certified positions in
+      the employee group (bronze Positions/Average Contract Days). An entity-level mean: never sum across
+      entities. Declares no `unit` (days are neither a rescaled percentage nor a currency); the [0, 366]
+      range is enforced by an authored quality check instead (observed bronze range: [30, 260]).'
+    examples:
+    - 190.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Contract Days
+    - property: short_description
+      value: Average number of contract days per year for this staff group's certified positions.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: employee_type_in_allowed_values
+    description: employee_type is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE employee_type IS NOT NULL AND employee_type NOT IN ('administrators',
+      'pk_12_teachers', 'support_personnel')
+    mustBe: 0
+  - type: sql
+    name: fte_positions_non_negative
+    description: fte_positions is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE fte_positions IS NOT NULL AND fte_positions < 0
+    mustBe: 0
+  - type: sql
+    name: avg_contract_days_within_range
+    description: 'Average contract days lies within [0, 366] — a contract cannot exceed a year. Authored
+      because avg_contract_days declares no unit (days are not a rescaled percentage, so no range check
+      auto-derives). Observed bronze range across all 15 years: [30, 260].'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_contract_days IS NOT NULL AND (avg_contract_days <
+      0 OR avg_contract_days > 366)
+    mustBe: 0
+  - type: sql
+    name: annual_salary_reconciles_daily_times_days
+    description: 'The three compensation figures describe the same positions: avg_annual_salary equals
+      avg_daily_salary x avg_contract_days up to the rounding of the published figures. Each is published
+      to 2 decimal places, so if the unrounded averages reconcile exactly the gap is at most 0.005 x (avg_contract_days
+      + avg_daily_salary) + 0.005075 dollars (half a cent of the daily rate on every contract day, half
+      a hundredth of a day at the daily rate, half a cent on the annual figure, plus second-order terms);
+      the check counts rows over that bound. Rows with a masked (NULL) salary are skipped. Verified across
+      all 124,141 rows, 2011-2025: none over; the largest gap is 99.2% of its bound (2021 district 665
+      support personnel, $2.53 of $2.55), and the largest in dollars $4.98 (2018 school 699/0102 administrators,
+      bound $7.75).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE avg_annual_salary IS NOT NULL AND avg_daily_salary IS NOT
+      NULL AND avg_contract_days IS NOT NULL AND ABS(avg_annual_salary - (avg_daily_salary * avg_contract_days))
+      > 0.005 * (avg_contract_days + ABS(avg_daily_salary)) + 0.005075
+    mustBe: 0
+  - type: sql
+    name: state_rows_exactly_3_per_year
+    description: 'Structural fact: every year carries exactly 3 state-level rows — one per employee group
+      (administrators, PK-12 teachers, support personnel). Verified in all 15 bronze years.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING SUM(CASE WHEN district_code
+      IS NULL THEN 1 ELSE 0 END) <> 3) AS bad
+    mustBe: 0
+  - type: sql
+    name: compensation_metrics_null_only_where_masked
+    description: 'The source publishes the complete Positions grid for every (year, geography, employee_type)
+      cell (nothing is suppressed and zeros are real), so fte_positions and avg_contract_days are never
+      NULL, and avg_annual_salary and avg_daily_salary are NULL together and only on the masked cells:
+      the unit-error cells, all at 7-digit state or commission charter districts (codes starting 782 or
+      783), and the 4 listed implausible cells. Counts rows breaking any of these.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE fte_positions IS NULL OR avg_contract_days IS NULL OR ((avg_annual_salary
+      IS NULL) <> (avg_daily_salary IS NULL)) OR (avg_annual_salary IS NULL AND NOT ((LENGTH(district_code)
+      = 7 AND SUBSTR(district_code, 1, 3) IN ('782', '783')) OR (year, district_code, COALESCE(school_code,
+      ''), employee_type) IN ((2012, '7820512', '0512', 'support_personnel'), (2012, '7820512', '', 'support_personnel'),
+      (2013, '605', '6104', 'support_personnel'), (2023, '660', '0307', 'pk_12_teachers'))))
+    mustBe: 0
+  - type: sql
+    name: no_sub_5000_salaries_served
+    description: 'No served avg_annual_salary is above 0 and below $5,000: every such published cell is
+      NULL (the unit-error cells and the 4 implausible cells). Counts any row with such a salary, so a
+      lost mask or an unreviewed new low value fails.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_annual_salary > 0 AND avg_annual_salary < 5000
+    mustBe: 0
+  - type: sql
+    name: single_school_charter_district_rows_equal_school_rows
+    description: A single-school state charter (7-digit district code starting 782 or 783 whose rows carry
+      one school code that year) has a district row for every school row, on the same employee_type, with
+      the same fte_positions, avg_annual_salary, avg_daily_salary and avg_contract_days (to 1e-9 times
+      the larger of 1 and the value), and no other district row; checked in every year 2011-2025. It covers
+      the district rows the source publishes (the evidence that copying is exact) and the ones copied
+      from the school row where the source omits them (2018, 2019, 2025).
+    dimension: consistency
+    query: WITH codes AS (SELECT year, district_code FROM {object} WHERE school_code IS NOT NULL AND LENGTH(district_code)
+      = 7 AND SUBSTR(district_code, 1, 3) IN ('782', '783') GROUP BY year, district_code HAVING COUNT(DISTINCT
+      school_code) = 1), d AS (SELECT o.* FROM {object} o JOIN codes c ON o.year = c.year AND o.district_code
+      = c.district_code WHERE o.school_code IS NULL), s AS (SELECT o.* FROM {object} o JOIN codes c ON
+      o.year = c.year AND o.district_code = c.district_code WHERE o.school_code IS NOT NULL) SELECT (SELECT
+      COUNT(*) FROM d LEFT JOIN s ON s.year = d.year AND s.district_code = d.district_code AND s.employee_type
+      IS NOT DISTINCT FROM d.employee_type WHERE s.district_code IS NULL OR (s.district_code IS NOT NULL
+      AND (((s.fte_positions IS NULL) <> (d.fte_positions IS NULL) OR ABS(s.fte_positions - d.fte_positions)
+      > 1e-9 * GREATEST(1, ABS(d.fte_positions))) OR ((s.avg_annual_salary IS NULL) <> (d.avg_annual_salary
+      IS NULL) OR ABS(s.avg_annual_salary - d.avg_annual_salary) > 1e-9 * GREATEST(1, ABS(d.avg_annual_salary)))
+      OR ((s.avg_daily_salary IS NULL) <> (d.avg_daily_salary IS NULL) OR ABS(s.avg_daily_salary - d.avg_daily_salary)
+      > 1e-9 * GREATEST(1, ABS(d.avg_daily_salary))) OR ((s.avg_contract_days IS NULL) <> (d.avg_contract_days
+      IS NULL) OR ABS(s.avg_contract_days - d.avg_contract_days) > 1e-9 * GREATEST(1, ABS(d.avg_contract_days))))))
+      + (SELECT COUNT(*) FROM s JOIN (SELECT DISTINCT year, district_code FROM d) dy ON s.year = dy.year
+      AND s.district_code = dy.district_code LEFT JOIN d ON s.year = d.year AND s.district_code = d.district_code
+      AND s.employee_type IS NOT DISTINCT FROM d.employee_type WHERE d.district_code IS NULL)
+    mustBe: 0
+customProperties:
+- property: title
+  value: Certified Personnel Compensation (Salaries and Positions)
+- property: summary
+  value: Average salaries, contract days, and FTE position counts for Georgia school staff by school,
+    district, and state, 2011-2025.
+- property: source
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
+- property: source_url
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2011-2025
+- property: schema_hash
+  value: 360139ef250adeb93977a8a28e65ab5453260c5b63a073bc9654407de22a6adc
+- property: available_years
+  value:
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

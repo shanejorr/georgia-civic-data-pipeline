@@ -1,0 +1,442 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.median_household_income
+name: median_household_income
+version: 2.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: Median household income by Census race/ethnicity iteration of householder from the American
+    Community Survey 5-year estimates (table B19013 and its race iterations B19013B-I), for Georgia at
+    state, county, school district, and census tract geography, vintages 2020-2024. Inflation-adjusted
+    dollars with 90 percent margins of error.
+  usage: Star-schema fact table. Join the districts dimension on district_code; the counties dimension
+    on county_fips; the tracts dimension on tract_geoid. Read directly with DuckDB over Parquet.
+  limitations: 'Race/ethnicity of householder is served on the topic-specific race_iteration column, NOT
+    the shared demographic axis, because the Census race-iteration tables OVERLAP: ''white'' is White
+    alone NOT Hispanic (B19013H) and ''hispanic'' is Hispanic of any race (B19013I), but the remaining
+    groups are race-ALONE iterations (B19013B-G) that INCLUDE Hispanic householders - a Hispanic Black
+    householder is in both ''hispanic'' and ''black''. The demographics dimension promises mutually exclusive
+    categories, which these rows cannot honor (the Census publishes no other non-Hispanic income splits),
+    so never combine rows across race_iteration values; ''all'' (B19013) is all households and is the
+    default pin. population_by_race (B03002) IS mutually exclusive and stays on demographic. Universe:
+    households; race is the HOUSEHOLDER''s. Dollars are inflation-adjusted to each vintage''s END year,
+    so cross-vintage comparisons mix different dollars. Medians never sum or average across geographies
+    or categories. Published medians are censored at BOTH scale ends and preserved as-is (see the jam_values
+    listing on the column): 250001 means ''$250,000 or more'' and 2499 means ''$2,499 or less''. A NULL
+    median means the source could not compute one - rare for the ''all'' row (about 1 percent of tracts,
+    never at county/state grain) but increasingly common for small race iterations at tract grain (from
+    about 10 percent of tract rows for ''white'' to nearly all for ''native_american'' and ''pacific_islander''),
+    because a median needs enough sampled households in the group to estimate. ACS 5-year period estimates:
+    the year column is the vintage END year and each estimate pools five years of survey responses (2024
+    = 2020-2024). Consecutive vintages share about 80% of their sample, so the series is heavily smoothed
+    - never difference overlapping vintages as if they were annual change. Estimates are survey-based
+    and carry 90% margins of error (the *_moe columns); tract-level margins can be large relative to the
+    estimate. All levels serve vintages 2020-2024 only, on 2020-vintage tract boundaries. State rows have
+    NULL county_fips, district_code, and tract_geoid; county rows carry only county_fips, district rows
+    only district_code, tract rows only tract_geoid. District rows cover the ~180 standard (city/county)
+    districts only: the Census publishes school-district estimates at unified school district geography,
+    which has no codes for charter schools, RESAs, or state agencies, and its few Census-only districts
+    (e.g. the Fort Stewart military district) have no GCD district code and are dropped.'
+tags:
+- census
+- u.s. census bureau, american community survey 5-year estimates
+- median_household_income
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/median_household_income/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/median_household_income/**/*.parquet
+  format: parquet
+schema:
+- name: median_household_income
+  logicalType: object
+  physicalType: parquet
+  physicalName: median_household_income
+  description: median_household_income fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid, race_iteration
+    (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: acs
+  - property: detail_levels
+    value:
+    - districts
+    - counties
+    - tracts
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+    - race_iteration
+  - property: key_metric
+    value: median_household_income
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/median_household_income/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM median_household_income WHERE year = 2024 LIMIT 100
+    - description: District 660 in 2024
+      query: SELECT * FROM median_household_income WHERE district_code = '660' AND year = 2024 LIMIT 100
+    - description: Filter by race_iteration = hispanic
+      query: SELECT * FROM median_household_income WHERE race_iteration = 'hispanic' AND year = 2024 LIMIT
+        100
+  - property: non_additive
+    value:
+    - column: race_iteration
+      reason: 'The Census race iterations overlap: the race-alone groups (black, asian, native_american,
+        pacific_islander, other, multiracial) include Hispanic members who are also counted in ''hispanic'',
+        so the groups never add up to ''all''.'
+  - property: search_aliases
+    value:
+      en:
+      - household income
+      - household earnings
+      - how much households earn
+      - median income
+      - typical income
+      - income by race
+      - income
+      - race
+      es:
+      - ingresos del hogar
+      - ingreso mediano
+      - cuánto ganan los hogares
+      - ingresos por raza
+      - ingresos
+      - hogar
+      - hogares
+      - raza
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'ACS 5-year vintage END year: 2024 covers the pooled 2020-2024 survey period (dollars
+      inflation-adjusted to 2024). Consecutive vintages overlap.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county-level rows.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: GCD school district code (FK to the education districts dimension). Populated only on
+      district-level rows - Census unified-school-district estimates mapped onto the ~180 standard districts.
+    examples:
+    - '660'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 11-digit census tract GEOID (2020 boundaries). Populated only on tract-level rows.
+    examples:
+    - '13121011100'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: race_iteration
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Census race-iteration table membership, by race/ethnicity of the householder (topic-specific
+      categorical - NOT the shared demographic axis and no FK to the demographics dimension). 'all' =
+      all households (B19013); 'white' = White alone, not Hispanic or Latino (iteration H); 'hispanic'
+      = Hispanic or Latino of any race (iteration I); 'black', 'native_american', 'asian', 'pacific_islander',
+      'other', 'multiracial' = the race-alone iterations B-G, which INCLUDE Hispanic householders. The
+      iterations OVERLAP and are NOT mutually exclusive (a Hispanic Black householder is in both 'hispanic'
+      and 'black'), so the rows are never additive and must not be combined across this column.
+    examples:
+    - 'hispanic'
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'hispanic'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'other'
+    - value: 'pacific_islander'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Race Iteration
+    - property: short_description
+      value: Census race-iteration table of the householder; the groups overlap, so never combine them
+        - 'all' is the total.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 15516
+      - value: 'asian'
+        first_year: 2020
+        last_year: 2024
+        rows: 3542
+      - value: 'black'
+        first_year: 2020
+        last_year: 2024
+        rows: 11377
+      - value: 'hispanic'
+        first_year: 2020
+        last_year: 2024
+        rows: 6686
+      - value: 'multiracial'
+        first_year: 2020
+        last_year: 2024
+        rows: 5707
+      - value: 'native_american'
+        first_year: 2020
+        last_year: 2024
+        rows: 515
+      - value: 'other'
+        first_year: 2020
+        last_year: 2024
+        rows: 2565
+      - value: 'pacific_islander'
+        first_year: 2020
+        last_year: 2024
+        rows: 70
+      - value: 'white'
+        first_year: 2020
+        last_year: 2024
+        rows: 14297
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: median_household_income
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Median household income in the past 12 months, inflation-adjusted to the vintage end
+      year. Censored at both scale ends as published: 250001 means $250,000 or more; 2499 means $2,499
+      or less. NULL when the source could not compute a median (too few households in the category).'
+    examples:
+    - 77353
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Median Household Income
+    - property: short_description
+      value: Median household income, dollars.
+    - property: unit
+      value: currency
+    - property: jam_values
+      value:
+      - value: 2499
+        meaning: $2,499 or less (bottom-coded)
+      - value: 250001
+        meaning: $250,000 or more (top-coded)
+    - property: key_metric
+      value: true
+  - name: median_household_income_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 90 percent margin of error for median_household_income, dollars, as published. Never
+      the headline metric.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Median Household Income Moe
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: 'NULL when the source published no margin: either the median itself could not be computed
+        (annotation -222222222, and the median is NULL too), or the median is censored at a scale end
+        (250001 / 2499), where the Census marks the margin ''not appropriate'' (-333333333). Every NULL
+        margin beside a published median is a jam value (enforced by the moe_null_iff_jam_value check).'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: race_iteration_in_allowed_values
+    description: race_iteration is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE race_iteration IS NOT NULL AND race_iteration NOT IN ('all',
+      'asian', 'black', 'hispanic', 'multiracial', 'native_american', 'other', 'pacific_islander', 'white')
+    mustBe: 0
+  - type: sql
+    name: median_household_income_within_censoring_window
+    description: 'A published median household income lies inside the source''s censoring window [2499,
+      250001]: the Census bottom-codes every median at 2499 (''$2,499 or less'') and top-codes at 250001
+      (''$250,000 or more''), so a value below 2499 or above 250001 is impossible and would be the signature
+      of a scale or column-swap error (unit currency has no auto range check; the jam values themselves
+      sit exactly on the bounds).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE median_household_income IS NOT NULL AND median_household_income
+      NOT BETWEEN 2499 AND 250001
+    mustBe: 0
+  - type: sql
+    name: median_household_income_moe_non_negative
+    description: A published margin of error is never negative (keeps the all-negative ACS annotation
+      sentinel family enforceable at rest on the MOE column).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE median_household_income_moe IS NOT NULL AND median_household_income_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: moe_null_when_median_null
+    description: 'An uncomputable median (ACS -666666666) always pairs with an uncomputable margin (-222222222),
+      so a NULL median never carries a margin. The converse is not an invariant: censored (jam-value)
+      medians are published with no margin.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE median_household_income IS NULL AND median_household_income_moe
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: moe_null_iff_jam_value
+    description: A published median has a NULL margin exactly when it is a censored jam value (2499 /
+      250001), where the Census marks the margin 'not appropriate' (-333333333); every other published
+      median carries a margin. Enforces both directions of the median_household_income_moe null_meaning
+      at rest.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE median_household_income IS NOT NULL AND ((median_household_income_moe
+      IS NULL) <> (median_household_income IN (2499, 250001)))
+    mustBe: 0
+  - type: sql
+    name: at_most_one_geography_fk_per_row
+    description: 'Structural fact: a row carries at most one geography FK (state rows none; county/district/tract
+      rows exactly their own).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (CASE WHEN county_fips IS NOT NULL THEN 1 ELSE 0 END  +
+      CASE WHEN district_code IS NOT NULL THEN 1 ELSE 0 END  + CASE WHEN tract_geoid IS NOT NULL THEN
+      1 ELSE 0 END) > 1
+    mustBe: 0
+  - type: sql
+    name: entity_always_has_total_row
+    description: race_iteration declares total_value 'all', so every (year, geography) entity carries
+      exactly one 'all' row (B19013, all households). The Data Explorer and MCP recommended_query pin
+      this value by default; the overlapping race iterations are medians and can never be combined to
+      reconstruct it.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, district_code, tract_geoid FROM {object} GROUP
+      BY year, county_fips, district_code, tract_geoid HAVING SUM(CASE WHEN race_iteration = 'all' THEN
+      1 ELSE 0 END) <> 1) AS bad
+    mustBe: 0
+customProperties:
+- property: title
+  value: Median Household Income (ACS)
+- property: summary
+  value: What a typical household earns in each Georgia community, overall and by race/ethnicity of householder
+    - American Community Survey 5-year medians down to the census-tract level.
+- property: source
+  value: U.S. Census Bureau, American Community Survey 5-Year Estimates
+- property: source_url
+  value: https://data.census.gov/table/ACSDT5Y2024.B19013?g=040XX00US13
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2024
+- property: schema_hash
+  value: 1a483ec739a861ad4952a9a0148b04c6e6150de3ddfaec38d156a8c0da600039
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

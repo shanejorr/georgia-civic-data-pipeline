@@ -4,31 +4,40 @@
 
 - Topic: enrollment_by_subgroup_programs
 - Source: gosa
-- Files: 21 files spanning 2004–2024 (school years FY2003-04 through 2023-24)
+- Files: 22 files spanning 2004–2025 (school years FY2003-04 through 2024-25)
 - Unreadable files: none. Note: `enrollment_by_subgroup_programs_2006.csv` is misnamed — it is actually an Excel (.xls) binary workbook (Composite Document File V2, header bytes `D0 CF 11 E0`) despite the `.csv` extension, and must be read as Excel.
 - Year representation:
   - 2004–2010 — year is only in the filename (no year column in the data). Files contain cross-sectional enrollment/AYP snapshots for the year named.
-  - 2011–2024 — year is in both the filename and a `LONG_SCHOOL_YEAR` column (`YYYY-YY` format, e.g., `2023-24`). One school year per file.
-- Filename-to-data year offset: same — the filename year matches the ending calendar year of the school year in `LONG_SCHOOL_YEAR` (e.g., `_2024.csv` contains `2023-24` rows). For 2004–2010 files, filename is assumed to follow the same convention (end-of-school-year), but cannot be confirmed from the data itself.
+  - 2011–2025 — year is in both the filename and a `LONG_SCHOOL_YEAR` column (`YYYY-YY` format, e.g., `2024-25`). One school year per file.
+- Filename-to-data year offset: same — the filename year matches the ending calendar year of the school year in `LONG_SCHOOL_YEAR` (e.g., `_2025.csv` contains `2024-25` rows; verified for the new 2025 file 2026-10-24). For 2004–2010 files, filename is assumed to follow the same convention (end-of-school-year), but cannot be confirmed from the data itself.
 - Detail levels: state, district, school
   - 2004 — all three levels present in a single CSV, distinguished by `ID` format (`ALL:ALL` = state, `NNN:ALL` = district, `NNN:SCHOOL` = school).
   - 2005, 2006, 2007, 2008 — three levels split across three Excel sheets (`School Level`, `System Level`, `State Level`).
   - 2009 — school + district rows combined in `Sheet1` (no state row).
   - 2010 — school + district rows combined in `Sheet3` (no state row).
-  - 2011–2024 — three levels in a single CSV/XLSX, distinguished by a `DETAIL_LVL_DESC` column (`State`, `District`, `School`).
+  - 2011–2025 — three levels in a single CSV/XLSX, distinguished by a `DETAIL_LVL_DESC` column (`State`, `District`, `School`).
 - Percentage scale: 0–100 for every `ENROLL_PERCENT_*`, `ENROLL_PCT_*`, and `*Percentage of Enrollment` column (including race/ethnicity, ED, SWD, LEP, MIGRANT, MALE, FEMALE, and program-specific percentages like `ENROLL_PCT_GIFTED`). Bronze counts (`ENROLL_COUNT_*`) are raw integers.
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-24
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
-- **Note**: this bronze directory feeds two derived gold topics: enrollment_demographic_shares and enrollment_program_participation
+- **Publisher**: Governor's Office of Education and Workforce Strategy (GOEWS, formerly the Governor's Office of Student Achievement, GOSA). The `gosa` sub_topic id and file names keep the old name.
+- **Source URL**: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data (GOEWS Downloadable Data page; the former `gosa.georgia.gov` page redirects there). Files are served from `https://download.gosa.ga.gov/<year>/<file>`.
+- **2004–2023 files**
+  - **Retrieved**: unknown — predates provenance tracking
+  - **Method**: manual download (assumed; not recorded at acquisition time)
+- **2025 file (new, 2024-25)**: `enrollment_by_subgroup_programs_2025.csv` fetched from `https://download.gosa.ga.gov/2025/Enrollment_by_Subgroup_Metrics_2024-25_2026-02-19_00_31_56.csv` and renamed to this directory's naming pattern.
+  - **Retrieved**: 2026-10-24
+  - **Method**: scripted fetch (curl) of the publisher's download link, read from the download page that day
+- **2024 file (revised, 2023-24)**: `enrollment_by_subgroup_programs_2024.csv` was replaced with the publisher's current 2023-24 file, `https://download.gosa.ga.gov/2024/Enrollment_by_Subgroup_Metrics_2023-24_2025-02-26_10_34_25.csv`.
+  - **Retrieved**: 2026-10-24
+  - **Method**: scripted fetch (curl), same as above
+  - **What changed vs. the copy held before**: same 2,523 rows; the only difference is the `GRADES_SERVED_DESC` column (e.g. Baker County Learning Academy `07,08,10,11,12` → `10,11,12`); every other cell is identical. `GRADES_SERVED_DESC` is a dimension attribute that never enters either fact table, so earlier-year gold should not change.
+- **Note**: this bronze directory feeds two derived gold topics: enrollment_demographic_shares and enrollment_program_participation. The id `enrollment_by_subgroup_programs` is tombstoned in topic-status.yaml (`approved: false, retired: true`) so `/next-topic` never proposes authoring a transform under it — do not delete that entry.
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-24
 
 | File | SHA-256 |
 |------|---------|
@@ -52,7 +61,8 @@ Generated: 2026-05-22
 | enrollment_by_subgroup_programs_2021.csv | 3b1db7da0f0db005403fa6b68df6589797d969409b31505d6e934b2507221ff8 |
 | enrollment_by_subgroup_programs_2022.csv | 885f866dea6f50d5334ef7e2715fca7558d827e25ea6153eaa137e37526058e8 |
 | enrollment_by_subgroup_programs_2023.csv | fb4d63e22c1f90d3a2df3af4daa3742ecba60849b47f652abd71ad66573b0de6 |
-| enrollment_by_subgroup_programs_2024.csv | 33aa2da28a0d5f71320f8f6546a03b9f3a10c63d16dbc3c0f343efa98cd0404a |
+| enrollment_by_subgroup_programs_2024.csv | bc7ab5c78829fc4e5247ebcdd294ec025b86d2391f8d9307401a9db2864a60cb |
+| enrollment_by_subgroup_programs_2025.csv | d29487401555e404732130675133fcb42ce2c4b1e2c30f7d9a34561295d0a654 |
 
 ## Excel Sheet Structure
 
@@ -63,7 +73,7 @@ Generated: 2026-05-22
 | 2009.xls | `Sheet1` (Data), `Sheet2` (empty), `Sheet3` (empty) | School + district rows combined in one sheet; **no state row** in the file at all. `Sheet2`/`Sheet3` are zero-row placeholders — ignore them. |
 | 2010.xls | `Sheet3` (Data) | Only `Sheet3` contains data (also school + district, **no state row**). `Sheet1`/`Sheet2` do not exist in this workbook. |
 | 2012.xlsx | `Export Worksheet` (Data) | Single data sheet. |
-| 2004.csv, 2011.csv, 2013–2024.csv | — (CSV, no sheets) | Single flat file per year. |
+| 2004.csv, 2011.csv, 2013–2025.csv | — (CSV, no sheets) | Single flat file per year. |
 
 **Net transform impact:**
 
@@ -73,9 +83,21 @@ Generated: 2026-05-22
 
 ## Summary
 
-This dataset reports the percentage of each Georgia public school and district whose enrollment falls into various demographic and program subgroups. The demographics covered are race/ethnicity (Asian, Native American, Black, Hispanic, Multiracial, White), socioeconomic status (Economically Disadvantaged `ED`), disability (`SWD`), limited English proficiency / English learners (`LEP`), migrant status, and sex (Male, Female — present only in 2011 and 2018-2024). Starting with the 2011 file the dataset expands to include program-participation percentages and counts: Remedial grades 6-8 and 9-12, Early Intervention Program (`EIP`) K-5, Special Ed K-12 and Pre-K, `ESOL`, Vocational grades 9-12, Alternative Programs, and Gifted. The 2004–2010 files additionally carry the NCLB-era school accountability indicators `Met AYP` and `Improvement Status`, which disappear after AYP was retired.
+This dataset reports the percentage of each Georgia public school and district whose enrollment falls into various demographic and program subgroups. The demographics covered are race/ethnicity (Asian, Native American, Black, Hispanic, Multiracial, White), socioeconomic status (Economically Disadvantaged `ED`), disability (`SWD`), limited English proficiency / English learners (`LEP`), migrant status, and sex (Male, Female — present only in 2011 and 2018-2025). Starting with the 2011 file the dataset expands to include program-participation percentages and counts: Remedial grades 6-8 and 9-12, Early Intervention Program (`EIP`) K-5, Special Ed K-12 and Pre-K, `ESOL`, Vocational grades 9-12, Alternative Programs, and Gifted. The 2004–2010 files additionally carry the NCLB-era school accountability indicators `Met AYP` and `Improvement Status`, which disappear after AYP was retired.
 
 The grain is one row per (year × entity), with the entity being a state, a district, or a school depending on the detail level.
+
+## Measure-Family Assessment
+
+- **Families found**: 2
+- **Verdict**: SPLIT REQUIRED into 2 topics (already split; the new 2025 file does not change the verdict — it carries the same 30 metric columns as 2023-24)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | Enrollment composition: the share of an entity's enrolled students who belong to a demographic group (race/ethnicity, ED, SWD, EL, migrant, sex) | the 12 race/ethnicity, ED, SWD, LEP, migrant, male, female percentage columns (2004–2025), plus the entity-level AYP-era `Met AYP` / `Improvement Status` categoricals (2004–2010) | `enrollment_ratio` (one row per demographic after unpivot) | `enrollment_demographic_shares` |
+| 2 | Program participation: students served by a state instructional program (Remedial 6-8 / 9-12, EIP K-5, Special Ed K-12 / Pre-K, ESOL, Vocational 9-12, Alternative, Gifted) | the 9 `ENROLL_COUNT_*` / `ENROLL_PCT_*` (and `ENROLL_PERCENT_EIP_K_5`) pairs (2011–2025) | `participation_rate`, with `num_students` as its numerator `metric_component` | `enrollment_program_participation` |
+
+Litmus: a one-sentence summary of the source needs "and" between two measure nouns (demographic shares *and* program participation); the two groups have structurally different coverage (family 1 starts 2004, family 2 starts 2011; family 2 has counts, family 1 has only percentages). Each topic runs its own pipeline against this shared bronze, and both transforms read it through `src/etl/education/gosa/_enrollment_subgroup_programs_shared.py`.
 
 ## Eras
 
@@ -462,17 +484,17 @@ Same program-not-offered null pattern as Era 5. Starting 2021, some of those for
 
 For 2021 the `TFS` counts in `ENROLL_COUNT_ESOL` alone are **882 rows out of 2,509** — suppression is substantial. Matching percentage columns (e.g., `ENROLL_PCT_ESOL`) for those same rows remain numeric or blank (the value was not re-suppressed on the percentage side in Era 6).
 
-### Era 7: 2023–2024 (CSV, 38 columns, `#RPT_NAME` header, `ENROLL_PERCENT_*` → `ENROLL_PCT_*`, TFS on percentages)
+### Era 7: 2023–2025 (CSV, 38 columns, `#RPT_NAME` header, `ENROLL_PERCENT_*` → `ENROLL_PCT_*`, TFS on percentages)
 
-38 columns. Three major changes from Era 6:
+38 columns. The 2025 file (2024-25) has a **byte-identical header** to 2023 and 2024 — same 38 names in the same order — so it extends this era; no new era and no column diff. Three major changes from Era 6:
 
 1. **New leading column `#RPT_NAME`** with the constant value `Enrollment_by_Subgroup_Metrics`.
 2. **Rename of 12 `ENROLL_PERCENT_*` columns to `ENROLL_PCT_*`** — Asian, Native, Black, Hispanic, Multiracial, White, Migrant, ED, SWD, LEP, Male, Female. **Program-enrollment `ENROLL_PERCENT_EIP_K_5` is NOT renamed** (it stays as `ENROLL_PERCENT_EIP_K_5` in Era 7 — the rename is inconsistent).
-3. **Expanded `TFS` coverage.** In 2023–2024, `TFS` appears in **30 columns** — all 12 demographic/sex `ENROLL_PCT_*` columns (including `ENROLL_PCT_NATIVE`, `ENROLL_PCT_MULTIRACIAL`, and `ENROLL_PCT_MIGRANT`, which the prior report incorrectly marked as TFS-free in 2023), plus all 9 program `ENROLL_COUNT_*` columns and all 9 program `ENROLL_PCT_*`/`ENROLL_PERCENT_EIP_K_5` columns.
+3. **Expanded `TFS` coverage.** In 2023–2025, `TFS` appears in **30 columns** — all 12 demographic/sex `ENROLL_PCT_*` columns (including `ENROLL_PCT_NATIVE`, `ENROLL_PCT_MULTIRACIAL`, and `ENROLL_PCT_MIGRANT`, which the prior report incorrectly marked as TFS-free in 2023), plus all 9 program `ENROLL_COUNT_*` columns and all 9 program `ENROLL_PCT_*`/`ENROLL_PERCENT_EIP_K_5` columns.
 
 Also note: **column order changes** — the leading identifier group is reordered to `#RPT_NAME, LONG_SCHOOL_YEAR, DETAIL_LVL_DESC, SCHOOL_DSTRCT_CD, SCHOOL_DSTRCT_NM, INSTN_NUMBER, INSTN_NAME, GRADES_SERVED_DESC`. In earlier eras it was `DETAIL_LVL_DESC, INSTN_NUMBER, SCHOOL_DSTRCT_CD, LONG_SCHOOL_YEAR, INSTN_NAME, SCHOOL_DSTRCT_NM, GRADES_SERVED_DESC`. The transform must not rely on positional reads.
 
-Full column list (2023–2024):
+Full column list (2023–2025):
 
 ```
 #RPT_NAME, LONG_SCHOOL_YEAR, DETAIL_LVL_DESC, SCHOOL_DSTRCT_CD, SCHOOL_DSTRCT_NM,
@@ -500,16 +522,59 @@ ENROLL_PCT_MALE, ENROLL_PCT_FEMALE
 | Enrollment_by_Subgroup_Metrics | 2022-23 | School | 741 | Troup County | 1052 | LaGrange High School | 09,10,11,12 | 2 | TFS | TFS | 194 | 14.9 |
 | Enrollment_by_Subgroup_Metrics | 2022-23 | District | 601 | Appling County | ALL | All Column Values | PK,KK,01,02,03,04,05,06,07,08,09,10,11,12 | TFS | TFS | 7 | 196 | 6 |
 
+#### Sample Data (2025)
+
+| DETAIL_LVL_DESC | SCHOOL_DSTRCT_CD | INSTN_NUMBER | INSTN_NAME | GRADES_SERVED_DESC | ENROLL_PCT_ASIAN | ENROLL_PCT_NATIVE | ENROLL_PCT_ED | ENROLL_PCT_SWD | ENROLL_COUNT_ESOL | ENROLL_PCT_ESOL | ENROLL_COUNT_GIFTED | ENROLL_PCT_GIFTED | ENROLL_PCT_MALE |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| State | ALL | ALL | All Column Values | PK,KK,01,...,12 | 5 | TFS | 68 | 13.5 | 142726 | 8.4 | 224038 | 13.2 | 51 |
+| District | 601 | ALL | All Column Values | PK,KK,01,...,12 | 1 | TFS | 99 | 16.1 | 225 | 7 | 212 | 6.6 | 51 |
+| School | 601 | 0103 | Appling County High School | 09,10,11,12 | 1 | TFS | 99 | 17 | 27 | 2.6 | 63 | 6.2 | 52 |
+| School | 891 | 1898 | Aaron Cohn Regional Youth Detention Center | N/A | *(blank)* | *(blank)* | 100 | *(blank)* | *(blank)* | *(blank)* | *(blank)* | *(blank)* | *(blank)* |
+
 #### Statistics (Era 7 row counts)
 
 | Year | School rows | District rows | State rows | Total | LONG_SCHOOL_YEAR |
 |------|------------|---------------|-----------|-------|------------------|
 | 2023 | 2,295 | 210 | 1 | 2,506 | 2022-23 |
 | 2024 | 2,304 | 218 | 1 | 2,523 | 2023-24 |
+| 2025 | 2,323 | 208 | 1 | 2,532 | 2024-25 |
+
+**2025 file profile (analyzed 2026-10-24).** 2,532 data rows, 38 columns, one `LONG_SCHOOL_YEAR` value (`2024-25`), zero duplicate `(SCHOOL_DSTRCT_CD, INSTN_NUMBER)` keys, no `School`-labeled row with `INSTN_NUMBER='ALL'` (the 2022 charter mislabel does not recur), and no district `ENROLL_COUNT_ALT_PROGRAMS` above 5,000 (the 2011/2019 total-enrollment error does not recur; state count 18,037, rate 1.2%). School codes are all 4-digit zero-padded; district codes are 3-digit (2,452 rows) or 7-digit charter (80 rows). Versus 2024: 48 entity keys new, 39 gone; three district codes appear for the first time (`7820620` Discovery Regional High School, `7830648` Excelsior Village Academies, `7830649` Rocky Creek Charter Academy — each a single-school state charter "district" with a School row only) and three are gone (`7820121`, `7820212`, `7830310`). Every 2025 `(district_code, school_code)` and every district code is present in the rebuilt education dimensions (checked 2026-10-24 against `data/gold/education/_dimensions/`).
+
+Statistics (2025, numeric cells after `TFS`/blank → null): every percentage column's max is ≤ 100 and min ≥ 0.1; **no literal 0 in any metric column** (same as 2023-24); no value exceeds 100. State row: race shares Asian 5 / Native TFS / Black 36 / Hispanic 20 / Multiracial 5 / White 34 (sum of the five published = 100), ED 68, SWD 13.5, LEP 12, migrant TFS, male 51 / female 49 (sum 100).
 
 #### Null Counts (2023)
 
 Nulls remain for program-not-offered rows (e.g., `ENROLL_COUNT_REMEDIAL_GR_6_8` has ~1,645 null rows — mostly elementary/high schools that do not run grade 6-8 remediation). Demographic percentage columns have 4 nulls each (corresponds to rows where the subgroup percentage was 0% and GOSA left blank rather than `0`).
+
+#### Null Counts (2025)
+
+Blank (null) cells, before `TFS` is counted:
+
+| Columns | Nulls | Cause |
+|---------|-------|-------|
+| `ENROLL_PCT_ASIAN`, `_NATIVE`, `_BLACK`, `_HISPANIC`, `_MULTIRACIAL`, `_WHITE`, `ENROLL_PCT_MALE`, `_FEMALE`, `ENROLL_COUNT_ESOL` / `ENROLL_PCT_ESOL` | 24 each | 19 DJJ youth-detention rows (below) + 5 small schools (4 Pre-K centers and GA Baptist Children's Home, 714/0111) whose cells are blank rather than `TFS` (the 2024 file has the same 5-row pattern) |
+| `ENROLL_PCT_MIGRANT`, `ENROLL_PCT_SWD`, `ENROLL_COUNT_SPECIAL_ED_K12` / `_PCT_`, `ENROLL_COUNT_SPECIAL_ED_PK` / `_PCT_` | 19 each | the 19 DJJ rows only |
+| `ENROLL_PCT_LEP` | 20 | 19 DJJ rows + 1 |
+| `ENROLL_COUNT_ALT_PROGRAMS` / `_PCT_` | 23 | 19 DJJ rows + 4 |
+| `ENROLL_PCT_ED` | 5 | the 5 small schools; the DJJ rows carry ED = 100 |
+| `ENROLL_COUNT_GIFTED` / `_PCT_` | 177 | program not offered (174 in 2024) |
+| `ENROLL_COUNT_EIP_K_5` / `ENROLL_PERCENT_EIP_K_5` | 960 | no K-5 grades (937 in 2024) |
+| `ENROLL_COUNT_REMEDIAL_GR_6_8` / `_PCT_` | 1,677 | no grades 6-8 (1,659 in 2024) |
+| `ENROLL_COUNT_REMEDIAL_GR_9_12` / `_PCT_`, `ENROLL_COUNT_VOCATION_9_12` / `_PCT_` | 1,845 | no grades 9-12 (1,829 in 2024) |
+
+**New in 2025: 19 Department of Juvenile Justice (`891`) Regional Youth Detention Center rows that publish only ED.** The 2025 file lists 24 school rows under district `891` (6 in 2023 and 2024). The 19 new ones are Regional Youth Detention Centers (e.g. 891/1898 Aaron Cohn RYDC, 891/0205 Crisp RYDC, 891/4204 Wilkes County Regional Detention Center) with `GRADES_SERVED_DESC = 'N/A'` (a value no earlier Era B/C file uses) and **every metric cell blank except `ENROLL_PCT_ED = 100`** — 29 of 30 metric cells null, none of them `TFS`. The other 5 `891` rows carry the usual values. All 24 keys are in the rebuilt schools dimension.
+
+#### Categorical Columns (2025)
+
+| Column | Distinct Count | Notes |
+|--------|---------------|-------|
+| #RPT_NAME | 1 | `Enrollment_by_Subgroup_Metrics` |
+| LONG_SCHOOL_YEAR | 1 | `2024-25` |
+| DETAIL_LVL_DESC | 3 | `District` (208), `School` (2,323), `State` (1) |
+| SCHOOL_DSTRCT_NM | 235 | Includes `All Column Values` sentinel |
+| INSTN_NAME | 2,224 | Includes `All Column Values` sentinel |
+| GRADES_SERVED_DESC | 70 | Comma-separated zero-padded; **new value `N/A`** on the 19 DJJ RYDC rows |
 
 #### Categorical Columns (2023)
 
@@ -524,17 +589,34 @@ Nulls remain for program-not-offered rows (e.g., `ENROLL_COUNT_REMEDIAL_GR_6_8` 
 
 #### Suppression Markers (Era 7)
 
-2023 & 2024 — `TFS` appears in **all 30 metric columns**:
+2023, 2024 & 2025 — `TFS` appears in **all 30 metric columns**:
 
 | Category | Columns | Years |
 |----------|---------|-------|
-| Geography sentinel | `SCHOOL_DSTRCT_CD`, `INSTN_NUMBER` (value `ALL`) | 2023, 2024 |
-| Demographic % | `ENROLL_PCT_ASIAN`, `ENROLL_PCT_NATIVE`, `ENROLL_PCT_BLACK`, `ENROLL_PCT_HISPANIC`, `ENROLL_PCT_MULTIRACIAL`, `ENROLL_PCT_WHITE`, `ENROLL_PCT_MIGRANT`, `ENROLL_PCT_ED`, `ENROLL_PCT_SWD`, `ENROLL_PCT_LEP` | 2023, 2024 |
-| Sex % | `ENROLL_PCT_MALE`, `ENROLL_PCT_FEMALE` | 2023, 2024 |
-| Program counts | `ENROLL_COUNT_REMEDIAL_GR_6_8`, `ENROLL_COUNT_EIP_K_5`, `ENROLL_COUNT_REMEDIAL_GR_9_12`, `ENROLL_COUNT_SPECIAL_ED_K12`, `ENROLL_COUNT_ESOL`, `ENROLL_COUNT_SPECIAL_ED_PK`, `ENROLL_COUNT_VOCATION_9_12`, `ENROLL_COUNT_ALT_PROGRAMS`, `ENROLL_COUNT_GIFTED` | 2023, 2024 |
-| Program % | `ENROLL_PCT_REMEDIAL_GR_6_8`, `ENROLL_PERCENT_EIP_K_5`, `ENROLL_PCT_REMEDIAL_GR_9_12`, `ENROLL_PCT_SPECIAL_ED_K12`, `ENROLL_PCT_ESOL`, `ENROLL_PCT_SPECIAL_ED_PK`, `ENROLL_PCT_VOCATION_9_12`, `ENROLL_PCT_ALT_PROGRAMS`, `ENROLL_PCT_GIFTED` | 2023, 2024 |
+| Geography sentinel | `SCHOOL_DSTRCT_CD`, `INSTN_NUMBER` (value `ALL`) | 2023, 2024, 2025 |
+| Demographic % | `ENROLL_PCT_ASIAN`, `ENROLL_PCT_NATIVE`, `ENROLL_PCT_BLACK`, `ENROLL_PCT_HISPANIC`, `ENROLL_PCT_MULTIRACIAL`, `ENROLL_PCT_WHITE`, `ENROLL_PCT_MIGRANT`, `ENROLL_PCT_ED`, `ENROLL_PCT_SWD`, `ENROLL_PCT_LEP` | 2023, 2024, 2025 |
+| Sex % | `ENROLL_PCT_MALE`, `ENROLL_PCT_FEMALE` | 2023, 2024, 2025 |
+| Program counts | `ENROLL_COUNT_REMEDIAL_GR_6_8`, `ENROLL_COUNT_EIP_K_5`, `ENROLL_COUNT_REMEDIAL_GR_9_12`, `ENROLL_COUNT_SPECIAL_ED_K12`, `ENROLL_COUNT_ESOL`, `ENROLL_COUNT_SPECIAL_ED_PK`, `ENROLL_COUNT_VOCATION_9_12`, `ENROLL_COUNT_ALT_PROGRAMS`, `ENROLL_COUNT_GIFTED` | 2023, 2024, 2025 |
+| Program % | `ENROLL_PCT_REMEDIAL_GR_6_8`, `ENROLL_PERCENT_EIP_K_5`, `ENROLL_PCT_REMEDIAL_GR_9_12`, `ENROLL_PCT_SPECIAL_ED_K12`, `ENROLL_PCT_ESOL`, `ENROLL_PCT_SPECIAL_ED_PK`, `ENROLL_PCT_VOCATION_9_12`, `ENROLL_PCT_ALT_PROGRAMS`, `ENROLL_PCT_GIFTED` | 2023, 2024, 2025 |
 
 Counts of `TFS` rows in 2023 across selected columns: `ENROLL_PCT_ASIAN`=754, `ENROLL_PCT_NATIVE`=2,235, `ENROLL_PCT_MIGRANT`=2,183, `ENROLL_PCT_ED`=12, `ENROLL_PCT_MULTIRACIAL`=64. Suppression is massive for rare-group columns (`NATIVE`, `MIGRANT`).
+
+`TFS` is the **only** non-numeric marker in any 2025 metric column (no `*`, `N/A`, or other new sentinel; leading-dot decimals such as `.4` still occur in a few percentage columns and parse as numbers). `TFS` counts, 2024 → 2025:
+
+| Column | 2024 | 2025 | Column | 2024 | 2025 |
+|--------|------|------|--------|------|------|
+| ENROLL_PCT_ASIAN | 718 | 675 | ENROLL_COUNT/PCT_REMEDIAL_GR_6_8 | 159 | 134 |
+| ENROLL_PCT_NATIVE | 2,222 | 2,199 | ENROLL_COUNT/PERCENT_EIP_K_5 | 82 | 72 |
+| ENROLL_PCT_BLACK | 25 | 29 | ENROLL_COUNT/PCT_REMEDIAL_GR_9_12 | 163 | 140 |
+| ENROLL_PCT_HISPANIC | 30 | 25 | ENROLL_COUNT/PCT_SPECIAL_ED_K12 | 54 | 52 |
+| ENROLL_PCT_MULTIRACIAL | 50 | 51 | ENROLL_COUNT/PCT_ESOL | 743 | 711 |
+| ENROLL_PCT_WHITE | 115 | 120 | ENROLL_COUNT/PCT_SPECIAL_ED_PK | 1,928 | 1,886 |
+| ENROLL_PCT_MIGRANT | 2,179 | 2,157 | ENROLL_COUNT/PCT_VOCATION_9_12 | 43 | 40 |
+| ENROLL_PCT_ED | 17 | 10 | ENROLL_COUNT/PCT_ALT_PROGRAMS | 1,978 | 1,939 |
+| ENROLL_PCT_SWD | 7 | 6 | ENROLL_COUNT/PCT_GIFTED | 182 | 143 |
+| ENROLL_PCT_LEP | 207 | 174 | ENROLL_PCT_MALE / FEMALE | 11 / 23 | 12 / 19 |
+
+In 2025, as in 2023-24, a program's count and percentage are suppressed together: the row-level check found zero count/percent `TFS` mismatches for Remedial 6-8, EIP K-5, ESOL, Alternative and Gifted, and all nine pairs have identical `TFS` and blank counts.
 
 ## ETL Considerations
 
@@ -543,14 +625,14 @@ Counts of `TFS` rows in 2023 across selected columns: `ENROLL_PCT_ASIAN`=754, `E
   - 2004–2009 `MultiracialPercentage of Enrollment` (no space after `Multiracial`) is a **real column name typo**. Normalize carefully — do not "clean" the header unless you do so identically in every era.
   - 2007 uses lowercase `level` in the Excel sheet name `School level`. Every other year of 2005–2008 uses `School Level`. Sheet-name lookup must be case-insensitive.
   - 2012–2017 drops sex columns (`ENROLL_PERCENT_MALE`/`_FEMALE`); 2011 and 2018+ have them. The gold fact table must allow these metrics to be null for missing years.
-  - 2023–2024 rename the 12 demographic/sex percentage columns from `ENROLL_PERCENT_*` to `ENROLL_PCT_*`, but leave `ENROLL_PERCENT_EIP_K_5` **unchanged**. Do not apply a mechanical `_PERCENT_` → `_PCT_` substitution — that specific column is an exception in every era.
-  - 2023–2024 reorder the leading identifier group and prepend `#RPT_NAME`. The leading `#` can confuse some CSV readers — use `infer_schema_length=0` and explicit column selection.
+  - 2023–2025 rename the 12 demographic/sex percentage columns from `ENROLL_PERCENT_*` to `ENROLL_PCT_*`, but leave `ENROLL_PERCENT_EIP_K_5` **unchanged**. Do not apply a mechanical `_PERCENT_` → `_PCT_` substitution — that specific column is an exception in every era.
+  - 2023–2025 reorder the leading identifier group and prepend `#RPT_NAME`. The leading `#` can confuse some CSV readers — use `infer_schema_length=0` and explicit column selection.
 - **2006.csv is a mislabeled Excel file.** Detect via magic bytes (`D0 CF 11 E0` Composite Document header) and read with `xlrd`/`pl.read_excel` regardless of the `.csv` extension.
 - **Detail level is derived, not uniform.**
   - 2004 CSV: parse `ID` — `ALL:ALL` → state, `*:ALL` → district, other → school.
   - 2005–2008: use the Excel sheet name (case-insensitive).
   - 2009, 2010: no state row. School vs district must be derived from `SysSchoolID` (`:ALL` suffix = district).
-  - 2011–2024: use the `DETAIL_LVL_DESC` column directly (`State`/`District`/`School`); lower-case to `state`/`district`/`school`.
+  - 2011–2025: use the `DETAIL_LVL_DESC` column directly (`State`/`District`/`School`); lower-case to `state`/`district`/`school`.
 - **District/school codes must stay string, not integer.** District codes are 3 digits (`601`) or 7 digits (charter LEAs). School codes are 4 digits zero-padded (`0103`). Cast to `Utf8` on read (`infer_schema_length=0`) and `.str.zfill(3)` / `.str.zfill(4)` after stripping the `ALL` sentinel. Never let Polars infer them as integers.
 - **`ALL` sentinels must be nulled before casting.**
   - `INSTN_NUMBER == 'ALL'` marks state and district rows — null out `school_code` for those rows.
@@ -559,30 +641,44 @@ Counts of `TFS` rows in 2023 across selected columns: `ENROLL_PCT_ASIAN`=754, `E
 - **Suppression sentinel rollout is time-dependent.** Replace `TFS` → null **before** casting numeric columns to `Float64`/`Int64`:
   - 2004–2020: no `TFS` — every numeric value is either a digit string or null.
   - 2021–2022: `TFS` appears in **all 9 program `ENROLL_COUNT_*` columns**. Percentages still numeric.
-  - 2023–2024: `TFS` appears in all 30 metric columns (every demographic/sex percentage AND every program count AND every program percentage).
+  - 2023–2025: `TFS` appears in all 30 metric columns (every demographic/sex percentage AND every program count AND every program percentage).
   The transform should apply `TFS → null` universally across all numeric columns regardless of year; the map is a no-op for years that don't contain `TFS`.
 - **Percent values can exceed 100 — by far more than rounding in Era A (verified 2026-06-11).** 2010 has an `ED` max of 102 (district row, rounding artifact), but earlier Era A files go much higher: `ED` max is 121 in 2004 and **132 in 2008** (705:108 Mountain Creek Academy; also 101-102 at three other 2008 schools), and `SWD` max is **117 in 2004** (611:179 Butler Early Childhood Center). These occur at alternative/behavioral/early-childhood/state-special schools where the count of students served exceeds the October FTE snapshot denominator — real published GOSA values, not parse errors. Do not hard-cap at 100; treat the derived share as a ratio (may exceed 1.0 after /100), not a bounded proportion.
-- **Duplicate rows exist in Era A (verified 2026-06-11).** 2004: one junk row (`ID='2'`, no colon, all other cells null) plus 109 byte-identical duplicate rows. 2009: 4 duplicate SysSchoolID groups (2 byte-identical; 2 differing only in the School Name/Grades dimension attributes). 2005-2008, 2010, and all of 2011-2024 have zero duplicate keys.
-- **2022 mislabels two single-school charter district aggregates as School rows.** Districts `7830627` (State Charter Schools II - Atlanta SMART Academy) and `7830636` (Northwest Classical Academy) each have a row with `DETAIL_LVL_DESC='School'` but `INSTN_NUMBER='ALL'` / `INSTN_NAME='All Column Values'` — and no `District`-labeled row at all. These are the district aggregates (values duplicate the school row, as expected for a single-school district) and must be reclassified to district level. No other year 2011-2024 has this pattern.
-- **`ENROLL_COUNT_ALT_PROGRAMS` is corrupted in 2011 and 2019 (verified 2026-06-11).** In exactly those two files GOSA published the alternative-programs count as the entity's TOTAL enrollment, not the alt-program subset, while `ENROLL_PCT_ALT_PROGRAMS` stayed correct. Evidence: the state row carries 1,533,435 (2011) and 1,602,163 (2019) versus 10k–33k in every other year 2012–2024; 61 district rows exceed 5,000 in each error year versus exactly 1 in every other year; school rows carry the school's own few-hundred enrollment with a tiny companion rate (e.g., 2011 601:0103 count=717, pct=2.9 — compare 2017's count=74, pct=7.5). The corruption reaches school level, so no absolute count threshold can isolate it; the companion rate separates the cases cleanly — bogus rows top out at pct 93.7 (2011) / 93.9 (2019), while genuine all-alternative entities (where count == enrollment is legitimately true) sit at pct >= 95. The `enrollment_program_participation` transform NULLs the 2011/2019 counts wherever the companion rate is < 95 or null and preserves the rate.
+- **Duplicate rows exist in Era A (verified 2026-06-11).** 2004: one junk row (`ID='2'`, no colon, all other cells null) plus 109 byte-identical duplicate rows. 2009: 4 duplicate SysSchoolID groups (2 byte-identical; 2 differing only in the School Name/Grades dimension attributes). 2005-2008, 2010, and all of 2011-2025 have zero duplicate keys (2025 re-checked 2026-10-24).
+- **2022 mislabels two single-school charter district aggregates as School rows.** Districts `7830627` (State Charter Schools II - Atlanta SMART Academy) and `7830636` (Northwest Classical Academy) each have a row with `DETAIL_LVL_DESC='School'` but `INSTN_NUMBER='ALL'` / `INSTN_NAME='All Column Values'` — and no `District`-labeled row at all. These are the district aggregates (values duplicate the school row, as expected for a single-school district) and must be reclassified to district level. No other year 2011-2025 has this pattern (2025 re-checked 2026-10-24).
+- **`ENROLL_COUNT_ALT_PROGRAMS` is corrupted in 2011 and 2019 (verified 2026-06-11).** In exactly those two files GOSA published the alternative-programs count as the entity's TOTAL enrollment, not the alt-program subset, while `ENROLL_PCT_ALT_PROGRAMS` stayed correct. Evidence: the state row carries 1,533,435 (2011) and 1,602,163 (2019) versus 10k–33k in every other year 2012–2025 (2025: 18,037, with no district row above 5,000); 61 district rows exceed 5,000 in each error year versus at most 1 in every other year (exactly 1 in 2012–2018, 0 in 2020–2025; re-counted 2026-10-24); school rows carry the school's own few-hundred enrollment with a tiny companion rate (e.g., 2011 601:0103 count=717, pct=2.9 — compare 2017's count=74, pct=7.5). The corruption reaches school level, so no absolute count threshold can isolate it; the companion rate separates the cases cleanly — bogus rows top out at pct 93.7 (2011) / 93.9 (2019), while genuine all-alternative entities (where count == enrollment is legitimately true) sit at pct >= 95. The `enrollment_program_participation` transform NULLs the 2011/2019 counts wherever the companion rate is < 95 or null and preserves the rate.
 - **Era 5 null-vs-zero ambiguity for program columns.** In 2012–2017, `ENROLL_COUNT_REMEDIAL_GR_6_8` is null for schools that do not offer grade 6-8 remediation (elementary, high). This is "program not applicable," not a suppression. **Preserve null** — do not coerce to 0. Same pattern applies in Era 4 and Era 6.
 - **Year derivation.**
-  - 2011–2024: parse `LONG_SCHOOL_YEAR` `YYYY-YY` → 4-digit ending year (e.g., `2022-23` → `2023`). Matches filename year.
+  - 2011–2025: parse `LONG_SCHOOL_YEAR` `YYYY-YY` → 4-digit ending year (e.g., `2024-25` → `2025`). Matches filename year.
   - 2004–2010: no year column. Use the filename's year literal. Assume the filename represents the ending year of the school year (matching the 2011+ convention).
 - **AYP columns are only meaningful for 2004–2010.** `Met AYP` and `Improvement Status` can be carried in gold as `fact_categorical` columns that are null for 2011+. Alternatively, restrict them to a companion fact table if the project prefers not to mix NCLB-era measures with the modern program-enrollment measures. Recommend the former (single fact with nulls) for simplicity.
 - **Grades format drift.** `Grades` in 2004 is dash-range (`K-5`, `6-8`). 2005 uses quote-prefix ranges (`'PK-05`, `'01-05`). 2006, 2007, 2008 use comma-separated zero-padded with spaces (`09, 10, 11, 12`). 2010 keeps the spaces; 2011+ drops the spaces (`09,10,11,12`). This is **institutional metadata** about which grades the school offers — not a fact-level categorical. It belongs in the schools/districts dimension, not the fact table.
 - **`#RPT_NAME` is Era-7 only and constant.** Drop immediately after reading so the common 37-column schema is preserved.
 - **`ENROLL_PERCENT_EIP_K_5` never gets renamed to `ENROLL_PCT_EIP_K_5`.** When normalizing column names across eras, do not assume a mechanical `_PERCENT_` → `_PCT_` substitution — that specific one is an exception in Era 4 through Era 7.
-- **Sex percentages (`MALE`, `FEMALE`) are partially available.** Present in 2011, absent 2012–2017, present 2018–2024 (renamed to `ENROLL_PCT_*` in 2023–2024). Null the columns for missing years rather than inventing values.
+- **Sex percentages (`MALE`, `FEMALE`) are partially available.** Present in 2011, absent 2012–2017, present 2018–2025 (renamed to `ENROLL_PCT_*` in 2023–2025). Null the columns for missing years rather than inventing values.
 - **Percent scaling is consistently 0-100 across every era.** No era reports proportions as 0-1. This is important when joining with other GOSA topics that also use 0-100 scale.
+
+### Added 2026-10-24 for the 2025 file (2024-25) and the revised 2024 file
+
+- **The 2025 file needs no new reader or era logic.** Its header is identical to 2023-24 (Era 7 / the shared module's `era_c` signature, `#RPT_NAME` + `DETAIL_LVL_DESC` + `LONG_SCHOOL_YEAR`), `TFS` is still the only suppression marker, and `LONG_SCHOOL_YEAR = 2024-25` matches the filename year. Any code or prose that names the era "2023-2024" or the source as "21 files … 2004-2024" needs its range extended.
+- **The revised 2024 file should leave 2024 gold unchanged.** Only `GRADES_SERVED_DESC` differs from the copy held before (see Source Provenance); that column is a dimension attribute and is dropped before the fact tables are built. Any 2024 change in gold after the refresh points to something else (most likely the rebuilt dimensions).
+- **19 DJJ Regional Youth Detention Center rows publish ED only.** District `891` (Department of Juvenile Justice) has 24 school rows in 2025 versus 6 in 2023-24; 19 of them have `GRADES_SERVED_DESC = 'N/A'` and every metric blank except `ENROLL_PCT_ED = 100`. Consequences:
+  - Demographic shares: each of these entities yields one populated row (economically disadvantaged = 1.0) and 11 NULL rows in a uniform 12-demographic grid. The blanks are "not published", not `TFS`, and not zero.
+  - Program participation: each yields 9 program rows with both metrics NULL. Whether to keep all-NULL entity rows is the program topic's call; check what the transform already does with the 5 small schools that are almost entirely blank in 2024 and 2025, and treat both cases the same way.
+  - ED = 100 at a detention center fits Georgia's practice of counting students in institutional settings as economically disadvantaged; it is a published value, not an error.
+- **The ED share rises sharply in 2025.** State `ENROLL_PCT_ED` is 68 (64 in 2024, 59 in 2023; 45 in the 2022 dip); the school-level median is 83 (73 in 2024), and the share of school rows at exactly 100 more than doubles, from 15.3% (2024) to 33.8% (2025). The file gives no reason. A change in how GOEWS/GaDOE identifies ED students (for example, more schools on whole-school meal eligibility or direct certification) would explain the pattern, but this is a guess. Keep the values as published, and note in the contract that 2025 ED shares may not be comparable with earlier years.
+- **More single-school charter "districts" lack a District row.** 26 district codes have School rows but no District row in 2025 (16 in 2024), including `799` (state schools) and `891` (DJJ), plus the single-school state charters `782xxxx` / `783xxxx`. This is the publisher's layout; seven codes that lacked a District row in 2024 have one in 2025 and others lost theirs. Do not synthesize district rows; district-level coverage of these charters changes from year to year.
+- **No zeros, no values above 100.** As in 2023-24, the 2025 file has no literal 0 in any metric column (zeros are blank or `TFS`) and no percentage above 100, so the zero-is-suppressed note on both topics' contracts extends to 2025.
+- **Foreign keys.** Every 2025 `(district_code, school_code)` and district code joins the rebuilt `data/gold/education/_dimensions/` tables (checked 2026-10-24).
+- **Asian / Pacific Islander.** 2025 still publishes the six race buckets and no Pacific Islander column. Five of the six state race shares are published (Native is `TFS`) and sum to exactly 100, which does not settle the question, so the structural §5b decision stands: bare Asian → `asian_pacific_islander`.
 
 ## Gold Schema Classification
 
-For each bronze column (unified across all eras), classify its role in the gold star schema:
+For each bronze column (unified across all eras), classify its role in the gold star schema. The metric "Gold Name" values below are the **wide working names** in the shared module's frame (`_enrollment_subgroup_programs_shared.WIDE_STANDARD_COLUMNS`); each topic then unpivots them (see the note after the table).
 
 | Bronze Column | Gold Role | Gold Name | Notes |
 |---------------|-----------|-----------|-------|
-| #RPT_NAME | not_in_gold | — | 2023–2024 only; constant `Enrollment_by_Subgroup_Metrics` (no information) |
+| #RPT_NAME | not_in_gold | — | 2023–2025 only; constant `Enrollment_by_Subgroup_Metrics` (no information) |
 | LONG_SCHOOL_YEAR *(2011+)* / filename year *(2004-2010)* | fact_key | year | Convert `YYYY-YY` → ending 4-digit year as `pl.Int32`; for pre-2011 parse from filename |
 | DETAIL_LVL_DESC *(2011+)* / sheet name *(2005-2008)* / `ID` or `SysSchoolID` pattern *(other pre-2011)* | not_in_gold | — | Implicit in the fact-table file name (`state.parquet` / `districts.parquet` / `schools.parquet`); used only to drive geography nulling |
 | ID *(2004-2006)* / SysSchoolID *(2007-2010)* | not_in_gold | — | Superseded by separate `INSTN_NUMBER` and `SCHOOL_DSTRCT_CD` in Era 4+. The transform must split this concatenated identifier into its two parts for 2004-2010. |
@@ -593,18 +689,18 @@ For each bronze column (unified across all eras), classify its role in the gold 
 | Grades *(2004-2010)* / GRADES_SERVED_DESC *(2011+)* | dimension_attribute | — | Grades served is institution metadata; lives in `schools.parquet` / `districts.parquet` (not the fact table). Not used to pin a fact row. |
 | Met AYP *(2004-2010)* / ayp_status *(2010)* | fact_categorical | met_ayp | Lower-case `yes`/`no`/`n_a`; null for 2011+ |
 | Improvement Status *(2004-2010)* / ni_status *(2010)* | fact_categorical | improvement_status | Preserve codes (`adeq`, `adeq_dnm`, `dist`, `ni`, `ni_ayp`) lower-cased; map the `.` sentinel and blanks to null; null for 2011+ |
-| A *(2010)* / Asian Percentage of Enrollment *(2004-2009)* / ENROLL_PERCENT_ASIAN *(2011-2022)* / ENROLL_PCT_ASIAN *(2023-2024)* | fact_metric | pct_asian | `Float64`; replace `TFS` with null; 0-100 scale |
-| B *(2010)* / Black Percentage of Enrollment *(2004-2009)* / ENROLL_PERCENT_BLACK *(2011-2022)* / ENROLL_PCT_BLACK *(2023-2024)* | fact_metric | pct_black | `Float64`; `TFS` → null; 0-100 |
+| A *(2010)* / Asian Percentage of Enrollment *(2004-2009)* / ENROLL_PERCENT_ASIAN *(2011-2022)* / ENROLL_PCT_ASIAN *(2023-2025)* | fact_metric | pct_asian_pacific_islander | `Float64`; replace `TFS` with null; 0-100 scale |
+| B *(2010)* / Black Percentage of Enrollment *(2004-2009)* / ENROLL_PERCENT_BLACK *(2011-2022)* / ENROLL_PCT_BLACK *(2023-2025)* | fact_metric | pct_black | `Float64`; `TFS` → null; 0-100 |
 | H *(2010)* / Hispanic Percentage of Enrollment *(2004-2009)* / ENROLL_PERCENT_HISPANIC / ENROLL_PCT_HISPANIC | fact_metric | pct_hispanic | `Float64`; `TFS` → null; 0-100 |
 | N *(2010)* / Native American Percentage of Enrollment *(2004-2009)* / ENROLL_PERCENT_NATIVE / ENROLL_PCT_NATIVE | fact_metric | pct_native_american | `Float64`; `TFS` → null; 0-100 |
 | U *(2010)* / MultiracialPercentage of Enrollment *(2004-2009, typo)* / ENROLL_PERCENT_MULTIRACIAL / ENROLL_PCT_MULTIRACIAL | fact_metric | pct_multiracial | `Float64`; `TFS` → null; 0-100 |
 | W *(2010)* / White Percentage of Enrollment *(2004-2009)* / ENROLL_PERCENT_WHITE / ENROLL_PCT_WHITE | fact_metric | pct_white | `Float64`; `TFS` → null; 0-100 |
-| ENROLL_PERCENT_MIGRANT *(2011-2022)* / ENROLL_PCT_MIGRANT *(2023-2024)* | fact_metric | pct_migrant | `Float64`; `TFS` → null; 0-100; null for 2004-2010 (no bronze source) |
+| ENROLL_PERCENT_MIGRANT *(2011-2022)* / ENROLL_PCT_MIGRANT *(2023-2025)* | fact_metric | pct_migrant | `Float64`; `TFS` → null; 0-100; null for 2004-2010 (no bronze source) |
 | ED *(2010)* / Economically Disadvantaged Percentage of Enrollment *(2004-2009)* / ENROLL_PERCENT_ED / ENROLL_PCT_ED | fact_metric | pct_economically_disadvantaged | `Float64`; `TFS` → null; 0-100 (tolerate occasional >100 rounding) |
 | S *(2010)* / With Disabilities Percentage of Enrollment *(2004-2009)* / ENROLL_PERCENT_SWD / ENROLL_PCT_SWD | fact_metric | pct_students_with_disabilities | `Float64`; `TFS` → null; 0-100 |
 | L *(2010)* / Limited English Proficient Percentage of Enrollment *(2004-2009)* / ENROLL_PERCENT_LEP / ENROLL_PCT_LEP | fact_metric | pct_english_learners | `Float64`; `TFS` → null; 0-100. Use `english_learners` to match the newer "EL" nomenclature favored by other gosa topics. |
-| ENROLL_PERCENT_MALE *(2011, 2018-2022)* / ENROLL_PCT_MALE *(2023-2024)* | fact_metric | pct_male | `Float64`; `TFS` → null; 0-100; null for 2004-2010 and 2012-2017 |
-| ENROLL_PERCENT_FEMALE *(2011, 2018-2022)* / ENROLL_PCT_FEMALE *(2023-2024)* | fact_metric | pct_female | `Float64`; `TFS` → null; 0-100; null for 2004-2010 and 2012-2017 |
+| ENROLL_PERCENT_MALE *(2011, 2018-2022)* / ENROLL_PCT_MALE *(2023-2025)* | fact_metric | pct_male | `Float64`; `TFS` → null; 0-100; null for 2004-2010 and 2012-2017 |
+| ENROLL_PERCENT_FEMALE *(2011, 2018-2022)* / ENROLL_PCT_FEMALE *(2023-2025)* | fact_metric | pct_female | `Float64`; `TFS` → null; 0-100; null for 2004-2010 and 2012-2017 |
 | ENROLL_COUNT_REMEDIAL_GR_6_8 *(2011+)* | fact_metric | count_remedial_gr_6_8 | `Int64` (or `Float64`); `TFS` → null; null for schools that do not offer grade 6-8 remediation (preserve null, do NOT coerce to 0); null for 2004-2010 |
 | ENROLL_PCT_REMEDIAL_GR_6_8 *(2011+)* | fact_metric | pct_remedial_gr_6_8 | `Float64`; `TFS` → null; 0-100; null for 2004-2010 |
 | ENROLL_COUNT_EIP_K_5 *(2011+)* | fact_metric | count_eip_k_5 | `Int64`; `TFS` → null; null for 2004-2010 |
@@ -624,4 +720,7 @@ For each bronze column (unified across all eras), classify its role in the gold 
 | ENROLL_COUNT_GIFTED *(2011+)* | fact_metric | count_gifted | `Int64`; `TFS` → null |
 | ENROLL_PCT_GIFTED *(2011+)* | fact_metric | pct_gifted | `Float64`; `TFS` → null |
 
-Note on fact structure: this topic has **no demographic breakdown** — every row is an "all students" aggregate, and the demographic information is expressed as separate percentage metrics (`pct_asian`, `pct_black`, etc.) within the same row. The gold fact table is one row per (year × geography), with no `demographic` column.
+Note on fact structure: the bronze is one wide row per (year × entity). The shared module reads it into one wide frame (percentages divided by 100); the two gold topics then unpivot it:
+
+- `enrollment_demographic_shares` (2004–2025): the 12 `pct_<demographic>` columns become one row per (year, district_code, school_code, `demographic`) with metric `enrollment_ratio`; `met_ayp` / `improvement_status` are repeated across an entity's 12 rows and are NULL from 2011.
+- `enrollment_program_participation` (2011–2025): the 9 (`count_<program>`, `pct_<program>`) pairs become one row per (year, district_code, school_code, `program`) with `num_students` and `participation_rate`.

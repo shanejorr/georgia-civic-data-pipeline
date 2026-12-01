@@ -1,7 +1,8 @@
 """Transform bronze advanced_placement_scores files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — Advanced Placement
-(AP) Scores, 2004-2024 (21 bronze files). For every Georgia public school,
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — Advanced Placement
+(AP) Scores, 2004-2025 (22 bronze files). For every Georgia public school,
 plus official district and state rollups, reports the number of distinct
 students taking AP exams, the total exams administered, the count of exams
 scoring 3 or higher (College Board's "qualifying" threshold), and a derived
@@ -21,19 +22,21 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
     * Era D (2011-2022, tidy, 9 cols): per-subject rows keyed by
       ``TEST_CMPNT_TYP_NM``; detail level inferred from the
       ``DISTRICT_ALL`` / ``SCHOOL_ALL`` ID sentinels.
-    * Era E (2023-2024, tidy, 11 cols): adds ``#RPT_NAME`` (constant
+    * Era E (2023-2025, tidy, 11 cols): adds ``#RPT_NAME`` (constant
       ``"AP COUNTS"``, asserted) and ``DETAIL_LVL_DESC``; sentinels simplify
       to ``"ALL"``; the qualifying-count column is renamed
       ``NUMBER_TESTS_3_OR_HIGHER``. ``detail_level`` derives from
       ``DETAIL_LVL_DESC`` (strip the `` ALL SUBJECTS`` suffix, lowercase) and
       is cross-checked against the ID-sentinel inference (verified 0
-      mismatches in both years; a mismatch raises).
+      mismatches in all three years; a mismatch raises). The 2025 file
+      (2024-25) has the same 11 columns in the same order and the same 41
+      subject labels as 2024, so it runs through this path unchanged.
 
 - **``subject`` is the per-row AP subject (snake_case).** Eras D-E carry 41
   specific subjects plus the cross-subject ``ALL Subjects`` aggregate; Eras
   A-C publish only the cross-subject totals, emitted as
   ``subject = "all_subjects"``. The shared ``apply_subject_normalization``
-  backstop runs after the topic map (a verified no-op on 2004-2024 bronze —
+  backstop runs after the topic map (a verified no-op on 2004-2025 bronze —
   the map already emits §16-canonical values).
 
 - **``ALL Subjects`` rows are NOT derivable by summing subject rows** —
@@ -149,6 +152,7 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.utils.metadata import write_data_dictionary
 from src.utils.readers import (
     extract_year_from_filename,
@@ -187,7 +191,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "advanced_placement_scores"
 BRONZE_DIR = Path("data/bronze/education/gosa/advanced_placement_scores")
 GOLD_DIR = Path("data/gold/education/advanced_placement_scores")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Aggregate-sentinel strings used in the ID columns across eras. All map to
 # NULL geography. Verified uppercase-only in every file (no `All:All` casing).
@@ -199,11 +202,12 @@ AGG_SENTINELS: list[str] = ["ALL", "DISTRICT_ALL", "SCHOOL_ALL"]
 PLACEHOLDER_SCHOOL_CODES: list[str] = ["9999", "0000"]
 
 # Bronze `TEST_CMPNT_TYP_NM` (Eras D-E) -> gold `subject`. All 42 distinct
-# values observed across 2011-2024 bronze. `ALL Subjects` is the cross-subject
+# values observed across 2011-2025 bronze. `ALL Subjects` is the cross-subject
 # aggregate and also the constant assigned to every legacy-era (A-C) row.
 # `Calculus A` is GOSA's literal label for AP Calculus AB (pairs with
-# `Calculus BC`); `Physics B` and `Latin: Vergil` are discontinued legacy
-# exams correctly retained for the years they were administered.
+# `Calculus BC`); `Physics B` is a discontinued legacy exam retained for the
+# years it was administered (2011-2014). `Latin: Vergil` is GOSA's label for
+# the AP Latin exam and has rows in every year 2011-2025, so it is not legacy.
 SUBJECT_MAP: dict[str, str] = {
     "ALL Subjects": "all_subjects",
     "African American Studies": "african_american_studies",
@@ -549,7 +553,7 @@ def _transform_legacy(
 
 
 # =============================================================================
-# Era D/E (2011-2024): tidy format with per-subject breakdown
+# Era D/E (2011-2025): tidy format with per-subject breakdown
 # =============================================================================
 
 
@@ -599,7 +603,7 @@ def _transform_tidy(
     era: str,
     manifest: TransformManifest,
 ) -> pl.DataFrame:
-    """Transform an Era D/E tidy file (2011-2024) into gold rows.
+    """Transform an Era D/E tidy file (2011-2025) into gold rows.
 
     Era differences: the qualifying-count column name (``NOTESTS_3ORHIGHER``
     vs ``NUMBER_TESTS_3_OR_HIGHER``), the detail-level source (ID sentinels
@@ -633,7 +637,7 @@ def _transform_tidy(
 
     # Subject: topic-local snake_case map (unmapped -> sentinel so the
     # manifest guard raises), then the shared spelling-variant backstop — a
-    # verified no-op on 2004-2024 bronze (SUBJECT_MAP already emits §16
+    # verified no-op on 2004-2025 bronze (SUBJECT_MAP already emits §16
     # canonical values) that catches future GOSA label drift.
     bronze_subject = df["TEST_CMPNT_TYP_NM"]
     df = df.with_columns(
@@ -971,11 +975,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         description=(
             "Advanced Placement (AP) exam participation and qualifying-score "
             "counts for Georgia public high schools, with official district "
-            "and state rollups, published by GOSA for 2004-2024. Each row "
+            "and state rollups, published by GOEWS (formerly GOSA) for "
+            "2004-2025. Each row "
             "reports the number of distinct students taking AP exams, the "
             "total exams administered, the count of exams scoring 3 or "
             "higher (College Board's qualifying threshold), and a derived "
-            "pass rate (tests_3_or_higher_rate). Years 2011-2024 break the "
+            "pass rate (tests_3_or_higher_rate). Years 2011-2025 break the "
             "counts down by AP subject in addition to a cross-subject "
             "all_subjects total; years 2004-2010 publish only the "
             "cross-subject total."
@@ -984,7 +989,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         summary=(
             "AP college-level exam participation and pass rates (share scoring "
             "3 or higher) by Georgia school, district, and AP subject, "
-            "2004-2024."
+            "2004-2025."
         ),
         columns=[
             {
@@ -994,7 +999,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 2024,
                 "description": (
                     "Ending calendar year of the school year (2024 = the "
-                    "2023-24 school year). 2011-2024 sources carry a "
+                    "2023-24 school year). 2011-2025 sources carry a "
                     "LONG_SCHOOL_YEAR column whose ending year is "
                     "cross-checked against the filename; 2004-2010 sources "
                     "have no year column and the filename year is used."
@@ -1040,13 +1045,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "aggregate: the only value present for 2004-2010 (the "
                     "legacy sources have no per-subject breakdown) and one "
                     "row per entity alongside the per-subject rows for "
-                    "2011-2024. all_subjects rows are NOT the sum of the "
+                    "2011-2025. all_subjects rows are NOT the sum of the "
                     "subject rows — num_tested counts distinct students "
                     "across subjects there. calculus_a is GOSA's literal "
                     "label for AP Calculus AB (it pairs with calculus_bc), "
-                    "not a normalization error; physics_b and latin_vergil "
-                    "are discontinued legacy AP exams retained for the years "
-                    "they were administered."
+                    "not a normalization error; physics_b is a discontinued "
+                    "legacy AP exam retained for the years it was "
+                    "administered (2011-2014); latin_vergil is GOSA's label "
+                    "for the AP Latin exam, published every year 2011-2025."
                 ),
             },
             {
@@ -1055,10 +1061,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "count",
                 "example": 17,
                 "null_meaning": (
-                    "Suppressed by GOSA (TFS / Too Few Students marker, or a "
-                    "blank cell in 2004-2007 and 2011-2022 sources), or one "
-                    "of the 8 masked 2005 district rollup rows (misassigned "
-                    "at source — see notes)."
+                    "Suppressed by GOSA with the TFS (Too Few Students) "
+                    "marker — 2011-2015 and 2019-2025 sources only; the count "
+                    "of test-takers is never suppressed in 2004-2010 or "
+                    "2016-2018 — or one of the 8 2005 district rows whose "
+                    "published totals belong to other districts (NULLed by "
+                    "the transform)."
                 ),
                 "description": (
                     "Number of distinct students who sat at least one AP exam "
@@ -1066,7 +1074,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "exam (per-subject rows). Summing per-subject num_tested "
                     "double-counts students who took multiple subjects; "
                     "summing school rows can likewise slightly exceed the "
-                    "published district/state rollups (median gap 2) because "
+                    "published district/state rollups (median gap 6 among the 208 "
+                    "district-years where sums exceed the rollup) because "
                     "the rollup counts each student once even when "
                     "school-level attribution counts a mid-year mover at "
                     "more than one school. Three source rows publish "
@@ -1086,18 +1095,20 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "count",
                 "example": 17,
                 "null_meaning": (
-                    "Suppressed by GOSA (TFS / Too Few Students marker, or a "
-                    "blank cell — the dominant suppression form in 2004-2007 "
-                    "and 2011-2019 sources), or one of the 8 masked 2005 "
-                    "district rollup rows (misassigned at source — see "
-                    "notes)."
+                    "Suppressed by GOSA: blank cells in 2004 (46 rows) and "
+                    "2011-2019 sources, the 'Too Few Students' marker in "
+                    "2008-2010, TFS in 2020-2025; or one of the 8 2005 "
+                    "district rows whose published totals belong to other "
+                    "districts (NULLed by the transform). In 2025, 7 middle "
+                    "schools' all_subjects rows have it NULL (with "
+                    "num_tested) while num_tests_3_or_higher is published."
                 ),
                 "description": (
                     "Total AP exams administered (a student can take exams in "
                     "multiple subjects, and the College Board counts each "
-                    "exam). 47 of 414 bronze rows in 2004 leave this blank; "
-                    "2011-2019 sources suppress via empty cells, 2020-2024 "
-                    "via TFS."
+                    "exam). 46 of the 413 rows in 2004 are blank in the "
+                    "source; 2011-2019 sources suppress via empty cells, "
+                    "2020-2025 via TFS."
                 ),
             },
             {
@@ -1108,10 +1119,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 12,
                 "null_meaning": (
                     "Suppressed by GOSA (TFS / Too Few Students marker, or a "
-                    "blank/empty cell), or one of the 8 masked 2005 district "
-                    "rollup rows (misassigned at source — see notes). "
-                    "Suppressed independently of the other two counts and "
-                    "roughly twice as often in 2023-2024."
+                    "blank/empty cell), or one of the 8 2005 district rows "
+                    "whose published totals belong to other districts "
+                    "(NULLed by the transform). Suppressed independently "
+                    "of the other two counts and "
+                    "about 1.5 times as often in 2023-2025 (masked below 10 "
+                    "even where num_tests_taken is published)."
                 ),
                 "description": (
                     "Number of AP exams that scored 3 or higher (College "
@@ -1133,8 +1146,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "null_meaning": (
                     "Not derivable: num_tests_taken or num_tests_3_or_higher "
-                    "is suppressed (or masked on the 8 misassigned 2005 "
-                    "district rollup rows), or num_tests_taken is 0."
+                    "is suppressed (or NULLed on the 8 2005 district rows "
+                    "whose published totals belong to other districts), or "
+                    "num_tests_taken is 0. In 2025 the all_subjects rows of "
+                    "7 middle schools publish num_tests_3_or_higher (10-19) "
+                    "but suppress num_tested and num_tests_taken together, "
+                    "apparently because fewer than 10 students tested, each "
+                    "taking several exams; with no exam count the rate is "
+                    "NULL."
                 ),
                 "description": (
                     "Share of administered exams that scored 3 or higher, "
@@ -1144,109 +1163,107 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "num_tests_3_or_higher). 2004-2010 sources publish a "
                     "0-100 percentage column that is dropped and recomputed "
                     "(recomputed values agree within 0.0005 — source "
-                    "rounding); 2011-2024 sources publish no rate column. "
+                    "rounding); 2011-2025 sources publish no rate column. "
                     "NULL when either count is suppressed or the denominator "
-                    "is 0."
+                    "is 0. College Board score-setting changes moved pass "
+                    "rates in several subjects, so allow for them when "
+                    "comparing years. Largest statewide jumps among subjects "
+                    "with over 100 exams: 2023 "
+                    "chemistry 0.515 -> 0.726, microeconomics 0.605 -> "
+                    "0.728, macroeconomics 0.647 -> 0.744; 2024 U.S. history "
+                    "0.507 -> 0.741, U.S. government and politics 0.534 -> "
+                    "0.762, European history 0.676 -> 0.792; 2025 English "
+                    "language 0.548 -> 0.763, physics 1 0.436 -> 0.599, "
+                    "environmental science 0.586 -> 0.744."
                 ),
             },
         ],
-        source="Governor's Office of Student Achievement (GOSA)",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Three detail levels in every year, split by filename "
-                "(schools.parquet / districts.parquet / states.parquet per "
-                "year partition); aggregate rows carry NULL geography keys."
-            ),
-            (
-                "subject axis: 2011-2024 rows carry 41 distinct AP subjects "
-                "plus the all_subjects cross-subject total; 2004-2010 rows "
-                "are always all_subjects. Filter to a consistent subject "
-                "value before aggregating across rows."
-            ),
-            (
-                "all_subjects rows are NOT derivable from per-subject rows: "
-                "their num_tested counts distinct students across subjects "
-                "(a student taking Calculus and Biology counts once), while "
-                "subject rows count subject-level participants. The "
-                "aggregate is carried verbatim from the source."
-            ),
-            (
-                "Five 2008-2009 duplicate-key groups are partial counts of "
-                "one entity published as two rows (e.g. Gwinnett + 'Gwinnett "
-                "County'; Heritage High 722:0176 split across two snapshots) "
-                "and are summed by the transform — proven by reconciliation "
-                "against the same file's district/school totals. Counts go "
-                "NULL when any component is suppressed."
-            ),
-            (
-                "Three source rows publish num_tested > num_tests_taken "
-                "(2005 Rutland HS 33/23; 2008 Elbert County 10/9 at school "
-                "and district level). Impossible if both counts were "
-                "accurate, but neither side is provably the wrong one — "
-                "preserved and pinned as exclusions in the "
-                "num_tested_within_num_tests_taken quality check."
-            ),
-            (
-                "Masked per data-cleaning-standards 4b: the 2005 source's "
-                "district rollup rows for 8 districts publish totals that "
-                "provably belong to OTHER districts (an "
-                "alphabetical-adjacency shift plus an exact Jefferson "
-                "County/Jefferson City swap in GOSA's rollup generation), "
-                "so all four metrics are NULL on those rows. Proof: 2005 "
-                "has zero suppression and 120 of 128 district rollups equal "
-                "their own school-row sums exactly; the 8 exceptions decode "
-                "by exact donor matches — Jefferson County 681 <-> "
-                "Jefferson City 779 (swap); Putnam 717 carries Rabun 719's "
-                "totals; Randolph 720 carries Richmond 721's; Richmond 721 "
-                "carries Rockdale 722's; Rockdale 722 carries Rome City "
-                "785's (Rome's own rollup is also correct — served twice); "
-                "Screven 724 (published 167/202/111 vs own sums 67/104/51) "
-                "and Wilkinson 758 (37/38/14 vs 10/11/0) contradict their "
-                "own sums with no identified donor. The 2004-to-2006 trend "
-                "confirms every case. The affected districts' 2005 "
-                "school-level rows are correct and preserved; because 2005 "
-                "has no suppression, analysts can recover a district's true "
-                "2005 totals by summing its school rows (exact for the "
-                "test-count metrics; num_tested may overcount mid-year "
-                "movers slightly)."
-            ),
-            (
-                "Dropped rows: the 2004 trailing junk row (NUL-byte ID, no "
-                "metrics), the 2005 malformed 644:xxxx school row (excluded "
-                "from GOSA's own 644:ALL rollup, which equals the district's "
-                "school-row sums without it), and the 2007 678:9999 "
-                "placeholder-school row (all metrics 0)."
-            ),
-            (
-                "Suppression: 2004-2007 blank cells; 2008-2010 'Too Few "
-                "Students'; 2011-2019 empty cells in the test/score counts "
-                "plus TFS in num_tested (2016-2018 publish unsuppressed "
-                "student counts down to n=1); 2020-2024 TFS (2020-2022 also "
-                "have 70/132/160 residual empty cells in the qualifying "
-                "count). All forms become NULL."
-            ),
-            (
-                "Schema eras: A (2004-2007 wide, SysSchoolID; the 2005 file "
-                "is an XLS binary mislabeled .csv, detected via magic "
-                "bytes), B (2008-2009 wide, SysSchoolid + System Name), C "
-                "(2010 wide, Sysschoolid + the literal 'School or Distict  "
-                "Name' header), D (2011-2022 tidy per-subject, "
-                "NOTESTS_3ORHIGHER), E (2023-2024 tidy, adds #RPT_NAME + "
-                "DETAIL_LVL_DESC, renames to NUMBER_TESTS_3_OR_HIGHER)."
-            ),
-        ],
+        # User caveats the derived limitations lack: the two pinned source
+        # repairs (2005 rollup mask, 2008-2009 summed partial rows).
+        limitations_extra=(
+            "2005: the source's district totals for 8 districts carry other "
+            "districts' figures (Jefferson County 681 and Jefferson City 779 "
+            "are swapped; Putnam 717, Randolph 720, Richmond 721 and Rockdale "
+            "722 carry the totals of the district after them alphabetically, "
+            "Rabun, Richmond, Rockdale and Rome City; Screven 724 and "
+            "Wilkinson 758 match no other district), so all four metrics are "
+            "NULL on those 8 rows. Their school rows are correct, and 2005 has "
+            "no suppression and every other district's totals equal the sum "
+            "of its school rows exactly, so a masked district's 2005 totals "
+            "are the sum of its school rows. Five 2008-2009 rows each combine "
+            "two partial source rows for one entity (2008 school 761/0195; "
+            "2009 districts 611, 667 and 710 and school 722/0176); the two "
+            "parts are summed, since only the sum reconciles with the same "
+            "file's other totals, and the exam counts are NULL where either "
+            "part was suppressed (2008 school 761/0195)."
+        ),
+        tags=SOURCE_TAGS,
         quality_checks=[
+            {
+                "name": "subject_within_entity_all_subjects",
+                "description": (
+                    "Subject-axis containment: a per-subject row's counts never "
+                    "exceed the same entity-year's all_subjects counts (students who "
+                    "took subject X are a subset of students who took any AP exam). "
+                    "Conditional aggregation, no self-join; 0 violations today."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, district_code, school_code, "
+                    "MAX(CASE WHEN subject = 'all_subjects' THEN num_tested END) AS "
+                    "a_nt, MAX(CASE WHEN subject != 'all_subjects' THEN num_tested "
+                    "END) AS s_nt, MAX(CASE WHEN subject = 'all_subjects' THEN "
+                    "num_tests_taken END) AS a_tt, MAX(CASE WHEN subject != "
+                    "'all_subjects' THEN num_tests_taken END) AS s_tt, MAX(CASE WHEN "
+                    "subject = 'all_subjects' THEN num_tests_3_or_higher END) AS a_t3, "
+                    "MAX(CASE WHEN subject != 'all_subjects' THEN "
+                    "num_tests_3_or_higher END) AS s_t3 FROM {object} WHERE year >= "
+                    "2011 GROUP BY year, district_code, school_code) WHERE (a_nt IS "
+                    "NOT NULL AND s_nt IS NOT NULL AND a_nt < s_nt) OR (a_tt IS NOT "
+                    "NULL AND s_tt IS NOT NULL AND a_tt < s_tt) OR (a_t3 IS NOT NULL "
+                    "AND s_t3 IS NOT NULL AND a_t3 < s_t3)"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "state_not_below_own_max_district",
+                "description": (
+                    "Hierarchy containment one level above "
+                    "district_not_below_own_max_school: a state rollup is never "
+                    "smaller than its own largest district rollup for the same "
+                    "year and subject, on all three counts (pins the 2005 rollup "
+                    "defect class at state level; 0 violations across 22 years)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, subject, MAX(CASE WHEN "
+                    "district_code IS NULL THEN num_tested END) AS st_nt, MAX(CASE "
+                    "WHEN district_code IS NOT NULL AND school_code IS NULL THEN "
+                    "num_tested END) AS d_nt, MAX(CASE WHEN district_code IS NULL THEN "
+                    "num_tests_taken END) AS st_tt, MAX(CASE WHEN district_code IS NOT "
+                    "NULL AND school_code IS NULL THEN num_tests_taken END) AS d_tt, "
+                    "MAX(CASE WHEN district_code IS NULL THEN num_tests_3_or_higher "
+                    "END) AS st_t3, MAX(CASE WHEN district_code IS NOT NULL AND "
+                    "school_code IS NULL THEN num_tests_3_or_higher END) AS d_t3 FROM "
+                    "{object} GROUP BY year, subject) WHERE (st_nt IS NOT NULL AND "
+                    "d_nt IS NOT NULL AND st_nt < d_nt) OR (st_tt IS NOT NULL AND d_tt "
+                    "IS NOT NULL AND st_tt < d_tt) OR (st_t3 IS NOT NULL AND d_t3 IS "
+                    "NOT NULL AND st_t3 < d_t3)"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "tests_3_or_higher_within_tests_taken",
                 "description": (
                     "Qualifying exams are a subset of administered exams: "
                     "where both counts are reported, num_tests_3_or_higher "
                     "cannot exceed num_tests_taken. Holds with zero "
-                    "violations in every bronze year 2004-2024."
+                    "violations in every bronze year 2004-2025."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1375,6 +1392,49 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        non_additive=[
+            {
+                "column": "subject",
+                "metrics": ["num_tested"],
+                "reason": (
+                    "A student who took exams in several subjects counts under each "
+                    "subject, so per-subject num_tested adds up to more students than "
+                    "the all_subjects row."
+                ),
+            },
+            {
+                "column": "school_code",
+                "metrics": ["num_tested"],
+                "reason": (
+                    "A student who moved schools mid-year can count at more than one "
+                    "school, while district and state rows count each student once, so "
+                    "school rows can add up to more than the published district or "
+                    "state row."
+                ),
+            },
+        ],
+        search_aliases={
+            "en": [
+                "AP exams",
+                "AP test takers",
+                "AP pass rate",
+                "AP testing",
+                "scoring 3 or higher",
+                "college credit exams",
+                "college-level tests",
+                "test scores",
+            ],
+            "es": [
+                "exámenes AP",
+                "pruebas AP",
+                "puntajes AP",
+                "calificaciones AP",
+                "colocación avanzada",
+                "aprobar exámenes AP",
+                "crédito universitario",
+                "estudiantes que toman AP",
+            ],
+        },
     )
 
 

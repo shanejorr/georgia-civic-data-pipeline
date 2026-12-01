@@ -1,0 +1,388 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.daca_recipients
+name: daca_recipients
+version: 1.1.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: 'Number of Georgia residents holding Deferred Action for Childhood Arrivals (DACA) on each
+    snapshot date, from U.S. Citizenship and Immigration Services'' Active DACA Recipients reports: the
+    Georgia row of the State or Territory of Residence table, one row per federal fiscal quarter with
+    a release, from FY2017 q4 (as of 2017-09-04) to FY2026 q3 (as of 2026-06-30); FY2018 q1 and FY2023
+    q3 have no release. Before June 2019 USCIS released at irregular month-ends, each placed in the fiscal
+    quarter containing it. A point-in-time stock, rounded by USCIS to the nearest 10.'
+  usage: Star-schema fact table at Georgia statewide grain only (county_fips is always NULL). Filter or
+    order by year (federal fiscal year) and quarter; chart the rows as points in time, leaving the missing
+    quarters as gaps. Read directly with DuckDB over Parquet.
+  limitations: 'year is the FEDERAL FISCAL YEAR (October 1 - September 30), the reverse of the calendar-year
+    enforcement topics in this domain: FY N runs from October 1 of N-1, so a December 31 snapshot is FY
+    N+1 q1 (2025-12-31 is FY2026 q1). Figures match USCIS''s published Active DACA Recipients reports
+    for the same date. The count is a point-in-time STOCK - the people holding an active DACA grant on
+    one day - not a flow over the quarter. Never sum quarters; a fiscal year''s figure is one of its quarters,
+    and the latest is the usual choice. Snapshot (as-of) date of every row, also served as the as_of_date
+    column: FY2017 q4 = 2017-09-04; FY2018 q2 = 2018-03-31; FY2018 q3 = 2018-05-31; FY2018 q4 = 2018-08-31;
+    FY2019 q1 = 2018-11-30; FY2019 q2 = 2019-02-28; FY2019 q3 = 2019-06-30; FY2019 q4 = 2019-09-30; FY2020
+    q1 = 2019-12-31; FY2020 q2 = 2020-03-31; FY2020 q3 = 2020-06-30; FY2020 q4 = 2020-09-30; FY2021 q1
+    = 2020-12-31; FY2021 q2 = 2021-03-31; FY2021 q3 = 2021-06-30; FY2021 q4 = 2021-09-30; FY2022 q1 =
+    2021-12-31; FY2022 q2 = 2022-03-31; FY2022 q3 = 2022-06-30; FY2022 q4 = 2022-09-30; FY2023 q1 = 2022-12-31;
+    FY2023 q2 = 2023-03-31; FY2023 q4 = 2023-09-30; FY2024 q1 = 2023-12-31; FY2024 q2 = 2024-03-31; FY2024
+    q3 = 2024-06-30; FY2024 q4 = 2024-09-30; FY2025 q1 = 2024-12-31; FY2025 q2 = 2025-03-31; FY2025 q3
+    = 2025-06-30; FY2025 q4 = 2025-09-30; FY2026 q1 = 2025-12-31; FY2026 q2 = 2026-03-31; FY2026 q3 =
+    2026-06-30. Before 2019-06-30 USCIS released at irregular month-ends. Each is placed in the fiscal
+    quarter that contains it, and where two fell in one quarter the later is kept: FY2018 q2: 2018-01-31
+    superseded by 2018-03-31; FY2019 q2: 2019-01-31 superseded by 2019-02-28; FY2019 q3: 2019-04-30 superseded
+    by 2019-06-30. The 2017-09-04 release (FY2017 q4) is 26 days short of the quarter''s end and is rounded
+    to the nearest 100, not 10. The series breaks at FY2018 q1 (no release dated between 2017-09-04 and
+    2018-01-31); FY2023 q3 (USCIS never published a June 30, 2023 release). Those quarters are ABSENT,
+    not zero; a chart must not interpolate across them. Georgia statewide only. USCIS publishes DACA recipients
+    by state of residence (at the time of the most recent DACA application), not by county, so county_fips
+    is always NULL. USCIS also publishes a row for the Atlanta-Sandy Springs-Roswell, GA metro area (CBSA);
+    it is not included, because this domain has no CBSA geography key. The releases'' country-of-birth,
+    sex, age, marital-status and expiration-month tables are national only (no Georgia breakdown), so
+    they are not here. Counts are rounded by USCIS to the nearest 10 and cells under 10 are withheld as
+    ''D''; Georgia''s row has never been withheld. The active population excludes people who have since
+    become lawful permanent residents or citizens. The I-821D application tables (receipts, renewals and
+    initials pending) that share some 2019-2020 releases count applications, not recipients, and are excluded.
+    Georgia''s count falls from a peak of 22,180 (2018-08-31) to 14,070 (2026-06-30), in step with the
+    national total; the decline is in USCIS''s published figures, not a processing artefact.'
+tags:
+- immigration
+- u.s. citizenship and immigration services
+- daca_recipients
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/daca_recipients/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/daca_recipients/**/*.parquet
+  format: parquet
+schema:
+- name: daca_recipients
+  logicalType: object
+  physicalType: parquet
+  physicalName: daca_recipients
+  description: daca_recipients fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, quarter, county_fips.
+  customProperties:
+  - property: sub_topic
+    value: uscis
+  - property: detail_levels
+    value:
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - quarter
+    - county_fips
+  - property: key_metric
+    value: num_active_recipients
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/daca_recipients/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM daca_recipients WHERE year = 2026 LIMIT 100
+    - description: Filter by quarter = q3
+      query: SELECT * FROM daca_recipients WHERE quarter = 'q3' AND year = 2026 LIMIT 100
+  - property: non_additive
+    value:
+    - column: quarter
+      reason: 'Each quarter is a point-in-time count of active recipients: the same people are counted
+        in every snapshot, so quarters never add up to a yearly total.'
+  - property: search_aliases
+    value:
+      en:
+      - dreamers
+      - DACA holders
+      - deferred action
+      - childhood arrivals
+      - undocumented youth
+      - immigrant youth
+      - young migrants
+      - DACA beneficiaries
+      - immigration relief
+      - deportation protection
+      es:
+      - dreamers
+      - soñadores
+      - beneficiarios de DACA
+      - acción diferida
+      - llegados en la infancia
+      - jóvenes indocumentados
+      - jóvenes inmigrantes
+      - jóvenes migrantes
+      - alivio de inmigración
+      - protección contra deportación
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Federal fiscal year of the snapshot (October 1 - September 30). FY N runs from October
+      1 of calendar year N-1, so a December 31 snapshot belongs to the NEXT calendar year's fiscal year
+      (2025-12-31 is FY2026 q1). USCIS labels its releases this way.
+    examples:
+    - 2026
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: quarter
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Federal fiscal quarter the snapshot date falls in: q1 = October-December (as of December
+      31), q2 = January-March (March 31), q3 = April-June (June 30), q4 = July-September (September 30).
+      The count is a stock on that one day, not a quarterly flow, and there is no annual total. Every
+      row is as of its quarter''s last day (the as_of_date column gives the exact date) except USCIS''s
+      irregular early month-end releases, each placed in the fiscal quarter that contains it: FY2017 q4
+      = 2017-09-04; FY2018 q3 = 2018-05-31; FY2018 q4 = 2018-08-31; FY2019 q1 = 2018-11-30; FY2019 q2
+      = 2019-02-28. FY2018 q1 and FY2023 q3 have no release and no row.'
+    examples:
+    - 'q3'
+    enum:
+    - value: 'q1'
+    - value: 'q2'
+    - value: 'q3'
+    - value: 'q4'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Quarter
+    - property: short_description
+      value: Federal fiscal quarter of the snapshot (q1 = Oct-Dec, as of Dec 31).
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'q1'
+        first_year: 2019
+        last_year: 2026
+        rows: 8
+      - value: 'q2'
+        first_year: 2018
+        last_year: 2026
+        rows: 9
+      - value: 'q3'
+        first_year: 2018
+        last_year: 2026
+        rows: 8
+        missing_years:
+        - 2023
+      - value: 'q4'
+        first_year: 2017
+        last_year: 2025
+        rows: 9
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: USCIS publishes DACA recipients by state of residence, not by county, so
+      this dataset is Georgia statewide only. Kept for the immigration domain''s shared key shape.'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: as_of_date
+    logicalType: date
+    physicalType: date
+    required: true
+    description: 'The snapshot date: the day on which USCIS counted the active recipients, from the report''s
+      ''As of'' heading. The fiscal quarter''s last day (December 31, March 31, June 30, September 30)
+      except USCIS''s irregular early month-end releases: FY2017 q4 = 2017-09-04; FY2018 q3 = 2018-05-31;
+      FY2018 q4 = 2018-08-31; FY2019 q1 = 2018-11-30; FY2019 q2 = 2019-02-28. Determined by year and quarter,
+      so it is an attribute of the row, not a breakdown; use it to place the point on a calendar time
+      axis.'
+    examples:
+    - '2026-06-30'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: As-of Date
+    - property: short_description
+      value: The day USCIS took the count (the snapshot date).
+  - name: num_active_recipients
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Approximate number of people holding an active Deferred Action for Childhood Arrivals
+      (DACA) grant on the snapshot date whose state of residence, at the time of their most recent DACA
+      application, is Georgia: the Georgia row of the State or Territory of Residence table in USCIS''s
+      Active DACA Recipients report. USCIS counts individuals whose DACA expires on or after the snapshot
+      date and excludes those who have since become lawful permanent residents or citizens. A point-in-time
+      stock: never sum across quarters. Rounded by USCIS to the nearest 10 (to the nearest 100 in the
+      2017-09-04 release, FY2017 q4).'
+    examples:
+    - 14070
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Active DACA Recipients
+    - property: short_description
+      value: Georgia residents holding an active DACA grant on the snapshot date.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: withheld by USCIS as 'D' (fewer than 10 recipients; disclosure standards not met) - has never
+        happened for Georgia
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: quarter_in_allowed_values
+    description: quarter is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE quarter IS NOT NULL AND quarter NOT IN ('q1', 'q2', 'q3',
+      'q4')
+    mustBe: 0
+  - type: sql
+    name: num_active_recipients_non_negative
+    description: num_active_recipients is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_active_recipients IS NOT NULL AND num_active_recipients
+      < 0
+    mustBe: 0
+  - type: sql
+    name: county_fips_always_null
+    description: 'Structural: USCIS publishes this series by state of residence only, so every row is
+      the Georgia statewide row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: counts_rounded_to_ten
+    description: USCIS rounds every published count to the nearest 10 (to 100 in the 2017-09-04 release),
+      so a value that is not a multiple of 10 is a misread cell (a footnote digit, a wrong row), not data.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_active_recipients IS NOT NULL AND num_active_recipients
+      % 10 <> 0
+    mustBe: 0
+  - type: sql
+    name: known_gaps_not_published
+    description: 'The fiscal quarters with no USCIS release (FY2018 q1: no release dated between 2017-09-04
+      and 2018-01-31; FY2023 q3: USCIS never published a June 30, 2023 release) must have no row - the
+      series breaks there, with no zero and no interpolated value.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE (year = 2018 AND quarter = 'q1') OR (year = 2023 AND quarter
+      = 'q3')
+    mustBe: 0
+  - type: sql
+    name: quarter_coverage_matches_releases
+    description: 'Exactly one row for each of the 34 fiscal quarters with a USCIS release from FY2017
+      q4 to FY2026 q3, and no row for any other quarter (the known gaps included): a missing published
+      quarter, a duplicate, or a filled-in gap fails.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.n FROM (VALUES (2017, 'q4'), (2018,
+      'q2'), (2018, 'q3'), (2018, 'q4'), (2019, 'q1'), (2019, 'q2'), (2019, 'q3'), (2019, 'q4'), (2020,
+      'q1'), (2020, 'q2'), (2020, 'q3'), (2020, 'q4'), (2021, 'q1'), (2021, 'q2'), (2021, 'q3'), (2021,
+      'q4'), (2022, 'q1'), (2022, 'q2'), (2022, 'q3'), (2022, 'q4'), (2023, 'q1'), (2023, 'q2'), (2023,
+      'q4'), (2024, 'q1'), (2024, 'q2'), (2024, 'q3'), (2024, 'q4'), (2025, 'q1'), (2025, 'q2'), (2025,
+      'q3'), (2025, 'q4'), (2026, 'q1'), (2026, 'q2'), (2026, 'q3')) AS e(year, quarter) FULL OUTER JOIN
+      (SELECT year, quarter, COUNT(*) AS n FROM {object} GROUP BY year, quarter) AS g ON e.year = g.year
+      AND e.quarter = g.quarter) WHERE extra OR n IS NULL OR n <> 1
+    mustBe: 0
+  - type: sql
+    name: as_of_date_in_fiscal_quarter
+    description: 'Each row''s as_of_date falls inside its own federal fiscal (year, quarter): October-December
+      is q1 of the next calendar year, January-March q2, April-June q3, July-September q4.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE as_of_date IS NULL OR year <> EXTRACT(year FROM as_of_date)
+      + CASE WHEN EXTRACT(month FROM as_of_date) >= 10 THEN 1 ELSE 0 END OR quarter <> CASE WHEN EXTRACT(month
+      FROM as_of_date) >= 10 THEN 'q1' WHEN EXTRACT(month FROM as_of_date) <= 3 THEN 'q2' WHEN EXTRACT(month
+      FROM as_of_date) <= 6 THEN 'q3' ELSE 'q4' END
+    mustBe: 0
+  - type: sql
+    name: as_of_date_matches_release
+    description: Each row's as_of_date is its fiscal quarter's published USCIS release date (the later
+      snapshot where a quarter held two), pinned from the expected series.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} AS g LEFT JOIN (VALUES (2017, 'q4', DATE '2017-09-04'), (2018,
+      'q2', DATE '2018-03-31'), (2018, 'q3', DATE '2018-05-31'), (2018, 'q4', DATE '2018-08-31'), (2019,
+      'q1', DATE '2018-11-30'), (2019, 'q2', DATE '2019-02-28'), (2019, 'q3', DATE '2019-06-30'), (2019,
+      'q4', DATE '2019-09-30'), (2020, 'q1', DATE '2019-12-31'), (2020, 'q2', DATE '2020-03-31'), (2020,
+      'q3', DATE '2020-06-30'), (2020, 'q4', DATE '2020-09-30'), (2021, 'q1', DATE '2020-12-31'), (2021,
+      'q2', DATE '2021-03-31'), (2021, 'q3', DATE '2021-06-30'), (2021, 'q4', DATE '2021-09-30'), (2022,
+      'q1', DATE '2021-12-31'), (2022, 'q2', DATE '2022-03-31'), (2022, 'q3', DATE '2022-06-30'), (2022,
+      'q4', DATE '2022-09-30'), (2023, 'q1', DATE '2022-12-31'), (2023, 'q2', DATE '2023-03-31'), (2023,
+      'q4', DATE '2023-09-30'), (2024, 'q1', DATE '2023-12-31'), (2024, 'q2', DATE '2024-03-31'), (2024,
+      'q3', DATE '2024-06-30'), (2024, 'q4', DATE '2024-09-30'), (2025, 'q1', DATE '2024-12-31'), (2025,
+      'q2', DATE '2025-03-31'), (2025, 'q3', DATE '2025-06-30'), (2025, 'q4', DATE '2025-09-30'), (2026,
+      'q1', DATE '2025-12-31'), (2026, 'q2', DATE '2026-03-31'), (2026, 'q3', DATE '2026-06-30')) AS e(year,
+      quarter, as_of_date) ON g.year = e.year AND g.quarter = e.quarter WHERE e.as_of_date IS NULL OR
+      g.as_of_date IS DISTINCT FROM e.as_of_date
+    mustBe: 0
+customProperties:
+- property: title
+  value: Active DACA Recipients in Georgia
+- property: summary
+  value: Georgia residents holding an active DACA grant, as counted by USCIS on irregular release dates
+    from September 2017 to April 2019 and at federal fiscal quarter-ends since; FY2018 q1 and FY2023 q3
+    have no release.
+- property: source
+  value: U.S. Citizenship and Immigration Services (USCIS) - Active DACA Recipients reports, Immigration
+    and Citizenship Data
+- property: source_url
+  value: https://www.uscis.gov/tools/reports-and-studies/immigration-and-citizenship-data?ddt_mon=&ddt_yr=&query=Active%20DACA&items_per_page=100&page=0
+- property: update_frequency
+  value: quarterly
+- property: year_range
+  value: 2017-2026
+- property: schema_hash
+  value: 224ea3d8d0d0187f3cd2b8dc1a7eee55e12fd97627a48dcf516fee492d20a97e
+- property: available_years
+  value:
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

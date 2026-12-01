@@ -1,0 +1,923 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.adolescent_immunization_coverage
+name: adolescent_immunization_coverage
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: The share of Georgia adolescents aged 13-17 who are up to date on each recommended vaccine
+    (Tdap, MenACWY, HPV, polio, MMR, hepatitis B, varicella, hepatitis A) and on DPH's adolescent series,
+    from all records of the cohort's five birth years in the Georgia Registry of Immunization Transactions
+    and Services (GRITS), report years 2018-2025. Statewide, for all adolescents and one breakdown at
+    a time by race, ethnicity, birth year and how the doses were covered (insurance type); by county for
+    all adolescents, with DPH's flag for counties whose registry count is far from the expected population.
+    The headline is the adolescent series share.
+  usage: 'Star-schema fact table at state and county grain. Pick one vaccine (adolescent_series is the
+    headline); every vaccine row of a group repeats the same num_adolescents, so never sum counts across
+    vaccines. County rows have race, ethnicity, birth_year and insurance_type all at ''all'' and carry
+    county_fips (join the counties dimension); statewide rows have NULL county_fips and at most one of
+    those four columns off ''all'', so pin the other three to ''all'' when breaking down by one. num_adolescents
+    counts GRITS registry records (statewide about 1.4 to 1.6 times Georgia''s Census population aged
+    13-17), so never present it as the number of adolescents living in Georgia or a county. Within race,
+    ethnicity or birth_year the groups add up to the statewide registry count; within insurance_type,
+    any_public_insurance overlaps only_public and multiple_insurance_types. To combine counties, weight
+    each share by num_adolescents (an estimate: the shares are rounded and the number up to date is not
+    published); the result covers only registry records with a Georgia county, not the statewide figure.
+    Read directly with DuckDB over Parquet.'
+  limitations: 'County figures cover only adolescents with a Georgia address in the GRITS immunization
+    registry: DPH could assign no county to 50-58% of each year''s cohort (its UNKNOWN county, left out
+    of the county rows and counted in every statewide row), so county counts are not county populations
+    and the counties never add up to Georgia. DPH flags 75-135 counties a year (is_population_mismatch)
+    whose registry count is at least 20% off the expected adolescent population (its note says children
+    19-35 months, a template error: by our check the flags fit the adolescent population) and asks that
+    all county figures be read as estimates. Figures count doses recorded in GRITS, not a survey: doses
+    given out of state or never entered are missed, so coverage can be understated where records are sparse
+    (the race unknown and ethnicity unknown groups are far lower than the rest), and it is not CDC''s
+    NIS-Teen survey estimate. The statewide count (num_adolescents) is GRITS records, not Georgia''s adolescent
+    population: it runs about 1.4 to 1.6 times the Census estimate of Georgians aged 13-17 (our comparison
+    with the ACS 2020-2024 population aged 5-17 times 5/13), likely because records of adolescents who
+    moved away stay in the registry (our reading; DPH does not say), so the shares are of registry records
+    and can run below a survey of residents. Race is DPH''s race regardless of ethnicity (Hispanic adolescents
+    are in their race group, other or unknown) and ethnicity is a separate breakdown; they are not the
+    platform''s demographic codes, and the breakdowns are statewide only and never crossed. Consecutive
+    report years share four of their five birth years; birth_year follows one cohort. The 2025 report
+    has about 95,000 fewer records than 2024 (-8.6%; earlier years moved -1.1% to +1.5%), mostly records
+    with no Georgia county, while DPH''s methods text is unchanged, so 2024-2025 changes in counts, and
+    part of the statewide coverage rise, may reflect registry cleanup rather than vaccination. The adolescent
+    series is 1 Tdap, 3 IPV, 2 MMR, 2 HepB, 2 varicella and 1 MenACWY per DPH''s methods and chart (the
+    report''s table notes say 3 HepB) and leaves out HPV and HepA. HepA coverage climbs across the series
+    as cohorts born after routine childhood hepatitis A vaccination began reach 13-17 (our reading; DPH
+    does not say). DPH suppresses nothing: groups as small as 44 adolescents are published as they are,
+    and a 0 is a real 0. Percents are published to 0.1 point. Reports before 2018 sampled 7th graders
+    in schools and are not in this series.'
+tags:
+- health
+- georgia department of public health, immunization program, adolescent immunization report
+- adolescent_immunization_coverage
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/adolescent_immunization_coverage/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/adolescent_immunization_coverage/**/*.parquet
+  format: parquet
+schema:
+- name: adolescent_immunization_coverage
+  logicalType: object
+  physicalType: parquet
+  physicalName: adolescent_immunization_coverage
+  description: adolescent_immunization_coverage fact table, year-partitioned Parquet (split by detail
+    level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, race, ethnicity, birth_year,
+    insurance_type, vaccine (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: dph
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - race
+    - ethnicity
+    - birth_year
+    - insurance_type
+    - vaccine
+  - property: key_metric
+    value: pct_up_to_date
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/adolescent_immunization_coverage/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM adolescent_immunization_coverage WHERE year = 2025 LIMIT 100
+    - description: Filter by race = all
+      query: SELECT * FROM adolescent_immunization_coverage WHERE race = 'all' AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: insurance_type
+      reason: any_public_insurance (at least one dose covered by public insurance) overlaps only_public
+        and multiple_insurance_types, so it is never added to the other types. The six other types (only_private,
+        only_public, only_insured_without_vaccine_coverage, multiple_insurance_types, uninsured, unknown)
+        split the cohort and add up to the 'all' row.
+      values:
+      - 'any_public_insurance'
+      - 'only_public'
+      - 'multiple_insurance_types'
+    - column: vaccine
+      reason: 'Every vaccine row of a group repeats the group''s num_adolescents: the vaccines are shares
+        of one cohort, so a sum across vaccines counts each adolescent once per vaccine.'
+      metrics:
+      - num_adolescents
+  - property: year_meaning
+    value: 'year is the DPH report year. Its adolescents are those aged 13 through 17 during that year,
+      born January 1 seventeen years before through December 31 thirteen years before (2025: born 2008-01-01
+      to 2012-12-31), and an adolescent counts as up to date on a vaccine when every dose was correctly
+      given by 18 years of age (DPH''s rule).'
+  - property: search_aliases
+    value:
+      en:
+      - teen vaccines
+      - teen shots
+      - adolescent vaccination
+      - HPV vaccine
+      - Tdap booster
+      - meningitis vaccine
+      - vaccines by insurance
+      - uninsured teens
+      - GRITS registry
+      - teen immunizations
+      es:
+      - vacunas de adolescentes
+      - vacuna del VPH
+      - vacunación adolescente
+      - vacunas para jóvenes
+      - vacuna Tdap
+      - vacuna contra meningitis
+      - inmunización adolescente
+      - vacunas por seguro
+      - asegurados y sin seguro
+      - registro GRITS
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Report year: the cohort is every adolescent aged 13 to 17 in that calendar year, born
+      January 1 of year minus 17 through December 31 of year minus 13 (2025: born 2008-2012), five birth
+      years in all. Up to date means every dose was given by age 18 and recorded in GRITS; the report
+      does not state the date of its registry extract.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code, from DPH's county name. NULL on statewide rows. DPH assigns
+      the county from the first complete Georgia address in GRITS; adolescents with none (its UNKNOWN
+      county) are in the statewide rows only.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: DPH reports statewide and by county. Kept for the health domain''s standard
+      key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: race
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Race as DPH reports it, regardless of ethnicity: white, black (Black or African-American),
+      asian, pacific_islander (Native Hawaiian or Other Pacific Islander), native_american (American Indian
+      or Alaska Native), other (Other Race) or unknown; ''all'' = every adolescent. Hispanic adolescents
+      are counted in their race group (often other or unknown), so ''white'' includes Hispanic White adolescents:
+      these are not the platform''s demographic codes, whose race groups are non-Hispanic. The seven groups
+      add up to the Georgia count. Statewide rows only; ''all'' on county rows and on the Georgia total.
+      One-way: a row with a value here has the other three breakdowns at ''all''.'
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'native_american'
+    - value: 'other'
+    - value: 'pacific_islander'
+    - value: 'unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Race
+    - property: short_description
+      value: DPH race group, regardless of ethnicity.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2018
+        last_year: 2025
+        rows: 12600
+      - value: 'asian'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'black'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'native_american'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'other'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'pacific_islander'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'unknown'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'white'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+    - property: total_row_years
+      value:
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: ethnicity
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'hispanic (Hispanic or Latino, of any race), not_hispanic or unknown; ''all'' = every
+      adolescent. Not crossed with race. The three groups add up to the Georgia count. Statewide rows
+      only; ''all'' on county rows and on the Georgia total. One-way: a row with a value here has the
+      other three breakdowns at ''all''.'
+    enum:
+    - value: 'all'
+    - value: 'hispanic'
+    - value: 'not_hispanic'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Ethnicity
+    - property: short_description
+      value: Hispanic or Latino ethnicity, as DPH reports it.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2018
+        last_year: 2025
+        rows: 12888
+      - value: 'hispanic'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'not_hispanic'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'unknown'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+    - property: total_row_years
+      value:
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: birth_year
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Calendar year of birth, as a 4-digit string: five per report, year minus 17 (the oldest)
+      to year minus 13; ''all'' = all five. Age at the end of the report year is year minus birth_year,
+      and the same birth year follows one cohort across reports. The five add up to the Georgia count.
+      Statewide rows only; ''all'' on county rows and on the Georgia total. One-way: a row with a value
+      here has the other three breakdowns at ''all''.'
+    enum:
+    - value: '2001'
+    - value: '2002'
+    - value: '2003'
+    - value: '2004'
+    - value: '2005'
+    - value: '2006'
+    - value: '2007'
+    - value: '2008'
+    - value: '2009'
+    - value: '2010'
+    - value: '2011'
+    - value: '2012'
+    - value: 'all'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Birth Year
+    - property: short_description
+      value: Birth year of the adolescents (five per report).
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: '2001'
+        first_year: 2018
+        last_year: 2018
+        rows: 9
+      - value: '2002'
+        first_year: 2018
+        last_year: 2019
+        rows: 18
+      - value: '2003'
+        first_year: 2018
+        last_year: 2020
+        rows: 27
+      - value: '2004'
+        first_year: 2018
+        last_year: 2021
+        rows: 36
+      - value: '2005'
+        first_year: 2018
+        last_year: 2022
+        rows: 45
+      - value: '2006'
+        first_year: 2019
+        last_year: 2023
+        rows: 45
+      - value: '2007'
+        first_year: 2020
+        last_year: 2024
+        rows: 45
+      - value: '2008'
+        first_year: 2021
+        last_year: 2025
+        rows: 45
+      - value: '2009'
+        first_year: 2022
+        last_year: 2025
+        rows: 36
+      - value: '2010'
+        first_year: 2023
+        last_year: 2025
+        rows: 27
+      - value: '2011'
+        first_year: 2024
+        last_year: 2025
+        rows: 18
+      - value: '2012'
+        first_year: 2025
+        last_year: 2025
+        rows: 9
+      - value: 'all'
+        first_year: 2018
+        last_year: 2025
+        rows: 12744
+    - property: total_row_years
+      value:
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: insurance_type
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'How the adolescent''s recorded vaccine doses were covered, in DPH''s words: only_public
+      (public insurance only: Medicaid, PeachCare, and insurance for American Indians and Alaska Natives),
+      only_private (any non-public insurance), only_insured_without_vaccine_coverage (private insurance
+      that does not cover vaccines without a copayment or coinsurance), multiple_insurance_types (some
+      doses covered by private insurance and some by public), uninsured, unknown, and any_public_insurance
+      (at least one dose covered by public insurance), which overlaps only_public and multiple_insurance_types:
+      never add it to the others. The six other types add up to the Georgia count. any_public_insurance
+      is smaller than only_public plus multiple_insurance_types every year, so some adolescents with multiple
+      types had no publicly covered dose (DPH''s definition names only private-and-public mixes). Statewide
+      rows only; ''all'' on county rows and on the Georgia total. One-way: a row with a value here has
+      the other three breakdowns at ''all''.'
+    enum:
+    - value: 'all'
+    - value: 'any_public_insurance'
+    - value: 'multiple_insurance_types'
+    - value: 'only_insured_without_vaccine_coverage'
+    - value: 'only_private'
+    - value: 'only_public'
+    - value: 'uninsured'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Insurance Type
+    - property: short_description
+      value: Who covered the adolescent's vaccine doses.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2018
+        last_year: 2025
+        rows: 12600
+      - value: 'any_public_insurance'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'multiple_insurance_types'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'only_insured_without_vaccine_coverage'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'only_private'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'only_public'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'uninsured'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+      - value: 'unknown'
+        first_year: 2018
+        last_year: 2025
+        rows: 72
+    - property: total_row_years
+      value:
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 7
+  - name: vaccine
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'What the adolescent is up to date on. adolescent_series: 1 dose Tdap, 3 IPV, 2 MMR,
+      2 HepB, 2 varicella and 1 MenACWY (DPH''s methods and chart; its table notes say 3 HepB), not including
+      HPV or HepA. Each vaccine: tdap (tetanus, diphtheria, acellular pertussis, 1 dose), menacwy (meningococcal
+      A, C, W, Y conjugate, 1), hpv (human papillomavirus, 2 or 3 by age at the first dose), ipv (polio,
+      3), mmr (measles, mumps, rubella, 2), hepb (hepatitis B, 3 doses, more than the series asks), varicella
+      (2) and hepa (hepatitis A, 2). Pick one: every vaccine row repeats the group''s num_adolescents.'
+    enum:
+    - value: 'adolescent_series'
+    - value: 'hepa'
+    - value: 'hepb'
+    - value: 'hpv'
+    - value: 'ipv'
+    - value: 'menacwy'
+    - value: 'mmr'
+    - value: 'tdap'
+    - value: 'varicella'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Vaccine
+    - property: short_description
+      value: Vaccine or series (adolescent_series is the headline).
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'adolescent_series'
+        first_year: 2018
+        last_year: 2025
+        rows: 1456
+      - value: 'hepa'
+        first_year: 2018
+        last_year: 2025
+        rows: 1456
+      - value: 'hepb'
+        first_year: 2018
+        last_year: 2025
+        rows: 1456
+      - value: 'hpv'
+        first_year: 2018
+        last_year: 2025
+        rows: 1456
+      - value: 'ipv'
+        first_year: 2018
+        last_year: 2025
+        rows: 1456
+      - value: 'menacwy'
+        first_year: 2018
+        last_year: 2025
+        rows: 1456
+      - value: 'mmr'
+        first_year: 2018
+        last_year: 2025
+        rows: 1456
+      - value: 'tdap'
+        first_year: 2018
+        last_year: 2025
+        rows: 1456
+      - value: 'varicella'
+        first_year: 2018
+        last_year: 2025
+        rows: 1456
+    primaryKey: true
+    primaryKeyPosition: 8
+  - name: pct_up_to_date
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Share of the group's adolescents up to date on the vaccine (every dose given by age 18
+      and recorded in GRITS), DPH's published percent divided by 100, on the 0-1 scale (0.65 = 65%), published
+      to 0.1 point. The number up to date is not published; num_adolescents times this share is our estimate,
+      good to about 0.05% of the group.
+    examples:
+    - 0.65
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share Up to Date
+    - property: short_description
+      value: Share of the adolescents up to date on the vaccine.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Never NULL: DPH publishes every share, with no suppression.'
+    - property: key_metric
+      value: true
+  - name: num_adolescents
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Adolescents in the group: GRITS records of the five birth years after DPH removed records
+      with no childhood or adolescent vaccine, out-of-state, duplicate, test and birth-placeholder records
+      and those of adolescents who died, as published (''Total by ...''; the Georgia total is the N in
+      the report''s chart title). The denominator of pct_up_to_date. Repeated on every vaccine row of
+      a group. A count of registry records, not of Georgia''s adolescents: the statewide count runs about
+      1.4 to 1.6 times the Census estimate of Georgians aged 13-17 (our comparison with the ACS 2020-2024
+      population aged 5-17 times 5/13), likely because records of adolescents who moved away stay in the
+      registry (our reading; DPH does not say). A county''s count covers only adolescents DPH assigned
+      to it by address, not its population.'
+    examples:
+    - 1014890
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Adolescents in the registry
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: DPH publishes every count.'
+    - property: metric_component
+      value: denominator
+  - name: is_population_mismatch
+    logicalType: boolean
+    physicalType: boolean
+    required: false
+    description: 'True when DPH marks the county (*) because the adolescents it assigned to the county
+      from GRITS addresses are at least 20% more or fewer than the expected adolescent population (from
+      DPH''s OASIS population data for the year); false otherwise. 75-135 of 159 counties a year, rising
+      over time, mostly counties whose registry count falls short as more records lack an address. DPH''s
+      note names children aged 19 through 35 months, a template error carried from its child report: by
+      our check the flags fit the adolescent population. DPH asks that all county figures be read as estimates,
+      flagged or not.'
+    examples:
+    - true
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Population Mismatch
+    - property: null_meaning
+      value: 'NULL on statewide rows: DPH flags counties only.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: race_in_allowed_values
+    description: race is one of the 8 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE race IS NOT NULL AND race NOT IN ('all', 'asian', 'black',
+      'native_american', 'other', 'pacific_islander', 'unknown', 'white')
+    mustBe: 0
+  - type: sql
+    name: ethnicity_in_allowed_values
+    description: ethnicity is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE ethnicity IS NOT NULL AND ethnicity NOT IN ('all', 'hispanic',
+      'not_hispanic', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: birth_year_in_allowed_values
+    description: birth_year is one of the 13 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE birth_year IS NOT NULL AND birth_year NOT IN ('2001', '2002',
+      '2003', '2004', '2005', '2006', '2007', '2008', '2009', '2010', '2011', '2012', 'all')
+    mustBe: 0
+  - type: sql
+    name: insurance_type_in_allowed_values
+    description: insurance_type is one of the 8 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE insurance_type IS NOT NULL AND insurance_type NOT IN ('all',
+      'any_public_insurance', 'multiple_insurance_types', 'only_insured_without_vaccine_coverage', 'only_private',
+      'only_public', 'uninsured', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: vaccine_in_allowed_values
+    description: vaccine is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE vaccine IS NOT NULL AND vaccine NOT IN ('adolescent_series',
+      'hepa', 'hepb', 'hpv', 'ipv', 'menacwy', 'mmr', 'tdap', 'varicella')
+    mustBe: 0
+  - type: sql
+    name: pct_up_to_date_within_unit_interval
+    description: pct_up_to_date is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_up_to_date IS NOT NULL AND (pct_up_to_date < 0 OR pct_up_to_date
+      > 1)
+    mustBe: 0
+  - type: sql
+    name: num_adolescents_non_negative
+    description: num_adolescents is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_adolescents IS NOT NULL AND num_adolescents < 0
+    mustBe: 0
+  - type: sql
+    name: statewide_breakdowns_sum_to_georgia
+    description: 'Per year and vaccine, the race groups, the ethnicity groups, the five birth years and
+      the insurance types other than any_public_insurance each sum exactly to the Georgia all row''s num_adolescents
+      (DPH''s N): every adolescent is in one group of each breakdown (exact on all source years).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, vaccine, MAX(CASE WHEN race = 'all' AND ethnicity = 'all'
+      AND birth_year = 'all' AND insurance_type = 'all' THEN num_adolescents END) AS total, COALESCE(SUM(CASE
+      WHEN race <> 'all' AND ethnicity = 'all' AND birth_year = 'all' AND insurance_type = 'all' THEN
+      num_adolescents END), -1) AS s_race, COALESCE(SUM(CASE WHEN ethnicity <> 'all' AND race = 'all'
+      AND birth_year = 'all' AND insurance_type = 'all' THEN num_adolescents END), -1) AS s_ethnicity,
+      COALESCE(SUM(CASE WHEN birth_year <> 'all' AND race = 'all' AND ethnicity = 'all' AND insurance_type
+      = 'all' THEN num_adolescents END), -1) AS s_birth_year, COALESCE(SUM(CASE WHEN insurance_type <>
+      'all' AND insurance_type <> 'any_public_insurance' AND race = 'all' AND ethnicity = 'all' AND birth_year
+      = 'all' THEN num_adolescents END), -1) AS s_insurance_type FROM {object} WHERE county_fips IS NULL
+      AND tract_geoid IS NULL GROUP BY year, vaccine) WHERE total IS NULL OR s_race <> total OR s_ethnicity
+      <> total OR s_birth_year <> total OR s_insurance_type <> total
+    mustBe: 0
+  - type: sql
+    name: statewide_breakdown_shares_match_georgia
+    description: 'Per year and vaccine, each breakdown''s count-weighted share (race, ethnicity, birth
+      year, insurance types other than any_public_insurance) is within 0.001 (0.1 percentage point) of
+      the Georgia all row''s share: both are DPH''s percents rounded to 0.1 point, so they can differ
+      by at most that much.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, vaccine, MAX(CASE WHEN race = 'all' AND ethnicity = 'all'
+      AND birth_year = 'all' AND insurance_type = 'all' THEN pct_up_to_date END) AS total, SUM(CASE WHEN
+      race <> 'all' AND ethnicity = 'all' AND birth_year = 'all' AND insurance_type = 'all' THEN num_adolescents
+      * pct_up_to_date END) / SUM(CASE WHEN race <> 'all' AND ethnicity = 'all' AND birth_year = 'all'
+      AND insurance_type = 'all' THEN num_adolescents END) AS m_race, SUM(CASE WHEN ethnicity <> 'all'
+      AND race = 'all' AND birth_year = 'all' AND insurance_type = 'all' THEN num_adolescents * pct_up_to_date
+      END) / SUM(CASE WHEN ethnicity <> 'all' AND race = 'all' AND birth_year = 'all' AND insurance_type
+      = 'all' THEN num_adolescents END) AS m_ethnicity, SUM(CASE WHEN birth_year <> 'all' AND race = 'all'
+      AND ethnicity = 'all' AND insurance_type = 'all' THEN num_adolescents * pct_up_to_date END) / SUM(CASE
+      WHEN birth_year <> 'all' AND race = 'all' AND ethnicity = 'all' AND insurance_type = 'all' THEN
+      num_adolescents END) AS m_birth_year, SUM(CASE WHEN insurance_type <> 'all' AND insurance_type <>
+      'any_public_insurance' AND race = 'all' AND ethnicity = 'all' AND birth_year = 'all' THEN num_adolescents
+      * pct_up_to_date END) / SUM(CASE WHEN insurance_type <> 'all' AND insurance_type <> 'any_public_insurance'
+      AND race = 'all' AND ethnicity = 'all' AND birth_year = 'all' THEN num_adolescents END) AS m_insurance_type
+      FROM {object} WHERE county_fips IS NULL AND tract_geoid IS NULL GROUP BY year, vaccine) WHERE total
+      IS NULL OR m_race IS NULL OR ABS(m_race - total) > 0.001000001 OR m_ethnicity IS NULL OR ABS(m_ethnicity
+      - total) > 0.001000001 OR m_birth_year IS NULL OR ABS(m_birth_year - total) > 0.001000001 OR m_insurance_type
+      IS NULL OR ABS(m_insurance_type - total) > 0.001000001
+    mustBe: 0
+  - type: sql
+    name: any_public_insurance_between_its_parts
+    description: 'Per year and vaccine, only_public <= any_public_insurance <= only_public + multiple_insurance_types:
+      an adolescent with a publicly covered dose has only public coverage or a mix.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, vaccine, MAX(CASE WHEN insurance_type = 'any_public_insurance'
+      AND race = 'all' AND ethnicity = 'all' AND birth_year = 'all' THEN num_adolescents END) AS any_public,
+      MAX(CASE WHEN insurance_type = 'only_public' AND race = 'all' AND ethnicity = 'all' AND birth_year
+      = 'all' THEN num_adolescents END) AS only_public, MAX(CASE WHEN insurance_type = 'multiple_insurance_types'
+      AND race = 'all' AND ethnicity = 'all' AND birth_year = 'all' THEN num_adolescents END) AS multiple
+      FROM {object} WHERE county_fips IS NULL AND tract_geoid IS NULL GROUP BY year, vaccine) WHERE any_public
+      IS NULL OR only_public IS NULL OR multiple IS NULL OR any_public < only_public OR any_public > only_public
+      + multiple
+    mustBe: 0
+  - type: sql
+    name: county_counts_below_georgia
+    description: 'Per year and vaccine, the county rows'' num_adolescents sum to less than the Georgia
+      all row''s: adolescents with no Georgia address (DPH''s UNKNOWN county) are in the statewide rows
+      only.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, vaccine, SUM(CASE WHEN county_fips IS NOT NULL THEN num_adolescents
+      END) AS c, MAX(CASE WHEN county_fips IS NULL AND tract_geoid IS NULL AND race = 'all' AND ethnicity
+      = 'all' AND birth_year = 'all' AND insurance_type = 'all' THEN num_adolescents END) AS s FROM {object}
+      GROUP BY year, vaccine) WHERE c IS NULL OR s IS NULL OR c >= s
+    mustBe: 0
+  - type: sql
+    name: one_cohort_count_and_nine_vaccines_per_group
+    description: 'Every group (year, geography, breakdown values) has exactly the nine vaccine rows, all
+      with the same num_adolescents: the vaccines are shares of one cohort.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, race, ethnicity, birth_year, insurance_type,
+      COUNT(*) AS n, COUNT(DISTINCT vaccine) AS v, MIN(num_adolescents) AS lo, MAX(num_adolescents) AS
+      hi FROM {object} GROUP BY year, county_fips, race, ethnicity, birth_year, insurance_type) WHERE
+      n <> 9 OR v <> 9 OR lo <> hi
+    mustBe: 0
+  - type: sql
+    name: one_breakdown_per_row
+    description: 'Structural fact: DPH''s breakdowns are one-way, so a statewide row has at most one of
+      race, ethnicity, birth_year and insurance_type off ''all'', and county rows have all four at ''all''.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (CASE WHEN race <> 'all' THEN 1 ELSE 0 END + CASE WHEN
+      ethnicity <> 'all' THEN 1 ELSE 0 END + CASE WHEN birth_year <> 'all' THEN 1 ELSE 0 END + CASE WHEN
+      insurance_type <> 'all' THEN 1 ELSE 0 END) > CASE WHEN county_fips IS NULL THEN 1 ELSE 0 END
+    mustBe: 0
+  - type: sql
+    name: birth_years_within_cohort
+    description: birth_year is 'all' or one of the report year's five birth years, year - 17 to year -
+      13, and each year publishes all five.
+    dimension: accuracy
+    query: SELECT (SELECT COUNT(*) FROM {object} WHERE birth_year <> 'all' AND (TRY_CAST(birth_year AS
+      INTEGER) IS NULL OR TRY_CAST(birth_year AS INTEGER) < year - 17 OR TRY_CAST(birth_year AS INTEGER)
+      > year - 13)) + (SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT birth_year) AS b FROM {object}
+      WHERE birth_year <> 'all' GROUP BY year) WHERE b <> 5)
+    mustBe: 0
+  - type: sql
+    name: every_county_every_year
+    description: Each year has county rows for all 159 Georgia counties (DPH lists every county every
+      year).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT county_fips) AS c FROM {object} GROUP BY
+      year) WHERE c <> 159
+    mustBe: 0
+  - type: sql
+    name: series_at_most_its_same_dose_vaccines
+    description: 'The adolescent series share is at most each share of Tdap, IPV, MMR, varicella and MenACWY
+      in the same group (being up to date on the series requires each with the same doses; rounding to
+      0.1 point preserves the order). HepB is left out: the series needs 2 doses, the hepb row 3.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, race, ethnicity, birth_year, insurance_type,
+      MAX(CASE WHEN vaccine = 'adolescent_series' THEN pct_up_to_date END) AS series, MIN(CASE WHEN vaccine
+      IN ('tdap', 'ipv', 'mmr', 'varicella', 'menacwy') THEN pct_up_to_date END) AS lowest FROM {object}
+      GROUP BY year, county_fips, race, ethnicity, birth_year, insurance_type) WHERE series IS NULL OR
+      lowest IS NULL OR series > lowest + 1e-09
+    mustBe: 0
+  - type: sql
+    name: flag_on_county_rows_only
+    description: 'is_population_mismatch is set (true or false) on every county row and NULL on every
+      statewide row: DPH flags counties only.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (county_fips IS NULL) <> (is_population_mismatch IS NULL)
+    mustBe: 0
+  - type: sql
+    name: flag_constant_per_county_year
+    description: 'is_population_mismatch is one value per county and year: DPH flags the county, so its
+      nine vaccine rows agree.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, COUNT(DISTINCT is_population_mismatch) AS f
+      FROM {object} WHERE county_fips IS NOT NULL GROUP BY year, county_fips) WHERE f <> 1
+    mustBe: 0
+  - type: sql
+    name: metrics_never_null
+    description: DPH publishes every count and percent with no suppression, so a NULL metric can only
+      be a transform defect.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE pct_up_to_date IS NULL OR num_adolescents IS NULL OR num_adolescents
+      < 1
+    mustBe: 0
+  - type: sql
+    name: year_not_before_2000
+    description: Health topics start in calendar year 2000 (the domain floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+  - type: sql
+    name: no_tract_rows
+    description: 'Structural fact: DPH publishes statewide and county figures only, so tract_geoid is
+      always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Adolescent Immunization Coverage
+- property: summary
+  value: Share of Georgia adolescents aged 13-17 up to date on each recommended vaccine, by county and
+    statewide by race, ethnicity, birth year and insurance.
+- property: source
+  value: Georgia Department of Public Health, Immunization Program, Adolescent Immunization Report (annual,
+    from the Georgia Registry of Immunization Transactions and Services, GRITS), report years 2018-2025
+- property: source_url
+  value: https://dph.georgia.gov/immunizations/immunization-data
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2018-2025
+- property: schema_hash
+  value: 376cb774a2324d764d4cd2a5b1e77365e440a5de610d581508581eef09cb1311
+- property: available_years
+  value:
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

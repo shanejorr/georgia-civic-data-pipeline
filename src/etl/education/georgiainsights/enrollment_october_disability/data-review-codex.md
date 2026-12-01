@@ -5,109 +5,100 @@
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: Bronze CSVs, transform logic, ODCS contract, passing validator output, manifest, and gold parquet reconcile with no required accuracy fixes.
+Summary: All 13 documented bronze files reconcile exactly to 48,246 gold rows; the disability recodes, suppression handling, grain, contract, and dimension joins are accurate.
 
 ## Summary
 
-- Review date: 2026-06-12
+- Review date: 2026-09-05
 - Review mode: Contract-and-manifest-first
 - Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH - transform mtime 2026-06-12T17:29:25Z, manifest generated_at 2026-06-12T17:29:52Z, validation timestamp 2026-06-12T17:29:53Z, validation passed, and `scripts/check_bronze_freshness.py education georgiainsights enrollment_october_disability` passed for all 13 bronze checksums.
+- Artifact freshness: FRESH — all 13 current CSVs match the documented SHA-256 values, the manifest postdates the transform, and validation postdates the manifest.
 
 ## Files Reviewed
 
 - Transform: `src/etl/education/georgiainsights/enrollment_october_disability/transform.py`
 - Contract: `contracts/education/enrollment_october_disability.odcs.yaml`
-- Bronze files: 13 CSVs, `FTE Enrollment by Grade Disability Fiscal Year2014-1 District.csv` through `FTE Enrollment by Grade Disability Fiscal Year2026-1 District.csv`
-- Gold files: 13 district parquet partitions, `data/gold/education/enrollment_october_disability/year=2014/districts.parquet` through `year=2026/districts.parquet`
+- Bronze files: 13 district CSVs, fiscal years 2014-2026, under `data/bronze/education/georgiainsights/enrollment_october_disability/`
+- Gold files: 13 `year=YYYY/districts.parquet` files under `data/gold/education/enrollment_october_disability/`
 - Manifest: `data/gold/education/enrollment_october_disability/_transform_manifest.json`
 - Validation report: `data/gold/education/enrollment_october_disability/_validation.json`
-- Supporting docs: `docs/contract-creation.md`, `docs/codex-review-contract.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `.claude/skills/bronze-data-structure/SKILL.md`, `.claude/skills/transform-topic/SKILL.md`, `.claude/skills/data-review-claude/SKILL.md`, `.claude/skills/fix-from-reviews/SKILL.md`, `.claude/skills/full-pipeline/SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `src/etl/education/CLAUDE.md`, and `data/bronze/education/georgiainsights/enrollment_october_disability/bronze-data-structure.md`
+- Supporting docs: topic `bronze-data-structure.md`, project/domain ETL instructions, and data-cleaning standards
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS - contract properties and actual parquet columns are `year`, `district_code`, `school_code`, `disability_category`, `student_count` in that order; validator `contract_parquet_schema` passed for all 13 parquet files.
-- Column roles and grain: PASS - roles are `year`, `fk_district`, `fk_school`, `categorical`, `metric`; grain is one row per `year`, `district_code`, `school_code`, `disability_category`, matching the unpivoted district-only source.
-- Metric units and derived quality checks: PASS - `student_count` has `unit: count`; derived `student_count_non_negative` and authored `student_count_respects_suppression_floor` quality checks passed.
-- Categorical enums: PASS - the 17 `disability_category` enum values match the manifest `gold_values_produced` and actual gold distinct values.
-- Detail levels and layout metadata: PASS - contract detail levels are `districts`; gold contains only `districts.parquet`, which matches the bronze district-only inventory.
-- Foreign-key descriptors: PASS - `district_code` targets districts and `school_code` targets the composite schools key; validator reports all 252 populated district keys resolve and there are no populated school keys.
-- Schema hash/version consistency: PASS - contract version is `1.0.0`, schema hash is `998bb4e5859787daa7c9bbe0616c5348374d29417a65377a58bc876fd20a7ee1`, year range is `2014-2026`, and current gold years are 2014-2026 with no gaps.
+- Schema/parquet column match: PASS — all files have `year, district_code, school_code, demographic, num_students` in contract order and matching physical types.
+- Column roles and grain: PASS — one row per `(year, district_code, school_code, demographic)`; `school_code` is structurally NULL.
+- Metric units and derived quality checks: PASS — `num_students` is a count; the contract enforces non-negativity, the published-value floor of 10, complete 17-row district blocks, and district-only geography.
+- Categorical enums: PASS — the 17 contract values exactly match manifest and parquet values.
+- Detail levels and layout metadata: PASS — district-only, 13 year partitions, no empty state or school files.
+- Foreign-key descriptors: PASS — all 252 district and all 17 demographic keys resolve; school keys are unpopulated.
+- Schema hash/version consistency: PASS — contract version 3.0.0 and schema hash `12b4db534db42ba58a3efa248df57ac8c049ab7af5270b4fbc9691a4d1460195` match the current authored schema and BL/HH enum semantics.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS - validation timestamp is after manifest generated_at and `passed: true`.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS - all 19 checks passed, including schema, grain uniqueness, contract quality SQL, foreign keys, canonical vocabulary, and geography nulling.
-- Validator warnings explained: N/A - validation summary has 0 warnings.
-- §15b quality-check coverage (cross-column invariants authored): PASS - applicable invariants are covered by quality SQL: non-empty dataset, categorical enum, non-negative count, always-null `school_code`, complete 17-category block per district-year, and suppression floor. No state/school hierarchy or total/component reconciliation exists in bronze.
+- `_validation.json` fresh + passing: PASS — manifest `2026-09-05T23:34:20.233319+00:00`; validation `2026-09-05T23:34:20.289792+00:00`; `passed: true` with 19 passes, 0 failures, 0 warnings.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — all required checks passed.
+- Validator warnings explained: N/A — none.
+- §15b quality-check coverage (cross-column invariants authored): PASS — district-only nulling, exact 17-category blocks, enum closure, and suppression floor are enforced.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS - manifest lists all 13 current bronze CSVs, one per fiscal year 2014-2026; checksum gate confirms no stale or unanalyzed bronze files.
-- Categorical and recode coverage: PASS - `disability_category` maps all 17 source code columns 1:1 to snake_case labels with `unmapped_count: 0`.
-- Row-count reconciliation: PASS - manifest total bronze rows are 2,838 and total gold rows are 48,246; every year has expansion factor 17.0, exactly matching the 17 disability columns unpivoted per district row.
-- Metric stats sanity: PASS - `student_count` is non-negative, minimum non-null value is 10 in every year, maximum is 10,526, and null counts match bronze `*` suppression counts.
+- Files processed coverage: PASS — all and only the 13 documented CSVs appear once.
+- Categorical and recode coverage: PASS — all raw columns `AUT, BL, D, DB, EBD, HH, MID, MoID, OHI, OI, PID, SDD, SI, SID, SLD, TBI, VI` map explicitly; `unmapped_count: 0`.
+- Row-count reconciliation: PASS — 2,838 bronze district rows expand by exactly 17 to 48,246 gold rows; no rows are filtered or deduplicated.
+- Metric stats sanity: PASS — `num_students` ranges 10-10,526 when published; 29,598 NULLs correspond to `*` cells, including every deaf-blind cell.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS - every current bronze CSV is processed and assigned to its filename/preamble fiscal year; no files are ignored.
-- Filter accounting: N/A - transform applies no row filters; `total_filtered` is 0.
-- Join accounting: N/A - transform performs no data joins. FK resolution against dimensions is validator-side and passed.
-- Deduplication accounting: PASS - source has zero duplicate `System ID` rows per file; gold has zero duplicate natural keys. `deduplicate_by_detail_level` is drift protection and does not change the reviewed row counts.
-- Aggregation/unpivot accounting: PASS - no aggregation or collapsed-row formula exists; the only shape change is wide-to-long unpivot, producing 17 gold rows per bronze district row.
+- Bronze file/year disposition: PASS — each 2014-2026 file supplies its filename/preamble year and one district block.
+- Filter accounting: N/A — no source rows are filtered.
+- Join accounting: N/A — no transform join; post-write FK validation resolves all populated keys.
+- Deduplication accounting: PASS — collision guard finds no duplicate natural keys; defensive dedup removes zero rows.
+- Aggregation/unpivot accounting: PASS — each source district row is reshaped, not aggregated, into 17 category rows; raw and gold totals reconcile exactly.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS - transform, manifest, validation, contract, bronze checksum profile, and gold partitions are mutually current.
-- Contract freshness: PASS - contract matches current parquet schema and validator output; there is no `_metadata.json` dependency.
-- Year coverage: PASS - bronze, manifest, contract, and gold all cover 2014-2026 with no gaps.
-- Row preservation: PASS - independent recomputation from all bronze CSVs produced 48,246 expected long rows; full join to gold found 0 value/null mismatches.
-- Column coverage: PASS - filename/preamble year becomes `year`; `System ID` becomes `district_code`; `school_code` is documented always-null; 17 disability columns become `disability_category` plus `student_count`; `System Name` is correctly excluded as a dimension attribute.
-- Recode accuracy: PASS - all 17 GaDOE/IDEA codes map correctly: e.g. `AUT -> autism`, `SLD -> specific_learning_disability`, `DB -> deaf_blind`, `VI -> visual_impairment`.
-- Asian-family demographic recodes (§5b): N/A - topic has no race demographic, Asian-family label, or demographic column.
-- Demographic mutual exclusivity (§5a - no rollup row alongside split source rows in the same category): N/A - disability category is topic-specific, not the global `demographic` axis; bronze publishes no total/all category.
-- Demographic collision aggregation before dedup (§5): N/A - no demographic normalization or alias collision exists.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, §1): PASS - actual parquet order is `year`, `district_code`, `school_code`, `disability_category`, `student_count`.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS - parquet files contain no `topic`, `detail_level`, `System Name`, district name, school name, or census/crosswalk IDs.
-- Canonical column vocabulary (§16 - `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS - `student_count` is the canonical enrollment/cohort count metric for this row denominator; no assessment, grade, rate, or proficiency vocabulary applies.
-- Shared categorical utilities applied (§10a - `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): N/A - no grade or subject column exists.
-- Tidy long format (§9 - no demographics/years/components as column names): PASS - bronze disability columns are unpivoted into a single `disability_category` column with one `student_count` metric.
-- FK keys present in dimension tables (§13 - `district_code`, `school_code`, `demographic`): PASS - 252 distinct populated district keys all resolve in `data/gold/education/_dimensions/districts.parquet`; `school_code` is entirely NULL by design.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS - contract exposes `disability_category` as the filterable categorical and district/school FK descriptors match the fact table shape.
-- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS - IDs are strings with leading zeros preserved, suppression markers become NULL, counts are `Int64`, no percentages require scaling, and geography nulling matches district-only rules.
+- Artifact freshness: PASS — current source inventory and checksums match profiling and manifest coverage.
+- Contract freshness: PASS — current parquet schema and semantics match the transform-emitted ODCS contract; no legacy metadata dependency.
+- Year coverage: PASS — continuous 2014-2026 coverage, with row counts from 3,417 to 4,029 as documented.
+- Row preservation: PASS — a full in-memory replay from current bronze matched all 48,246 parquet rows and values exactly.
+- Column coverage: PASS — filename year, district ID, all 17 disability columns, and count values have complete lineage; names and preamble fields are correctly excluded.
+- Recode accuracy: PASS — notably `BL -> blind` and `HH -> hard_of_hearing`; no fallback values.
+- Asian-family demographic recodes (§5b): N/A — this topic contains IDEA disability categories, not race categories.
+- Demographic mutual exclusivity (§5a — no rollup row alongside split source rows in the same category): PASS — the source provides mutually exclusive primary exceptionality columns and no `all` rollup.
+- Demographic collision aggregation before dedup (§5): N/A — the 17 source columns map one-to-one with no collisions.
+- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, §1): PASS.
+- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS.
+- Canonical column vocabulary (§16): PASS — `num_students` and shared geography/demographic keys are canonical.
+- Shared categorical utilities applied (§10a): N/A — no grade or subject column.
+- Tidy long format (§9): PASS — disability categories are values, not metric columns.
+- FK keys present in dimension tables (§13): PASS — 252/252 district keys and 17/17 demographic keys resolve.
+- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS — demographic is the sole key-metric grain contributor and joins to the disability category in the global dimension.
+- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS — IDs remain strings, counts are Int64, years Int32, suppressed values are NULL, and geography is correctly nulled.
 
 ## Spot Checks
 
 ### Check 1
 
-- Bronze: `FTE Enrollment by Grade Disability Fiscal Year2026-1 District.csv`, `System ID=761`, `System Name=Atlanta Public Schools`, `SLD=2189`
-- Transform path: `_transform_file_frame()` lines 313-350 casts `SLD` to `Int64`, unpivots it, and maps `SLD -> specific_learning_disability`
-- Gold: `year=2026`, `district_code=761`, `school_code=NULL`, `disability_category=specific_learning_disability`, `student_count=2189`
+- Bronze: 2014 district CSV, System ID 601, `AUT=14`, `BL=*`, `DB=*`.
+- Transform path: `_read_bronze_csv` -> `_transform_file_frame` unpivot and explicit disability map.
+- Gold: 2014/601 has `autism=14`, `blind=NULL`, `deaf_blind=NULL`.
 - Result: MATCH
 
 ### Check 2
 
-- Bronze: `FTE Enrollment by Grade Disability Fiscal Year2014-1 District.csv`, `System ID=7991893`, blank `System Name`, `D=155`
-- Transform path: `_transform_file_frame()` lines 313-350 preserves the 7-digit district code, leaves `school_code` NULL, casts `D`, and maps `D -> deaf`; `System Name` is excluded from the fact table
-- Gold: `year=2014`, `district_code=7991893`, `school_code=NULL`, `disability_category=deaf`, `student_count=155`
+- Bronze: 2019 district CSV, System ID 7991893 (blank source name), `D=105`, `HH=39`, and other checked cells suppressed.
+- Transform path: ID string preservation plus `D -> deaf`, `HH -> hard_of_hearing`; fact output drops the blank name without dropping the row.
+- Gold: 2019/7991893 has `deaf=105`, `hard_of_hearing=39`, and suppressed checked categories NULL.
 - Result: MATCH
 
 ### Check 3
 
-- Bronze: `FTE Enrollment by Grade Disability Fiscal Year2026-1 District.csv`, `System ID=662`, `System Name=Glascock County`, `AUT=*`
-- Transform path: `_transform_file_frame()` lines 288-325 verifies cells are digits or `*`, then casts with `strict=False`, converting `*` to NULL
-- Gold: `year=2026`, `district_code=662`, `school_code=NULL`, `disability_category=autism`, `student_count=NULL`
-- Result: MATCH
-
-### Check 4
-
-- Bronze: `FTE Enrollment by Grade Disability Fiscal Year2020-1 District.csv`, `System ID=667`, `System Name=Gwinnett County`, `SLD=10526`
-- Transform path: `_transform_file_frame()` lines 313-350 preserves the maximum observed count as an integer and maps `SLD -> specific_learning_disability`
-- Gold: `year=2020`, `district_code=667`, `disability_category=specific_learning_disability`, `student_count=10526`, which is the gold global maximum and within count-domain expectations
+- Bronze: 2026 district CSV, Gwinnett 667: `AUT=5384`, `BL=21`, `D=58`, `DB=*`, `HH=112`, `VI=37`.
+- Transform path: 17-column unpivot, strict recode, numeric cast with `* -> NULL`.
+- Gold: the six traced values are respectively 5,384, 21, 58, NULL, 112, and 37 under the correct canonical demographics.
 - Result: MATCH
 
 ## Notes
 
-- No required fixes were found.
-- The review did not read prior review reports before forming findings.
-- No transform, bronze, gold, contract, metadata, or documentation files were edited; only this report was written.
+- No prior Claude, Kimi, or Codex review report was consulted in forming these findings.

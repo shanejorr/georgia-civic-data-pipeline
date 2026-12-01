@@ -1,119 +1,120 @@
-# Data Review: advanced_placement_ap_scores
+# Data Review: advanced_placement_scores
 
 ## Verdict
 
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: Contract, manifest, validator, bronze traces, row accounting, subject recodes, duplicate aggregation, and masked source-defect handling all support the current gold output.
+Summary: The 2025 refresh preserves all 8,822 source rows, keys, and published counts; derived rates, suppression handling, contract, and validation agree with the source.
 
 ## Summary
 
-- Review date: 2026-06-12
-- Review mode: Contract-and-manifest-first
-- Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH - `scripts/check_bronze_freshness.py education gosa advanced_placement_ap_scores` passed; transform mtime `2026-06-12T03:59:50.635821+00:00`, manifest `2026-06-12T03:59:51.791550+00:00`, validation `2026-06-12T03:59:51.873801+00:00`.
+- Review date: 2026-10-25
+- Review mode: Contract-and-manifest-first, with exhaustive independent 2025 source-to-gold comparison and targeted cross-era checks.
+- Scope: bronze → transform.py → contract → validator → gold accuracy.
+- Artifact freshness: FRESH — all 22 bronze SHA-256 hashes match the bronze structure report; all 22 files occur in the manifest; passing validation follows manifest generation.
+- Refresh focus: The 2025 source has the same 11 fields and 41 observed subject labels as 2024. School year 2024-25 correctly becomes year 2025.
 
 ## Files Reviewed
 
-- Transform: `src/etl/education/gosa/advanced_placement_ap_scores/transform.py`
-- Contract: `contracts/education/advanced_placement_ap_scores.odcs.yaml`
-- Bronze files: 21 source files, `advanced_placement_ap_scores_2004.csv` through `advanced_placement_ap_scores_2024.csv`; `.DS_Store` is ignored by the freshness gate.
-- Gold files: 63 parquet files, one `schools.parquet`, `districts.parquet`, and `states.parquet` partition for each year 2004-2024.
-- Manifest: `data/gold/education/advanced_placement_ap_scores/_transform_manifest.json`
-- Validation report: `data/gold/education/advanced_placement_ap_scores/_validation.json`
-- Supporting docs: `docs/contract-creation.md`, `docs/codex-review-contract.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `.claude/skills/bronze-data-structure/SKILL.md`, `.claude/skills/transform-topic/SKILL.md`, `.claude/skills/data-review-claude/SKILL.md`, `.claude/skills/fix-from-reviews/SKILL.md`, `.claude/skills/full-pipeline/SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `src/etl/education/CLAUDE.md`.
+- Transform: src/etl/education/gosa/advanced_placement_scores/transform.py
+- Contract: contracts/education/advanced_placement_scores.odcs.yaml
+- Bronze files: all 22 advanced_placement_ap_scores_2004–2025 files, including direct reads from all five schema eras and complete 2025 comparison.
+- Gold files: all 66 year=2004–2025 schools, districts, and states parquet files, emphasizing the three 2025 files.
+- Manifest: data/gold/education/advanced_placement_scores/_transform_manifest.json
+- Validation report: data/gold/education/advanced_placement_scores/_validation.json
+- Supporting docs: bronze-data-structure.md, docs/codex-review-contract.md, docs/contract-creation.md, education ETL conventions, and data-cleaning standards. Prior review reports were not consulted.
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS - contract properties exactly match parquet columns: `year`, `district_code`, `school_code`, `subject`, `num_tested`, `num_tests_taken`, `num_tests_3_or_higher`, `pct_tests_3_or_higher`.
-- Column roles and grain: PASS - contract roles are year, education FKs, `subject` categorical, and four metrics; grain is `year`, `district_code`, `school_code`, `subject`, matching actual uniqueness.
-- Metric units and derived quality checks: PASS - count metrics use `unit: count`; `pct_tests_3_or_higher` uses `unit: proportion`; derived non-negative and [0, 1] checks are present.
-- Categorical enums: PASS - 42 `subject` enum values match manifest `gold_values_produced` and actual gold distinct values.
-- Detail levels and layout metadata: PASS - detail levels are `schools`, `districts`, `states`; path template and year partitioning match the 63 parquet files.
-- Foreign-key descriptors: PASS - district and composite school FK descriptors match education dimension contracts; validator confirms all 189 district keys and 662 school keys resolve.
-- Schema hash/version consistency: PASS - contract version is `1.0.0`, schema hash is present, and contract was emitted after current gold export.
+- Schema/parquet column match: PASS — all 66 parquet files carry the eight declared columns in order: year, district_code, school_code, subject, num_tested, num_tests_taken, num_tests_3_or_higher, tests_3_or_higher_rate.
+- Column roles and grain: PASS — year, geography FKs, subject categorical, and four metrics reflect the natural grain (year, district_code, school_code, subject). Aggregate geography is nullable.
+- Metric units and derived quality checks: PASS — three counts and one bounded proportion; the rate is the key metric, with test-count numerator and denominator.
+- Categorical enums: PASS — 42 historical contract subject values equal manifest-produced values; all 41 2025 values are mapped and 2025 introduces no new label.
+- Detail levels and layout metadata: PASS — three detail files per year, year partitions, and correct 2004–2025 layout.
+- Foreign-key descriptors: PASS — district FK and composite (district_code, school_code) school FK match dimension contracts.
+- Schema hash/version consistency: PASS — hash 99b14eb4841245881a8b45f0ee2c661900216655a6bb25f5c72e79a90e7563f3, version 1.0.0; the new year changes no field, grain, type, or enum.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS - validation timestamp is newer than manifest and `"passed": true`.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS - 21 validator checks passed, 0 failed, 0 warnings.
-- Validator warnings explained: N/A - validation reported no warnings.
-- §15b quality-check coverage (cross-column invariants authored): PASS - contract includes checks for qualifying count <= tests taken, pinned exceptions for `num_tested > num_tests_taken`, derived-rate formula, derived-rate co-null behavior, district rollup not below own largest school, and legacy years all-subjects only.
+- _validation.json fresh + passing: PASS — manifest 2026-10-25T13:52:49Z; validation 2026-10-25T13:53:53Z; passed=true.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — 24 passed, zero failed, including schema for all 66 files, grain uniqueness, all 14 contract quality checks, and all FKs.
+- Validator warnings explained: N/A — zero warnings.
+- §15b quality-check coverage (cross-column invariants authored): PASS — checks cover qualifying counts within total tests, rate formula and co-null state, subject containment, and geographic hierarchy. Three historical tested-greater-than-tests source defects are pinned exceptions.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS - manifest lists all 21 expected source files and the correct five eras; bronze freshness confirms checksums match the structure report.
-- Categorical and recode coverage: PASS - `subject` has 42 bronze values, 42 mapped gold values, no unused map entries against current bronze, and `unmapped_count: 0`.
-- Row-count reconciliation: PASS - total bronze rows 105,829, total gold rows 105,821, total filtered 8; the 8-row difference is fully accounted for by 3 dropped malformed/placeholder rows and 5 duplicate rows collapsed into summed entities.
-- Metric stats sanity: PASS - counts are non-negative; `pct_tests_3_or_higher` ranges from 0.0 to 1.0; null profiles match documented suppression eras and the 2005 masked district rollups.
+- Files processed coverage: PASS — 22 files and years, five expected eras. A fresh read of every file agrees with its manifest row count and column list; every read has identical raw and parsed counts.
+- Categorical and recode coverage: PASS — all 42 source labels occur in map_used; unmapped_count=0. The actual 2025 labels are all represented.
+- Row-count reconciliation: PASS — 114,651 bronze → 114,643 gold; three explicit legacy exclusions and five rows removed by summing five two-row partial-count groups account for the exact difference. In 2025, 8,822 → 8,822.
+- Metric stats sanity: PASS — 2025 null counts are 2,762 tested, 2,762 tests taken, 4,006 qualifying, and 4,013 rate. Source TFS counts match the first three exactly. Seven additional null rates have a suppressed denominator and published qualifying count. Non-null counts and rates meet their units.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS - every source year 2004-2024 appears once in manifest and gold.
-- Filter accounting: PASS - manifest records one 2004 missing compound-ID delimiter row, one 2005 malformed `644:xxxx` row, one 2007 placeholder `678:9999` row, and five pinned duplicate rows collapsed by aggregation.
-- Join accounting: N/A - transform does not join source lookups; FK joins are post-export API/dimension semantics and passed validator coverage.
-- Deduplication accounting: PASS - pinned legacy duplicate groups are aggregated before collision checks; actual gold has zero duplicate natural-key groups.
-- Aggregation/unpivot accounting: PASS - no wide demographic unpivot is needed; legacy eras emit `all_subjects`; 2011-2024 retain source per-subject rows plus source `ALL Subjects` rows. The 2009 `722:0176` duplicate rows `213/417/251` and `63/70/22` correctly aggregate to gold `276/487/273`.
+- Bronze file/year disposition: PASS — all 22 data files processed once; .DS_Store and the markdown profile are not data. Every year has its three expected parquet outputs and no extra parquet.
+- Filter accounting: PASS — 2004 one junk non-key row with no metrics; 2005 malformed 644:xxxx, excluded from its district's published rollup; 2007 zero-count placeholder 678:9999. Each is in the manifest's explicit filter reasons. No 2025 filter.
+- Join accounting: N/A — transform has no data joins. The generic validator finds zero unmatched district or composite school keys, including new 2025 charter 7830210/0210.
+- Deduplication accounting: PASS — only the five pinned 2008–2009 duplicate natural-key groups exist before dedup; each pair is aggregated. No 2025 source or gold duplicate key.
+- Aggregation/unpivot accounting: PASS — legacy wide rows receive the documented all_subjects constant; tidy rows are already one subject per row. No all_subjects total is fabricated. In 2009, Paulding district 710:ALL bronze triples (559,712,206) and (80,80,39) produce gold (639,792,245), rate 245/792=0.3093434343. The 2008 school 761:195 pair (41,60,1) and (5,NULL,NULL) produces tested=46, null test counts, and null rate; the suppressed component is not hidden by a partial sum.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS - all required artifacts exist and validation is newer than the manifest.
-- Contract freshness: PASS - contract/parquet schema matches; no `_metadata.json` dependency is used.
-- Year coverage: PASS - gold covers 2004-2024 with no gaps and no unexpected years.
-- Row preservation: PASS - row counts are 1:1 except the explicitly documented filtered/collapsed rows.
-- Column coverage: PASS - fact keys and metrics from bronze are represented; names, report labels, and detail labels are correctly excluded from fact output.
-- Recode accuracy: PASS - AP subject labels map semantically to canonical snake_case values, including `Calculus A` -> `calculus_a`, `Eng. Language & Comp` -> `english_language_and_composition`, `Gov. & Pol. U.S.` -> `government_and_politics_us`, and 2024 additions.
-- Asian-family demographic recodes (§5b): N/A - this topic has no demographic axis or race buckets.
-- Demographic mutual exclusivity (§5a - no rollup row alongside split source rows in the same category): N/A - no demographic column.
-- Demographic collision aggregation before dedup (§5): N/A - no demographic column.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, §1): PASS - actual parquet order is year, district_code, school_code, subject, then metrics.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS - exported parquet omits `detail_level`, names, report labels, and crosswalk IDs.
-- Canonical column vocabulary (§16 - `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS - AP content uses `subject`, count metrics use canonical `num_*` names, and the share metric uses `pct_tests_3_or_higher`.
-- Shared categorical utilities applied (§10a - `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): PASS - transform applies `apply_subject_normalization`; no grade column exists.
-- Tidy long format (§9 - no demographics/years/components as column names): PASS - subject is a categorical row axis; no year, subject, or demographic values are encoded as columns.
-- FK keys present in dimension tables (§13 - `district_code`, `school_code`, `demographic`): PASS - validator confirmed district and composite school keys resolve; no demographic FK applies.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS - `subject` is filterable through the contract; FK descriptors are present and composite-aware for schools.
-- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS - suppression markers become NULL, IDs are strings with leading zeros, aggregate geography is NULLed, and fact table contains only keys, categorical, and metrics.
+- Artifact freshness: PASS — 22 matching source hashes, source inventory and counts match manifest, manifest gold counts match parquet, and validation is newer.
+- Contract freshness: PASS — column list, year range, subject enum, layout, and checks agree with current transform and gold; no legacy metadata dependency.
+- Year coverage: PASS — 2004–2025 without gaps or extras.
+- Row preservation: PASS — independently rebuilt all 2025 keys and three source counts from the CSV. One-to-one key join with gold has 8,822 matches, zero missing, zero extra, and zero mismatches for each count. All 8,822 rates match the count ratio or the correct null state.
+- Column coverage: PASS — legacy compound IDs; tidy year, geography, and subject; and all three count fields have source lineage. Names are dimension attributes. The legacy 0–100 percentage is correctly recomputed from counts.
+- Recode accuracy: PASS — 2025 source detail rows reconcile exactly: school 6,059+451=6,510; district 2,129+142=2,271; state 40+1=41. ALL sentinels become null geography.
+- Asian-family demographic recodes (§5b): N/A — no demographic field.
+- Demographic mutual exclusivity (§5a): N/A — no demographic field.
+- Demographic collision aggregation before dedup (§5): N/A — no demographic field.
+- Fact-table column order (§1): PASS — year, geography, subject, metrics.
+- Forbidden columns absent (§11/§12): PASS — no topic, detail_level, names, or census ID in the fact schema.
+- Canonical column vocabulary (§16): PASS — num_tested and academic subject use canonical terms.
+- Shared categorical utilities (§10a): PASS — shared subject normalizer follows the explicit source map; no grade field exists.
+- Tidy long format (§9): PASS — one subject per row.
+- FK keys present in dimensions (§13): PASS — validator resolves all 190 district keys and all 673 composite school keys.
+- Contract-driven API semantics: PASS — subject enum and total, key metric and components, non-additivity declarations, and composite school FK agree with gold.
+- Standards compliance (remaining §1–§16): PASS — string padded IDs, Int32 year, Int64 counts, Float64 rate, null aggregate geography, null suppression, and no unexplained 2025 scale change.
 
 ## Spot Checks
 
-### Check 1
+### Check 1 — 2025 state total
 
-- Bronze: `advanced_placement_ap_scores_2007.xls`, row `SysSchoolID=601:103`, Appling County High School, values `17` students, `17` tests, `12` scores 3+, bronze percent `70.6`.
-- Transform path: `_transform_legacy()` splits `SysSchoolID`, zero-pads `school_code`, sets `subject = all_subjects`, casts counts, and recomputes `_pct_expr()`.
-- Gold: year 2007, `district_code=601`, `school_code=0103`, `subject=all_subjects`, values `17`, `17`, `12`, `pct_tests_3_or_higher=0.7058823529411765`.
-- Result: MATCH
+- Bronze: 2025 CSV, STATE ALL SUBJECTS, ALL/ALL: 103,303 students, 202,757 tests, 149,513 qualifying.
+- Transform path: _transform_tidy and _pct_expr, lines 600–660 and 388–413.
+- Gold: 2025 states, null geography, all_subjects, same counts, rate 149513/202757=0.7373999418.
+- Result: MATCH — preserved with a derived rate.
 
-### Check 2
+### Check 2 — 2025 subject recode
 
-- Bronze: `advanced_placement_ap_scores_2024.csv`, row `SCHOOL_DISTRCT_CD=708`, `INSTN_NUMBER=0105`, `TEST_CMPNT_TYP_NM=Precalculus`, values `109`, `109`, `108`.
-- Transform path: `_transform_tidy()` validates Era E detail level, maps subject through `SUBJECT_MAP` and `apply_subject_normalization`, casts counts, and recomputes `_pct_expr()`.
-- Gold: year 2024, `district_code=708`, `school_code=0105`, `subject=precalculus`, values `109`, `109`, `108`, `pct_tests_3_or_higher=0.9908256880733946`.
-- Result: MATCH
+- Bronze: 2025 CSV, STATE, Eng. Language & Comp: 18,555 tests, 14,159 qualifying.
+- Transform path: Era E detail checks, SUBJECT_MAP, and _pct_expr, lines 566–660.
+- Gold: 2025 states, english_language_and_composition, same counts, rate 14159/18555=0.7630827270.
+- Result: MATCH — subject normalized without changing its meaning.
 
-### Check 3
+### Check 3 — 2025 suppression edge
 
-- Bronze: `advanced_placement_ap_scores_2022.csv`, district `625`, `INSTN_NUMBER=SCHOOL_ALL`, `TEST_CMPNT_TYP_NM=Japanese Lang. & Culture`, all three metric cells read as suppression NULL.
-- Transform path: `_transform_tidy()` casts metric columns with `strict=False`; `_pct_expr()` yields NULL when inputs are NULL.
-- Gold: year 2022, `district_code=625`, `school_code=NULL`, `subject=japanese_language_and_culture`, all four metrics NULL.
-- Result: MATCH
+- Bronze: 2025 CSV, Cass Middle School 608/0195, SCHOOL ALL SUBJECTS: tested=TFS, taken=TFS, qualifying=10.
+- Transform path: _cast_count_exprs, _transform_tidy, _pct_expr, lines 436–447 and 600–660.
+- Gold: 2025 schools, 608/0195/all_subjects: null tested and taken, qualifying=10, null rate. Six other rows with this pattern are handled identically.
+- Result: MATCH — published count retained and no rate invented.
 
-### Check 4
+### Check 4 — new charter key
 
-- Bronze: `advanced_placement_ap_scores_2009.xls`, duplicate key `722:0176` appears twice with values `213/417/251` and `63/70/22`.
-- Transform path: `_aggregate_pinned_legacy_duplicates()` recognizes the pinned duplicate group and sums count components, then recomputes the rate.
-- Gold: year 2009, `district_code=722`, `school_code=0176`, `subject=all_subjects`, values `276/487/273`, `pct_tests_3_or_higher=0.5605749486652978`.
-- Result: MATCH
+- Bronze: 2025 CSV, Pataula Charter Academy 7830210/0210, ALL Subjects and Capstone, all count cells TFS.
+- Transform path: _geography_exprs and _transform_tidy, lines 374–386 and 600–660.
+- Gold: both school rows and district rows exist with the source's null counts; composite school FK resolves.
+- Result: MATCH — seven-digit district and school leading zero retained.
 
-### Check 5
+### Check 5 — legacy controls
 
-- Bronze: `advanced_placement_ap_scores_2005.csv`, district rollups for `681`, `717`, `720`, `721`, `722`, `724`, `758`, and `779` contradict their own school-row sums; examples include `722:ALL` published `70/97/72` while its own school rows sum to `482/842/457`, and `724:ALL` published `167/202/111` while own school rows sum to `67/104/51`.
-- Transform path: `_null_2005_misassigned_district_rollups()` pins exactly these 8 district rollups and records masked values for all four metrics.
-- Gold: the 8 2005 district `all_subjects` rows exist, with `district_code` preserved and all four metrics NULL.
-- Result: MATCH
+- Bronze: 2004 696:275 has tested=1 and blank test counts; 2005 644:xxxx has invalid nonnumeric school ID; 2008 761:195 has two partial rows; 2010 601:103 has 28/28/17 and rounded 60.7%.
+- Transform path: legacy ID split/filter, pinned duplicate aggregation, count-derived rate.
+- Gold: 2004 696/0275 has 1 and null test counts; 644:xxxx absent; 2008 761/0195 has tested=46 and null test counts/rate; 2010 601/0103 has 28/28/17 and 17/28=0.6071428571.
+- Result: MATCH — legacy era, exclusion, and aggregation checks agree with source.
 
 ## Notes
 
-- No prior `data-review-claude.md` or existing `data-review-codex.md` was read before forming this verdict.
-- This audit did not edit transform, bronze, gold, contracts, utilities, or docs. Only this report file was written.
+- The 2025 state all_subjects rate rose from 0.6889644193 in 2024 to 0.7373999418 in 2025. Both recompute from published source counts; this is a source-year difference.
+- This audit did not rerun the transform or modify bronze, gold, contract, validation, or code.

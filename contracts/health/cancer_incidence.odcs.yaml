@@ -1,0 +1,992 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.cancer_incidence
+name: cancer_incidence
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'New cancer cases in Georgia and each of its 159 counties, 2019-2023 pooled: the age-adjusted
+    incidence rate per 100,000 with its 95% confidence interval, the average annual number of cases, and
+    either the recent 5-year trend of the rate or the share of cases diagnosed at late stage, by cancer
+    site (22 sites and all sites), race/ethnicity, sex and stage (all stages or late stage), from NCI
+    and CDC''s State Cancer Profiles (Georgia Comprehensive Cancer Registry data).'
+  usage: 'Star-schema fact table at state and county grain. Join the counties dimension on county_fips
+    (NULL on the Georgia row) and the demographics dimension on demographic; tract_geoid is always NULL.
+    Pin every grain column: demographic = ''all'', sex = ''all'', cancer_site = ''all'' and stage = ''all''
+    are the totals. Sex-specific sites have no sex = ''all'' row: use ''female'' for breast_female, breast_female_in_situ,
+    cervix, ovary, uterus and ''male'' for prostate. stage = ''late'' exists for 18 sites; never add it
+    to ''all'', and read pct_of_all_stage_cases on the late row for the late-stage share. Never sum or
+    average rates across places, sites, races or sexes: for Georgia read the state row. avg_annual_cases
+    is the publisher''s rounded average per year over 2019-2023: 5 times it only approximates the window''s
+    total (a published 3 stands for 16 or more cases), and the exact five-year count is not in this table.
+    Compare two places with the CI bounds (age_adjusted_incidence_rate_per_100k_ci_lower, age_adjusted_incidence_rate_per_100k_ci_upper):
+    overlapping intervals are no clear difference. recent_trend_aapc is a fraction (-0.029 = falling 2.9%
+    a year); its CI decides rising (above 0), falling (below 0) or stable. Read directly with DuckDB over
+    Parquet.'
+  limitations: 'One pooled period, not an annual series: every row describes cancers diagnosed in 2019-2023
+    (year 2023 is the window''s end year), the only county window State Cancer Profiles serves. The next
+    release''s window will overlap this one in four of five years, so two releases are never year-over-year
+    change; the published 5-year trend (recent_trend_aapc) is the table''s only trend information. Rates
+    are age-adjusted to the 2000 U.S. standard population and use the population of the group (per 100,000
+    women for breast, cervix, ovary and uterus, per 100,000 men for prostate, children for the childhood
+    sites). Rates cover invasive cancers only, except bladder (invasive and in situ) and breast_female_in_situ
+    (in situ only). Counts under 16 cases in five years are suppressed (rate, CI, count and trend NULL;
+    about 85% of county cells across all combinations, most race-specific cells for rare sites and every
+    American Indian/Alaska Native county cell except a few for all sites), and a suppressed cell can be
+    zero, so county rows do not add up to the state row. Small published counts carry wide confidence
+    intervals: compare places with them. The population behind each rate is not published, so county rates
+    cannot be pooled into a regional rate here; the state row is Georgia''s published rate. Race groups
+    are non-Hispanic white, black, American Indian/Alaska Native and Asian/Pacific Islander (combined,
+    never split), plus Hispanic of any race; they do not add up to ''all'' (other and unknown races are
+    only in ''all''). Trends come from NCI''s Joinpoint on a different malignancy standard than the rates,
+    and for some counties a different span of years (publisher footnotes). The childhood under 20 rates
+    and counts are withheld here (childhood_under_20 NULL): the publisher''s figures for it repeat the
+    under-15 ones. The U.S. comparator row, the CI*Rank county ranks and the rural-urban class are not
+    in this table. tract_geoid is always NULL.'
+tags:
+- health
+- 'national cancer institute and centers for disease control and prevention, state cancer profiles: incidence
+  rate report for georgia by county, 2019-2023'
+- cancer_incidence
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/cancer_incidence/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/cancer_incidence/**/*.parquet
+  format: parquet
+schema:
+- name: cancer_incidence
+  logicalType: object
+  physicalType: parquet
+  physicalName: cancer_incidence
+  description: cancer_incidence fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, sex, cancer_site,
+    stage (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: cancer
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - sex
+    - cancer_site
+    - stage
+  - property: key_metric
+    value: age_adjusted_incidence_rate_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/cancer_incidence/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2023), counties detail
+      query: SELECT * FROM cancer_incidence WHERE year = 2023 LIMIT 100
+    - description: Filter by sex = female
+      query: SELECT * FROM cancer_incidence WHERE sex = 'female' AND year = 2023 LIMIT 100
+  - property: dependent_filter
+    value:
+    - primary: cancer_site
+      dependent: sex
+      note: 'Sex-specific sites have no sex ''all'' row: breast_female, breast_female_in_situ, cervix,
+        ovary, uterus are published for ''female'' only and prostate for ''male'' only; every other site
+        has ''all'', ''male'' and ''female''.'
+    - primary: cancer_site
+      dependent: stage
+      note: stage 'late' exists only for the 18 staged sites; all, breast_female_in_situ, childhood_under_15,
+        childhood_under_20, leukemia have stage 'all' only.
+  - property: non_additive
+    value:
+    - column: cancer_site
+      reason: 'The sites overlap: ''all'' (all cancer sites) contains the named invasive sites, the childhood
+        sites hold children''s cases that are also counted under their named sites (leukemia, brain and
+        other nervous system, ...), and childhood_under_20 contains childhood_under_15; breast_female_in_situ
+        counts in situ cases outside the invasive sites. A sum across sites is not a total: ''all'' is.'
+    - column: stage
+      reason: '''late'' (regional and distant) is a subset of ''all'' (every stage), so adding the two
+        counts late-stage cases twice; ''all'' is the total.'
+  - property: year_meaning
+    value: 'year 2023 labels the pooled five-year diagnosis window 2019-2023: every figure describes cancers
+      diagnosed over those five years (the rate per 100,000 person-years, age-adjusted; the count an average
+      per year), not 2023 alone. The trend columns describe how the annual rate changed over the most
+      recent five data years. State Cancer Profiles serves only the latest window for counties; its next
+      release (2020-2024) will share four of these five years, so two releases are never annual change.'
+  - property: year_window
+    value:
+      years: 5
+      overlapping: false
+  - property: search_aliases
+    value:
+      en:
+      - new cancer cases
+      - cancer diagnoses
+      - cancer rates
+      - late stage cancer
+      - breast cancer
+      - lung cancer
+      - prostate cancer
+      - colon cancer
+      - cancer registry
+      - childhood cancer
+      es:
+      - casos nuevos de cáncer
+      - diagnósticos de cáncer
+      - cáncer de mama
+      - cáncer de pulmón
+      - cáncer de próstata
+      - cáncer de colon
+      - cáncer en etapa tardía
+      - registro de cáncer
+      - cáncer infantil
+      - tasas de cáncer
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'End year of the pooled five-year window: 2023 = cancers diagnosed in 2019-2023. Every
+      figure covers those five years together, not 2023 alone (see year_meaning).'
+    examples:
+    - 2023
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS code of the county of residence at diagnosis, as State Cancer Profiles lists
+      it. NULL on the Georgia (state) row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: State Cancer Profiles reports by county. Kept for the health domain''s
+      standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Race and ethnicity (FK to the demographics dimension), State Cancer Profiles'' groups:
+      ''all'' is every race, Hispanic included; ''white'', ''black'', ''native_american'' (American Indian/Alaska
+      Native) and ''asian_pacific_islander'' (Asian and Pacific Islander as one group: the source never
+      splits them) are non-Hispanic; ''hispanic'' is Hispanic of any race. The five groups are mutually
+      exclusive but do not add up to ''all'': people of other or unknown race are only in ''all'' (statewide,
+      all sites, the groups'' counts are 99.3% of all). Crossed with sex, which is its own column.'
+    examples:
+    - 'black'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian_pacific_islander'
+    - value: 'black'
+    - value: 'hispanic'
+    - value: 'native_american'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: short_description
+      value: 'Race/ethnicity: ''all'', non-Hispanic white, black, American Indian/Alaska Native, Asian/Pacific
+        Islander, or Hispanic.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2023
+        last_year: 2023
+        rows: 6481
+      - value: 'asian_pacific_islander'
+        first_year: 2023
+        last_year: 2023
+        rows: 372
+      - value: 'black'
+        first_year: 2023
+        last_year: 2023
+        rows: 2176
+      - value: 'hispanic'
+        first_year: 2023
+        last_year: 2023
+        rows: 604
+      - value: 'native_american'
+        first_year: 2023
+        last_year: 2023
+        rows: 32
+      - value: 'white'
+        first_year: 2023
+        last_year: 2023
+        rows: 5432
+    - property: total_row_years
+      value:
+      - 2023
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: sex
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Sex: ''all'' (both sexes), ''male'', ''female'', crossed with every race group. Sex-specific
+      sites have only their own sex and no ''all'' row: breast_female, breast_female_in_situ, cervix,
+      ovary, uterus are ''female'' (rates per 100,000 women), prostate is ''male'' (per 100,000 men).
+      Male + female average annual counts equal ''all'' within 1 (rounding); age-adjusted rates do not
+      combine that way.'
+    examples:
+    - 'female'
+    enum:
+    - value: 'all'
+    - value: 'male'
+    - value: 'female'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Sex
+    - property: short_description
+      value: 'Sex: ''all'' (both sexes), ''male'' or ''female''.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2023
+        last_year: 2023
+        rows: 5574
+      - value: 'male'
+        first_year: 2023
+        last_year: 2023
+        rows: 4798
+      - value: 'female'
+        first_year: 2023
+        last_year: 2023
+        rows: 4725
+    - property: total_row_years
+      value:
+      - 2023
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: cancer_site
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Primary cancer site, State Cancer Profiles'' list: ''all'' = all cancer sites (the total);
+      bladder (invasive and in situ); brain_and_other_nervous_system; breast_female (invasive, women);
+      breast_female_in_situ (in situ only, women; not in ''all''); cervix; childhood_under_15 and childhood_under_20
+      (all sites, children under 15 / under 20, rates age-adjusted over those ages); colon_and_rectum;
+      esophagus; kidney_and_renal_pelvis; leukemia; liver_and_bile_duct; lung_and_bronchus; melanoma_of_the_skin;
+      non_hodgkin_lymphoma; oral_cavity_and_pharynx; ovary; pancreas; prostate; stomach; thyroid; uterus
+      (corpus and uterus, NOS). Invasive cancers only except bladder and breast in situ. The sites overlap
+      (''all'' contains the named sites; the childhood rows hold cases also counted under named sites):
+      never add across sites. childhood_under_20 has trend figures only (its rate and count are withheld;
+      see the rate''s description).'
+    examples:
+    - 'lung_and_bronchus'
+    enum:
+    - value: 'all'
+    - value: 'bladder'
+    - value: 'brain_and_other_nervous_system'
+    - value: 'breast_female'
+    - value: 'breast_female_in_situ'
+    - value: 'cervix'
+    - value: 'childhood_under_15'
+    - value: 'childhood_under_20'
+    - value: 'colon_and_rectum'
+    - value: 'esophagus'
+    - value: 'kidney_and_renal_pelvis'
+    - value: 'leukemia'
+    - value: 'liver_and_bile_duct'
+    - value: 'lung_and_bronchus'
+    - value: 'melanoma_of_the_skin'
+    - value: 'non_hodgkin_lymphoma'
+    - value: 'oral_cavity_and_pharynx'
+    - value: 'ovary'
+    - value: 'pancreas'
+    - value: 'prostate'
+    - value: 'stomach'
+    - value: 'thyroid'
+    - value: 'uterus'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Cancer Site
+    - property: short_description
+      value: Cancer site; 'all' is all cancer sites.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2023
+        last_year: 2023
+        rows: 1659
+      - value: 'bladder'
+        first_year: 2023
+        last_year: 2023
+        rows: 630
+      - value: 'brain_and_other_nervous_system'
+        first_year: 2023
+        last_year: 2023
+        rows: 256
+      - value: 'breast_female'
+        first_year: 2023
+        last_year: 2023
+        rows: 718
+      - value: 'breast_female_in_situ'
+        first_year: 2023
+        last_year: 2023
+        rows: 208
+      - value: 'cervix'
+        first_year: 2023
+        last_year: 2023
+        rows: 120
+      - value: 'childhood_under_15'
+        first_year: 2023
+        last_year: 2023
+        rows: 110
+      - value: 'colon_and_rectum'
+        first_year: 2023
+        last_year: 2023
+        rows: 1705
+      - value: 'esophagus'
+        first_year: 2023
+        last_year: 2023
+        rows: 324
+      - value: 'kidney_and_renal_pelvis'
+        first_year: 2023
+        last_year: 2023
+        rows: 849
+      - value: 'leukemia'
+        first_year: 2023
+        last_year: 2023
+        rows: 490
+      - value: 'liver_and_bile_duct'
+        first_year: 2023
+        last_year: 2023
+        rows: 544
+      - value: 'lung_and_bronchus'
+        first_year: 2023
+        last_year: 2023
+        rows: 2010
+      - value: 'melanoma_of_the_skin'
+        first_year: 2023
+        last_year: 2023
+        rows: 738
+      - value: 'non_hodgkin_lymphoma'
+        first_year: 2023
+        last_year: 2023
+        rows: 990
+      - value: 'oral_cavity_and_pharynx'
+        first_year: 2023
+        last_year: 2023
+        rows: 844
+      - value: 'ovary'
+        first_year: 2023
+        last_year: 2023
+        rows: 175
+      - value: 'pancreas'
+        first_year: 2023
+        last_year: 2023
+        rows: 910
+      - value: 'prostate'
+        first_year: 2023
+        last_year: 2023
+        rows: 633
+      - value: 'stomach'
+        first_year: 2023
+        last_year: 2023
+        rows: 418
+      - value: 'thyroid'
+        first_year: 2023
+        last_year: 2023
+        rows: 455
+      - value: 'uterus'
+        first_year: 2023
+        last_year: 2023
+        rows: 311
+    - property: total_row_years
+      value:
+      - 2023
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: stage
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Stage at diagnosis: ''all'' = every stage (including unknown); ''late'' = late stage
+      only (regional or distant spread), a subset of ''all'', published for the 18 staged sites (not all,
+      breast_female_in_situ, childhood_under_15, childhood_under_20, leukemia). Staging is SEER''s Combined
+      Summary Stage / NPCR''s Merged Summary Stage (publisher footnote). Never add ''late'' to ''all''.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'late'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Stage
+    - property: short_description
+      value: 'Stage at diagnosis: ''all'' stages or ''late'' only.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2023
+        last_year: 2023
+        rows: 10493
+      - value: 'late'
+        first_year: 2023
+        last_year: 2023
+        rows: 4604
+    - property: total_row_years
+      value:
+      - 2023
+    primaryKey: true
+    primaryKeyPosition: 7
+  - name: age_adjusted_incidence_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'New cancers diagnosed per 100,000 people per year, age-adjusted to the 2000 U.S. standard
+      population, over 2019-2023, as State Cancer Profiles publishes it (Georgia Comprehensive Cancer
+      Registry data, SEER November 2025 submission). The population is the group''s: women for the female-only
+      sites, men for prostate, children of the ages for the childhood sites. On stage = ''late'' rows
+      it is the rate of late-stage diagnoses. In small groups one or two cases move it a lot: read it
+      with age_adjusted_incidence_rate_per_100k_ci_lower and age_adjusted_incidence_rate_per_100k_ci_upper.
+      Never average it across places. §4b mask: on every childhood_under_20 row (code 515: 2,880 Georgia
+      and county rows, 110 of them with published figures) this column is NULL. In all of them the published
+      rate, CI and average annual count equal the childhood_under_15 (516) row''s, while the US rows differ
+      (under 15: 16.4 per 100,000 and 9,945 cases a year; under 20: 18.4 and 15,199). Under-20 counts
+      cannot equal under-15 counts, and the Georgia figures (15.9 per 100,000, 329 cases a year) imply
+      about 2.1 million children, Georgia''s under-15 population, not its roughly 2.8 million under 20,
+      so the 515 figures are a copy of 516''s.'
+    examples:
+    - 54.4
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Age-Adjusted Incidence Rate per 100,000
+    - property: short_description
+      value: New cancer cases per 100,000 people a year, age-adjusted, 2019-2023 average.
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'Suppressed by State Cancer Profiles: fewer than 16 cases in the area-race-sex cell over
+        2019-2023 (the count is shown as ''3 or fewer''). The cell can hold zero cases: no zero is ever
+        published. NULL on every childhood_under_20 row: the publisher''s under-20 Georgia and county
+        figures repeat the under-15 figures (masked, see the description).'
+    - property: key_metric
+      value: true
+  - name: age_adjusted_incidence_rate_per_100k_ci_lower
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Lower bound of the 95% confidence interval of age_adjusted_incidence_rate_per_100k,
+      as published (intervals are asymmetric, so it is not the rate minus a margin). §4b mask: on every
+      childhood_under_20 row (code 515: 2,880 Georgia and county rows, 110 of them with published figures)
+      this column is NULL. In all of them the published rate, CI and average annual count equal the childhood_under_15
+      (516) row''s, while the US rows differ (under 15: 16.4 per 100,000 and 9,945 cases a year; under
+      20: 18.4 and 15,199). Under-20 counts cannot equal under-15 counts, and the Georgia figures (15.9
+      per 100,000, 329 cases a year) imply about 2.1 million children, Georgia''s under-15 population,
+      not its roughly 2.8 million under 20, so the 515 figures are a copy of 516''s.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Rate Lower 95% CI
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'Suppressed by State Cancer Profiles: fewer than 16 cases in the area-race-sex cell over
+        2019-2023 (the count is shown as ''3 or fewer''). The cell can hold zero cases: no zero is ever
+        published. NULL on every childhood_under_20 row: the publisher''s under-20 Georgia and county
+        figures repeat the under-15 figures (masked, see the description).'
+  - name: age_adjusted_incidence_rate_per_100k_ci_upper
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Upper bound of the 95% confidence interval of age_adjusted_incidence_rate_per_100k,
+      as published. §4b mask: on every childhood_under_20 row (code 515: 2,880 Georgia and county rows,
+      110 of them with published figures) this column is NULL. In all of them the published rate, CI and
+      average annual count equal the childhood_under_15 (516) row''s, while the US rows differ (under
+      15: 16.4 per 100,000 and 9,945 cases a year; under 20: 18.4 and 15,199). Under-20 counts cannot
+      equal under-15 counts, and the Georgia figures (15.9 per 100,000, 329 cases a year) imply about
+      2.1 million children, Georgia''s under-15 population, not its roughly 2.8 million under 20, so the
+      515 figures are a copy of 516''s.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Rate Upper 95% CI
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'Suppressed by State Cancer Profiles: fewer than 16 cases in the area-race-sex cell over
+        2019-2023 (the count is shown as ''3 or fewer''). The cell can hold zero cases: no zero is ever
+        published. NULL on every childhood_under_20 row: the publisher''s under-20 Georgia and county
+        figures repeat the under-15 figures (masked, see the description).'
+  - name: avg_annual_cases
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Average number of new cases per year over 2019-2023 (the five-year total / 5, rounded
+      by the publisher), as published; at least 3 when shown (a shown 3 means 16 or more cases in five
+      years). On stage = ''late'' rows, late-stage cases. Not a component of age_adjusted_incidence_rate_per_100k
+      (an age-adjusted rate; the population is not published). Adds across counties and sexes, never across
+      sites or stages. §4b mask: on every childhood_under_20 row (code 515: 2,880 Georgia and county rows,
+      110 of them with published figures) this column is NULL. In all of them the published rate, CI and
+      average annual count equal the childhood_under_15 (516) row''s, while the US rows differ (under
+      15: 16.4 per 100,000 and 9,945 cases a year; under 20: 18.4 and 15,199). Under-20 counts cannot
+      equal under-15 counts, and the Georgia figures (15.9 per 100,000, 329 cases a year) imply about
+      2.1 million children, Georgia''s under-15 population, not its roughly 2.8 million under 20, so the
+      515 figures are a copy of 516''s.'
+    examples:
+    - 6916
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Annual Cases
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Suppressed by State Cancer Profiles: fewer than 16 cases in the area-race-sex cell over
+        2019-2023 (the count is shown as ''3 or fewer''). The cell can hold zero cases: no zero is ever
+        published. NULL on every childhood_under_20 row: the publisher''s under-20 Georgia and county
+        figures repeat the under-15 figures (masked, see the description).'
+  - name: pct_of_all_stage_cases
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Share of all the site''s cases (every stage) that were diagnosed at late stage (regional
+      or distant spread), 0-1: the late-stage row''s cases over the stage = ''all'' row''s for the same
+      place, group and site, as State Cancer Profiles publishes it (Percent of Cases with Late Stage /
+      100). On stage = ''late'' rows only. Equals the late-stage avg_annual_cases / the all-stage avg_annual_cases
+      within the counts'' rounding.'
+    examples:
+    - 0.67
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Cases Diagnosed at Late Stage
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: Not applicable on stage = 'all' rows (always NULL there). On 'late' rows, suppressed with
+        the late-stage rate (fewer than 16 late-stage cases in five years).
+  - name: recent_trend_aapc
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Recent 5-year trend of the annual incidence rate: the average annual percent change
+      (AAPC) from NCI''s Joinpoint regression, as a signed fraction (the published percent / 100: -0.029
+      = falling 2.9% a year). State Cancer Profiles calls a trend rising when the 95% CI (recent_trend_aapc_ci_lower,
+      recent_trend_aapc_ci_upper) is above 0, falling when below 0, and stable otherwise; that label is
+      not stored because it follows exactly from the CI (checked on every row). Trends use a different
+      malignancy standard than the rates and, for some counties, a different span of years (publisher
+      footnotes). On stage = ''all'' rows only. No unit: a signed annual percent change has none in the
+      platform vocabulary. For childhood_under_20 the trend is kept as published (it differs from the
+      under-15 trend), though the rate is withheld.'
+    examples:
+    - -0.029
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Recent 5-Year Trend (Annual Percent Change)
+    - property: null_meaning
+      value: 'Always NULL on stage = ''late'' rows (the late-stage report has no trend). Otherwise withheld
+        by the publisher: with the rate (suppressed cell), or where the rate is shown but the trend is
+        not (too few cases for a stable trend).'
+  - name: recent_trend_aapc_ci_lower
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Lower bound of the 95% confidence interval of recent_trend_aapc, as a signed fraction
+      (published percent / 100). Above 0 = rising.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Trend Lower 95% CI
+    - property: null_meaning
+      value: NULL with recent_trend_aapc.
+  - name: recent_trend_aapc_ci_upper
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Upper bound of the 95% confidence interval of recent_trend_aapc, as a signed fraction
+      (published percent / 100). Below 0 = falling.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Trend Upper 95% CI
+    - property: null_meaning
+      value: NULL with recent_trend_aapc.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 6 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian_pacific_islander', 'black', 'hispanic', 'native_american', 'white')
+    mustBe: 0
+  - type: sql
+    name: sex_in_allowed_values
+    description: sex is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE sex IS NOT NULL AND sex NOT IN ('all', 'male', 'female')
+    mustBe: 0
+  - type: sql
+    name: cancer_site_in_allowed_values
+    description: cancer_site is one of the 23 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE cancer_site IS NOT NULL AND cancer_site NOT IN ('all',
+      'bladder', 'brain_and_other_nervous_system', 'breast_female', 'breast_female_in_situ', 'cervix',
+      'childhood_under_15', 'childhood_under_20', 'colon_and_rectum', 'esophagus', 'kidney_and_renal_pelvis',
+      'leukemia', 'liver_and_bile_duct', 'lung_and_bronchus', 'melanoma_of_the_skin', 'non_hodgkin_lymphoma',
+      'oral_cavity_and_pharynx', 'ovary', 'pancreas', 'prostate', 'stomach', 'thyroid', 'uterus')
+    mustBe: 0
+  - type: sql
+    name: stage_in_allowed_values
+    description: stage is one of the 2 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE stage IS NOT NULL AND stage NOT IN ('all', 'late')
+    mustBe: 0
+  - type: sql
+    name: age_adjusted_incidence_rate_per_100k_non_negative
+    description: age_adjusted_incidence_rate_per_100k is a population-scaled rate (>= 0; events per N
+      residents, e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE age_adjusted_incidence_rate_per_100k IS NOT NULL AND age_adjusted_incidence_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: age_adjusted_incidence_rate_per_100k_ci_lower_non_negative
+    description: age_adjusted_incidence_rate_per_100k_ci_lower is a population-scaled rate (>= 0; events
+      per N residents, e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE age_adjusted_incidence_rate_per_100k_ci_lower IS NOT NULL
+      AND age_adjusted_incidence_rate_per_100k_ci_lower < 0
+    mustBe: 0
+  - type: sql
+    name: age_adjusted_incidence_rate_per_100k_ci_upper_non_negative
+    description: age_adjusted_incidence_rate_per_100k_ci_upper is a population-scaled rate (>= 0; events
+      per N residents, e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE age_adjusted_incidence_rate_per_100k_ci_upper IS NOT NULL
+      AND age_adjusted_incidence_rate_per_100k_ci_upper < 0
+    mustBe: 0
+  - type: sql
+    name: avg_annual_cases_non_negative
+    description: avg_annual_cases is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_annual_cases IS NOT NULL AND avg_annual_cases < 0
+    mustBe: 0
+  - type: sql
+    name: pct_of_all_stage_cases_within_unit_interval
+    description: pct_of_all_stage_cases is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_all_stage_cases IS NOT NULL AND (pct_of_all_stage_cases
+      < 0 OR pct_of_all_stage_cases > 1)
+    mustBe: 0
+  - type: sql
+    name: one_state_and_159_county_rows_per_combination
+    description: Every demographic x sex x cancer_site x stage combination has one Georgia row and one
+      row for each of the 159 counties (State Cancer Profiles lists every county in every file; suppressed
+      cells are NULL, never missing rows).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, sex, cancer_site, stage FROM {object} GROUP
+      BY year, demographic, sex, cancer_site, stage HAVING COUNT(*) <> 160 OR COUNT(county_fips) <> 159)
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'State Cancer Profiles reports by county: no tract rows.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: sex_specific_sites_only_in_their_sex
+    description: 'breast_female, breast_female_in_situ, cervix, ovary, uterus have only female rows and
+      prostate only male rows (no both-sexes row): the form offers those sites in one sex only.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (cancer_site IN ('breast_female', 'breast_female_in_situ',
+      'cervix', 'ovary', 'uterus') AND sex <> 'female') OR (cancer_site IN ('prostate') AND sex <> 'male')
+    mustBe: 0
+  - type: sql
+    name: late_stage_only_for_staged_sites
+    description: stage = 'late' exists only for the 18 sites the form stages (not all, breast_female_in_situ,
+      childhood_under_15, childhood_under_20, leukemia).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE stage = 'late' AND cancer_site IN ('all', 'breast_female_in_situ',
+      'childhood_under_15', 'childhood_under_20', 'leukemia')
+    mustBe: 0
+  - type: sql
+    name: rate_ci_and_count_suppressed_together
+    description: 'age_adjusted_incidence_rate_per_100k, its two CI bounds and avg_annual_cases are NULL
+      together: State Cancer Profiles suppresses them together (fewer than 16 cases), and the childhood_under_20
+      mask NULLs all four.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (age_adjusted_incidence_rate_per_100k IS NULL) <> (age_adjusted_incidence_rate_per_100k_ci_lower
+      IS NULL) OR (age_adjusted_incidence_rate_per_100k IS NULL) <> (age_adjusted_incidence_rate_per_100k_ci_upper
+      IS NULL) OR (age_adjusted_incidence_rate_per_100k IS NULL) <> (avg_annual_cases IS NULL)
+    mustBe: 0
+  - type: sql
+    name: rate_inside_its_95_ci
+    description: age_adjusted_incidence_rate_per_100k_ci_lower <= age_adjusted_incidence_rate_per_100k
+      <= age_adjusted_incidence_rate_per_100k_ci_upper.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE age_adjusted_incidence_rate_per_100k IS NOT NULL AND (age_adjusted_incidence_rate_per_100k
+      < age_adjusted_incidence_rate_per_100k_ci_lower OR age_adjusted_incidence_rate_per_100k > age_adjusted_incidence_rate_per_100k_ci_upper)
+    mustBe: 0
+  - type: sql
+    name: published_count_at_least_3
+    description: 'A published avg_annual_cases is at least 3: smaller cells (fewer than 16 cases in five
+      years) are suppressed (''3 or fewer'').'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_annual_cases IS NOT NULL AND avg_annual_cases < 3
+    mustBe: 0
+  - type: sql
+    name: trend_columns_null_together_and_aapc_inside_its_ci
+    description: recent_trend_aapc and its two CI bounds are NULL together, and recent_trend_aapc_ci_lower
+      <= recent_trend_aapc <= recent_trend_aapc_ci_upper.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (recent_trend_aapc IS NULL) <> (recent_trend_aapc_ci_lower
+      IS NULL) OR (recent_trend_aapc IS NULL) <> (recent_trend_aapc_ci_upper IS NULL) OR (recent_trend_aapc
+      IS NOT NULL AND (recent_trend_aapc < recent_trend_aapc_ci_lower OR recent_trend_aapc > recent_trend_aapc_ci_upper))
+    mustBe: 0
+  - type: sql
+    name: trend_only_on_all_stage_rows_beside_a_rate
+    description: The trend columns are NULL on stage = 'late' rows (the late-stage report has no trend),
+      and a trend is published only beside a published rate (except childhood_under_20, whose rate is
+      masked and whose trend is kept).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE recent_trend_aapc IS NOT NULL AND (stage = 'late' OR (age_adjusted_incidence_rate_per_100k
+      IS NULL AND cancer_site <> 'childhood_under_20'))
+    mustBe: 0
+  - type: sql
+    name: late_stage_share_only_on_late_rows_with_their_rate
+    description: pct_of_all_stage_cases is NULL on stage = 'all' rows, and on stage = 'late' rows it is
+      NULL exactly where the late-stage rate is suppressed.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (stage = 'all' AND pct_of_all_stage_cases IS NOT NULL)
+      OR (stage = 'late' AND (pct_of_all_stage_cases IS NULL) <> (age_adjusted_incidence_rate_per_100k
+      IS NULL))
+    mustBe: 0
+  - type: sql
+    name: late_stage_within_all_stages
+    description: 'Late-stage diagnoses are a subset of all diagnoses: for each place, race, sex and staged
+      site the late-stage rate and count never exceed the all-stage ones, and a late-stage figure is published
+      only where the all-stage one is.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, sex, cancer_site, MAX(CASE WHEN
+      stage = 'all' THEN age_adjusted_incidence_rate_per_100k END) AS rate_all, MAX(CASE WHEN stage =
+      'late' THEN age_adjusted_incidence_rate_per_100k END) AS rate_late, MAX(CASE WHEN stage = 'all'
+      THEN avg_annual_cases END) AS cases_all, MAX(CASE WHEN stage = 'late' THEN avg_annual_cases END)
+      AS cases_late, MAX(CASE WHEN stage = 'late' THEN pct_of_all_stage_cases END) AS pct_late, COUNT(CASE
+      WHEN stage = 'late' THEN 1 END) AS n_late FROM {object} WHERE cancer_site IN ('bladder', 'brain_and_other_nervous_system',
+      'breast_female', 'cervix', 'colon_and_rectum', 'esophagus', 'kidney_and_renal_pelvis', 'liver_and_bile_duct',
+      'lung_and_bronchus', 'melanoma_of_the_skin', 'non_hodgkin_lymphoma', 'oral_cavity_and_pharynx',
+      'ovary', 'pancreas', 'prostate', 'stomach', 'thyroid', 'uterus') GROUP BY year, county_fips, demographic,
+      sex, cancer_site) WHERE n_late = 1 AND ((rate_late IS NOT NULL AND rate_all IS NULL) OR rate_late
+      > rate_all OR cases_late > cases_all)
+    mustBe: 0
+  - type: sql
+    name: late_stage_share_matches_counts
+    description: 'pct_of_all_stage_cases (the publisher''s late-stage share of all cases) equals the late-stage
+      avg_annual_cases / the all-stage avg_annual_cases within the counts'' rounding: 1 / all-stage count
+      + 0.0005.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, sex, cancer_site, MAX(CASE WHEN
+      stage = 'all' THEN age_adjusted_incidence_rate_per_100k END) AS rate_all, MAX(CASE WHEN stage =
+      'late' THEN age_adjusted_incidence_rate_per_100k END) AS rate_late, MAX(CASE WHEN stage = 'all'
+      THEN avg_annual_cases END) AS cases_all, MAX(CASE WHEN stage = 'late' THEN avg_annual_cases END)
+      AS cases_late, MAX(CASE WHEN stage = 'late' THEN pct_of_all_stage_cases END) AS pct_late, COUNT(CASE
+      WHEN stage = 'late' THEN 1 END) AS n_late FROM {object} WHERE cancer_site IN ('bladder', 'brain_and_other_nervous_system',
+      'breast_female', 'cervix', 'colon_and_rectum', 'esophagus', 'kidney_and_renal_pelvis', 'liver_and_bile_duct',
+      'lung_and_bronchus', 'melanoma_of_the_skin', 'non_hodgkin_lymphoma', 'oral_cavity_and_pharynx',
+      'ovary', 'pancreas', 'prostate', 'stomach', 'thyroid', 'uterus') GROUP BY year, county_fips, demographic,
+      sex, cancer_site) WHERE pct_late IS NOT NULL AND cases_late IS NOT NULL AND cases_all IS NOT NULL
+      AND ABS(pct_late - cases_late * 1.0 / cases_all) > 1.0 / cases_all + 0.0005
+    mustBe: 0
+  - type: sql
+    name: male_plus_female_cases_equal_both_sexes
+    description: Male + female avg_annual_cases equals the both-sexes count within 1 (three rounded averages),
+      wherever all three are published. Age-adjusted rates do not add this way.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, cancer_site, stage, MAX(CASE WHEN
+      sex = 'all' THEN avg_annual_cases END) AS c_all, MAX(CASE WHEN sex = 'male' THEN avg_annual_cases
+      END) AS c_male, MAX(CASE WHEN sex = 'female' THEN avg_annual_cases END) AS c_female FROM {object}
+      GROUP BY year, county_fips, demographic, cancer_site, stage) WHERE c_all IS NOT NULL AND c_male
+      IS NOT NULL AND c_female IS NOT NULL AND ABS(c_male + c_female - c_all) > 1
+    mustBe: 0
+  - type: sql
+    name: county_cases_within_state_cases
+    description: 'For every combination, the published county avg_annual_cases add up to no more than
+      the state''s plus rounding (80: 0.5 per rounded count). Suppressed counties are left out, so the
+      sum is usually below the state.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, sex, cancer_site, stage, SUM(CASE WHEN county_fips
+      IS NOT NULL THEN avg_annual_cases END) AS cs, MAX(CASE WHEN county_fips IS NULL THEN avg_annual_cases
+      END) AS st FROM {object} GROUP BY year, demographic, sex, cancer_site, stage) WHERE cs IS NOT NULL
+      AND st IS NOT NULL AND cs > st + 80.0
+    mustBe: 0
+  - type: sql
+    name: race_groups_within_all_races
+    description: 'The five race groups are mutually exclusive and leave out other and unknown races, so
+      for every place, sex, site and stage their published avg_annual_cases add up to no more than demographic
+      = ''all'' plus rounding (3: six rounded averages), and a group is published only where ''all'' is.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, sex, cancer_site, stage, MAX(CASE WHEN demographic
+      = 'all' THEN avg_annual_cases END) AS c_all, SUM(CASE WHEN demographic <> 'all' THEN avg_annual_cases
+      END) AS c_groups, COUNT(CASE WHEN demographic <> 'all' THEN avg_annual_cases END) AS n_groups FROM
+      {object} GROUP BY year, county_fips, sex, cancer_site, stage) WHERE n_groups > 0 AND (c_all IS NULL
+      OR c_groups > c_all + 3)
+    mustBe: 0
+  - type: sql
+    name: named_sites_within_all_sites
+    description: 'On stage = ''all'' rows, every named site''s avg_annual_cases is no more than cancer_site
+      = ''all'' for the same place, race and sex, and is published only where ''all'' is (breast_female_in_situ
+      excepted: in situ cases are not in ''all'').'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, sex, MAX(CASE WHEN cancer_site
+      = 'all' THEN avg_annual_cases END) AS c_all, MAX(CASE WHEN cancer_site NOT IN ('all', 'breast_female_in_situ')
+      THEN avg_annual_cases END) AS c_site FROM {object} WHERE stage = 'all' GROUP BY year, county_fips,
+      demographic, sex) WHERE c_site IS NOT NULL AND (c_all IS NULL OR c_site > c_all)
+    mustBe: 0
+  - type: sql
+    name: childhood_under_20_figures_masked
+    description: 'The §4b mask holds: childhood_under_20 has no rate, CI or count (the publisher''s figures
+      repeat the under-15 ones).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE cancer_site = 'childhood_under_20' AND (age_adjusted_incidence_rate_per_100k
+      IS NOT NULL OR age_adjusted_incidence_rate_per_100k_ci_lower IS NOT NULL OR age_adjusted_incidence_rate_per_100k_ci_upper
+      IS NOT NULL OR avg_annual_cases IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: year_on_or_after_2000
+    description: The health domain publishes nothing before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+customProperties:
+- property: title
+  value: Cancer Incidence
+- property: summary
+  value: New cancer cases per 100,000 residents (age-adjusted) in each Georgia county by site, race, sex
+    and stage, 2019-2023 average.
+- property: source
+  value: 'National Cancer Institute and Centers for Disease Control and Prevention, State Cancer Profiles:
+    Incidence Rate Report for Georgia by County, 2019-2023 (CSV exports, one per cancer site, race/ethnicity,
+    sex and stage); Georgia rows from the Georgia Comprehensive Cancer Registry, SEER November 2025 submission.
+    Retrieved 2026-10-24'
+- property: source_url
+  value: https://statecancerprofiles.cancer.gov/incidencerates/index.php
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2023-2023
+- property: schema_hash
+  value: a5d6e0dc244871457abfe02453b01f73718cc7b210004273dac77fbb75d22c8c
+- property: available_years
+  value:
+  - 2023
+- property: year_gaps
+  value: []

@@ -4,23 +4,30 @@
 
 - Topic: postsecondary_c12_report
 - Source: gosa
-- Files: 13 files spanning 2012-2024 (publication years); covers HS graduate cohorts 2008-2020
+- Files: 14 files spanning 2012-2025 (publication years); covers HS graduate cohorts 2008-2021
 - Unreadable files: none
-- Year representation: All files carry a `School Year` / `SCHOOL_YEAR` column that holds a **single** integer (e.g., `2008`, `2016`, `2019`) representing the high school graduating-class year the metrics describe. Filenames use the **publication year**, which is consistently `data year + 4` (the C12 report tracks postsecondary outcomes 4 years after HS graduation — enrollment into college and completion of 24 credit hours within 2 years of enrollment). Era 3 (2023-2024) CSVs add a separate `#REPORTING_YEAR` header column that matches the filename year. `SCHOOL_YEAR` in Era 3 is stored as a float (`2019.00000`, `2020.00000`) — it must be cast to int.
-- Filename-to-data year offset: filename year = `School Year` + 4 (consistent across every file)
+- Year representation: All files carry a `School Year` / `SCHOOL_YEAR` column that holds a **single** integer (e.g., `2008`, `2016`, `2019`) representing the high school graduating-class year the metrics describe (`2021` = the class of 2020-21). Filenames use the **publication year**, which is consistently `data year + 4` (the C12 report tracks postsecondary outcomes 4 years after HS graduation — enrollment into college and completion of 24 credit hours within 2 years of enrollment). Era 3 (2023-2025) CSVs add a separate `#REPORTING_YEAR` header column that matches the filename year. `SCHOOL_YEAR` in Era 3 is stored as a float (`2019.00000`, `2020.00000`, `2021.00000`) — it must be cast to int. The publisher's own download name carries both years: the 2025 file was published as `C12_2025_2021_…csv` (reporting year 2025, cohort 2021), the 2024 file as `C12_2024_2020`. GOEWS's download page labels the 2025 file "2024-25", which is the reporting year, not the cohort.
+- Filename-to-data year offset: filename year = `School Year` + 4 (consistent across every file, including the 2025 file: `#REPORTING_YEAR` 2025, `SCHOOL_YEAR` 2021)
 - Detail levels: state (`All Systems` / `ALL`), district (`School Code` = `ALL`), and school (every other row). No grade-level detail.
 - Percentage scale: not applicable. Every metric is a **count** of students (HS graduates, graduates enrolled in college, graduates who earned ≥24 credits within 2 years of enrollment).
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-25
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+- **Publisher**: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA). Download page: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data (`gosa.georgia.gov` redirects there); files are served from `https://download.gosa.ga.gov/`.
+- **2012-2024 files** (`postsecondary_c_12_report_2012.xlsx` … `postsecondary_c_12_report_2024.csv`):
+  - **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
+  - **Retrieved**: unknown — predates provenance tracking
+  - **Method**: manual download (assumed; not recorded at acquisition time)
+  - The held 2024 file was compared on 2026-10-24 against the file currently published for 2023-24 and matches it (no revision); its checksum is unchanged.
+- **2025 file** (`postsecondary_c_12_report_2025.csv`, cohort 2021):
+  - **Source URL**: https://download.gosa.ga.gov/2025/C12_2025_2021_2026-02-19_00_27_20.csv (linked from the GOEWS download page as the 2024-25 C12 report; renamed on arrival to this dir's `postsecondary_c_12_report_<reporting year>` pattern)
+  - **Retrieved**: 2026-10-24
+  - **Method**: scripted fetch (curl) of the publisher's download link, read from the download page that day
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-25
 
 | File | SHA-256 |
 |------|---------|
@@ -37,6 +44,7 @@ Generated: 2026-05-22
 | postsecondary_c_12_report_2022.xlsx | 2c369fa3aca4e7fa83f03bf140ddea85668902b47896dc8cee0283c821912b14 |
 | postsecondary_c_12_report_2023.csv | 06793637a54ff6b12c4236958b401abe5fa8ba4cfd7e645b8c94dca222327aa6 |
 | postsecondary_c_12_report_2024.csv | 64860b580cf4be34823ad3da61f1cd36f5b49d4b5833bb5c28ecf9b85ee342d5 |
+| postsecondary_c_12_report_2025.csv | 55039c577d633b8da0e8fe60debbb2901d3d2fc5e767cd6b2f68e206b33e07a0 |
 
 ## Excel Sheet Structure
 
@@ -65,6 +73,17 @@ This dataset reports the **Career and College (C12) Ready / Postsecondary Report
 3. **Number that Completed 1yr of Credit within 2 Years of Enrollment** (`TOTAL_EARNED_24CREDITS`) — of those graduates, how many accumulated at least 24 credit hours of postsecondary coursework within two years of initial enrollment (a rough "persistence / college-readiness" signal).
 
 Each metric is reported separately for 14 demographic subgroups (13 in 2012): Total All, Male, Female, Free Reduced Lunch, Migrant, LEP (Limited English Proficiency), Disability / SWD (Students with Disabilities), Hispanic, Two or More Races, American Indian / Alaskan Native, Asian, Black, White, and Pacific Islander. The bronze layout is **wide** (one row per school-year-entity, 39 or 42 metric columns); the gold transform should **unpivot** it into a tidy `(year, district_code, school_code, demographic) × 3-metric` fact layout. No percentages or derived rates are computed in the bronze data — consumers can derive college-going rate or credit-earning rate by dividing the enrolled/earned counts by the HS graduate count.
+
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (re-checked 2026-10-25 against the 2025 file, which carries the same three metrics per subgroup; the verdict is unchanged)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | One HS graduating cohort's path into Georgia postsecondary education | `*_HS_GRADS` (num_graduates), `*_IN_COLLEGE` / `TOTAL_ENROLLED_IN_COLLEGE` (num_enrolled_in_college), `*_EARNED_24CREDITS` (num_earned_24_credits) | num_enrolled_in_college (the key metric of the approved contract) | postsecondary_c12 (existing) |
+
+All three columns count the same cohort of graduates: `num_graduates` is the cohort (the denominator of both derived rates), and the other two are its **subset hierarchy** (earned-24-credits ⊆ enrolled ⊆ graduates; the ordering holds with zero violations in every file, 2025 included).
 
 ## Eras
 
@@ -208,14 +227,14 @@ Every metric column (42) uses **`TFS`** as the sole non-numeric value. Represent
 
 ---
 
-### Era 3: 2023-2024 (HS grads 2019-2020)
+### Era 3: 2023-2025 (HS grads 2019-2021)
 
-Two CSV files with a flattened, snake-case column schema (no multi-row header). Adds an explicit `#REPORTING_YEAR` column that matches the filename year. 48 columns total (6 identifiers + 14 demographics × 3 metrics).
+Three CSV files with a flattened, snake-case column schema (no multi-row header). Adds an explicit `#REPORTING_YEAR` column that matches the filename year. 48 columns total (6 identifiers + 14 demographics × 3 metrics). The 2025 file (added 2026-10-24) has **exactly the same 48 column names in the same order** as the 2023 and 2024 files, so it extends this era rather than opening a new one.
 
 | Column | Description |
 |--------|-------------|
-| `#REPORTING_YEAR` | Publication year (equals filename year: `2023` or `2024`). First character `#` is a CSV comment-style marker from the exporter; transform should strip it when building the column list. |
-| SCHOOL_YEAR | HS graduating class year, stored as **float** with decimals (`2019.00000`, `2020.00000`). Cast to int in transform. |
+| `#REPORTING_YEAR` | Publication year (equals filename year: `2023`, `2024` or `2025`). First character `#` is a CSV comment-style marker from the exporter; transform should strip it when building the column list. |
+| SCHOOL_YEAR | HS graduating class year, stored as **float** with decimals (`2019.00000`, `2020.00000`, `2021.00000`). Cast to int in transform. |
 | SCHOOL_DISTRCT_CD | 3-digit system code as zero-padded string (e.g., `601`). State-total row: literal `ALL`. |
 | SCHOOL_DSTRCT_NM | District name. State-total row: `All Systems`. |
 | INSTN_NUMBER | 4-character school code as zero-padded string (e.g., `0103`). District-total rows: literal `ALL`. |
@@ -245,31 +264,54 @@ shape: (5, 12)
 └──────────┴──────────┴──────────┴──────────────────┴──────────┴──────────────────────────┴─────────┴─────────┴─────────┴─────────┴─────────┴─────────┘
 ```
 
+Selected columns from 5 random rows of `postsecondary_c_12_report_2025.csv` (cohort 2021; all values read as strings):
+
+```
+┌─────────────────┬─────────────┬───────────────────┬─────────────────────────┬──────────────┬────────────────────────────┬────────────────┬───────────────────────────┬────────────────────────┬───────────────┬────────────────┬──────────────────┐
+│ #REPORTING_YEAR ┆ SCHOOL_YEAR ┆ SCHOOL_DISTRCT_CD ┆ SCHOOL_DSTRCT_NM        ┆ INSTN_NUMBER ┆ INSTN_NAME                 ┆ TOTAL_HS_GRADS ┆ TOTAL_ENROLLED_IN_COLLEGE ┆ TOTAL_EARNED_24CREDITS ┆ MALE_HS_GRADS ┆ BLACK_HS_GRADS ┆ PACIFIC_HS_GRADS │
+╞═════════════════╪═════════════╪═══════════════════╪═════════════════════════╪══════════════╪════════════════════════════╪════════════════╪═══════════════════════════╪════════════════════════╪═══════════════╪════════════════╪══════════════════╡
+│ 2025            ┆ 2021.00000  ┆ 625               ┆ Savannah-Chatham County ┆ ALL          ┆ All Schools                ┆ 1992           ┆ 975                       ┆ 545                    ┆ 881           ┆ 1137           ┆ TFS              │
+│ 2025            ┆ 2021.00000  ┆ 712               ┆ Pickens County          ┆ ALL          ┆ All Schools                ┆ 284            ┆ 135                       ┆ 69                     ┆ 129           ┆ TFS            ┆ TFS              │
+│ 2025            ┆ 2021.00000  ┆ 616               ┆ Bulloch County          ┆ 4052         ┆ Portal Middle/High School  ┆ 53             ┆ 30                        ┆ 15                     ┆ 25            ┆ 19             ┆ TFS              │
+│ 2025            ┆ 2021.00000  ┆ 712               ┆ Pickens County          ┆ 0198         ┆ Pickens County High School ┆ 284            ┆ 135                       ┆ 69                     ┆ 129           ┆ TFS            ┆ TFS              │
+│ 2025            ┆ 2021.00000  ┆ 631               ┆ Clayton County          ┆ 1054         ┆ Forest Park High School    ┆ 285            ┆ 99                        ┆ 75                     ┆ 130           ┆ 117            ┆ TFS              │
+└─────────────────┴─────────────┴───────────────────┴─────────────────────────┴──────────────┴────────────────────────────┴────────────────┴───────────────────────────┴────────────────────────┴───────────────┴────────────────┴──────────────────┘
+```
+
 #### Statistics
 
-- 2023 file: 646 rows; 2024 file: 649 rows.
+- 2023 file: 646 rows; 2024 file: 649 rows; 2025 file: 644 rows.
 - Columns: 48 (6 identifiers + 42 metrics).
-- Each file holds exactly **one** `SCHOOL_YEAR` value: `2019.0` in 2023 file, `2020.0` in 2024 file.
+- Each file holds exactly **one** `SCHOOL_YEAR` value: `2019.0` in 2023 file, `2020.0` in 2024 file, `2021.0` in 2025 file.
 - Representative 2023 file: 191 districts, 1 All Systems row, 191 district-total rows, 455 school-level rows.
+- 2024 file: 190 districts, 1 All Systems row, 190 district-total rows, 458 school-level rows; 10 seven-digit charter districts.
+- 2025 file: 188 districts, 1 All Systems row, 188 district-total rows, 455 school-level rows; 8 seven-digit charter districts (16 rows). Zero duplicate `(SCHOOL_DISTRCT_CD, INSTN_NUMBER)` keys. Published metric values span 10 to 110,347 (the state graduate count), all integers.
+- 2025 state row (cohort 2021): 110,347 graduates, 58,810 enrolled in a Georgia college, 36,546 earned 24 credits (2024 file, cohort 2020: 113,189 / 60,460 / 36,315). Male + female and the seven race buckets each sum **exactly** to the Total All value for all three metrics; the district-total rows sum to the state row within 11 / 34 / 69 students (district rows can overlap or omit a few students, as in 2023-2024).
 
 #### Null Counts
 
-All 48 columns have **0** nulls in both files. Missing/suppressed values are encoded as `TFS`.
+All 48 columns have **0** nulls in all three files. Missing/suppressed values are encoded as `TFS`.
 
 #### Categorical Columns
 
 | Column | Distinct Values / Pattern |
 |--------|---------------------------|
-| #REPORTING_YEAR | `[2023]` (2023 file), `[2024]` (2024 file). |
-| SCHOOL_YEAR | `[2019.0]` (2023 file), `[2020.0]` (2024 file). |
-| SCHOOL_DISTRCT_CD | 3-digit zero-padded strings; 190-191 distinct codes + `ALL`. |
-| SCHOOL_DSTRCT_NM | 190-191 distinct names + `All Systems`. |
-| INSTN_NUMBER | 4-character zero-padded strings; 199-207 distinct + `ALL`. |
-| INSTN_NAME | ~450 distinct names (including aggregates). |
+| #REPORTING_YEAR | `[2023]` (2023 file), `[2024]` (2024 file), `[2025]` (2025 file). |
+| SCHOOL_YEAR | `[2019.0]` (2023 file), `[2020.0]` (2024 file), `[2021.0]` (2025 file). |
+| SCHOOL_DISTRCT_CD | 3-digit zero-padded strings, plus 7-digit state-charter (`782xxxx`) and commission-charter (`783xxxx`) codes; 188-191 distinct codes + `ALL`. |
+| SCHOOL_DSTRCT_NM | 188-191 distinct names + `All Systems`. |
+| INSTN_NUMBER | 4-character zero-padded strings; 199-207 distinct + `ALL` (2025: 204 + `ALL`). |
+| INSTN_NAME | ~450 distinct names (including aggregates); 2025: 447. |
+
+**Entities new in the 2025 file** (not in the 2024 file): `7830626/0626` Furlow Charter School and `7830634/0634` Georgia Fugees Academy Charter School (each with its own district row), plus school rows `625/0514`, `658/0701` (Alliance Academy for Innovation, 140 graduates), `663/0107`, `701/0298`, `715/0207`, `721/0391`, `741/0207` (all but Alliance Academy fully suppressed). Furlow Charter School was keyed `729/0396` (Sumter County) in the 2024 file; in 2025 it is a commission charter under `7830626`.
+
+**Entities in the 2024 file but absent from 2025**: charter districts `7820108` Mountain Education High School (253 graduates in cohort 2020), `7830103` Statesboro STEAM Academy, `7830210` Pataula Charter Academy, `7830310` Fulton Leadership Academy (district and school rows), plus school rows `622/0112`, `676/0116`, `721/0395`, `721/0396`, `729/0396` (Furlow, moved), `761/0403`, `761/2664`, `891/5001`. Mountain Education's absence is a source coverage gap, not a closure: the GOEWS high-school-completers file for 2020-21 reports 375 graduates at `7820108/0108`, and the school still appears in other 2024-25 GOEWS files. The sibling C11 2025 file also omits it, and the C12 2025 state row equals the sum of the district rows within 11 graduates, so the state total most likely excludes those graduates too.
+
+**Charter-coding checks** (issues seen in some other 2024-25 GOEWS files): every one of the 8 charter districts in the 2025 file keeps its own district-total row (no single-school charter's district row is dropped), and no charter school is keyed under the parent codes `782` / `783`; all are under their 7-digit codes. Every district code and every `(district, school)` key in the 2025 file exists in the rebuilt education dimensions.
 
 #### Suppression Markers
 
-Every one of the 42 metric columns uses **`TFS`** as the sole non-numeric value. Representative 2023 file TFS occurrences: **15,060**; 2024 file: **15,437**.
+Every one of the 42 metric columns uses **`TFS`** as the sole non-numeric value. Representative 2023 file TFS occurrences: **15,060**; 2024 file: **15,437**; 2025 file: **15,231**. No new markers in the 2025 file.
 
 | Column | Non-Numeric Values |
 |--------|-------------------|
@@ -301,6 +343,12 @@ Every one of the 42 metric columns uses **`TFS`** as the sole non-numeric value.
     - Era 3 CSVs begin with `#REPORTING_YEAR` — the `#` is part of the raw CSV header; strip it before using the column.
 
 11. **Total All vs. subgroup sums.** `Total All` is not always equal to `Male + Female` or to the sum of race/ethnicity categories — due to suppression and to students whose subgroup was unknown. Do not derive `Total All` from summing subgroups; always use the source `Total All` column.
+
+12. **2025 file (cohort 2021, added 2026-10-24) needs no new handling.** Same Era 3 columns, same `TFS` marker, same `ALL` sentinels, one `SCHOOL_YEAR` value (`2021.00000`), filename year = cohort + 4. Gold year for it is **2021** (the HS graduating class of 2020-21), the same cohort-year convention as every earlier file, never the reporting year 2025 or the GOEWS "2024-25" label. At the state level male + female and the seven race buckets both sum exactly to Total All, every published value is ≥ 10, and the earned ≤ enrolled ≤ graduates ordering holds everywhere, so the existing quality checks apply unchanged (the race-bucket "exact equality" years become 2010-2016 and 2019-2021).
+
+13. **Entity churn in the 2025 file.** Two new commission-charter districts (`7830626` Furlow Charter School, which moved from `729/0396` Sumter County; `7830634` Georgia Fugees Academy) and four charter districts absent (`7820108`, `7830103`, `7830210`, `7830310`). All codes resolve in the rebuilt districts / schools dimensions. All four absent charters graduated students in 2020-21 per the GOEWS completers file (`high_school_completers_2021.csv`, General Education Diplomas, Total): Mountain Education `7820108` 375, Pataula `7830210` 40, Statesboro STEAM `7830103` 21, Fulton Leadership `7830310` 11 (447 combined). The completers statewide total is 110,818 against C12's state row of 110,347 (471 fewer), so the C12 state total leaves them out too. This is a publisher coverage gap the transform cannot repair; gold simply has no rows for them in year 2021, and the contract limitations name all four so the absence is not read as zero. The sibling C11 2025 file (cohort 2023) omits the same four charters.
+
+14. **`economically_disadvantaged` (FRL) break from cohort 2020.** The FRL subgroup's statewide share of graduates is 50% in cohorts 2018-2019, then 35% (2020) and 38% (2021), and district coding diverges: in the 2025 file Cobb County (`633`) reports FRL = Total for all three metrics (7,868 graduates; about 2,700 in 2019-2020), while Bibb, Muscogee, Clarke and Richmond report 1-6% of graduates. Districts with 100+ graduates reporting an FRL share of 10% or less (or suppressed) number 0-5 a year in 2015-2019, then 34 (2020) and 23 (2021). This is what the source publishes (not impossible under §4b, so not masked); the contract carries a comparability warning.
 
 ## Gold Schema Classification
 

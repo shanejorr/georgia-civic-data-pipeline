@@ -1,0 +1,301 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.premature_death_ypll_tract
+name: premature_death_ypll_tract
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Years of potential life lost before age 75 (YPLL 75) by Georgia residents, all causes, for
+    each of Georgia''s 2,796 census tracts (2020 boundaries) of residence, in 5-year windows from 2001-2005
+    to 2021-2025, from the Georgia Department of Public Health''s OASIS Mapping Tool: each death before
+    75 adds 75 minus the age at death. Totals, not rates; NULL where a tract had fewer than 5 deaths in
+    a window, and in one more tract (5 or more deaths) of some counties to shield the masked tracts from
+    county totals.'
+  usage: Filter by tract_geoid (join the tracts dimension for the tract's county and name) and compare
+    windows with year. num_ypll_75 is a total, so a fair comparison between tracts needs a population
+    you supply; for rates use the county YPLL topics. A sum over tracts leaves out the NULL (masked) tracts
+    and so falls short of the true total; never compute the masked tracts as a residual.
+  limitations: 'Years of potential life lost before age 75 (YPLL 75), summed over a 5-year window for
+    each census tract''s residents: a total, not a rate, so tracts with more people show more years lost.
+    YPLL is NULL wherever the tract had fewer than 5 deaths in the window and in one more tract (5 or
+    more deaths) of some counties, to shield them from county totals (our masks, 24-36 tracts per window);
+    tracts no longer add up to Georgia. For YPLL rates, use the county topic premature_death_ypll_nchs_rankable.
+    Each death before 75 adds 75 minus the age at death, counted at the middle of the year of age (74.5
+    years for an infant death), so values end in .0 or .5; deaths at 75 or older add nothing. Each row
+    covers a fixed 5-year window (2001-2005 to 2021-2025; year is its end year), summed over the five
+    years, not one year. The windows share no years, but a tract''s total can change between windows because
+    its population grew, shrank or aged, not only because early deaths became more or less common. Tract
+    rows only: no county or Georgia rows. The mask is the platform''s: OASIS publishes YPLL for tracts
+    with 1-4 deaths, where it can reveal one person''s age at death. Before the mask the tracts add up
+    exactly to OASIS''s Georgia YPLL 75; no state figure or residual that would reveal the masked tracts
+    is stored. OASIS''s county deaths and YPLL (the county OASIS topics, summed over a window) equal the
+    sum of the county''s tracts, so in each of the 61 county-windows with a ''0-4'' tract one more tract,
+    with 5 or more deaths, is NULL too (our complementary suppression, the same tract in both tract topics):
+    a NULL can hold 5 or more deaths, and a county total minus the published tracts is never the ''0-4''
+    tracts'' own total. Deaths are placed by the tract of residence as OASIS geocodes it, not where the
+    death happened. Every window is on 2020 census tracts: OASIS''s Mapping Tool has used 2020 tract boundaries
+    since 2023-12-01, for its earlier windows too (OASIS does not say how it placed earlier deaths on
+    2020 tracts). The 12 tracts with no 2020 residents (water and special-use areas) still hold the deaths
+    OASIS placed in them; YPLL is shown where they had 5 or more deaths (1 tract in 2001-2005, 2 tracts
+    in 2006-2010, 1 tract in 2011-2015). OASIS publishes no tract rates (no tract population either),
+    so a raw count is not comparable across tracts of different sizes. All causes, all ages, races and
+    sexes: the tract export is served at the Mapping Tool''s defaults, with no breakdown. Not comparable
+    head to head with the county YPLL topics, which are single years by cause, with rates. 2025, the newest
+    year of the 2021-2025 window, was added to OASIS on 2026-07-29; OASIS adds a year once its data are
+    closed out and marks no year provisional.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- premature_death_ypll_tract
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/premature_death_ypll_tract/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/premature_death_ypll_tract/**/*.parquet
+  format: parquet
+schema:
+- name: premature_death_ypll_tract
+  logicalType: object
+  physicalType: parquet
+  physicalName: premature_death_ypll_tract
+  description: premature_death_ypll_tract fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid.
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - tracts
+  - property: default_detail
+    value: tracts
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+  - property: key_metric
+    value: num_ypll_75
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/premature_death_ypll_tract/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), tracts detail
+      query: SELECT * FROM premature_death_ypll_tract WHERE year = 2025 LIMIT 100
+  - property: year_meaning
+    value: 'year is the last calendar year of a fixed 5-year window (2005 = 2001-2005, 2010 = 2006-2010,
+      2015 = 2011-2015, 2020 = 2016-2020, 2025 = 2021-2025): each row covers all five years together,
+      never the single year named. The windows are OASIS''s own, back to back, sharing no year.'
+  - property: year_window
+    value:
+      years: 5
+      overlapping: false
+  - property: search_aliases
+    value:
+      en:
+      - years of life lost
+      - YPLL
+      - premature deaths
+      - early deaths by neighborhood
+      - dying young
+      - premature mortality
+      - lifespan lost
+      - neighborhood death burden
+      es:
+      - años de vida perdidos
+      - YPLL
+      - muertes prematuras
+      - muertes por vecindario
+      - defunciones prematuras
+      - mortalidad prematura
+      - muerte temprana
+      - morir joven
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'End year of the 5-year window the row covers: 2005 = 2001-2005, 2010 = 2006-2010, 2015
+      = 2011-2015, 2020 = 2016-2020, 2025 = 2021-2025. Consecutive windows share no calendar year. See
+      year_meaning.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: tract rows only. The tracts dimension gives each tract''s county (also
+      the first five digits of its GEOID).'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '11-digit 2020 census tract GEOID of the residence of the people who died (FK to the
+      tracts dimension): all 2,796 Georgia tracts in every window, 2001-2005 included.'
+    examples:
+    - '13245010207'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: num_ypll_75
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Years of potential life lost before age 75 (YPLL 75), as OASIS publishes it: for each
+      death of a tract resident before 75 in the window, 75 minus the age at death counted at the middle
+      of the year of age (74.5 for an infant death), summed over the window''s deaths from all causes.
+      Half-year values; a total, not a rate. NULL where the tract had fewer than 5 deaths in the window
+      (our small-cell mask), and in one more tract (5 or more deaths) of some counties, our complementary
+      suppression to shield the masked tracts from county totals.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Years of Potential Life Lost Before 75
+    - property: short_description
+      value: Years of life lost to deaths before age 75 in the tract over the 5-year window (a total,
+        not a rate).
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'The tract had fewer than 5 deaths in the window (OASIS shows them as ''0-4''), so YPLL is
+        withheld (our mask; 23, 14, 15, 15 and 15 tracts in the windows 2001-2005 to 2021-2025): OASIS
+        publishes YPLL for some of these tracts, and on so few deaths it can reveal one person''s age
+        at death. Never filled in: a NULL can stand for 0 (no deaths before 75) or more, so never read
+        it as 0 or as a positive value. Also NULL in 61 tracts with 5 or more deaths (our complementary
+        suppression): in every county and window with a ''0-4'' tract, one more of the county''s tracts
+        is withheld, so that the county''s total in the county OASIS topics minus the published tracts
+        is never the ''0-4'' tracts'' own total.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: num_ypll_75_non_negative
+    description: num_ypll_75 is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_ypll_75 IS NOT NULL AND num_ypll_75 < 0
+    mustBe: 0
+  - type: sql
+    name: tract_rows_only
+    description: 'Every row is a tract row: tract_geoid set, county_fips NULL (no county or Georgia rows
+      are built from tracts).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NULL OR county_fips IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: every_tract_in_every_window
+    description: Each of the 5 window end years (2005, 2010, 2015, 2020, 2025) has one row per 2020 tract
+      (2,796), and no other year appears.
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING COUNT(*) <> 2796
+      OR COUNT(DISTINCT tract_geoid) <> 2796)) + (SELECT COUNT(*) FROM {object} WHERE year NOT IN (2005,
+      2010, 2015, 2020, 2025)) + ABS(5 - (SELECT COUNT(DISTINCT year) FROM {object}))
+    mustBe: 0
+  - type: sql
+    name: ypll_in_half_years
+    description: 'YPLL is in half-year steps: OASIS counts each death at the middle of its year of age.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_ypll_75 IS NOT NULL AND num_ypll_75 * 2 <> ROUND(num_ypll_75
+      * 2)
+    mustBe: 0
+  - type: sql
+    name: published_ypll_positive
+    description: 'Every YPLL served is above 0: OASIS shows a tract''s 0 as ''0-4'', and every such cell
+      lies in a tract with 0-4 deaths (NULL here).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_ypll_75 IS NOT NULL AND num_ypll_75 <= 0
+    mustBe: 0
+  - type: sql
+    name: no_lone_null_tract_in_a_county
+    description: 'No county and window has exactly one NULL num_ypll_75 among two or more tracts (complementary
+      suppression: the county total minus the published tracts would give it). The run also checks every
+      county-window against the county topics'' totals.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUBSTR(tract_geoid, 1, 5) AS c, COUNT(*) AS n, COUNT(*)
+      - COUNT(num_ypll_75) AS nulls FROM {object} GROUP BY year, c) WHERE nulls = 1 AND n > 1
+    mustBe: 0
+customProperties:
+- property: title
+  value: Years of Life Lost Before 75 by Census Tract
+- property: summary
+  value: Years of potential life lost before age 75 in each Georgia census tract, all causes, 5-year totals
+    from 2001-2005 to 2021-2025 (not rates).
+- property: source
+  value: 'Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP): OASIS
+    (Online Analytical Statistical Information System) Mapping Tool, mortality map, Years of Potential
+    Life Lost (YPLL) 75 (Deaths read only for the small-cell mask) by census tract of residence, 5-Year
+    Aggregates, Save Data export (all causes, races, ethnicities, sexes and ages), retrieved 2026-10-24.
+    Definitions: https://oasis.state.ga.us/gis/TrendableMaps/content/DefTrendMapMort.html'
+- property: source_url
+  value: https://oasis.state.ga.us/gis/TrendableMaps/agsMortTrend.aspx
+- property: update_frequency
+  value: every 5 years (one new window)
+- property: year_range
+  value: 2005-2025
+- property: schema_hash
+  value: 103478682b042b9a659f2cc3d699beed4f6c0e0a312ce2d249dcdbfe114c2909
+- property: available_years
+  value:
+  - 2005
+  - 2010
+  - 2015
+  - 2020
+  - 2025
+- property: year_gaps
+  value: []

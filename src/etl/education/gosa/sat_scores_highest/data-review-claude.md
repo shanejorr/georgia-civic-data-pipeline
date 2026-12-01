@@ -1,223 +1,491 @@
 # Data Review: sat_scores_highest
 
-**Date**: 2026-06-10
+**Date**: 2026-10-25
 **Reviewer**: Claude (automated data review)
 **Status**: NEEDS FIXES
 
 ## Summary
 
-The transform is accurate: all 11 value-level spot checks (6 extreme-row + 5 ordinary per-era) MATCH bronze exactly, all 27 categorical map entries are semantically correct, the strict aggregate feasibility screen finds 0 violations across 18,069 full-coverage district groups, and the 2024 modal-pair vote provably repairs the three Math-Section-on-Combined mix-up rows. **v1 parity: MATCH — byte-identical with v1 gold.** Three fixes are required, none of which touch parquet data: a missing `combined = reading + mathematics + writing` quality check (empirically holds within 1 point on all 3,473 complete groups), a wrong contract claim that `race_unknown` spans 2004-2007 (gold rows exist in 2004 only), and an undocumented 2004 within-file duplicate block (25 entities × 2 identical rows; 72 gold-grain rows correctly but silently deduped).
+Refresh review (2025 file added; school year 2024-25, digital SAT). The 2025 gold is correct:
+an independent re-derivation of all 1,983 year-2025 gold rows straight from
+`sat_scores_highest_2025.csv` (Python `csv` module, not the transform's readers) matches gold
+exactly — 0 missing, 0 extra, 0 value mismatches — and every 2004-2024 parquet file (63 files) is
+byte-identical to the pre-refresh snapshot, whose hash equals the approved baseline
+`b92dfcc1…a4f`. v1 parity: **DIFFERS** — explained: the approved 2026-09-05 gold already differed
+from v1 (the fix loop NULLed the 3 in-range values of the contaminated 2009 South Atlanta
+Leadership row, commit `14107a84`), and this refresh adds only the three `year=2025` files.
+Contract stays `version: 1.2.0` with an unchanged `schema_hash` (`54310a68…a3e7`), which is
+correct. Two fixes, neither touching 2025 data and both older than this refresh: (1) MEDIUM — the
+essay-total component invariant (`essay_total = essay_reading + essay_analysis + essay_writing`)
+holds within 1.0 on all 2,826 complete groups 2016-2025 but has no quality check; (2) LOW —
+`masked_values` records the 3 contaminated-row masks twice (26 entries for 23 NULLed cells). Two
+judgment calls about contract caveats.
 
 ## Manifest Verification
 
-### Categorical maps
+### Preconditions
 
-| Column | Entries | Bronze seen | Unmapped | Status |
-|---|---|---|---|---|
-| demographic | 10 | 10 | 0 | PASS — all semantically correct |
-| test_component | 17 | 17 | 0 | PASS — all semantically correct |
+```
+transform mtime : 2026-10-25T13:42:54.194734+00:00
+manifest gen    : 2026-10-25T13:43:25.832353+00:00
+validation ts   : 2026-10-25T13:44:23.897563+00:00
+validation pass : True
+FRESH
+read_loss events: 0 (0 unacknowledged)
+```
 
-**demographic — full map review (every entry):**
+Bronze gate: `scripts/check_bronze_freshness.py education gosa sat_scores_highest` →
+`PASS: all 23 bronze file checksums match; no unanalyzed files`. The 2025 file's SHA-256
+`7f516e75…775c` matches the bronze doc's checksum table.
 
-| Bronze | Gold | Correct? |
+### Categorical map coverage
+
+| column | entries | bronze values seen | unmapped | gold values = contract enum? | status |
+|---|---|---|---|---|---|
+| `demographic` | 10 | 10 | 0 | yes (10 = 10) | PASS |
+| `test_component` | 17 | 17 | 0 | yes (14 = 14) | PASS |
+
+The `categorical_mappings` block is identical to the pre-refresh manifest's
+(`a['categorical_mappings'] == b['categorical_mappings']` → `True`): 2025 adds no new bronze
+label, as the bronze doc's ETL Consideration 18 says.
+
+**2a Completeness (2025).** The 2025 `TEST_CMPNT_TYP_CD` values in bronze are exactly
+`Combined Test Score` (451), `Evidence Based Reading and Writing - New` (451),
+`Math Section Score - New` (451), `Essay Analysis Score - New` / `Essay Reading Score - New` /
+`Essay Writing Score - New` / `Essay Total` (9 each), which matches the bronze doc's 2025
+categorical table. All seven are in the map and in `bronze_values_seen`. The 2025 constants are
+`#ASSMT_CD={'SAT'}`, `HIGHEST_RECENT_IND={'Highest'}`, `LONG_SCHOOL_YEAR={'2024-25'}`,
+`SUBGRP_DESC={'All Students'}`, so `_validate_era45_constants` passes and every 2025 row is
+`demographic='all'`.
+
+**2b Correctness, every map entry.**
+
+`demographic` (unchanged; reverified):
+
+| bronze | gold | correct? |
 |---|---|---|
-| All Students | all | YES |
-| Asian | asian_pacific_islander | YES — §5b combined-bucket convention (see 2e below) |
-| Black | black | YES |
-| Female | female | YES |
-| Hispanic | hispanic | YES |
-| Male | male | YES |
-| American Indian | native_american | YES |
-| O | other | YES — bronze doc defines suffix O = "Other" |
-| R | race_unknown | YES — bronze doc defines suffix R = "No Response" |
-| White | white | YES |
+| `All Students` | `all` | YES |
+| `Asian` | `asian_pacific_islander` | YES. §2e: no Pacific Islander label anywhere in the bronze doc (`NO_NHPI_LABEL_IN_BRONZE`). The 2004 state race buckets sum exactly to the total (ratio 1.0000), so bare "Asian" has to include Pacific Islanders |
+| `Black` | `black` | YES |
+| `Female` / `Male` | `female` / `male` | YES (gender, not race) |
+| `Hispanic` | `hispanic` | YES |
+| `American Indian` | `native_american` | YES (canonical spelling) |
+| `O` | `other` | YES ("Other") |
+| `R` | `race_unknown` | YES ("No Response") |
+| `White` | `white` | YES |
 
-**test_component — full map review (every entry):**
+`test_component`:
 
-| Bronze | Gold | Correct? |
+| bronze | gold | correct? |
 |---|---|---|
-| High Total (Era 1-3 prefix) | verbal_math | YES — empirically verified: bronze `High Total0 == High Verbal0 + High Math0` (the contract quality check passes over all 2004-2010 gold; trace: 2004 644:5052 `1291 = 641 + 650`); old-SAT V+M scale 400-1600, distinct from the V+M+W `combined` |
-| High Verbal (prefix) | reading | YES — old-SAT Verbal section == the section GOSA later labels "Reading"; state continuity across the fold is smooth (2010: 492 → 2011: 486) |
-| High Math (prefix) | mathematics | YES — state continuity 2010: 495 → 2011: 490 |
-| High Writing (prefix) | writing | YES — Era 3 only (2008-2010), matches bronze layout |
-| Combined | combined | YES — V+M+W 600-2400 total (2011 state 1338 ≈ 486+490+361) |
-| Mathematics | mathematics | YES |
-| Reading | reading | YES |
-| Writing | writing | YES |
-| Combined Test Score | combined_test_score | YES — redesigned 400-1600 |
-| Math Section Score - New | math_section_score | YES |
-| Reading Test  Score - New | reading_test_score | YES — literal double-space bronze key preserved |
-| WritLang Test  Score - New | writlang_test_score | YES — literal double-space bronze key preserved |
-| Evidence Based Reading and Writing - New | evidence_based_reading_and_writing | YES — 2016-2019 only, enforced by quality check |
-| Essay Reading Score - New | essay_reading_score | YES |
-| Essay Analysis Score - New | essay_analysis_score | YES |
-| Essay Writing Score - New | essay_writing_score | YES |
-| Essay Total | essay_total | YES |
+| `High Total` (2004-2010 prefix) | `verbal_math` | YES. V+M 400-1600, proven by the `verbal_math_equals_reading_plus_mathematics` check (passes) |
+| `High Verbal` | `reading` | YES |
+| `High Math` | `mathematics` | YES |
+| `High Writing` | `writing` | YES (2008-2010) |
+| `Combined` | `combined` | YES. Old-SAT V+M+W 600-2400 (2011 Appling: 1268 = 457 + 464 + 347) |
+| `Mathematics` / `Reading` / `Writing` | `mathematics` / `reading` / `writing` | YES |
+| `Combined Test Score` | `combined_test_score` | YES. 400-1600. In 2025 it equals Math + EBRW on every complete group (max abs diff 0.1) |
+| `Math Section Score - New` | `math_section_score` | YES. 200-800; 2025 school range 376.8-675.2 |
+| `Reading Test  Score - New` (double space) | `reading_test_score` | YES (2016-2024; not in 2025) |
+| `WritLang Test  Score - New` (double space) | `writlang_test_score` | YES (2016-2024; not in 2025) |
+| `Evidence Based Reading and Writing - New` | `evidence_based_reading_and_writing` | YES. Same label, same 200-800 scale and the same role (the non-math half of the 400-1600 total) on the paper redesigned SAT (2016-2019) and the digital SAT's Reading and Writing section (2025). Re-using the value is right; the contract states the 2020-2024 gap and the format change |
+| `Essay Reading Score - New` / `Essay Analysis Score - New` / `Essay Writing Score - New` | `essay_reading_score` / `essay_analysis_score` / `essay_writing_score` | YES. 2-8 scales; 2025 state values 4.9 / 3.2 / 5.0 |
+| `Essay Total` | `essay_total` | YES. 6-24; 2025 state 13.1 = 4.9 + 3.2 + 5.0 |
 
-- **2c contract cross-check**: `gold_values_produced` == contract `enum` for both columns (10 and 14 values). PASS.
-- **2d unmapped**: 0 for both. PASS.
+**2d** `unmapped_count` = 0 for both columns.
 
-### 2e Asian/Pacific Islander (Risk 1)
+**2e Asian/PI (Risk 1): PASS.** Executed: `Race buckets present: []` at the latest year (2025 is
+all-only), so the math test was run at 2004 state level instead: `2004 state verbal_math
+num_tested all 46828.0 race sum 46828.0 ratio 1.0`. The partition is exhaustive and has no PI
+bucket, which confirms the combined-bucket convention that gold already uses
+(`asian_pacific_islander`).
 
-- `grep -iE 'pacific...' bronze-data-structure.md` → **NO_NHPI_LABEL_IN_BRONZE** (0 hits).
-- Metrics are averages, so the structural test governs: no era of this source publishes a Pacific Islander bucket; sibling GOSA topic `act_scores` labels the same concept explicitly — verified in `data/bronze/education/gosa/act_scores/bronze-data-structure.md` line 73: `| Composite Asian-American/Pacific Islander | Composite score for Asian-American / Pacific Islander subgroup. |`
-- Positive math evidence on `num_tested` (count metric), state level, single component, every demographic year:
-  ```
-  2004: total=46828.0 race_sum=46828.0 ratio=1.0000
-  2005: total=48317.0 race_sum=48317.0 ratio=1.0000
-  2006: total=47733.0 race_sum=47733.0 ratio=1.0000
-  2007: total=50139.0 race_sum=50139.0 ratio=1.0000
-  2008: total=51591.0 race_sum=51591.0 ratio=1.0000
-  2009: total=47281.0 race_sum=47281.0 ratio=1.0000
-  2010: total=52632.0 race_sum=52632.0 ratio=1.0000
-  ```
-  The 6-bucket race scheme (incl. the combined bucket) partitions the state total exactly — no separate PI population exists outside it. **PASS** — bare "Asian" correctly remapped to `asian_pacific_islander` via the topic-local `_raw_demographic_label` override.
-
-### 2f Mutual exclusivity (Risk 6)
-
-`gold_values_produced` contains `asian_pacific_islander` and neither `asian` nor `pacific_islander`. **PASS — single convention.**
+**2f Mutual exclusivity (Risk 6): PASS, single convention.** Gold has no `asian` or
+`pacific_islander` alongside `asian_pacific_islander`.
 
 ### Row-count reconciliation
 
-| Year(s) | Bronze | Gold | Reconciliation |
-|---|---|---|---|
-| 2004 | 2,247 | 13,089 | 2,245 good records (2 corrupted fragments dropped, recorded) × 30 cells = 67,350; − 54,189 empty cells (elided, recorded) = 13,161; − 72 within-file duplicate rows (deduped, see Fix 3) = **13,089 exact** |
-| 2005 / 2006 | 536 / 542 | 14,472 / 14,634 | × 30 cells; exactly 3 R-demographic cells/row elided (R columns verified 100% blank in bronze) → 536×27 / 542×27 **exact** |
-| 2007 | 543 | 14,661 | × 30 cells; 3 R cells/row elided (R columns are the literal string "NULL") → 543×27 **exact** |
-| 2008-2010 | 562/567/582 | 20,196/20,376/20,916 | 1 sub-header row dropped each (recorded); (561/566/581) × 36 cells (9 demographics × 4 components) **exact, zero elisions** — verified bronze `Number Taken*` columns are 100% numeric (the structure doc's claim of TFS in Era 3 count columns is wrong) |
-| 2011-2015 | 1,716-1,756 | 2,456-2,500 | schools 1:1 + districts + 4 state rows; expansion ~1.43 consistent |
-| 2016 | 5,339 (2 files) | 7,690 | old+new vocabularies disjoint, no key collision |
-| 2017-2024 | 1,866-3,820 | 2,702-5,491 | expansion 1.43-1.46 consistent |
+Manifest `row_counts.by_year` for 2004-2024 is unchanged from the pre-refresh manifest (diffed
+year by year: no year differs). `filtered_explicit_by_reason` is also identical
+(`corrupted_partial_duplicate_fragments` 2, `empty_demographic_component_cells` 59,052,
+`era3_sub_header_annotation_row` 3, `identical_duplicate_rows` 72).
 
-- **3b**: gold parquet total = **174,263** == manifest `total_gold`. PASS.
-- All 21 expected years present (2004-2024, no gaps).
+| year(s) | era | bronze | gold | filtered_explicit | reconciles? |
+|---|---|---|---|---|---|
+| 2004 | 1 | 2,247 | 13,089 | 54,263 | unchanged from approved |
+| 2005-2007 | 1-2 | 536 / 542 / 543 | 14,472 / 14,634 / 14,661 | 1,608 / 1,626 / 1,629 | unchanged |
+| 2008-2010 | 3 | 562 / 567 / 582 | 20,196 / 20,376 / 20,916 | 1 each | unchanged |
+| 2011-2022 | 4 | 1,724 … 2,980 | 2,460 … 4,332 | 0 | unchanged (expansion 1.43-1.45) |
+| 2023-2024 | 5 | 2,204 / 1,866 | 3,212 / 2,702 | 0 | unchanged |
+| **2025** | **5** | **1,389** | **1,983** | **0** | **YES**: 1,389 school rows + 587 district rows (185 districts × 3 core components + 8 districts × 4 essay components) + 7 state rows = 1,983. Expansion 1.428, slightly below 2023-2024 (1.448-1.457) because essays now reach only 8 districts |
+
+Totals: `total_bronze` 45,813 (= 44,424 + 1,389), `total_gold` 176,246 (= 174,263 + 1,983).
+
+**3b Actual parquet count:** `pl.read_parquet(...)` over 66 files → **176,246 rows**, equal to
+manifest `total_gold`.
 
 ## Column Coverage
 
-| Bronze column | Gold column | Status |
-|---|---|---|
-| SysSchoolID / SysSchoolId (Eras 1-3) | district_code + school_code (+ detail_level) | MAPPED — `ALL:ALL`→state, `{d}:ALL`→district; both header spellings handled |
-| SCHOOL_DISTRCT_CD (Era 4) / SCHOOL_DSTRCT_CD (Era 5) | district_code | MAPPED — breaking rename handled per era |
-| INSTN_NUMBER | school_code | MAPPED — zfill(4) verified ('386' → '0386') |
-| LONG_SCHOOL_YEAR / filename year | year | MAPPED — ending year; filename cross-check raises on mismatch |
-| SUBGRP_DESC / demographic suffixes & tokens | demographic | MAPPED |
-| TEST_CMPNT_TYP_CD / High* prefixes | test_component | MAPPED |
-| INSTN/DSTRCT/STATE_NUM_TESTED_CNT, Number Taken* | num_tested | MAPPED — per detail level |
-| INSTN/DSTRCT/STATE_AVG_SCORE_VAL, High* | avg_score | MAPPED — per detail level |
-| School Name / SchoolNme / *_NM / INSTN_NAME | — | CORRECTLY EXCLUDED (dimension attributes) |
-| Recent * (Eras 1-3) | — | CORRECTLY EXCLUDED (sibling topic sat_scores_recent's measure) |
-| NATIONAL_NUM_TESTED_CNT / NATIONAL_AVG_SCORE_VAL | — | CORRECTLY EXCLUDED (national out of scope; documented in notes) |
-| #ASSMT_CD / HIGHEST_RECENT_IND | — | CORRECTLY EXCLUDED (constants, hard-stop validated — non-'Highest' rows would raise) |
-| Era 3 row-1 sub-header | — | CORRECTLY EXCLUDED (dropped + recorded) |
+The 2025 header is byte-identical to the 2024 header (`cmp` of the two first lines → identical),
+so Era 5 coverage carries over unchanged:
 
-No gold column lacks a bronze source (no fabrication).
+| bronze column (Era 5, incl. 2025) | gold column | status |
+|---|---|---|
+| `LONG_SCHOOL_YEAR` | `year` (ending year, cross-checked against the filename) | MAPPED (`2024-25` → 2025) |
+| `SCHOOL_DSTRCT_CD` | `district_code` (zfill 3; 7-digit charters pass through) | MAPPED |
+| `INSTN_NUMBER` | `school_code` (zfill 4) | MAPPED |
+| `SUBGRP_DESC` | `demographic` (`all`) | MAPPED (constant asserted) |
+| `TEST_CMPNT_TYP_CD` | `test_component` | MAPPED |
+| `INSTN_NUM_TESTED_CNT` / `INSTN_AVG_SCORE_VAL` | `num_tested` / `avg_score` on school rows | MAPPED |
+| `DSTRCT_NUM_TESTED_CNT` / `DSTRCT_AVG_SCORE_VAL` | district rows (modal pair) | MAPPED |
+| `STATE_NUM_TESTED_CNT` / `STATE_AVG_SCORE_VAL` | state rows (modal pair) | MAPPED |
+| `SCHOOL_DSTRCT_NM` / `INSTN_NAME` | — (dimension attributes) | CORRECTLY EXCLUDED |
+| `NATIONAL_NUM_TESTED_CNT` / `NATIONAL_AVG_SCORE_VAL` | — (national level out of scope) | CORRECTLY EXCLUDED |
+| `#ASSMT_CD` / `HIGHEST_RECENT_IND` | — (constants `SAT` / `Highest`, asserted) | CORRECTLY EXCLUDED |
+
+Nothing in gold lacks a bronze source.
+
+**Contract prose fidelity (2025 claims vs the bronze doc): no contradiction found.** Each new
+claim was checked against bronze or gold:
+- "essay … in 2025 only 9 students statewide, every school and district value suppressed": bronze
+  essay rows carry `STATE_NUM_TESTED_CNT` "9" with `TFS` in the district and school columns, on 9
+  schools in 8 districts.
+- "evidence_based_reading_and_writing (200-800; 2016-2019 and 2025 onward, absent 2020-2024)":
+  `value_coverage` lists `missing_years: [2020 … 2024]`.
+- "reading_test_score / writlang_test_score … 2016-2024 only": 0 rows in 2025.
+- num_tested "in 2025 the two digital-SAT sections … fractions are halves, e.g. (247+248)/2 ->
+  247.5": bronze Woodstock 628/0197 has EBRW `"247"`, Math `"248"`, Combined `"247.5"`.
+- Limitations "in 2024 they already cover only ~30,900 of ~37,100 statewide Math testers":
+  2024 state counts are 30,895 / 30,900 vs 37,143.
+- The quality-check descriptions' numbers were reproduced exactly: 397 school + 171 district
+  complete groups plus the state row, max abs diff 0.1; 2016-2017 has 206 groups off by more than
+  1 point (17 + 52 + 40 + 97), max 7.0; the count mean is exact at school and district level, and
+  the state is off by 0.5 (44,722 vs 44,721.5).
 
 ## Value-Level Spot Checks
 
-Extreme rows first (global max/min of each metric, plus per-year extremes), then one ordinary entity per era. **All 11 traces MATCH.**
+**Wholesale 2025 trace.** An independent script read the 2025 CSV with `csv.DictReader`, built
+the expected school rows 1:1, built the district and state rows from the context columns, and
+compared against `year=2025/*.parquet`:
 
-| # | Trace | Bronze (file, row, value) | Gold | Verdict |
-|---|---|---|---|---|
-| 1 | avg_score global MAX | 2011.csv, 667/1019 Gwinnett School of Mathematics, Combined: `INSTN_AVG_SCORE_VAL=1795`, `CNT=194` | 2011, 667, 1019, combined = (194, 1795) | MATCH |
-| 2 | avg_score global MIN | 2017.csv, 611/386 Southwest High, Essay Analysis: `2`, `138` | 2017, 611, 0386, essay_analysis_score = (138, 2.0) | MATCH (essay floor) |
-| 3 | num_tested global MAX | 2012.csv state context Reading: `STATE_NUM_TESTED_CNT=86895`, `AVG=488` | 2012 state reading = (86895, 488) | MATCH |
-| 4 | num_tested global MIN | 2005.csv(XLS), 601:ALL, `Number Taken Asian=0.0`, all High Asian cells blank | 2005, 601, district, asian_pacific_islander = (0.0, NULL) ×3 components | MATCH (real zero kept) |
-| 5 | 2024 fractional min | 2024.csv, 703/0201 Montgomery County High, Combined: `9.3`/`955.3` (school and district) | (9.3, 955.3) at school and district | MATCH (Float64 §16 exception) |
-| 6 | 2004 max / 2005 min | 2004.csv 644:5052 Chamblee `High Total Asian=1291`,`Number Taken Asian=14`; 2005 761:289 Crim Evening `High Math All Students=230.0`, count `1.0` | 2004 644/5052 apl verbal_math=(14,1291); 2005 761/0289 mathematics=(1,230) | MATCH |
-| 7 | Era 1 ordinary: 2004 633:192 Harrison High | `High Total/Verbal/Math All Students = 1074/539/535`, `Number Taken=414`; Female `1060`/`190` | all=(414, 1074/539/535), female verbal_math=(190,1060) | MATCH |
-| 8 | Era 2 ordinary: 2007 792:273 Valdosta | `High Total0/Verbal0/Math0 = 983/498/485`, `Number Taken0=137`; `High TotalA='NULL'`, `Number TakenA=17.0` | all=(137, 983/498/485); asian_pacific_islander = (17, NULL)×3 | MATCH — literal-'NULL' subgroup correctly count-only |
-| 9 | Era 3 ordinary: 2009 739:204 Towns County | `High Total0/Verbal0/Math0/Writing0 = 965/486/479/484`, `Number Taken0=34.0`, `Number TakenB=0.0` | all=(34, 965/486/479/484); black=(0.0, NULL)×4 | MATCH |
-| 10 | Era 4 ordinary: 2015 738:192 Toombs County, Reading | school `97`/`469`; district `97`/`469`; state `85353`/`490` | school (97,469); district (97,469); state (85353,490) | MATCH at all three detail levels |
-| 11 | Era 5 ordinary: 2024 645:0103 Dodge County, Math Section | school `32`/`466.3`; district `32`/`466.3` | (32, 466.3) at school and district | MATCH |
+```
+bronze rows 1389
+distinct non-numeric Counter({'TFS': 552})
+non-constant rollup groups []
+expected gold rows 1983
+gold rows 1983
+missing 0 extra 0 mismatch 0 []
+TFS pairing violations 0 0
+TFS counts inst cnt/avg, dist cnt 198 198 78
+```
 
-- **4c sentinel year-attribution (Risk 3)**: Eras 4-5 derive `year` from `LONG_SCHOOL_YEAR` (ending year) and `transform_file` raises if it disagrees with the filename year. Verified: 2024 file carries `LONG_SCHOOL_YEAR='2023-24'` and every gold row from it is year=2024. PASS.
-- **4d aggregate feasibility screen (Risk 4)** — aggregates COME FROM BRONZE (Era 1-3 published `:ALL`/`ALL:ALL` rows; Era 4-5 context columns), never re-derived:
-  - district `num_tested` < max school `num_tested`: **0 violations**.
-  - state count < max district count and state count < visible district sum: **0 violations**.
-  - Strict full-coverage district avg bound (all school counts AND avgs non-null, district count == school sum, tolerance ±1): **0 violations of 18,069 groups**. (A looser screen flagged 166 rows, all explained by schools with suppressed scores but visible counts legitimately pulling the district average outside the visible-school range — e.g. 2004 607 black mathematics: district (17, 415) vs Apalachee (10, 419) + Winder-Barrow (7, score blank).)
-  - Era 4/5 district count < visible school sum: 28 cases, every one off by exactly 1 student (e.g. 2011 616: 391 vs 392) or 0.1 (2024 657: 87.3 vs 87.4) — bronze rounding, immaterial.
-  - 2004 district 739: district row (52, 931, …) is byte-identical to Towns County High School 739:204 and omits Mountain Education Center 739:194 (11 students) → visible school sum 63 > district count 52 across 15 demographic×component rows. Bronze-published (quoted above); see Judgment Call 2.
-  - 2024 modal-pair repair verified against bronze: Combined Test Score state pair frequencies = `(32979, 1043.6) ×435` vs `(37143, 505.4) ×3`, and `(37143, 505.4)` is exactly the 2024 Math Section state pair — confirming the mix-up diagnosis. Gold state combined = (32979, 1043.6) ✓; districts 675/705/736 take the school-evidence-backed pairs (809.7, 987.8)/(41.7, 997.4)/(63.7, 1019.7), not the Math-scale 470.0/469.4/473.6 values ✓; the three mix-up school rows survive as (NULL, NULL) ✓; 3 out-voted rows recorded via `record_reclassified` would be expected — counts appear under the modal-pair logging (school metrics NULL so school rows unaffected).
-- **4e dedup tie-break (Risk 5)**: No year is covered by two eras (the two 2016 files have disjoint component vocabularies) → cross-file N/A. Within-file: the 2004 CSV contains 25 entities each appearing exactly twice with **identical** values (758:ALL Wilkinson, 759:* Worth County block, 761:* Atlanta block — e.g. `759:176 Worth County High (937, 469, 468, 77)` twice). `assert_no_natural_key_collisions` passed (it raises on metric-divergent duplicates, tolerates true repeats), proving the 72 deduped gold-grain rows were exact copies; gold keeps exactly one row each with the right values (759/0176 = (77, 937/469/468); 758 district = (47, 824/407/418)). Data correct; documentation gap → Fix 3.
-- **4f suppression semantics**: Era 2 literal `"NULL"` (792:273 `High TotalA`) → count-only row ✓; Era 3 `"Too Few Students"` (2009 622:190 `High Total0='Too Few Students'`, `Number Taken0=3.0`) → gold (3.0, NULL)×4 ✓; Era 4 `TFS` (2015 604/105 Combined, `INSTN_NUM_TESTED_CNT='TFS'`, score null) → gold row kept as (NULL, NULL) ✓; Era 5 `TFS` (2024 705/0108) → (NULL, NULL) ✓. Era 5 `N/A` in NATIONAL_AVG_SCORE_VAL is moot (national never emitted). All MATCH.
+`non-constant rollup groups []` means every (district, component) and (state, component) context
+pair is constant in 2025. The modal-pair vote is unanimous, and the manifest correctly records no
+2025 `reclassified` event (only the two known 2024 entries).
+
+### 4a Extreme-row traces (2025)
+
+| entity | bronze (line: count, avg) | gold | verdict |
+|---|---|---|---|
+| global max avg: 667/1019 Gwinnett School of Math, Science and Technology, Combined | line 703: `"193","…","1342.5"` | (193.0, 1342.5) | MATCH |
+| same school, Math / EBRW | lines 705 / 704: `"193","675.2"` / `"193","667.3"` | 675.2 / 667.3 (both component maxima) | MATCH |
+| Combined school min: 644/4069 Towers HS | line 429: `"144","777.1"` (district context `"4213.5"`, `"922.6"`) | (144.0, 777.1) | MATCH |
+| Math school min: 721/3756 Josey HS | line 1078: `"22","376.8"` | (22.0, 376.8) | MATCH |
+| EBRW school min and all three district minima: 730 Talbot / 0190 Central Elem/High | lines 1130-1132: district `"24"`; Combined 786.3, EBRW 393.8, Math 392.5 | district (24.0, 786.3) / (24.0, 393.8) / (24.0, 392.5) | MATCH |
+| Combined district max: 773 Decatur | line 1327: `"242","1155.2"` | (242.0, 1155.2) | MATCH |
+| Math district max: 658 Forsyth | line 538: `"1922","565.5"` | (1922.0, 565.5) | MATCH |
+| EBRW district max: 739 Towns | line 1161: `"15","606"` | (15.0, 606.0) | MATCH |
+| min num_tested: 602 Atkinson district | `"10","10"` on all three components | 10.0 on all three | MATCH |
+| max num_tested: state Math / Combined / EBRW | `"44722"` / `"44722"` / `"44721"` | 44,722 / 44,722 / 44,721 | MATCH |
+| state essays | `"9","3.2"`, `"9","4.9"`, `"9","13.1"`, `"9","5"` | (9, 3.2) / (9, 4.9) / (9, 13.1) / (9, 5.0) | MATCH |
+
+All 2025 averages lie within their scales (Combined school 777.1-1342.5, Math 376.8-675.2, EBRW
+393.8-667.3), so no §4b mask fires in 2025. The wholesale trace confirms gold avg_score equals
+bronze on every row.
+
+**Fractional Combined counts (2025):** exactly 6 values, all on `combined_test_score`.
+Schools: 628/0197 247.5 (EBRW 247, Math 248), 644/0276 180.5 (180, 181), 660/0191 248.5
+(249, 248). Districts: 628 1428.5 (1428, 1429), 644 4213.5 (4213, 4214), 660 4167.5 (4168,
+4167). Each is the exact two-section mean, as the bronze doc says.
+
+### 4b Ordinary traces
+
+- 2025 Appling County 601/0103 (bronze lines 2-4): Combined `"42","982.6"`, EBRW `"42","508.8"`,
+  Math `"42","473.8"`, with district context identical. Gold school and district rows are
+  (42, 982.6) / (42, 508.8) / (42, 473.8). MATCH; 473.8 + 508.8 = 982.6.
+- 2024 same school (regression anchor; bronze lines 2-5): Combined `"40.3","997.5"`, Math
+  `"47","485.3"`, RT `"37","260.5"`, WL `"37","251.6"`. Gold matches. MATCH.
+- 2011 same school (Era 4 anchor): bronze `2010-11,601,…,103,…,Combined,…,85,85,1338,1268,1268`.
+  Gold 0103 combined (85.0, 1268.0), reading 464, mathematics 457, writing 347. MATCH.
+- Eras 1-3 and the rest of 2011-2024: byte-identical to the approved gold, which the 2026-09
+  reviews traced (see Cross-Era Consistency).
+
+### 4c Sentinel year-attribution (Risk 3): PASS
+
+2025 takes its year from `LONG_SCHOOL_YEAR` `2024-25` → 2025 via `parse_school_year`, and
+`transform_file` checks it against the filename year (both 2025). No year-bearing strings occur
+in the 2025 values.
+
+### 4d Aggregate feasibility screen (Risk 4), 2025: PASS
+
+District and state rows come from bronze context, so the feasibility screen applies:
+
+```
+2025 min published school count 10.0 min published district count 10.0
+district infeasibilities 0
+state math_section_score n 44722.0 vis 44135.0 e 587.0 n_supp 54 avg 504.1 bounds 500.3 508.2
+state evidence_based_reading_and_writing n 44721.0 vis 44134.0 e 587.0 avg 532.9 bounds 528.6 536.5
+state combined_test_score n 44722.0 vis 44134.5 e 587.5 avg 1037.0 bounds 1028.9 1044.7
+```
+
+Every district count is ≥ its largest school count. Every district with no suppressed school
+equals its school sum exactly. Hidden students per suppressed school are at most 9.0 in every
+district (TFS means fewer than 10). District means lie inside their bounds.
+
+One state-level observation, not 2025-specific: the 2025 state count exceeds the published
+district sum by 475 across 14 suppressed districts, more than 14 × 9 = 126. The same gap appears
+in 2022 (222 over 12) and 2023 (361 over 16). So the state count includes test-takers attributed
+to no published district. It is consistent across years and the state mean is feasible, so this
+is not a finding.
+
+### 4e Dedup tie-break (Risk 5): N/A for 2025
+
+One file per year and no within-file repeats: the re-derivation's key-uniqueness assert passed.
+The 2016 two-file year and the 2004 duplicate block are unchanged (byte-identical).
+
+### 4f Suppression semantics (2025): PASS
+
+- `TFS` on a core component: line 101, `"619","Calhoun County","0113",…,"Combined Test
+  Score",…,"TFS","TFS",…,"TFS","TFS"` → gold 619/0113 combined (NULL, NULL), and the row is kept.
+- `TFS` on an essay: line 594, `"660","Fulton County","0205",…,"Essay Writing Score -
+  New","251537.0","9","TFS","TFS","4","5","TFS","TFS"` → gold school 660/0205 and district 660
+  `essay_writing_score` are (NULL, NULL); the state row is (9, 5.0).
+- TFS always pairs in 2025 (0 count/average mismatches at school or district level). The only
+  non-numeric token in any `_CNT`/`_VAL` column is `TFS` (552 cells), so the `strict=False` cast
+  drops nothing else. The trailing-dot `"2004965."` and the `.0` forms appear only in the
+  out-of-scope `NATIONAL_*` columns.
 
 ## Validation Cross-Read
 
-- `_validation.json` (2026-06-10T22:09:08Z): **20 pass / 0 fail / 1 warning**; `contract_parquet_schema` (63 files), `contract_quality_sql` (12 checks), `grain_uniqueness`, `foreign_keys` (193 districts / 578 schools / 10 demographics all resolve), geography nulling ×3 — all pass.
-- The single warning (`null_rate_spikes`, 9 spikes) is triaged below in Cross-Era Consistency — all 9 have verified bronze causes.
-- Contract `schema_hash`: `54310a68e15a2192a2cc29d30867e593e87667bc641b53c7e54127633abfa3e7`.
-- **§4b masking audit**: one mask helper (`_null_invalid_sat_scores`). Manifest `masked_values` records all 20: writing=13 (2009-2015), reading=3 (2009-2010), verbal_math=2, mathematics=2 — exactly matching the docstring inventory (2009 Heritage 4 + S. Atlanta 1; 2010 Rockdale 4 + Elberta 1; 2011-2015 writing 10). Bronze verified: 2009 722:176 published (2017, 1022, 995, 976) with `Number Taken0=190` → gold all four NULL, count 190 kept ✓; the 3 district writing rollups (2013 749=166, 2014 7991894=184, 2015 7991894=189) → gold NULL with counts kept ✓. Handling documented in the contract's avg_score description; the `avg_score_within_component_scale` quality check keeps the mask enforceable. PASS.
-- **§15b coverage judgment**: 12 authored/derived checks cover component scales, the V+M identity, era-coverage, demographic-era constraints, count-implies-score, state completeness, and count integrality. The pivot rewrite of `verbal_math_equals_reading_plus_mathematics` (conditional aggregation, GROUP BY year/district_code/school_code/demographic with MAX(CASE…)) is **sound**: grain uniqueness guarantees at most one row per component within each group so MAX selects the single value; SQL GROUP BY treats NULL geography keys as equal, so district (school_code NULL) and state (both NULL) rows form their own groups exactly as IS NOT DISTINCT FROM joins would; the year ≤ 2010 + component filter restricts to the eras where the invariant holds; the NULL guard reproduces the 3-way inner-join complete-case semantics. One **gap**: no analogous check for `combined = reading + mathematics + writing` (2011-2016), which empirically holds within 1 point on all 3,473 complete groups → Fix 1.
-- **v1 parity** (verbatim): `MATCH — byte-identical with v1 gold`
+`_validation.json` (2026-10-25T13:44:23Z): **passed = true**, 23 pass / 0 fail / 1 warning.
+`contract_parquet_schema` (66 files), `contract_quality_sql` (**16** checks, up from 14), and
+`grain_uniqueness` all pass. `foreign_keys` passes: districts 193 keys (unchanged; every 2025
+district already existed), schools 596 (up from 578), demographics 10. A repo-wide re-run of
+`scripts/check_referential_integrity.py` after validation also passes:
+`education/sat_scores_highest … All foreign keys resolve`, 107/107 topics clean, 6/6 dimension
+PKs unique. The 451 2025 bronze school names agree with the schools dimension; the one low
+similarity score is a dimension-side 35-character cut, noted below.
+
+The warning `null_rate_spikes` (9 spikes) is the same set as before the refresh. Its causes are
+documented: 2005-2010 avg_score is count-only on subgroup rows, and 2021-2023 TFS suppression
+rises. 2025 is not a spike (13.7% NULL).
+
+**schema_hash:** `54310a68e15a2192a2cc29d30867e593e87667bc641b53c7e54127633abfa3e7`, identical
+to the pre-refresh contract. **Version policy: correct.** `version: 1.2.0` is unchanged; the new
+year, the two new quality checks, the widened `test_component_year_coverage` and the prose edits
+all sit outside `schema_hash`, and the enum is unchanged (14 values).
+
+**New quality checks are correct and not vacuous:**
+- `combined_test_score_equals_math_plus_ebrw` covers 569 complete 2025 groups (397 school + 171
+  district + 1 state), max diff 0.1. Its 2025-onward scope is justified: 2016-2017 has 206
+  violators. 2018-2019 would also pass (0 groups off by more than 1.0, max 1.0), but those years
+  are already enforced by the three-section check.
+- `combined_test_score_num_tested_is_mean_of_math_and_ebrw`: max diff 0.0 at school and district
+  level, 0.5 at state (passes because the test is a strict `> 0.5`).
+- `test_component_year_coverage` (widened): admits EBRW in 2016-2019 and 2025+, rejects it in
+  2020-2024, and rejects `reading_test_score` / `writlang_test_score` after 2024.
+
+**§4b masking audit (5b).** No new mask; no 2025 value is out of scale. The existing masks are
+documented in the avg_score description and `null_meaning` and are range-guarded by
+`avg_score_within_component_scale`. But the `masked_values` counts are overstated: 26 recorded
+for 23 NULLed cells. See Fix 2.
+
+**§15b coverage (5c).** The 2025-specific invariants are authored (both composite checks and the
+fractional-count rule). One component-total invariant is missing for every redesigned year: see
+Fix 1.
+
+**v1 parity (5d), verbatim:**
+
+```
+DIFFERS from v1
+  v1:  64c73931ccbd4a49d7aa4baf6c7fcff32651072f6a58597194e12291b94a411b
+  now: 720de1125cb9ee577c2e0c1fe4edc30986cf0db30eb9a27d4fc1252787dedc1c
+```
+
+Explained, not a defect:
+1. The pre-refresh snapshot hashes to
+   `b92dfcc110381ae686f50a0e035d86d3eadefca744d91113cb2a21de90225a4f`, which is exactly
+   `topic-status.yaml`'s `approved_gold_sha256` (approved 2026-09-05).
+2. The approved gold already differed from v1. The 2026-09-03 review recorded MATCH; commit
+   `14107a84` (2026-09-05, "Apply data-review fixes") then NULLed the 3 in-range avg_score values
+   of the contaminated 2009 South Atlanta Leadership row. Gold 2009 761/0308 now shows
+   mathematics, reading, verbal_math and writing all `avg_score` null with `num_tested` 115.
+3. All 63 approved parquet files are byte-identical now. The only addition is
+   `year=2025/{schools,districts,states}.parquet`.
+
+`check_approved_topics.py` will report drift for this topic until it is re-approved. That is
+expected.
 
 ## Cross-Era Consistency
 
-- **Overlap years**: none across files (2016's two files have disjoint vocabularies — verified no key collision; grain uniqueness passes).
-- **Era-boundary score continuity** (state, all): reading 2010→2011 = 492→486; mathematics = 495→490; verbal_math ends 2010 (987), combined begins 2011 (1338, different 600-2400 scale, distinct name) — smooth, the High-Verbal→reading / High-Math→mathematics folds are confirmed at the level of state means.
-- **writing 2010→2011** = 480→361: the documented HIGHEST-basis deflation, covered in contract limitations.
-- **num_tested 2010→2011** = 52,632→84,799 (+61%, sustained through 2016): bronze-verified (2011 state pairs quoted above) — a count-basis change at the wide→tidy era boundary, currently undocumented → Judgment Call 1.
-- **Null-rate spike triage (the validator's 9 warnings)**: `avg_score` 2005-2010 at 88.9-89.4% — structural: 2005/2006 carry scores only where data exists for 9-of-10 demographics in 3 components; 2007 demographic High columns are the literal "NULL" string (count-only rows); 2008-2010 publish subgroup counts with no subgroup High columns at all (36 cells/row, scores possible on only 4) — all verified in bronze headers/values. `num_tested` 2021-2023 at 28.4-32.0% vs median 5.8% — COVID-era test-optional collapse pushes more schools under GOSA's TFS threshold; bronze 2024 shows 201 district + 350 school TFS markers (~11%/~19%) vs 8/131 in 2015; suppression rows are kept as NULL-metric observations by design, so the gold null rate mirrors bronze suppression. All 9 spikes explained; no action.
-- **Essay components 2023-2024**: state counts collapse 3,589 (2022) → 194 (2023) → 33 (2024) — bronze-verified (`2023: Essay Total (194, 13.7)`); College Board discontinued the SAT Essay in 2021, so the tail is real.
-- **Cross-year NULL sweep (Risk 2)**: no column is ≥95% NULL in a subset of years (and none in all years). PASS.
+- **Regression vs the pre-refresh snapshot (2004-2024): PASS, byte-identical.** All 63 files have
+  matching SHA-256. A natural-key value diff per detail level also gives 0 mismatches: schools
+  118,909 = 118,909, districts 55,035 = 55,035, states 319 = 319.
+- **Era 5 extension:** 2025 routes to `era_5` by its column signature (header identical to 2024).
+  The Era 5 path needed only vocabulary-level handling, and every label was already mapped.
+- **State continuity 2023 → 2024 → 2025:** Combined avg 1035.4 → 1043.6 → 1037.0; Math 505.6 →
+  505.4 → 504.1; EBRW 523 (2019) → 532.9 (2025). Math count 38,511 → 37,143 → 44,722 (×1.20), a
+  plausible level (2022: 42,864). No >10x jump and no shift that reverts the next year. The
+  Combined count moves 38,401 → 32,979 → 44,722 (×1.36); the 2024 dip is a three-section-mean
+  artifact (Judgment Call 1).
+- **Cross-year NULL sweep:** no `FLAG` or `INVESTIGATE` output. The 2025 per-component school
+  NULL rate is 12.0% on core components and 100% on essays (bronze TFS).
+- **Highest vs recent basis (sibling bronze):** see Judgment Call 2.
 
 ## Transform Logic Risks
 
-| Risk | Severity | Details |
+| risk | severity | details |
 |---|---|---|
-| Silent column drops | PASS | `_require_columns` hard-stops on every expected era column incl. per-demographic count columns; Era 1 raises if any (prefix × token) score column is unresolved |
-| Era routing | PASS | Structural signatures (not year-based); XLS magic bytes route the 2005/2006 `.csv`-named binaries; both 2016 files detect as era_4; unmatched era raises |
-| Filter logic | PASS | All drops recorded: 2 corrupted fragments, 3 sub-header rows, 59,052 empty cells; nothing else filtered |
-| Normalization map completeness | PASS | All 17 bronze test-component values + 10 demographic labels seen and mapped; `replace_strict(default=None)` with a coverage check via manifest unmapped=0 |
-| `strict=False` casts | PASS | Confined to `_to_float_expr` (Utf8 → strip → strip trailing "." → Float64), which is also what nulls TFS/"NULL"/"Too Few Students"; trailing-dot 2024 national counts verified handled |
-| Dedup keys + tie-break | PASS (doc gap) | Keys = full natural key per detail level; collision guard before dedup proves only identical duplicates were dropped (the 72-row 2004 block); docstring wrongly says none expected → Fix 3 |
-| Year extraction | PASS | Filename year for Eras 1-3; LONG_SCHOOL_YEAR ending year with filename cross-check raise for Eras 4-5 |
-| §4b masks (5b) | PASS | All 20 recorded, documented, range-guarded (see Validation Cross-Read) |
+| Silent column drops | PASS | `_require_columns` guards all 10 Era 4/5 inputs; the 2025 header is identical to 2024 |
+| Era routing | PASS | `detect_era_by_columns` → `era_5` for 2025 (manifest `files_processed`) |
+| Filter logic logged and justified | PASS | No 2025 filter events; earlier filters unchanged and recorded |
+| Normalization map completeness | PASS | 7/7 2025 labels mapped; `replace_strict(default=None)` plus 0 unmapped |
+| `strict=False` casts | PASS | Only `TFS` is non-numeric in 2025 (552 cells, all intended NULLs) |
+| Dedup keys / tie-break | PASS | No 2025 duplicates; dedup delta recorded per year |
+| Year extraction | PASS | `LONG_SCHOOL_YEAR` → 2025, filename cross-check passes |
+| Modal-pair rollup | PASS | 2025 vote unanimous (all groups constant); no 2025 `reclassified` event, as expected |
+| §4b mask bookkeeping (5b) | FLAG | Contaminated-row masks double-recorded in `masked_values` (Fix 2) |
+| §15b coverage (5c) | FLAG | `essay_total` component invariant un-authored (Fix 1) |
 
 ## Required Fixes
 
-### Fix 1: Author the missing `combined = reading + mathematics + writing` quality check (2011-2016)
+### Fix 1: Missing §15b invariant — essay_total is not checked against its three essay dimensions
 - **Severity**: MEDIUM
-- **Issue**: §15b — the contract enforces the Era 1-3 identity (`verbal_math = reading + mathematics`) but not the exactly analogous Era 4 old-SAT identity for `combined`, leaving a real cross-column invariant unenforced forever.
-- **Evidence**: Empirical test over gold 2011-2016, complete-case pivot on (year, district_code, school_code): n=3,473 groups, max |combined − reading − mathematics − writing| = 1.0, zero groups exceed 1.0. State 2011: 1338 vs 486+490+361=1337 (diff 1).
+- **Issue**: College Board defines the SAT Essay total as the sum of the three dimension scores
+  (Reading + Analysis + Writing, each 2-8 → total 6-24). GOSA's published averages honor this on
+  every complete group in every redesigned year, but no contract quality check enforces it. It
+  is the essay twin of the three authored composite checks (`verbal_math`, `combined`,
+  `combined_test_score`), and a component-swap or mis-labelled essay row would go unnoticed. The
+  gap predates this refresh; 2025 adds one complete group (the state row).
+- **Evidence**: Executed over gold, groups where all four essay components are non-NULL,
+  as (year, groups, max abs diff, groups off by more than 0.5):
+  `(2016, 434, 1.0, 182), (2017, 502, 1.0, 244), (2018, 506, 1.0, 135), (2019, 465, 1.0, 108),
+  (2020, 426, 1.0, 123), (2021, 307, 1.0, 113), (2022, 178, 1.0, 67), (2023, 6, 0.1, 0),
+  (2024, 1, 0.1, 0), (2025, 1, 0.0, 0)`. That is 2,826 groups, max abs diff 1.0 (integer rounding
+  in 2016-2022). 2025 state: 4.9 + 3.2 + 5.0 = 13.1 = `essay_total`.
 - **Location**: `_quality_checks()` in transform.py
-- **Suggested fix**: Add a check mirroring `verbal_math_equals_reading_plus_mathematics` — same conditional-aggregation pivot (per §15b no-self-join), `WHERE year BETWEEN 2011 AND 2016 AND test_component IN ('combined','reading','mathematics','writing')`, NULL-guarded, `ABS(combined - reading - mathematics - writing) > 1.0`, mustBe 0. Re-run the transform to re-emit the contract (parquet unchanged; v1 parity preserved).
+- **Suggested fix**: Add a conditional-aggregation pivot check (same pattern as the existing
+  composite checks, never a self-join) scoped to `year >= 2016`:
+  `SELECT COUNT(*) FROM (SELECT year, district_code, school_code, demographic, MAX(CASE WHEN
+  test_component='essay_total' THEN avg_score END) AS total, MAX(CASE WHEN
+  test_component='essay_reading_score' THEN avg_score END) AS r, MAX(CASE WHEN
+  test_component='essay_analysis_score' THEN avg_score END) AS a, MAX(CASE WHEN
+  test_component='essay_writing_score' THEN avg_score END) AS w FROM {object} WHERE year >= 2016
+  AND test_component LIKE 'essay%' GROUP BY year, district_code, school_code, demographic) WHERE
+  total IS NOT NULL AND r IS NOT NULL AND a IS NOT NULL AND w IS NOT NULL AND ABS(total - r - a -
+  w) > 1.0`, `mustBe: 0`. Quality checks sit outside `schema_hash`, so there is no version bump
+  and no gold change.
 
-### Fix 2: Correct the contract claim that race_unknown exists 2004-2007
+### Fix 2: masked_values double-records the 3 contaminated-row masks (26 entries for 23 NULLed cells)
 - **Severity**: LOW
-- **Issue**: The contract's `demographic` description and the "No Response" note state `race_unknown ('No Response') exists 2004-2007 only`, but gold contains race_unknown rows **only in 2004** (1,515 rows; zero in 2005-2007).
-- **Evidence**: Gold `filter(demographic=='race_unknown').group_by('year')` → `{2004: 1515}` only. Bronze: 2005/2006 `High TotalR`/`High VerbalR`/`High MathR`/`Number TakenR` are 100% empty-string (verified via xlrd; all values `''`); 2007's R columns including `Number TakenR` are 100% the literal string `"NULL"` (bronze-data-structure.md's 32-column list) — so every 2005-2007 R cell is elided (exactly 3 cells/row: 1608=536×3, 1626=542×3, 1629=543×3 recorded elisions).
-- **Location**: `_emit_contract_and_readme()` in transform.py — the `demographic` column description and the demographics note.
-- **Suggested fix**: Change the prose to "race_unknown ('No Response') carries data in 2004 only (the source's R columns exist through 2007 but are blank in 2005-2006 and literal-'NULL' in 2007)". Re-run the transform to re-emit (parquet unchanged).
-
-### Fix 3: Document the 2004 within-file duplicate block (72 silently deduped rows)
-- **Severity**: LOW
-- **Issue**: The module docstring asserts duplicates are "none expected after the 2004 fragment drop", but the 2004 CSV contains 25 entities each published twice with byte-identical values; 72 gold-grain rows were deduplicated with no docstring mention and no manifest record (2004 `filtered: 0`), an audit-trail gap. The data itself is correct.
-- **Evidence**: `csv.reader` over the 2004 file: duplicate SysSchoolIDs = 758:ALL, 759:{176,177,193,196,3051,ALL}, 761:{100,101,…,180} (25 keys, each ×2, values identical — e.g. `759:176 Worth County High School (937, 469, 468, 77)` twice). Cell math: 2,245 rows × 30 − 54,189 elided = 13,161 generated vs 13,089 gold = 72 deduped. `assert_no_natural_key_collisions` passed → duplicates provably metric-identical.
-- **Location**: transform.py module docstring (dedup section); optionally `main()` to record the dedup delta in the manifest.
-- **Suggested fix**: Update the docstring to document the 2004 duplicate block (Wilkinson/Worth/Atlanta rows each printed twice, proven identical, deduped). Optionally record the 72 dropped rows via `manifest.record_filtered(2004, 72, "identical_duplicate_rows")` or equivalent so the manifest reconciles exactly. Must not change parquet bytes (v1 parity is MATCH); recording-only changes are safe.
+- **Issue**: `_null_invalid_sat_scores` ORs `contaminated_expr` into `invalid_expr` before
+  grouping `invalid` by component to record the `outside_sat_scale_{component}` events. The
+  three in-range South Atlanta Leadership values (2009 761/0308 reading = 798, mathematics = 789,
+  verbal_math = 1587) are therefore recorded twice: once as
+  `contaminated_row_writing_out_of_scale_761_0308` and again as "outside SAT scale", which they
+  are not. The manifest is the audit trail reviewers use to verify mask counts, and it no longer
+  reconciles with the docstring and contract ("20 values" out of scale + 3 contaminated = 23).
+  Gold data is unaffected. This predates the refresh: the pre-refresh manifest has the same five
+  entries, and the 2026-09-04 Kimi review expected "`masked_values` count 23" after its fix.
+- **Evidence**: The current manifest `masked_values` has `contaminated_row_writing_out_of_scale_761_0308`
+  3 (2009), `outside_sat_scale_reading` 4, `outside_sat_scale_mathematics` 3,
+  `outside_sat_scale_verbal_math` 3, `outside_sat_scale_writing` 13: sum 26. Genuinely out of
+  scale per the docstring: reading 3 (Heritage 1022, Rockdale 1055, Elberta 822), mathematics 2,
+  verbal_math 2, writing 13 = 20; plus 3 contaminated = 23. Code at transform.py:1161-1172:
+  `invalid_expr = invalid_expr | contaminated_expr`, then
+  `invalid = df.filter(invalid_expr)` → `for component, group in invalid.group_by("test_component"): manifest.record_masked(... f"outside_sat_scale_{component[0]}" ...)`.
+- **Location**: `_null_invalid_sat_scores()` in transform.py
+- **Suggested fix**: Keep the range-only expression separate. Record the per-component
+  `outside_sat_scale_*` events from `df.filter(range_expr)`, and apply
+  `range_expr | contaminated_expr` only in the final `pl.when(...)` NULLing. Expected manifest
+  after re-run: reading 3, mathematics 2, verbal_math 2, writing 13, contaminated 3 (total 23).
+  Gold is byte-identical.
 
 ## NEEDS_JUDGMENT
 
-### Judgment Call 1: num_tested count-basis discontinuity at the 2010→2011 era boundary
-- **Severity if confirmed**: LOW (documentation only — values match bronze)
-- **Suspicion**: State-level All-Students `num_tested` jumps 52,632 (2010) → 84,799 (2011), +61%, and stays at the new level through 2016. SAT participation did not rise 61% in one year; the wide-era "Number Taken" and the tidy-era "NUM_TESTED" count different populations (likely per-year administrations vs cohort-cumulative takers).
-- **Evidence available**: Gold state series (mathematics): 2008-2010 = 51,591 / 47,281 / 52,632; 2011-2015 = 84,799 / 86,883 / 86,622 / 83,391 / 85,362. Bronze 2011 state pairs verified verbatim (Mathematics 84799/490). Score averages are continuous across the same boundary (495→490), so only the count basis shifts.
-- **Why uncertain**: GOSA does not document either era's counting basis; the discontinuity is real but its cause is inferred, and whether it merits a contract caveat is an editorial call.
-- **Location**: contract `limitations` / `notes` (emitted from `_emit_contract_and_readme()`).
-- **If confirmed, suggested fix**: Add a limitations sentence: "num_tested is not comparable across the 2010/2011 boundary — the 2011+ source counts a substantially larger population (state count rises ~61%) under a different counting basis."
+### Judgment Call 1: 2024 combined_test_score count (and average) mix populations, so the 2024→2025 Combined trend is distorted
+- **Severity if confirmed**: LOW
+- **Suspicion**: GOSA reports the Combined count as the mean of the section counts and the
+  Combined average as the sum of the section averages. In 2024 the sections cover different
+  students: Math 37,143 vs Reading Test 30,895 and WritLang 30,900, probably because digital-SAT
+  takers have no test scores. So the 2024 Combined count (32,979 = mean of the three) understates
+  Math testers by 11%, and the 2024 Combined average (1043.6 = 505.4 + 272.2 + 266.0) adds
+  averages taken over different groups. In 2025 both sections cover the same students (44,722 /
+  44,721). A consumer charting `combined_test_score` (the contract's example component) sees the
+  count jump +35.6% from 2024 to 2025, against +20.4% on Math, and a Combined average that is not
+  like-for-like across the two years.
+- **Evidence available**: State rows: Combined (n, avg) 2023 (38,401, 1035.4), 2024 (32,979,
+  1043.6), 2025 (44,722, 1037.0). Math 38,511 / 37,143 / 44,722. The ratio of Combined count to
+  Math count is 0.997 / 0.888 / 1.000. The contract states the parts (the mean-of-sections count;
+  the 2024 RT/WL coverage of ~30,900 of ~37,100) but never draws the consequence for
+  `combined_test_score`.
+- **Why uncertain**: The cause (digital-SAT takers lacking test scores) is inferred; the source
+  does not say it, and the contract itself hedges it ("most likely"). Whether a caveat is worth
+  adding is an editorial call.
+- **Location**: `limitations` in `_emit_contract_and_readme()` (transform.py)
+- **If confirmed, suggested fix**: Add one sentence to the limitations: "2024
+  combined_test_score is computed over sections that cover different students (Math 37,143 vs
+  Reading/Writing tests ~30,900), so its count (32,979) understates test-takers and its average
+  is not like-for-like with 2023 or 2025; use math_section_score's count for 2024 headcounts."
+  Prose only, no version bump.
 
-### Judgment Call 2: 2004 district 739 rollup excludes Mountain Education Center
-- **Severity if confirmed**: LOW (bronze-published; single district-year)
-- **Suspicion**: The 2004 published district rollup for Towns County (739:ALL = 52 tested, High Total 931) is byte-identical to Towns County High School (739:204) and excludes Mountain Education Center (739:194, 11 tested, High Total 1028), so the district count (52) is less than the visible school sum (63) across 15 demographic×component rows — the only such case in Eras 1-3.
-- **Evidence available**: Bronze quoted: `739:194 Mountain Education Center (11, 1028, 495)`, `739:204 Towns County High (52, 931, 458)`, `739:ALL Towns County (52, 931, 458)`. Mountain Education Center is a multi-county alternative program (later re-coded as state charter 7820108), so GOSA may have intentionally excluded it from the county rollup.
-- **Why uncertain**: Cannot prove whether GOSA's exclusion was intentional (multi-district program) or an aggregation error; either way the transform faithfully preserves the official published aggregate, and repairing it would violate the "never re-aggregate" rule.
-- **Location**: n/a (data faithful to bronze).
-- **If confirmed, suggested fix**: None to the data. At most, a notes sentence that pre-2011 district rollups occasionally exclude multi-district alternative programs.
+### Judgment Call 2: since 2018 the "Highest" file is nearly identical to the "Recent" file
+- **Severity if confirmed**: LOW
+- **Suspicion**: The contract says scores "reflect each student's HIGHEST section score across
+  SAT administrations", distinct from `sat_scores_recent`. In GOSA's Era 4/5 files the two bases
+  stop differing in a meaningful way from 2018 on. A highest-score average should usually exceed a
+  most-recent one, as it does in 2017 and in every 2004-2010 year. 2025 continues the 2018+
+  pattern, so users comparing the two topics will find no real difference.
+- **Evidence available**: School-average comparison of the two bronze files on matching keys
+  (both published), as (pairs, identical, highest > recent, highest < recent): 2017 (3,393; 1,634;
+  1,713; 46); 2018 (3,399; 3,386; 12; 1); 2019 (3,262; 3,241; 21; 0); 2020 (2,732; 2,732; 0; 0);
+  2021 (2,240; 2,240; 0; 0); 2022 (2,020; 2,020; 0; 0); 2023 (1,548; 1,515; 33; 0); 2024 (1,516;
+  1,468; 39; 9); 2025 (1,191; 1,166; 23; 2). State Combined (n, avg) highest vs recent: 2017
+  (62,394.3, 1053) vs (61,246, 1048); 2025 (44,722, 1037) vs (44,720, 1037).
+- **Why uncertain**: Gold faithfully mirrors the publisher, and the 2018 change is GOSA's (or
+  College Board's) methodology, which the bronze does not document. It predates this refresh,
+  and it affects the sibling topic equally.
+- **Location**: `description` / `notes` in `_emit_contract_and_readme()` (and the sibling
+  `sat_scores_recent` transform)
+- **If confirmed, suggested fix**: A contract note in both topics: "From 2018 the source's
+  Highest and Recent files are nearly identical (2020-2022 identical on every published school
+  average), so the two bases differ materially only through 2017."
 
 ## Notes
 
-- schema_hash: `54310a68e15a2192a2cc29d30867e593e87667bc641b53c7e54127633abfa3e7`; validation 20 pass / 0 fail / 1 warning (all 9 spike details triaged above); v1 parity MATCH (no explanation needed).
-- All three Required Fixes are contract-prose/docstring/manifest-recording changes — none alters gold parquet, so byte-parity with v1 survives the fix loop if applied as suggested.
-- The structure doc's Era 3 suppression table ("Number Taken{0,A,…,W} often contains Too Few Students") is contradicted by bronze: all Era 3 Number Taken columns are 100% numeric (verified 2009 via xlrd) — gold's zero count-nulls in 2008-2010 are correct.
-- `num_tested` Float64 §16 exception verified end-to-end: fractional counts only on `combined_test_score` (quality check passes; 2024 trace 9.3 preserved).
-- The modal-pair vote (`_modal_pair_rollup`) and the quality-check pivot rewrite were both reviewed as sound; the rewrite is semantically identical to the prior self-join formulation and is not a defect.
+- **schema_hash** `54310a68e15a2192a2cc29d30867e593e87667bc641b53c7e54127633abfa3e7` (unchanged);
+  contract `version: 1.2.0` (unchanged, correct). Validation 23 pass / 0 fail / 1 warning; 16
+  contract quality checks.
+- **Pre-refresh artifacts** used for the regression: snapshot gold, manifest (generated
+  2026-09-26T21:23:31Z) and contract in the session scratchpad `gold_before/`. The snapshot hash
+  equals the approved baseline.
+- **Bronze doc imprecision (not served; no fix required):** the 2025 "Internal consistency" bullet
+  and ETL Consideration 20 say Combined = Math + EBRW does "not hold on the highest basis in
+  2016–2019". Gold shows all 206 violators in 2016-2017; 2018 and 2019 hold within 1.0 on all
+  582 + 570 complete groups. The contract's own wording ("2016-2017 files do not satisfy it") is
+  correct. Worth correcting in the doc at the next bronze-doc edit.
+- **Shared-constant side effects (not this topic's to fix):** the GOEWS `SOURCE_NAME` change
+  re-emits the contract tag as `governor's office of education and workforce strategy` (was
+  `gosa`), the same as in the already-committed refreshed topics (e.g. `student_mobility_rate`,
+  `act_scores`). The prose still says "2004-2025 GOSA publications" and "Suppressed by GOSA (TFS
+  marker, 2011-2025)" although the 2025 file is a GOEWS publication; that is a house-style nit,
+  not a contradiction.
+- **Dimension label (not this topic's to fix):** school 644/0610 is named "Arabia Mountain High
+  School - Acade" in the schools dimension (35-character cut). The 2025 SAT bronze carries the
+  longer "Arabia Mountain High School - Academy of Engi…", so the truncation repair could use this
+  file if the dimension build scanned it.
+- **Known environment issue:** `scripts/check_contracts.py` fails locally on every contract
+  because the installed datacontract-cli predates apiVersion v3.2.0. Not run here and not a
+  finding.
+- Scratch scripts for this review (re-derivation, feasibility screen, highest-vs-recent
+  comparison) are in the session scratchpad. No repo file other than this report was written.

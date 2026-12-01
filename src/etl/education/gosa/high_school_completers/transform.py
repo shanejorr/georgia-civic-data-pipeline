@@ -1,7 +1,8 @@
 """Transform bronze high_school_completers files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — HS Completer
-Credentials report, school years 2010-11 through 2023-24 (14 bronze files,
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — HS Completer
+Credentials report, school years 2010-11 through 2024-25 (15 bronze files,
 one school year each). For every Georgia public school, plus official
 district and state rollups, reports the number of high-school completers
 (``num_completers``) by credential type and demographic subgroup, and each
@@ -9,9 +10,10 @@ demographic's share of the credential's completers
 (``pct_of_credential_type``).
 
 Design decisions (from bronze-data-structure.md and data-cleaning-standards;
-every invariant below was re-verified against THIS topic's 14 bronze files):
+every invariant below was re-verified against THIS topic's 15 bronze files;
+the 2024-25 file was added 2026-10-24 with no code change):
 
-- **Two near-identical eras, one pipeline.** Era 2 (2023-2024) adds a leading
+- **Two near-identical eras, one pipeline.** Era 2 (2023-2025) adds a leading
   constant ``#RPT_NAME`` column ("HS Completer Credentials"); Era 1
   (2011-2022) is the same 11 columns without it. Both route through one
   transform function; the era difference is detection-only
@@ -21,9 +23,9 @@ every invariant below was re-verified against THIS topic's 14 bronze files):
   ``DETAIL_LVL_DESC`` column; the ``ALL`` sentinel encodes the level:
   district=ALL + school=ALL -> state; district=code + school=ALL -> district;
   district=code + school=code -> school. The combination (district=ALL,
-  school=code) never occurs (verified: 0 rows across all 14 files).
+  school=code) never occurs (verified: 0 rows across all 15 files).
 - **`pct_of_credential_type` is the demographic's share of the credential.**
-  Verified exactly across 2011/2022/2024 state rows: PROGRAM_PERCENT equals
+  Verified exactly across 2011/2022/2024/2025 state rows: PROGRAM_PERCENT equals
   the row's PROGRAM_TOTAL divided by the credential's demographic=Total
   PROGRAM_TOTAL, x100 (e.g. 2022 state General Education Diplomas: Male
   55,853 / 114,359 = 48.8). bronze-data-structure.md originally claimed the
@@ -32,11 +34,11 @@ every invariant below was re-verified against THIS topic's 14 bronze files):
   rows where BOTH credentials carry PROGRAM_PERCENT=100 (Certificates=18,
   Special Ed=189; under the old claim they would read 8.7 / 91.3). The
   structure doc has been amended. Demographic=Total rows are always exactly
-  100 where non-null (0 violations in 14 files); pinned as a quality check.
+  100 where non-null (0 violations in 15 files); pinned as a quality check.
 - **Asian is the combined Asian/Pacific Islander bucket (§5b).** Bronze has
   only 6 race buckets and never a separate Pacific Islander row. The §5b
   math test is exact: in every group where all six race-bucket counts and
-  the Total count are published — 6,369 (geography x completer_type x
+  the Total count are published — 6,376 (geography x completer_type x
   credential) groups across all years, including every complete state group
   — the race counts sum EXACTLY to the Total. Pacific Islanders are folded
   in, not dropped, so the bare "Asian" label is remapped topic-locally to
@@ -54,12 +56,23 @@ every invariant below was re-verified against THIS topic's 14 bronze files):
     * 2018-2020: blanks co-located in both metrics, plus 2,319 / 2,230 /
       2,130 rows with PROGRAM_TOTAL=TFS and a published PROGRAM_PERCENT.
     * 2022: TFS only, both metrics co-suppressed (30,026 rows each).
-    * 2023-2024: TFS only; 1,953 / 1,860 count-suppressed rows keep a
-      published percent.
+    * 2023-2025: TFS only; 1,953 / 1,860 / 1,851 count-suppressed rows keep
+      a published percent.
+  (Bronze row counts. Gold adds the D-9 district copies: 2,323 / 2,230 /
+  2,130 in 2018-2020 and 1,962 / 1,873 / 1,888 in 2023-2025.)
   In every year: ``num_completers`` non-null implies
   ``pct_of_credential_type`` non-null (0 violations) — pinned as a quality
   check. Literal 0 counts are real values (not suppression) and appear only
-  in 2012-2017 and 2021-2022.
+  in 2012-2017 and 2021-2022; every published count in 2023-2025 is >= 10.
+- **`pct_of_credential_type` averages break at 2023 (D-33, verified
+  2026-10-25 on gold).** Which rows carry a share follows the year's
+  suppression pattern: 2021-2022 publish a share only with its count
+  (counts under 10 included: 2,074 / 2,034 rows); 2023-2025 suppress counts
+  under 10 and keep the share on 1,962 / 1,873 / 1,888 count-suppressed
+  rows. The mean published share jumps from 0.337 (2022) to 0.432 (2023);
+  non-`all` rows 0.253 -> 0.336, and 835 vs 661 `all` rows (share 1.0)
+  carry a share. Stated in the column description; not a series break,
+  because a given row's share is still the same quantity every year.
 - **Two topic categoricals.** ``credential_type`` (6 snake_case values;
   2011 predates "General Education Diplomas" so it has only 5) and
   ``completer_type`` (graduates / other_completers). completer_type is
@@ -68,8 +81,8 @@ every invariant below was re-verified against THIS topic's 14 bronze files):
   are Other Completers) but is kept as a meaningful cohort grouping; the
   dependency is pinned as a quality check. ``LABEL_SORT_ORDER`` (redundant
   integer code) and the name columns are dropped.
-- **No §4b masks.** A full scan of all 14 bronze files found no impossible
-  values: counts are non-negative (0-119,764) and PROGRAM_PERCENT spans
+- **No §4b masks.** A full scan of all 15 bronze files found no impossible
+  values: counts are non-negative (0-125,516) and PROGRAM_PERCENT spans
   [0, 100] on the 0-100 source scale — nothing outside the metrics' defined
   domains, so no ``_null_*`` helper exists and the manifest carries no
   ``masked_values`` section.
@@ -83,7 +96,22 @@ every invariant below was re-verified against THIS topic's 14 bronze files):
 - **ID formatting.** district_code zfill(3) pads standard 3-digit codes and
   passes 7-digit state-charter codes through unchanged; school_code zfill(4)
   normalizes the inconsistent bronze padding (the 2011/2018/2019/2020 files
-  mix 3- and 4-char codes; all other files are uniformly 4-char).
+  mix 3- and 4-char codes; all other files are uniformly 4-char). Every
+  charter row carries its own 7-digit code: no file keys rows under the bare
+  782 / 783 parent codes, so no re-keying is needed.
+- **Missing district rows: single-school charters copied (D-9), the rest
+  pass through.** Some districts have school rows but no district row
+  (school=ALL): 1 in 2018, 6 in 2023, 9 in 2024 and 12 in 2025 —
+  single-school state charters (7-digit 782/783 codes: 1, 4, 7 and 10) plus,
+  from 2023, 799 (State Schools) and 891 (Department of Juvenile Justice).
+  Which charters lack one changes year to year; where a single-school
+  charter does have district rows they equal its school rows exactly (every
+  year; re-checked on every run by
+  ``single_school_charter_district_rows_equal_school_rows``), so
+  ``_charter_district_rows.add_single_school_charter_district_rows`` copies
+  the school rows to the district level from 2018 on (manifest
+  ``derived``). 799 and 891 (several schools, suppressed cells) are never
+  rebuilt; district-level queries for them must use the school rows.
 """
 
 import logging
@@ -91,6 +119,11 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
+from src.etl.education.gosa._charter_district_rows import (
+    add_single_school_charter_district_rows,
+    charter_district_quality_check,
+)
 from src.utils.demographics import (
     DEMOGRAPHIC_ALIASES,
     normalize_demographic_column,
@@ -132,7 +165,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "high_school_completers"
 BRONZE_DIR = Path("data/bronze/education/gosa/high_school_completers")
 GOLD_DIR = Path("data/gold/education/high_school_completers")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Era 2's constant #RPT_NAME value.
 ERA2_REPORT_NAME = "HS Completer Credentials"
@@ -334,7 +366,7 @@ def _map_demographics(df: pl.DataFrame, manifest: TransformManifest) -> pl.DataF
     "Asian/Pacific Islander" bucket BEFORE the shared normalization: bronze
     has only 6 race buckets, no separate Pacific Islander row anywhere, and
     the §5b math test is exact (race-bucket counts sum to the Total in all
-    6,369 complete groups), proving Pacific Islanders are folded in. The
+    6,376 complete groups), proving Pacific Islanders are folded in. The
     shared alias then canonicalizes to ``asian_pacific_islander``.
     """
     df = df.with_columns(
@@ -521,6 +553,11 @@ def main() -> None:
     combined = pl.concat(all_dfs)
     logger.info("Combined %d rows across %d files", combined.height, len(all_dfs))
 
+    # 2b. Single-school charters whose district row the source omits
+    # (2018 on): copy the one school's rows to the district level (D-9; see
+    # the module docstring). Before the collision guard so it sees them.
+    combined = add_single_school_charter_district_rows(combined, manifest=manifest)
+
     # 3. Collision guard BEFORE dedup: duplicate keys with divergent metrics
     # mean an alias/normalization bug and must raise, not be deduped away.
     # (9 bronze demographic labels map to 9 distinct canonical keys, so no
@@ -531,7 +568,7 @@ def main() -> None:
     )
     # Tie-break: each bronze file is a distinct school year with no overlap,
     # and the per-file grain is unique (verified: 0 duplicate key groups in
-    # any of the 14 files), so no duplicates are expected; prefer the row
+    # any of the 15 files), so no duplicates are expected; prefer the row
     # with a reported (non-null, larger) num_completers over a suppressed
     # placeholder as the safety net.
     combined = deduplicate_by_detail_level(
@@ -604,6 +641,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     """
     race_list = ", ".join(f"'{k}'" for k in RACE_BUCKET_KEYS)
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -616,13 +654,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "demographic subgroups (gender, race/ethnicity, and the "
             "all-students total), with each demographic's share of the "
             "credential's completers. School, district, and state levels, "
-            "school years 2010-11 through 2023-24, published by GOSA."
+            "school years 2010-11 through 2024-25, published by GOEWS "
+            "(formerly GOSA)."
         ),
         title="High School Completers",
         summary=(
             "Counts of Georgia high school completers by diploma or "
             "certificate type, by school, district, and state and "
-            "demographic subgroup, 2011-2024."
+            "demographic subgroup, 2011-2025."
         ),
         columns=[
             {
@@ -742,7 +781,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "null_meaning": (
                     "Suppressed by GOSA (small cell). Blank cells in the "
                     "2011-2021 sources and/or 'TFS' (Too Few Students) "
-                    "literals in 2011, 2018-2020, and 2022-2024 — all become "
+                    "literals in 2011, 2018-2020, and 2022-2025 — all become "
                     "NULL."
                 ),
                 "description": (
@@ -750,7 +789,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "this credential during the school year at this "
                     "school/district/state. Literal 0 is a real published "
                     "value (appears only in 2012-2017 and 2021-2022); NULL "
-                    "is suppression. In 2023-2024 every published count is "
+                    "is suppression. In 2023-2025 every published count is "
                     ">= 10; earlier years publish smaller values."
                 ),
             },
@@ -760,7 +799,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "proportion",
                 "example": 0.488,
                 "null_meaning": (
-                    "Suppressed by GOSA. In 2011, 2018-2020, and 2023-2024 "
+                    "Suppressed by GOSA. In 2011, 2018-2020, and 2023-2025 "
                     "the source publishes this share for some rows whose "
                     "num_completers is suppressed, so it can be non-NULL "
                     "while num_completers is NULL — never the reverse."
@@ -776,11 +815,24 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "published, gender pairs sum to ~1, and the six race "
                     "buckets sum to ~1 within a credential (all pinned as "
                     "quality checks). Credentials do NOT sum to 1 within a "
-                    "completer_type."
+                    "completer_type. Which rows carry a share depends on "
+                    "the year's suppression pattern, so an average of this "
+                    "column over many rows is not comparable across a "
+                    "change of pattern, above all between 2022 and 2023: "
+                    "in 2021-2022 a share is published only where its count "
+                    "is (counts under 10 included), while from 2023 counts "
+                    "under 10 are suppressed and 1,962 (2023), 1,873 (2024) "
+                    "and 1,888 (2025) rows keep a share without a count; "
+                    "the mean published share rises from 0.337 in 2022 to "
+                    "0.432 in 2023. 2011 (10,339 rows) and 2018-2020 (2,323 "
+                    "/ 2,230 / 2,130) also publish shares on count-suppressed "
+                    "rows; 2012-2017 and 2021-2022 publish none. Compare one "
+                    "entity, demographic and credential across years, not "
+                    "averages over all published rows."
                 ),
             },
         ],
-        source="GOSA",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
@@ -801,65 +853,54 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "with split-convention topics without aggregating those topics' "
             "asian + pacific_islander rows at query time. year=2011 lacks "
             "the general_education_diplomas credential (it did not exist "
-            "yet)."
+            "yet). Some districts have school rows but no district rows in "
+            "the source file. For a single-school state or commission "
+            "charter (7-digit district code) the district row is then a "
+            "copy of its one school row (1 charter in 2018, 4 in 2023, 7 in "
+            "2024, 10 in 2025); where the source does publish such a "
+            "charter's district row, it equals the school row. From 2023, "
+            "799 (State Schools) and 891 (Department of Juvenile Justice) "
+            "have school rows but no district rows (several schools, "
+            "suppressed cells), so a district-level query returns nothing "
+            "for them in those years, and a sum over district rows leaves "
+            "their completers out (the state row includes them; 2025 "
+            "general education diplomas: 125,477 summed over district "
+            "rows vs 125,516 statewide). Use their school rows, or the "
+            "state row for statewide totals."
         ),
-        notes=[
-            (
-                "Suppression representation varies by year and all forms "
-                "become NULL: 2011 has 9,073 rows blank in both metrics "
-                "plus 10,339 TFS counts with a published percent; "
-                "2012-2017 and 2021 use blank cells only (both metrics "
-                "co-suppressed); 2018-2020 use blanks plus ~2.1-2.3k TFS "
-                "counts with a published percent; 2022 uses TFS only (both "
-                "metrics co-suppressed); 2023-2024 use TFS only with "
-                "~1.9k count-suppressed rows keeping a published percent. "
-                "In every year a published num_completers implies a "
-                "published pct_of_credential_type (pinned as a quality "
-                "check)."
-            ),
-            (
-                "pct_of_credential_type semantics (verified exactly against "
-                "bronze): the row's num_completers divided by the "
-                "credential's demographic='all' num_completers at the same "
-                "geography. E.g. 2022 state General Education Diplomas: "
-                "Male 55,853 / 114,359 = 48.8%% -> 0.488. demographic='all' "
-                "rows are exactly 1.0 wherever published."
-            ),
-            (
-                "Asian/Pacific Islander is the combined pre-1997 OMB bucket "
-                "(asian_pacific_islander), per data-cleaning-standards §5b: "
-                "the source has only six race buckets and no separate "
-                "Pacific Islander row, and race-bucket counts sum EXACTLY "
-                "to the Total in all 6,369 fully published groups across "
-                "all 14 years. The split asian / pacific_islander keys are "
-                "never emitted."
-            ),
-            (
-                "Credential evolution: 'General Education Diplomas' did not "
-                "exist in the 2010-11 school year, so year=2011 has 5 "
-                "credentials instead of 6. From 2012 onward Georgia moved "
-                "to a single diploma, so the three endorsement-diploma "
-                "credentials fade to zero/suppressed in later years (by "
-                "2022-2024 they are TFS even at the state level)."
-            ),
-            (
-                "Literal 0 counts are real published values, not "
-                "suppression; they appear only in 2012-2017 and 2021-2022."
-            ),
-            (
-                "ID padding: the 2011, 2018, 2019, and 2020 source files "
-                "mix 3- and 4-character school codes; the transform "
-                "zero-pads to 4 characters so school_code joins to the "
-                "schools dimension are consistent across years."
-            ),
-            (
-                "Names (SCHOOL_DSTRCT_NM, INSTN_NAME) live in the dimension "
-                "tables; LABEL_SORT_ORDER (a presentation sort key, "
-                "one-to-one with credential_type) and Era 2's constant "
-                "#RPT_NAME column are dropped."
-            ),
-        ],
+        tags=SOURCE_TAGS,
         quality_checks=[
+            {
+                "name": "pct_matches_count_over_credential_total",
+                "description": (
+                    "Per-row denominator identity: pct_of_credential_type equals "
+                    "num_completers divided by the credential's own demographic='all' "
+                    "total at the same geography, within the source's one-decimal "
+                    "rounding (0.001; observed max 0.0005 on 91,819 testable rows). "
+                    "The only check that catches a within-group share transposition "
+                    "(the group-aggregate checks all pass on a male/female swap)."
+                ),
+                "dimension": "accuracy",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT f.num_completers, "
+                    "f.pct_of_credential_type, t.total FROM {object} f "
+                    "JOIN (SELECT year, district_code, school_code, completer_type, "
+                    "credential_type, MAX(CASE WHEN demographic = 'all' "
+                    "THEN num_completers END) AS total FROM {object} "
+                    "GROUP BY year, district_code, school_code, completer_type, "
+                    "credential_type) t ON f.year = t.year "
+                    "AND f.district_code IS NOT DISTINCT FROM t.district_code "
+                    "AND f.school_code IS NOT DISTINCT FROM t.school_code "
+                    "AND f.completer_type = t.completer_type "
+                    "AND f.credential_type = t.credential_type) "
+                    "WHERE num_completers IS NOT NULL "
+                    "AND pct_of_credential_type IS NOT NULL "
+                    "AND total IS NOT NULL AND total > 0 "
+                    "AND ABS(pct_of_credential_type - "
+                    "(CAST(num_completers AS DOUBLE) / total)) > 0.001"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "credential_type_determines_completer_type",
                 "description": (
@@ -884,9 +925,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "In every bronze year a published num_completers comes "
                     "with a published pct_of_credential_type (verified: 0 "
-                    "violations across all 14 files); the reverse does not "
+                    "violations across all 15 files); the reverse does not "
                     "hold (percent survives count suppression in 2011, "
-                    "2018-2020, 2023-2024)."
+                    "2018-2020, 2023-2025)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -903,7 +944,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "the credential's total, so demographic='all' rows are "
                     "exactly 100%% (1.0) wherever published — the source "
                     "publishes them as the literal 100 (verified: 0 "
-                    "violations across all 14 files)."
+                    "violations across all 15 files)."
                 ),
                 "dimension": "accuracy",
                 "query": (
@@ -919,7 +960,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "male + female num_completers equals the 'all' total "
                     "exactly in every group where all three are published "
-                    "(verified: 11,214 complete groups across all years, 0 "
+                    "(verified: 11,844 complete groups across all years, 0 "
                     "violations). Pivot with conditional aggregation — "
                     "GROUP BY treats NULL geography keys as equal, scoping "
                     "each detail level correctly."
@@ -949,7 +990,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "The six race buckets partition each credential's "
                     "completers: their num_completers values sum exactly "
                     "to the 'all' total in every group where all six and "
-                    "the total are published (verified: 6,369 complete "
+                    "the total are published (verified: 6,376 complete "
                     "groups across all years, 0 violations — the §5b math "
                     "test proving the combined Asian/Pacific Islander "
                     "convention)."
@@ -1026,7 +1067,48 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "mustBe": 0,
             },
+            charter_district_quality_check(
+                keys=["demographic", "completer_type", "credential_type"],
+                metrics=["num_completers", "pct_of_credential_type"],
+                float_metrics=["pct_of_credential_type"],
+                description=(
+                    "A single-school state charter (7-digit district code "
+                    "starting 782 or 783 whose rows carry one school code "
+                    "that year) has a district row for every school row, "
+                    "on the same demographic, completer_type and "
+                    "credential_type, with the same num_completers and "
+                    "pct_of_credential_type (floats to 1e-9 times the "
+                    "larger of 1 and the value), and no other district "
+                    "row; checked in every year 2011-2025. It covers the "
+                    "district rows the source publishes (the evidence that "
+                    "copying is exact) and the ones copied from the school "
+                    "row where the source omits them (2018 on)."
+                ),
+            ),
         ],
+        search_aliases={
+            "en": [
+                "diploma types",
+                "certificate of attendance",
+                "special education diploma",
+                "college prep diploma",
+                "vocational diploma",
+                "number of graduates",
+                "diploma recipients",
+                "graduates by race",
+                "finishing high school",
+            ],
+            "es": [
+                "tipos de diploma",
+                "certificado de asistencia",
+                "diploma de educación especial",
+                "diploma preuniversitario",
+                "diploma vocacional",
+                "número de graduados",
+                "graduación por raza",
+                "terminar la secundaria",
+            ],
+        },
     )
 
 

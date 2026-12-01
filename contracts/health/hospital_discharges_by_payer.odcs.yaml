@@ -1,0 +1,1205 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.hospital_discharges_by_payer
+name: hospital_discharges_by_payer
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Payer mix of inpatient hospital stays (discharges) of Georgia residents: each payer''s share
+    of the stays, by the primary payer the hospital recorded (Medicaid, Medicare, private insurance, self-pay,
+    PeachCare, all other payers, unknown) and by principal diagnosis in Georgia DPH OASIS''s Detailed
+    cause list, nested (15 cause groups and the 68 causes listed within them, plus all causes). Georgia
+    and each of its 159 counties, 2000-2025: the payer''s share of the stays (key metric, our calculation),
+    the payer''s stays and all stays of the place, year and cause. Georgia 2024, all causes: Medicare
+    40.8%, private insurance 30.4%, Medicaid 16.8%, self-pay 7.7%; by county Medicaid runs from 5.9% (Oconee)
+    to 27.2% (Seminole) and self-pay from 1.1% (Quitman) to 24.6% (Echols). Use it for who pays for hospital
+    stays, overall or for one condition. For discharge rates, comparisons across places, race and sex
+    use hospital_discharges_by_cause, whose stays are this topic''s num_discharges_all_payers: never add
+    across the two.'
+  usage: 'Look up payer mix with pct_of_discharges: the payers (seven from 2006, six before) for one place,
+    year and cause (pin cause = ''all'' for every stay), or one payer over time. There is no payer total
+    row: num_discharges_all_payers is every stay. Combine places or years within one payer and cause by
+    adding counts: SUM(num_discharges) / SUM(num_discharges_all_payers), never an average of shares. num_discharges
+    adds up across the payers to num_discharges_all_payers, which repeats on every payer row, so never
+    sum it across payers. Causes nest, so never sum across causes; compare causes only within one level.
+    These are stays, not people. hospital_discharges_by_cause counts the same stays (its num_discharges
+    equals this topic''s num_discharges_all_payers) and has the rates, race and sex: never add figures
+    across the two. peachcare has rows from 2006. Read directly with DuckDB over Parquet.'
+  limitations: 'Our calculation from OASIS''s counts: each payer''s share of inpatient stays of Georgia
+    residents in Georgia''s non-federal hospitals, the payer''s stays over all stays of the place, year
+    and cause. These are stays, not people. Unknown payer is in the denominator, so the payers'' shares
+    add up to 1. For rates, race or sex, use hospital_discharges_by_cause, which counts the same stays:
+    never add the two. Causes nest: never add them. Some county-years reflect a hospital''s payer coding.
+    peachcare (PeachCare for Kids, which began covering children in 1998) has no stay in any place before
+    2006, so it has no rows then (not recorded, so no value can exist), then 1,329 in Georgia in 2006,
+    270 in 2007 and 67-183 a year after: hospitals rarely record it as the primary payer, and its stays
+    are probably counted under other payers (our reading). Coding shifts between payers: in 2006 Georgia''s
+    Medicaid stays fall (244,112 in 2005, 224,806 in 2006, 247,788 in 2007) while private insurance rises
+    (340,658, 369,835, 343,558), the year Georgia moved most Medicaid and PeachCare members into managed-care
+    plans (Georgia Families; the link is our reading); all other payers jump in 2007 (19,347 in 2006,
+    48,117) as unknown falls (18,337, 6,031), and move again in 2016 (62,668 in 2015, 75,632, then 55,148
+    in 2017) and 2023 (64,276 in 2022, 44,405, as private insurance rises from 269,336 to 300,354). Medicaid''s
+    share falls from 20.0% in 2023 to 16.8% in 2024 (210,111 to 185,973 stays), after Medicaid''s pandemic
+    continuous enrollment ended in 2023 (our reading). In 43 county-years one payer takes a block of a
+    county''s stays and then drops back, which probably reflects one hospital''s payer coding, not the
+    county''s payer mix (our reading; a payer''s share more than 25 points from the county''s own median
+    over the years, with 300 or more stays). Dougherty 2016: Medicare 3.0% and all other payers 81.8%
+    of 10,390 stays, against Medicare 24.9% in 2015 and 42.1% in 2017. Baker, Calhoun, Lee, Mitchell,
+    Randolph, Schley, Sumter, Terrell and Worth look the same in 2016; with Dougherty they make 75% of
+    Georgia''s 2015-2016 rise in all other payers and 85% of its 2017 fall, and the 2022 counties 44%
+    of its 2023 fall. All of them: 2003 Miller; 2007 Chattahoochee, Dougherty, Lee, Stewart, Washington;
+    2008 Washington; 2009 Stewart; 2010 Washington; 2011 Sumter; 2012 Houston, Sumter; 2013 Murray, Pickens,
+    Sumter, Whitfield; 2014 Sumter; 2015 Baker, Colquitt, Dougherty, Lee, Randolph, Schley, Sumter, Terrell;
+    2016 Baker, Calhoun, Dougherty, Lee, Mitchell, Randolph, Schley, Sumter, Terrell, Worth; 2017 Bacon;
+    2020 Upson; 2021 Upson; 2022 Baldwin, Bibb, Crawford, Taylor, Upson. Compare a county''s shares across
+    years with care. Unknown payer is 0.4%-2.9% of Georgia''s stays a year before 2012 and at most 0.35%
+    from 2012, but up to 29.5% of a county''s (Chattahoochee 2007; from 2012 at most 8.7%, Dade 2022),
+    which lowers every other payer''s share there. The payer is the primary payer as recorded on each
+    record, and coding shifts show as jumps between payers. OASIS counts HMO and other managed care under
+    private insurance and does not say where Medicare Advantage or Medicaid managed-care plans fall (our
+    caution). A discharge is one inpatient stay in a non-federal acute-care hospital in Georgia, counted
+    in the year the patient left (alive or dead), by the patient''s county of residence: a person admitted
+    twice counts twice, newborns'' birth stays and deliveries are included, and stays of Georgia residents
+    in other states'' hospitals or in federal (VA and military) hospitals are not, so counties near another
+    state''s hospitals may look low. Causes are coded in ICD-9-CM until September 2015 and ICD-10-CM from
+    October 2015, which breaks some causes'' series (OASIS''s reporting-issues page), 2015 mixing both;
+    lack_of_oxygen_to_the_fetus has no rows from 2016 (P20-P21, codes ICD-10-CM does not have, so no stay
+    can carry it). There is no payer total row: num_discharges_all_payers is every stay of the place,
+    year and cause. A share is NULL only where the place had no stays for the cause in the year. OASIS
+    documents reporting gaps: external causes and falls undercounted in 2009 (mostly DeKalb, Fulton and
+    Cobb residents aged 0-19); no 2012 data from Hart County Hospital (Hart and nearby counties low);
+    and in 2013 Candler County''s hospital did not report (Candler low, Bulloch, Evans, Emanuel and Tattnall
+    slightly), with mental and behavioral disorders under-reported mainly for Clayton and Spalding residents
+    (https://oasis.state.ga.us/dtt/content/KDIMorb.html). 2025, the newest year, was added to OASIS on
+    2026-09-03; OASIS marks no year provisional. Counties add up to Georgia. OASIS''s payer ''rates''
+    are not served: each divides a payer''s count by the whole place''s population, not by that payer''s
+    enrollees. Also not served: OASIS''s deduplicated measures (people rather than stays), significance
+    flags and percents. tract_geoid is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- hospital_discharges_by_payer
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/hospital_discharges_by_payer/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/hospital_discharges_by_payer/**/*.parquet
+  format: parquet
+schema:
+- name: hospital_discharges_by_payer
+  logicalType: object
+  physicalType: parquet
+  physicalName: hospital_discharges_by_payer
+  description: hospital_discharges_by_payer fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, cause, payer (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - cause
+    - payer
+  - property: key_metric
+    value: pct_of_discharges
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/hospital_discharges_by_payer/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Payer mix of Georgia's stays, latest year, all causes
+      query: SELECT payer, pct_of_discharges, num_discharges, num_discharges_all_payers FROM hospital_discharges_by_payer
+        WHERE year = 2025 AND county_fips IS NULL AND cause = 'all' ORDER BY pct_of_discharges DESC
+    - description: Medicaid's share of each county's stays, latest year
+      query: SELECT county_fips, pct_of_discharges, num_discharges, num_discharges_all_payers FROM hospital_discharges_by_payer
+        WHERE year = 2025 AND county_fips IS NOT NULL AND cause = 'all' AND payer = 'medicaid' ORDER BY
+        pct_of_discharges DESC
+    - description: Who pays for asthma stays in Georgia, over time
+      query: SELECT year, payer, pct_of_discharges FROM hospital_discharges_by_payer WHERE county_fips
+        IS NULL AND cause = 'asthma' ORDER BY year, payer
+  - property: non_additive
+    value:
+    - column: cause
+      reason: 'Causes nest: each of the 15 groups contains the causes listed in it and all contains every
+        stay, so stays summed across causes count the same stays more than once.'
+    - column: payer
+      reason: num_discharges_all_payers is all stays of the place, year and cause, repeated on every payer's
+        row, so summed across payers it counts the same stays once per payer. num_discharges adds up across
+        the payers to num_discharges_all_payers.
+      metrics:
+      - num_discharges_all_payers
+  - property: partitions
+    value:
+    - column: payer
+      share: pct_of_discharges
+      reason: 'The payers never overlap and together are all stays of the place, year and cause, unknown
+        payer included: each payer''s pct_of_discharges is its num_discharges over num_discharges_all_payers,
+        so across the payers the shares add up to 1 and num_discharges adds up to num_discharges_all_payers.'
+  - property: search_aliases
+    value:
+      en:
+      - who pays hospital stays
+      - hospital payer mix
+      - medicaid hospital stays
+      - medicare hospital stays
+      - uninsured hospital patients
+      - self-pay hospital stays
+      - hospital insurance type
+      - private insurance hospital
+      - peachcare hospital stays
+      - medical bills hospital
+      es:
+      - quién paga hospitales
+      - pagador hospitalario
+      - hospitalizaciones con medicaid
+      - hospitalizaciones con medicare
+      - pacientes sin seguro
+      - seguro médico hospital
+      - asegurados y sin seguro
+      - seguro privado
+      - pago particular
+      - peachcare
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of discharge, 2000-2025.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the patient's county of residence (FK to the counties dimension); NULL
+      on Georgia's statewide row.
+    examples:
+    - '13067'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: cause
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Principal diagnosis of the stay in OASIS''s Detailed list, nested (injuries by external
+      cause): all (every stay, OASIS''s All Causes), then 15 groups, each containing the causes listed
+      after it (68 in all). infectious_and_parasitic_diseases (A00-B99 (001-139), with COVID-19) contains
+      septicemia (OASIS: Blood Poisoning, A40-A41 (038)), hiv_disease (OASIS: HIV/AIDS, B20-B24 (042-044)),
+      tuberculosis (OASIS: TB, A15-A19 (010-018)), meningococcal_infection (OASIS: Meningitis, but its
+      codes are A39 (036), meningococcal infection, only), covid_19 (U07.1, laboratory-confirmed COVID-19);
+      cancers (malignant neoplasms, C00-C97 (140-208)) contains oral_cancer (lip, oral cavity and pharynx),
+      esophageal_cancer (OASIS: Throat Cancer, C15 (150), the esophagus), stomach_cancer, colorectal_cancer
+      (OASIS: Colon Cancer; colon, rectum and anus), liver_cancer, pancreatic_cancer, lung_cancer (trachea,
+      bronchus and lung), melanoma (OASIS: Skin Cancer, C43 (172), melanoma only), breast_cancer, cervical_cancer,
+      uterine_cancer (corpus uteri and uterus, part unspecified), ovarian_cancer, prostate_cancer, testicular_cancer,
+      bladder_cancer, kidney_cancer (kidney and renal pelvis), brain_cancer (brain, meninges and central
+      nervous system), hodgkin_lymphoma (OASIS: Lymph Cancer (Hodgkin''s Disease), C81 (201) only; no
+      non-Hodgkin lymphoma), leukemia; anemias (OASIS: Blood Diseases (Anemias), D50-D64 (280-285)) contains
+      sickle_cell_anemia (D57.0-D57.3, D57.8, D58.2 (282.5-282.6): sickle-cell disease and trait); endocrine_nutritional_and_metabolic_diseases
+      contains diabetes, other_endocrine_nutritional_and_metabolic_diseases (OASIS: All other ...); mental_and_behavioral_disorders
+      contains substance_use_disorders (OASIS: Disorders Related to Drug Use, F10-F19: mental and behavioral
+      disorders due to alcohol (most of them) and other drug use, not poisonings or overdoses), other_mental_and_behavioral_disorders
+      (OASIS: All other ...); nervous_system_diseases contains alzheimers_disease, parkinsons_disease,
+      other_nervous_system_diseases (OASIS: All other ...); major_cardiovascular_diseases (I00-I78 (390-434,
+      436-448), including heart failure and other heart disease, which no listed cause holds) contains
+      hypertension (OASIS: High Blood Pressure (Hypertension), I10, I12, I1A.0 (401, 403)), rheumatic_heart_disease
+      (OASIS: Rheumatic Fever and Heart Diseases, I00-I09), hypertensive_heart_disease (I11 (402)), ischemic_heart_disease
+      (OASIS: Obstructive Heart Disease (incl. Heart Attack), I20-I25 (410-414, 429.2)), stroke (I60-I69
+      (430-434, 436-438)), atherosclerosis (OASIS: Hardening of the Arteries, I70 (440)), aortic_aneurysm_and_dissection,
+      hypertensive_heart_and_chronic_kidney_disease (I13 (404); OASIS''s label was All other Diseases
+      of Heart until March 2025), other_arterial_diseases (OASIS: All other Other Diseases of Circulatory
+      System, I72-I78 (442-448)); respiratory_diseases contains influenza (OASIS: Flu, J09-J11 (487)),
+      pneumonia, bronchitis (J40-J42 (490-491); under ICD-10-CM also COPD (J44) with bronchitis as a secondary
+      diagnosis), emphysema, asthma (J45-J46 (493); under ICD-10-CM also COPD (J44) with asthma as a secondary
+      diagnosis), other_chronic_lower_respiratory_diseases (OASIS: All other Chronic Lower Respiratory
+      Diseases, J44 and J47 (494, 496); OASIS''s definitions say ICD-10-CM leaves J44 out, yet the category
+      grew several-fold after the switch); digestive_diseases (OASIS: Digestive System Diseases, K00-K93
+      (520-579)) contains alcoholic_liver_disease (K70 (571.0-571.3)), other_chronic_liver_disease_and_cirrhosis
+      (OASIS: All other ..., K73-K74); genitourinary_diseases (OASIS: Reproductive and Urinary System
+      Diseases, N00-N99) contains kidney_diseases (OASIS: Kidney Diseases, N00-N07, N17-N19, N25-N27 (580-589),
+      mostly acute kidney failure), kidney_infections, other_genitourinary_diseases (OASIS: All other
+      ..., urinary tract infections the largest part); musculoskeletal_diseases (OASIS: Bone and Muscle
+      Diseases, M00-M99 (710-739), such as knee and hip osteoarthritis) (no causes listed in it); perinatal_conditions
+      (OASIS: Fetal and Infant Conditions, P00-P96) contains prematurity_and_low_birth_weight (OASIS:
+      Prematurity, P07 (765)), lack_of_oxygen_to_the_fetus (P20-P21 (768), intrauterine hypoxia and birth
+      asphyxia; ICD-10-CM has no P20-P21, so the cause has no rows from 2016: no series after 2015), respiratory_distress_syndrome
+      (P22 (769), respiratory distress of newborn), perinatal_infections (OASIS: Birth-Related Infections,
+      P35-P39); birth_defects (Q00-Q99 (740-759)) contains nervous_system_malformations (OASIS: Neural
+      Tube Defects, but its codes are Q00-Q07 (740-742): every congenital malformation of the nervous
+      system); sids (R95 (798.0)) (no causes listed in it); external_causes (injuries of every intent,
+      V00-Y97 (E800-E999), assigned by external cause when the principal diagnosis is an injury) contains
+      motor_vehicle_crashes (OASIS: Motor Vehicle Crashes (MVC)), falls, accidental_shooting (OASIS: Accidental
+      Shooting, W32-W34 (E922)), drowning (accidental drowning and submersion), fire_and_smoke_exposure
+      (accidental exposure to smoke, fire and flames), unintentional_poisoning (OASIS: Poisoning, X40-X49
+      (E850-E869, E924.1): unintentional poisoning, mostly by drugs), suffocation, other_unintentional_injuries
+      (OASIS: All Other Unintentional Injury), self_harm (OASIS: Intentional Self-Harm (Suicide), X60-X84,
+      Y87.0 (E950-E959): self-harm, including suicide attempts), assault (OASIS: Assault (Homicide), X85-Y09,
+      Y87.1 (E960-E969)), legal_intervention. A group''s listed causes never overlap and never add to
+      more than the group; they add up to it exactly only in endocrine_nutritional_and_metabolic_diseases,
+      mental_and_behavioral_disorders, nervous_system_diseases, genitourinary_diseases. The groups never
+      overlap and add to no more than all (some stays are in none of them). Never sum across causes. Codes
+      are ICD-10-CM (ICD-9-CM before October 2015): https://oasis.state.ga.us/dtt/content/DefMorb.html.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'infectious_and_parasitic_diseases'
+    - value: 'septicemia'
+    - value: 'hiv_disease'
+    - value: 'tuberculosis'
+    - value: 'meningococcal_infection'
+    - value: 'covid_19'
+    - value: 'cancers'
+    - value: 'oral_cancer'
+    - value: 'esophageal_cancer'
+    - value: 'stomach_cancer'
+    - value: 'colorectal_cancer'
+    - value: 'liver_cancer'
+    - value: 'pancreatic_cancer'
+    - value: 'lung_cancer'
+    - value: 'melanoma'
+    - value: 'breast_cancer'
+    - value: 'cervical_cancer'
+    - value: 'uterine_cancer'
+    - value: 'ovarian_cancer'
+    - value: 'prostate_cancer'
+    - value: 'testicular_cancer'
+    - value: 'bladder_cancer'
+    - value: 'kidney_cancer'
+    - value: 'brain_cancer'
+    - value: 'hodgkin_lymphoma'
+    - value: 'leukemia'
+    - value: 'anemias'
+    - value: 'sickle_cell_anemia'
+    - value: 'endocrine_nutritional_and_metabolic_diseases'
+    - value: 'diabetes'
+    - value: 'other_endocrine_nutritional_and_metabolic_diseases'
+    - value: 'mental_and_behavioral_disorders'
+    - value: 'substance_use_disorders'
+    - value: 'other_mental_and_behavioral_disorders'
+    - value: 'nervous_system_diseases'
+    - value: 'alzheimers_disease'
+    - value: 'parkinsons_disease'
+    - value: 'other_nervous_system_diseases'
+    - value: 'major_cardiovascular_diseases'
+    - value: 'hypertension'
+    - value: 'rheumatic_heart_disease'
+    - value: 'hypertensive_heart_disease'
+    - value: 'ischemic_heart_disease'
+    - value: 'stroke'
+    - value: 'atherosclerosis'
+    - value: 'aortic_aneurysm_and_dissection'
+    - value: 'hypertensive_heart_and_chronic_kidney_disease'
+    - value: 'other_arterial_diseases'
+    - value: 'respiratory_diseases'
+    - value: 'influenza'
+    - value: 'pneumonia'
+    - value: 'bronchitis'
+    - value: 'emphysema'
+    - value: 'asthma'
+    - value: 'other_chronic_lower_respiratory_diseases'
+    - value: 'digestive_diseases'
+    - value: 'alcoholic_liver_disease'
+    - value: 'other_chronic_liver_disease_and_cirrhosis'
+    - value: 'genitourinary_diseases'
+    - value: 'kidney_diseases'
+    - value: 'kidney_infections'
+    - value: 'other_genitourinary_diseases'
+    - value: 'musculoskeletal_diseases'
+    - value: 'perinatal_conditions'
+    - value: 'prematurity_and_low_birth_weight'
+    - value: 'lack_of_oxygen_to_the_fetus'
+    - value: 'respiratory_distress_syndrome'
+    - value: 'perinatal_infections'
+    - value: 'birth_defects'
+    - value: 'nervous_system_malformations'
+    - value: 'sids'
+    - value: 'external_causes'
+    - value: 'motor_vehicle_crashes'
+    - value: 'falls'
+    - value: 'accidental_shooting'
+    - value: 'drowning'
+    - value: 'fire_and_smoke_exposure'
+    - value: 'unintentional_poisoning'
+    - value: 'suffocation'
+    - value: 'other_unintentional_injuries'
+    - value: 'self_harm'
+    - value: 'assault'
+    - value: 'legal_intervention'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Cause
+    - property: short_description
+      value: Principal diagnosis (OASIS detailed cause, nested)
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 28160
+      - value: 'infectious_and_parasitic_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 28146
+      - value: 'septicemia'
+        first_year: 2000
+        last_year: 2025
+        rows: 28113
+      - value: 'hiv_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 19824
+      - value: 'tuberculosis'
+        first_year: 2000
+        last_year: 2025
+        rows: 9366
+      - value: 'meningococcal_infection'
+        first_year: 2000
+        last_year: 2025
+        rows: 2191
+      - value: 'covid_19'
+        first_year: 2020
+        last_year: 2025
+        rows: 6636
+      - value: 'cancers'
+        first_year: 2000
+        last_year: 2025
+        rows: 28111
+      - value: 'oral_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 19467
+      - value: 'esophageal_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 16130
+      - value: 'stomach_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 18183
+      - value: 'colorectal_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 27263
+      - value: 'liver_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 17431
+      - value: 'pancreatic_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 21950
+      - value: 'lung_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 27212
+      - value: 'melanoma'
+        first_year: 2000
+        last_year: 2025
+        rows: 6165
+      - value: 'breast_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 23435
+      - value: 'cervical_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 14105
+      - value: 'uterine_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 19503
+      - value: 'ovarian_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 18855
+      - value: 'prostate_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 23429
+      - value: 'testicular_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 3814
+      - value: 'bladder_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 20345
+      - value: 'kidney_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 23677
+      - value: 'brain_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 20207
+      - value: 'hodgkin_lymphoma'
+        first_year: 2000
+        last_year: 2025
+        rows: 8098
+      - value: 'leukemia'
+        first_year: 2000
+        last_year: 2025
+        rows: 22057
+      - value: 'anemias'
+        first_year: 2000
+        last_year: 2025
+        rows: 27916
+      - value: 'sickle_cell_anemia'
+        first_year: 2000
+        last_year: 2025
+        rows: 22647
+      - value: 'endocrine_nutritional_and_metabolic_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 28125
+      - value: 'diabetes'
+        first_year: 2000
+        last_year: 2025
+        rows: 28051
+      - value: 'other_endocrine_nutritional_and_metabolic_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 28083
+      - value: 'mental_and_behavioral_disorders'
+        first_year: 2000
+        last_year: 2025
+        rows: 28132
+      - value: 'substance_use_disorders'
+        first_year: 2000
+        last_year: 2025
+        rows: 27152
+      - value: 'other_mental_and_behavioral_disorders'
+        first_year: 2000
+        last_year: 2025
+        rows: 28125
+      - value: 'nervous_system_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 28004
+      - value: 'alzheimers_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 23952
+      - value: 'parkinsons_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 15316
+      - value: 'other_nervous_system_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 27959
+      - value: 'major_cardiovascular_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 28160
+      - value: 'hypertension'
+        first_year: 2000
+        last_year: 2025
+        rows: 27132
+      - value: 'rheumatic_heart_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 19368
+      - value: 'hypertensive_heart_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 25230
+      - value: 'ischemic_heart_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 28125
+      - value: 'stroke'
+        first_year: 2000
+        last_year: 2025
+        rows: 28097
+      - value: 'atherosclerosis'
+        first_year: 2000
+        last_year: 2025
+        rows: 27008
+      - value: 'aortic_aneurysm_and_dissection'
+        first_year: 2000
+        last_year: 2025
+        rows: 24963
+      - value: 'hypertensive_heart_and_chronic_kidney_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 25212
+      - value: 'other_arterial_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 25979
+      - value: 'respiratory_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 28160
+      - value: 'influenza'
+        first_year: 2000
+        last_year: 2025
+        rows: 24753
+      - value: 'pneumonia'
+        first_year: 2000
+        last_year: 2025
+        rows: 28132
+      - value: 'bronchitis'
+        first_year: 2000
+        last_year: 2025
+        rows: 28032
+      - value: 'emphysema'
+        first_year: 2000
+        last_year: 2025
+        rows: 15171
+      - value: 'asthma'
+        first_year: 2000
+        last_year: 2025
+        rows: 27523
+      - value: 'other_chronic_lower_respiratory_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 23320
+      - value: 'digestive_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 28160
+      - value: 'alcoholic_liver_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 24724
+      - value: 'other_chronic_liver_disease_and_cirrhosis'
+        first_year: 2000
+        last_year: 2025
+        rows: 22941
+      - value: 'genitourinary_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 28160
+      - value: 'kidney_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 27992
+      - value: 'kidney_infections'
+        first_year: 2000
+        last_year: 2025
+        rows: 27300
+      - value: 'other_genitourinary_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 28139
+      - value: 'musculoskeletal_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 28160
+      - value: 'perinatal_conditions'
+        first_year: 2000
+        last_year: 2025
+        rows: 26513
+      - value: 'prematurity_and_low_birth_weight'
+        first_year: 2000
+        last_year: 2025
+        rows: 17343
+      - value: 'lack_of_oxygen_to_the_fetus'
+        first_year: 2000
+        last_year: 2015
+        rows: 1809
+      - value: 'respiratory_distress_syndrome'
+        first_year: 2000
+        last_year: 2025
+        rows: 17687
+      - value: 'perinatal_infections'
+        first_year: 2000
+        last_year: 2025
+        rows: 10099
+      - value: 'birth_defects'
+        first_year: 2000
+        last_year: 2025
+        rows: 26474
+      - value: 'nervous_system_malformations'
+        first_year: 2000
+        last_year: 2025
+        rows: 12940
+      - value: 'sids'
+        first_year: 2001
+        last_year: 2015
+        rows: 101
+        missing_years:
+        - 2003
+        - 2004
+        - 2005
+        - 2008
+        - 2009
+        - 2011
+        - 2013
+        - 2014
+      - value: 'external_causes'
+        first_year: 2000
+        last_year: 2025
+        rows: 28153
+      - value: 'motor_vehicle_crashes'
+        first_year: 2000
+        last_year: 2025
+        rows: 27758
+      - value: 'falls'
+        first_year: 2000
+        last_year: 2025
+        rows: 28070
+      - value: 'accidental_shooting'
+        first_year: 2000
+        last_year: 2025
+        rows: 15649
+      - value: 'drowning'
+        first_year: 2000
+        last_year: 2025
+        rows: 4923
+      - value: 'fire_and_smoke_exposure'
+        first_year: 2000
+        last_year: 2025
+        rows: 21845
+      - value: 'unintentional_poisoning'
+        first_year: 2000
+        last_year: 2025
+        rows: 26279
+      - value: 'suffocation'
+        first_year: 2000
+        last_year: 2025
+        rows: 9154
+      - value: 'other_unintentional_injuries'
+        first_year: 2000
+        last_year: 2025
+        rows: 27718
+      - value: 'self_harm'
+        first_year: 2000
+        last_year: 2025
+        rows: 26051
+      - value: 'assault'
+        first_year: 2000
+        last_year: 2025
+        rows: 23195
+      - value: 'legal_intervention'
+        first_year: 2000
+        last_year: 2025
+        rows: 2973
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: payer
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The primary payer the hospital recorded for the stay (OASIS: the primary entity responsible
+      for payment): medicaid (Medicaid (Title XIX)); medicare (Medicare: people 65 and older, some disabled
+      people under 65, and people with end-stage kidney disease); private_insurance (OASIS: Private Insurance,
+      which includes Blue Cross/Blue Shield, HMO and other managed care, commercial insurance, PPO and
+      POS plans and the State Health Benefit Plan); self_pay (OASIS: Self-Pay: no proof of insurance,
+      patients filing their own claims or paying their own bills, Hill-Burton and charity cases); peachcare
+      (PeachCare for Kids, Georgia''s Children''s Health Insurance Program, for children through 18 who
+      do not qualify for Medicaid); other (OASIS: All other payors (all other plans)); unknown (OASIS:
+      Unknown payors (no payer recorded)). The payers never overlap and add up to every one (the all-payer
+      count beside them); there is no total row. Definitions: https://oasis.state.ga.us/dtt/content/DefMorb.html.'
+    examples:
+    - 'medicaid'
+    enum:
+    - value: 'medicaid'
+    - value: 'medicare'
+    - value: 'private_insurance'
+    - value: 'self_pay'
+    - value: 'peachcare'
+    - value: 'other'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Payer
+    - property: short_description
+      value: Primary payer (Medicaid, Medicare, private, ...)
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'medicaid'
+        first_year: 2000
+        last_year: 2025
+        rows: 268955
+      - value: 'medicare'
+        first_year: 2000
+        last_year: 2025
+        rows: 268955
+      - value: 'private_insurance'
+        first_year: 2000
+        last_year: 2025
+        rows: 268955
+      - value: 'self_pay'
+        first_year: 2000
+        last_year: 2025
+        rows: 268955
+      - value: 'peachcare'
+        first_year: 2006
+        last_year: 2025
+        rows: 206280
+      - value: 'other'
+        first_year: 2000
+        last_year: 2025
+        rows: 268955
+      - value: 'unknown'
+        first_year: 2000
+        last_year: 2025
+        rows: 268955
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: pct_of_discharges
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'The payer''s share of all stays of the place, year and cause: num_discharges / num_discharges_all_payers,
+      our calculation from OASIS''s counts. Unknown payer is in the denominator, so the payers'' shares
+      add up to 1. Combine places or years within one payer and cause as SUM(num_discharges) / SUM(num_discharges_all_payers),
+      never an average of shares. Georgia 2024, all causes: medicare 0.4082, private_insurance 0.3042,
+      medicaid 0.1682, self_pay 0.077, other 0.0407, unknown 0.0016, peachcare 0.0001.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Discharges
+    - property: short_description
+      value: The payer's share of the stays (our calculation)
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'NULL only where the place had no stays for the cause in the year (78,885 place-cause-years,
+        534,230 rows, every payer row): a share of nothing is undefined (our rule; the counts stay 0).'
+    - property: key_metric
+      value: true
+  - name: num_discharges
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: 'Inpatient stays (discharges): a person admitted twice counts twice. The stays of the
+      place, year and cause whose primary payer is this payer. OASIS publishes every count, however small;
+      never NULL. The payers add up to num_discharges_all_payers; never sum across causes.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Discharges
+    - property: unit
+      value: count
+    - property: metric_component
+      value: numerator
+  - name: num_discharges_all_payers
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: All stays of the place, year and cause, every payer and unknown payer included (OASIS's
+      All Payors, the payers' num_discharges summed), repeated on each payer's row as the share's denominator.
+      Never sum it across payers or causes.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Discharges All Payers
+    - property: unit
+      value: count
+    - property: metric_component
+      value: denominator
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: cause_in_allowed_values
+    description: cause is one of the 84 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE cause IS NOT NULL AND cause NOT IN ('all', 'infectious_and_parasitic_diseases',
+      'septicemia', 'hiv_disease', 'tuberculosis', 'meningococcal_infection', 'covid_19', 'cancers', 'oral_cancer',
+      'esophageal_cancer', 'stomach_cancer', 'colorectal_cancer', 'liver_cancer', 'pancreatic_cancer',
+      'lung_cancer', 'melanoma', 'breast_cancer', 'cervical_cancer', 'uterine_cancer', 'ovarian_cancer',
+      'prostate_cancer', 'testicular_cancer', 'bladder_cancer', 'kidney_cancer', 'brain_cancer', 'hodgkin_lymphoma',
+      'leukemia', 'anemias', 'sickle_cell_anemia', 'endocrine_nutritional_and_metabolic_diseases', 'diabetes',
+      'other_endocrine_nutritional_and_metabolic_diseases', 'mental_and_behavioral_disorders', 'substance_use_disorders',
+      'other_mental_and_behavioral_disorders', 'nervous_system_diseases', 'alzheimers_disease', 'parkinsons_disease',
+      'other_nervous_system_diseases', 'major_cardiovascular_diseases', 'hypertension', 'rheumatic_heart_disease',
+      'hypertensive_heart_disease', 'ischemic_heart_disease', 'stroke', 'atherosclerosis', 'aortic_aneurysm_and_dissection',
+      'hypertensive_heart_and_chronic_kidney_disease', 'other_arterial_diseases', 'respiratory_diseases',
+      'influenza', 'pneumonia', 'bronchitis', 'emphysema', 'asthma', 'other_chronic_lower_respiratory_diseases',
+      'digestive_diseases', 'alcoholic_liver_disease', 'other_chronic_liver_disease_and_cirrhosis', 'genitourinary_diseases',
+      'kidney_diseases', 'kidney_infections', 'other_genitourinary_diseases', 'musculoskeletal_diseases',
+      'perinatal_conditions', 'prematurity_and_low_birth_weight', 'lack_of_oxygen_to_the_fetus', 'respiratory_distress_syndrome',
+      'perinatal_infections', 'birth_defects', 'nervous_system_malformations', 'sids', 'external_causes',
+      'motor_vehicle_crashes', 'falls', 'accidental_shooting', 'drowning', 'fire_and_smoke_exposure',
+      'unintentional_poisoning', 'suffocation', 'other_unintentional_injuries', 'self_harm', 'assault',
+      'legal_intervention')
+    mustBe: 0
+  - type: sql
+    name: payer_in_allowed_values
+    description: payer is one of the 7 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE payer IS NOT NULL AND payer NOT IN ('medicaid', 'medicare',
+      'private_insurance', 'self_pay', 'peachcare', 'other', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: pct_of_discharges_within_unit_interval
+    description: pct_of_discharges is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_discharges IS NOT NULL AND (pct_of_discharges <
+      0 OR pct_of_discharges > 1)
+    mustBe: 0
+  - type: sql
+    name: num_discharges_non_negative
+    description: num_discharges is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_discharges IS NOT NULL AND num_discharges < 0
+    mustBe: 0
+  - type: sql
+    name: num_discharges_all_payers_non_negative
+    description: num_discharges_all_payers is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_discharges_all_payers IS NOT NULL AND num_discharges_all_payers
+      < 0
+    mustBe: 0
+  - type: sql
+    name: share_is_count_over_all_payers
+    description: pct_of_discharges = num_discharges / num_discharges_all_payers wherever num_discharges_all_payers
+      > 0.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_discharges_all_payers > 0 AND (pct_of_discharges IS
+      NULL OR ABS(pct_of_discharges - num_discharges * 1.0 / num_discharges_all_payers) > 1e-12)
+    mustBe: 0
+  - type: sql
+    name: share_null_only_without_events
+    description: pct_of_discharges is NULL exactly where num_discharges_all_payers is 0 (no stays at all).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (pct_of_discharges IS NULL) <> (num_discharges_all_payers
+      = 0)
+    mustBe: 0
+  - type: sql
+    name: no_total_row
+    description: 'payer has no all row: every row is one payer''s, and num_discharges_all_payers carries
+      the all-payer count.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE payer = 'all'
+    mustBe: 0
+  - type: sql
+    name: denominator_same_on_every_payer
+    description: num_discharges_all_payers is all stays of the place, year and cause, the same on every
+      payer row.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, COUNT(DISTINCT num_discharges_all_payers)
+      AS d FROM {object} GROUP BY year, county_fips, cause) WHERE d <> 1
+    mustBe: 0
+  - type: sql
+    name: payers_add_up_to_all_payers
+    description: The payers' num_discharges add up to num_discharges_all_payers exactly (OASIS's unknown
+      payer included), with every payer of the year present (the seven, less a payer in years it could
+      not be recorded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, MAX(num_discharges_all_payers) AS a,
+      SUM(num_discharges) AS p, COUNT(*) AS n FROM {object} GROUP BY year, county_fips, cause) WHERE a
+      IS NULL OR p IS NULL OR a <> p OR n <> (7 - (CASE WHEN year IN (2000, 2001, 2002, 2003, 2004, 2005)
+      THEN 1 ELSE 0 END))
+    mustBe: 0
+  - type: sql
+    name: payer_shares_add_up_to_one
+    description: Where there are stays, the payers' shares add up to 1.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(pct_of_discharges) AS s FROM {object}
+      WHERE num_discharges_all_payers > 0 GROUP BY year, county_fips, cause) WHERE s IS NULL OR ABS(s
+      - 1) > 1e-9
+    mustBe: 0
+  - type: sql
+    name: count_never_exceeds_all_payers
+    description: num_discharges <= num_discharges_all_payers on every row.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_discharges > num_discharges_all_payers
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia
+    description: County num_discharges add up to Georgia's row for every payer and cause.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, cause, payer, SUM(CASE WHEN county_fips IS NULL THEN num_discharges
+      END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_discharges END) AS counties FROM {object}
+      GROUP BY year, cause, payer) WHERE state IS NULL OR counties IS NULL OR state <> counties
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2000
+    description: No health topic goes back before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+  - type: sql
+    name: no_payer_rows_where_not_recordable
+    description: 'No rows of peachcare 2000-2005: no value could be recorded then, so the rows are dropped,
+      not served as zeros.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (payer = 'peachcare' AND year IN (2000, 2001, 2002, 2003,
+      2004, 2005))
+    mustBe: 0
+  - type: sql
+    name: no_cause_rows_where_not_recordable
+    description: 'No rows of lack_of_oxygen_to_the_fetus 2016-2025: no value could be recorded then, so
+      the rows are dropped, not served as zeros.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (cause = 'lack_of_oxygen_to_the_fetus' AND year IN (2016,
+      2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025))
+    mustBe: 0
+  - type: sql
+    name: listed_causes_never_exceed_their_group
+    description: In every place, year and payer, the causes listed in a group add to no more than the
+      group's stays.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, payer, h.grp, SUM(CASE WHEN cause = h.grp THEN
+      num_discharges END) AS total, SUM(CASE WHEN cause <> h.grp THEN num_discharges END) AS listed, COUNT(CASE
+      WHEN cause <> h.grp THEN 1 END) AS n FROM {object} JOIN (VALUES ('infectious_and_parasitic_diseases',
+      'infectious_and_parasitic_diseases'), ('septicemia', 'infectious_and_parasitic_diseases'), ('hiv_disease',
+      'infectious_and_parasitic_diseases'), ('tuberculosis', 'infectious_and_parasitic_diseases'), ('meningococcal_infection',
+      'infectious_and_parasitic_diseases'), ('covid_19', 'infectious_and_parasitic_diseases'), ('cancers',
+      'cancers'), ('oral_cancer', 'cancers'), ('esophageal_cancer', 'cancers'), ('stomach_cancer', 'cancers'),
+      ('colorectal_cancer', 'cancers'), ('liver_cancer', 'cancers'), ('pancreatic_cancer', 'cancers'),
+      ('lung_cancer', 'cancers'), ('melanoma', 'cancers'), ('breast_cancer', 'cancers'), ('cervical_cancer',
+      'cancers'), ('uterine_cancer', 'cancers'), ('ovarian_cancer', 'cancers'), ('prostate_cancer', 'cancers'),
+      ('testicular_cancer', 'cancers'), ('bladder_cancer', 'cancers'), ('kidney_cancer', 'cancers'), ('brain_cancer',
+      'cancers'), ('hodgkin_lymphoma', 'cancers'), ('leukemia', 'cancers'), ('anemias', 'anemias'), ('sickle_cell_anemia',
+      'anemias'), ('endocrine_nutritional_and_metabolic_diseases', 'endocrine_nutritional_and_metabolic_diseases'),
+      ('diabetes', 'endocrine_nutritional_and_metabolic_diseases'), ('other_endocrine_nutritional_and_metabolic_diseases',
+      'endocrine_nutritional_and_metabolic_diseases'), ('mental_and_behavioral_disorders', 'mental_and_behavioral_disorders'),
+      ('substance_use_disorders', 'mental_and_behavioral_disorders'), ('other_mental_and_behavioral_disorders',
+      'mental_and_behavioral_disorders'), ('nervous_system_diseases', 'nervous_system_diseases'), ('alzheimers_disease',
+      'nervous_system_diseases'), ('parkinsons_disease', 'nervous_system_diseases'), ('other_nervous_system_diseases',
+      'nervous_system_diseases'), ('major_cardiovascular_diseases', 'major_cardiovascular_diseases'),
+      ('hypertension', 'major_cardiovascular_diseases'), ('rheumatic_heart_disease', 'major_cardiovascular_diseases'),
+      ('hypertensive_heart_disease', 'major_cardiovascular_diseases'), ('ischemic_heart_disease', 'major_cardiovascular_diseases'),
+      ('stroke', 'major_cardiovascular_diseases'), ('atherosclerosis', 'major_cardiovascular_diseases'),
+      ('aortic_aneurysm_and_dissection', 'major_cardiovascular_diseases'), ('hypertensive_heart_and_chronic_kidney_disease',
+      'major_cardiovascular_diseases'), ('other_arterial_diseases', 'major_cardiovascular_diseases'),
+      ('respiratory_diseases', 'respiratory_diseases'), ('influenza', 'respiratory_diseases'), ('pneumonia',
+      'respiratory_diseases'), ('bronchitis', 'respiratory_diseases'), ('emphysema', 'respiratory_diseases'),
+      ('asthma', 'respiratory_diseases'), ('other_chronic_lower_respiratory_diseases', 'respiratory_diseases'),
+      ('digestive_diseases', 'digestive_diseases'), ('alcoholic_liver_disease', 'digestive_diseases'),
+      ('other_chronic_liver_disease_and_cirrhosis', 'digestive_diseases'), ('genitourinary_diseases',
+      'genitourinary_diseases'), ('kidney_diseases', 'genitourinary_diseases'), ('kidney_infections',
+      'genitourinary_diseases'), ('other_genitourinary_diseases', 'genitourinary_diseases'), ('perinatal_conditions',
+      'perinatal_conditions'), ('prematurity_and_low_birth_weight', 'perinatal_conditions'), ('lack_of_oxygen_to_the_fetus',
+      'perinatal_conditions'), ('respiratory_distress_syndrome', 'perinatal_conditions'), ('perinatal_infections',
+      'perinatal_conditions'), ('birth_defects', 'birth_defects'), ('nervous_system_malformations', 'birth_defects'),
+      ('external_causes', 'external_causes'), ('motor_vehicle_crashes', 'external_causes'), ('falls',
+      'external_causes'), ('accidental_shooting', 'external_causes'), ('drowning', 'external_causes'),
+      ('fire_and_smoke_exposure', 'external_causes'), ('unintentional_poisoning', 'external_causes'),
+      ('suffocation', 'external_causes'), ('other_unintentional_injuries', 'external_causes'), ('self_harm',
+      'external_causes'), ('assault', 'external_causes'), ('legal_intervention', 'external_causes')) AS
+      h(code, grp) ON cause = h.code GROUP BY year, county_fips, payer, h.grp) WHERE total IS NULL OR
+      listed IS NULL OR listed > total
+    mustBe: 0
+  - type: sql
+    name: complete_groups_add_up
+    description: The causes listed in endocrine_nutritional_and_metabolic_diseases, mental_and_behavioral_disorders,
+      nervous_system_diseases, genitourinary_diseases add up to the group exactly, for every payer.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, payer, h.grp, SUM(CASE WHEN cause = h.grp THEN
+      num_discharges END) AS total, SUM(CASE WHEN cause <> h.grp THEN num_discharges END) AS listed, COUNT(CASE
+      WHEN cause <> h.grp THEN 1 END) AS n FROM {object} JOIN (VALUES ('endocrine_nutritional_and_metabolic_diseases',
+      'endocrine_nutritional_and_metabolic_diseases'), ('diabetes', 'endocrine_nutritional_and_metabolic_diseases'),
+      ('other_endocrine_nutritional_and_metabolic_diseases', 'endocrine_nutritional_and_metabolic_diseases'),
+      ('mental_and_behavioral_disorders', 'mental_and_behavioral_disorders'), ('substance_use_disorders',
+      'mental_and_behavioral_disorders'), ('other_mental_and_behavioral_disorders', 'mental_and_behavioral_disorders'),
+      ('nervous_system_diseases', 'nervous_system_diseases'), ('alzheimers_disease', 'nervous_system_diseases'),
+      ('parkinsons_disease', 'nervous_system_diseases'), ('other_nervous_system_diseases', 'nervous_system_diseases'),
+      ('genitourinary_diseases', 'genitourinary_diseases'), ('kidney_diseases', 'genitourinary_diseases'),
+      ('kidney_infections', 'genitourinary_diseases'), ('other_genitourinary_diseases', 'genitourinary_diseases'))
+      AS h(code, grp) ON cause = h.code GROUP BY year, county_fips, payer, h.grp) WHERE total IS NULL
+      OR listed IS NULL OR listed <> total
+    mustBe: 0
+  - type: sql
+    name: groups_never_exceed_all
+    description: The 15 groups add to no more than cause = 'all' for every payer (some stays are in none
+      of them).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, payer, SUM(CASE WHEN cause = 'all' THEN num_discharges
+      END) AS total, SUM(CASE WHEN cause IN ('infectious_and_parasitic_diseases', 'cancers', 'anemias',
+      'endocrine_nutritional_and_metabolic_diseases', 'mental_and_behavioral_disorders', 'nervous_system_diseases',
+      'major_cardiovascular_diseases', 'respiratory_diseases', 'digestive_diseases', 'genitourinary_diseases',
+      'musculoskeletal_diseases', 'perinatal_conditions', 'birth_defects', 'sids', 'external_causes')
+      THEN num_discharges END) AS grps, COUNT(CASE WHEN cause IN ('infectious_and_parasitic_diseases',
+      'cancers', 'anemias', 'endocrine_nutritional_and_metabolic_diseases', 'mental_and_behavioral_disorders',
+      'nervous_system_diseases', 'major_cardiovascular_diseases', 'respiratory_diseases', 'digestive_diseases',
+      'genitourinary_diseases', 'musculoskeletal_diseases', 'perinatal_conditions', 'birth_defects', 'sids',
+      'external_causes') THEN 1 END) AS n FROM {object} GROUP BY year, county_fips, payer) WHERE total
+      IS NULL OR grps IS NULL OR grps > total OR n <> 15
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: Every year has 160 places x 84 causes x 7 payers, less peachcare before 2006 and lack_of_oxygen_to_the_fetus
+      from 2016.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n FROM {object} GROUP BY year) WHERE n <> CASE
+      year WHEN 2000 THEN 80640 WHEN 2001 THEN 80640 WHEN 2002 THEN 80640 WHEN 2003 THEN 80640 WHEN 2004
+      THEN 80640 WHEN 2005 THEN 80640 WHEN 2006 THEN 94080 WHEN 2007 THEN 94080 WHEN 2008 THEN 94080 WHEN
+      2009 THEN 94080 WHEN 2010 THEN 94080 WHEN 2011 THEN 94080 WHEN 2012 THEN 94080 WHEN 2013 THEN 94080
+      WHEN 2014 THEN 94080 WHEN 2015 THEN 94080 WHEN 2016 THEN 92960 WHEN 2017 THEN 92960 WHEN 2018 THEN
+      92960 WHEN 2019 THEN 92960 WHEN 2020 THEN 92960 WHEN 2021 THEN 92960 WHEN 2022 THEN 92960 WHEN 2023
+      THEN 92960 WHEN 2024 THEN 92960 WHEN 2025 THEN 92960 ELSE -1 END
+    mustBe: 0
+  - type: sql
+    name: covid_19_zero_before_2020
+    description: covid_19 has no stays before 2020.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE cause = 'covid_19' AND year < 2020 AND num_discharges_all_payers
+      <> 0
+    mustBe: 0
+customProperties:
+- property: title
+  value: Hospital Discharges by Payer (OASIS Detailed Causes, Nested)
+- property: summary
+  value: Each payer's share of inpatient hospital stays (Medicaid, Medicare, private, self-pay, PeachCare,
+    other, unknown) by principal diagnosis, Georgia and its counties, 2000-2025 (DPH OASIS).
+- property: source
+  value: Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS Data
+    Table Tool, Hospital Discharges by payor (OASIS Detailed Causes; Georgia Hospital Association billing
+    data)
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/discharge
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: c6123840f031a01d76e7137793731e2f17cc4daff8dd69f6169817dd9f308e4c
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

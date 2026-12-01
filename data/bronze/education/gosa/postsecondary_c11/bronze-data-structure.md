@@ -1,26 +1,33 @@
-# postsecondary_c11_report — Bronze Data Structure
+# postsecondary_c11 — Bronze Data Structure
 
 ## Overview
 
-- Topic: postsecondary_c11_report
-- Source: gosa
-- Files: 13 files spanning publication years 2012-2024; covers HS graduating cohorts 2010-2022
+- Topic: postsecondary_c11 (the GOSA "C11 Report", postsecondary enrollment of HS graduates)
+- Source: gosa (publisher now GOEWS, the Governor's Office of Education and Workforce Strategy, formerly GOSA)
+- Files: 14 files spanning publication years 2012-2025; covers HS graduating cohorts 2010-2023
 - Unreadable files: none
-- Year representation: Every file carries a `School Year` / `SCHOOL_YEAR` column that holds a **single** integer per file (e.g., `2010`, `2017`, `2021`) representing the high school graduating-class year the metrics describe. Filenames use the **publication year** (fiscal year of the report). Era 4 (2023-2024) CSVs add a separate `REPORTING_YEAR` header column that matches the filename year. In every era `SCHOOL_YEAR` is a single calendar year (not a spanning range like `2010-2011`).
-- Filename-to-data year offset: **filename year = `School Year` + 2** consistently across every file (the C11 report tracks postsecondary enrollment approximately 1 year after HS graduation; publication adds another year of lag).
+- Year representation: Every file carries a `School Year` / `SCHOOL_YEAR` column that holds a **single** integer per file (e.g., `2010`, `2017`, `2023`) representing the high school graduating-class year the metrics describe. Filenames use the **publication year** (fiscal year of the report). Era 4 (2023-2025) CSVs add a separate `REPORTING_YEAR` header column that matches the filename year. In every era `SCHOOL_YEAR` is a single calendar year (not a spanning range like `2010-2011`).
+- Filename-to-data year offset: **filename year = `School Year` + 2** consistently across every file, including the new 2025 file (`REPORTING_YEAR` 2025, `SCHOOL_YEAR` 2023). The C11 report tracks postsecondary enrollment within 16 months of graduation (GOEWS download-page definition); publication adds another year of lag. The publisher's own download name carries both years (`C11_2025_2023_…csv` = report 2025, cohort 2023; the prior file was `C11_2024_2022`), and the GOEWS download page labels the 2025 report "2024-25" (its report year, not the cohort).
 - Detail levels: state (1 row per file), district (one row per district), school (one row per school). All three levels present in every file.
 - Percentage scale: not applicable. Every metric is a raw **count** of students (HS graduates, HS graduates enrolled in any postsecondary institution). No rates or percentages are published in bronze.
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-25
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+- **Publisher**: Governor's Office of Education and Workforce Strategy (GOEWS, formerly the Governor's Office of Student Achievement, GOSA).
+- **Source URL (download page)**: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data (`gosa.georgia.gov/dashboards-data-report-card/downloadable-data` now redirects there).
+- **Files 2012-2024** (`postsecondary_c_11_report_2012.xlsx` … `postsecondary_c_11_report_2024.csv`):
+  - **Retrieved**: unknown — predates provenance tracking.
+  - **Method**: manual download (assumed; not recorded at acquisition time).
+  - The 2024 file was re-checked against the publisher's current 2023-24 file on 2026-10-24: identical (no revision); its checksum below is unchanged.
+- **File 2025** (`postsecondary_c_11_report_2025.csv`, cohort 2023):
+  - **URL**: https://download.gosa.ga.gov/2025/C11_2025_2023_2026-02-19_00_27_20.csv (labelled "2024-25" on the download page; renamed on arrival to this directory's `postsecondary_c_11_report_{publication year}` pattern).
+  - **Retrieved**: 2026-10-24.
+  - **Method**: scripted fetch (curl) of the publisher's download link, read from the download page that day.
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-25
 
 | File | SHA-256 |
 |------|---------|
@@ -37,6 +44,7 @@ Generated: 2026-05-22
 | postsecondary_c_11_report_2022.xlsx | ef1d0ae19d4fcdfc9a7de5974a98416aff41b889599080978289a46308fc2f70 |
 | postsecondary_c_11_report_2023.csv | b777ea2a9e3a877fd45794589b030bca60fa09f0e04afb39052e8b475c18cf1e |
 | postsecondary_c_11_report_2024.csv | b73cc10a1604f23c1f8eb0859833fcae1074a0b572d3af0a7a3cc74d2d4cd4af |
+| postsecondary_c_11_report_2025.csv | d2b248fe98c31f7784cd57b5391a0260cc3cb5ee115c9afd7398c2cfa245c0b3 |
 
 ## Excel Sheet Structure
 
@@ -68,14 +76,25 @@ The transform must **forward-fill the demographic-group row across merged cells*
 
 This dataset reports the **C11 Postsecondary Enrollment Report** for Georgia public high schools — two raw student counts per demographic subgroup:
 
-1. **Total High School Graduates** — number of students who graduated high school in a given cohort year. Column names vary by era: `{group} Total High School Graduates` (Excel, 2012-2022) and `{GROUP}_HS_GRADS` (CSV, 2023-2024).
+1. **Total High School Graduates** — number of students who graduated high school in a given cohort year. Column names vary by era: `{group} Total High School Graduates` (Excel, 2012-2022) and `{GROUP}_HS_GRADS` (CSV, 2023-2025).
 2. **Number of High School Graduates Enrolled in Postsecondary Institution** — of those graduates, how many enrolled in any postsecondary institution (in-state or out-of-state, 2-year or 4-year). Column names: `{group} Number of High School Graduates Enrolled in Postsecondary Institution` (Excel) and `{GROUP}_IN_COLLEGE` / `TOTAL_ENROLLED_IN_COLLEGE` (CSV).
 
 Each metric is reported separately for 14 demographic subgroups (13 in 2012 — Pacific Islander was added beginning with the 2013 report): Total All, Male, Female, Free / Reduced Lunch, Migrant, LEP (Limited English Proficiency), Disability / SWD (Students with Disabilities), Hispanic, Two or More Races, American Indian / Alaskan Native, Asian, Black, White, and Pacific Islander.
 
 The bronze layout is **wide** (one row per school-year-entity, with 26 or 28 metric columns). The gold transform should **unpivot** it into a tidy `(year, district_code, school_code, demographic) × 2-metric` fact layout. No percentages or derived rates are computed in the bronze data — downstream consumers can derive the postsecondary enrollment rate by dividing `in_college` by `hs_grads`.
 
-This is the sibling of `postsecondary_c12_report`, which carries the same demographic structure but adds a third metric (students earning ≥24 credits within 2 years of enrollment) and uses a 4-year filename-to-data offset instead of 2.
+This is the sibling of `postsecondary_c12`, which carries the same demographic structure but adds a third metric (students earning ≥24 credits within 2 years of enrollment) and uses a 4-year filename-to-data offset instead of 2.
+
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (unchanged by the 2025 file, which carries the same two metrics)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | Postsecondary enrollment of a HS graduating cohort | `num_graduates` (the cohort: superset), `num_enrolled_in_college` (subset of the cohort that enrolled) | `num_enrolled_in_college` | — (single topic) |
+
+`num_graduates` is in the key metric's subset hierarchy (every enrolled student is a graduate of the same cohort; enrolled ≤ graduates on every row) and is the base of the derived college-going rate. One sentence covers both: "how many of a school's graduates enrolled in college".
 
 ## Eras
 
@@ -114,10 +133,10 @@ shape: (5, 11)
 
 #### Statistics
 
-- Rows: 588 (1 state + 180 districts + 407 schools)
+- Rows: 588 (1 state + 179 districts + 408 schools; recounted 2026-10-25, an earlier version said 180 + 407)
 - Columns: 31 (5 identifiers + 13 demographics × 2 metrics = 26 metric columns)
 - Single `School Year` value: `2010`
-- Distinct school districts: 180 (plus 1 `All Systems` state-total row)
+- Distinct school districts: 179 (plus 1 `All Systems` state-total row)
 - State-total row: `School District Code='ALL'`, `School District Name='All Systems'`, `School Code='ALL'`, `School Name='All Schools'`
 - District-total rows: one per district — `School Code='ALL'`, `School Name='All Schools'`
 - School rows: 407 (non-`ALL` School Code)
@@ -132,9 +151,9 @@ All 31 columns have **0** null values. Missing / suppressed data is encoded as t
 | Column | Distinct Values / Pattern |
 |--------|---------------------------|
 | School Year | `[2010]` — constant per file. |
-| School District Code | 180 distinct district codes (3-digit integers in the `601`-`793` range, plus 7-digit charter/state-school codes) + literal `ALL` for the state-total row. |
-| School District Name | 180 district names + `All Systems`. |
-| School Code | 168 distinct school codes (integers, no leading-zero padding) + `ALL` (state + 180 district-total rows = 181 `ALL` values total). |
+| School District Code | 179 distinct district codes (3-digit integers in the `601`-`793` range, plus 7-digit charter/state-school codes) + literal `ALL` for the state-total row. |
+| School District Name | 179 district names + `All Systems`. |
+| School Code | 168 distinct school codes (integers, no leading-zero padding) + `ALL` (state + 179 district-total rows = 180 `ALL` values total). |
 | School Name | 402 distinct school / aggregate names. |
 
 #### Suppression Markers
@@ -144,7 +163,7 @@ Every one of the 26 metric columns uses **`TFS`** as the sole non-numeric value.
 | Column | Non-Numeric Values |
 |--------|-------------------|
 | School District Code (aggregate-level marker) | `['ALL']` (1 occurrence — the state-total row) |
-| School Code (aggregate-level marker) | `['ALL']` (181 occurrences — 1 state + 180 district totals) |
+| School Code (aggregate-level marker) | `['ALL']` (180 occurrences — 1 state + 179 district totals) |
 | All 26 metric columns (`Total All Total High School Graduates` through `White Number of High School Graduates Enrolled in Postsecondary Institution`) | `['TFS']` |
 
 Representative counts: `Total All HS Grads` 10 TFS / 588 rows; `Male In College` 35 TFS; `Free Reduced Lunch In College` 117 TFS; `Black HS Grads` 76 TFS; `White In College` 114 TFS; `LEP HS Grads` 10 TFS (of 11 non-null observations — LEP is nearly always suppressed).
@@ -295,15 +314,15 @@ Same `TFS` convention as Eras 1 and 2. Sparse demographics (Migrant, Pacific Isl
 
 ---
 
-### Era 4: 2023-2024 (HS grads 2021-2022) — CSV Format
+### Era 4: 2023-2025 (HS grads 2021-2023) — CSV Format
 
-Two **CSV** files with a flat, single-row header and two extra identifier columns (`#RPT_NAME`, `REPORTING_YEAR`) that are not present in the Excel eras. 35 columns total per file. Demographic group names are embedded directly into column names (e.g., `MALE_HS_GRADS`, `HISPANIC_IN_COLLEGE`) rather than derived from a merged-cell header.
+Three **CSV** files with a flat, single-row header and two extra identifier columns (`#RPT_NAME`, `REPORTING_YEAR`) that are not present in the Excel eras. 35 columns total per file. Demographic group names are embedded directly into column names (e.g., `MALE_HS_GRADS`, `HISPANIC_IN_COLLEGE`) rather than derived from a merged-cell header. The 2025 file (added 2026-10-24) has **exactly the same 35 column names in the same order** as the 2023 and 2024 files, so it extends this era; no column diff.
 
 | Column | Description |
 |--------|-------------|
 | `#RPT_NAME` | Constant string `C11 Report Metrics`. Appears to be a report-identifier header emitted by the GOSA CSV export. |
-| `REPORTING_YEAR` | Publication / fiscal year. Single value per file: `2023` or `2024`. Matches the filename year. |
-| `SCHOOL_YEAR` | HS graduating class year. Single value per file: `2021` (2023 file) or `2022` (2024 file). |
+| `REPORTING_YEAR` | Publication / fiscal year. Single value per file: `2023`, `2024` or `2025`. Matches the filename year. |
+| `SCHOOL_YEAR` | HS graduating class year. Single value per file: `2021` (2023 file), `2022` (2024 file) or `2023` (2025 file). |
 | `SCHOOL_DISTRCT_CD` | 3-digit GOSA school-system code (string, leading zeros preserved). Note the misspelling `DISTRCT` (no second `I`). State-total row: literal `ALL`. |
 | `SCHOOL_DSTRCT_NM` | District proper-name. Misspelling `DSTRCT` (no `I`). State-total row: `All Systems`. |
 | `INSTN_NUMBER` | 4-character school code (zero-padded string, e.g., `0103`). District-total rows: literal `ALL`. |
@@ -342,40 +361,70 @@ shape: (5, 10)
 └──────────────────┴─────────┴────────┴─────────────────┴─────────────┴───────────────────┴─────────┴─────────┴─────────┴────────┘
 ```
 
+Selected columns from `postsecondary_c_11_report_2025.csv` (the state row, a district row and one of its schools, then a random sample, seed 7):
+
+```
+┌────────┬──────┬────────┬─────────┬──────────────────────────────┬────────┬─────────┬───────┬───────┐
+│ RPT_YR ┆ SY   ┆ DistCd ┆ InstNum ┆ InstName                     ┆ TotHS  ┆ TotColl ┆ FrlHS ┆ FrlC  │
+╞════════╪══════╪════════╪═════════╪══════════════════════════════╪════════╪═════════╪═══════╪═══════╡
+│ 2025   ┆ 2023 ┆ ALL    ┆ ALL     ┆ All Schools                  ┆ 115065 ┆ 74105   ┆ 42601 ┆ 22563 │
+│ 2025   ┆ 2023 ┆ 660    ┆ ALL     ┆ All Schools                  ┆ 6858   ┆ 5196    ┆ 2248  ┆ 1244  │
+│ 2025   ┆ 2023 ┆ 660    ┆ 0205    ┆ Alpharetta High School       ┆ 543    ┆ 486     ┆ 45    ┆ 32    │
+│ 2025   ┆ 2023 ┆ 608    ┆ ALL     ┆ All Schools                  ┆ 861    ┆ 441     ┆ 357   ┆ 149   │
+│ 2025   ┆ 2023 ┆ 628    ┆ 0606    ┆ iGrad Virtual Academy School ┆ 70     ┆ 26      ┆ 13    ┆ TFS   │
+│ 2025   ┆ 2023 ┆ 706    ┆ 0378    ┆ Spencer High School          ┆ 164    ┆ 76      ┆ 89    ┆ 40    │
+│ 2025   ┆ 2023 ┆ 660    ┆ 0176    ┆ Banneker High School         ┆ 276    ┆ 124     ┆ 275   ┆ 124   │
+│ 2025   ┆ 2023 ┆ 750    ┆ ALL     ┆ All Schools                  ┆ 196    ┆ 115     ┆ 196   ┆ 115   │
+└────────┴──────┴────────┴─────────┴──────────────────────────────┴────────┴─────────┴───────┴───────┘
+```
+
 #### Statistics
 
 | File | Rows | State | Districts | Schools | SCHOOL_YEAR |
 |------|------|-------|-----------|---------|-------------|
 | 2023.csv | 652 | 1 | 192 | 459 | 2021 |
-| 2024.csv | 659 | 1 | 194 | 464 | 2022 |
+| 2024.csv | 659 | 1 | 193 | 465 | 2022 |
+| 2025.csv | 651 | 1 | 189 | 461 | 2023 |
 
-- Combined Era 4: 1,311 rows across 2 files
+(The 2024 row was recounted 2026-10-25: 193 district + 465 school rows; an earlier version of this table said 194/464.)
+
+- Combined Era 4: 1,962 rows across 3 files
 - Columns per file: 35 (7 identifiers + 28 metric columns)
-- Total `TFS` occurrences across all metric cells: 9,317 (2023 file, of 18,256 ≈ 51.0%) and 9,482 (2024 file, of 18,452 ≈ 51.4%)
+- Total `TFS` occurrences across all metric cells: 9,317 (2023 file, of 18,256 ≈ 51.0%), 9,482 (2024 file, of 18,452 ≈ 51.4%) and 9,004 (2025 file, of 18,228 ≈ **49.4%**, the lowest share in the series; the previous low was 50.2%)
+- 2025 school-level describe (published cells only): `TOTAL_HS_GRADS` 442 published / 19 TFS, min 10, median 238, max 824; `TOTAL_ENROLLED_IN_COLLEGE` 426 / 35 TFS, min 10, median 136, max 718.
+- 2025 state row: 115,065 graduates, 74,105 enrolled (64.4%). Male + female = total exactly for both metrics; the seven race buckets = total exactly for both metrics.
+- 2025 per-column TFS counts (of 651 rows): `TOTAL_HS_GRADS` 20, `TOTAL_ENROLLED_IN_COLLEGE` 39, `MALE` 35/75, `FEMALE` 35/54, `FRL` 67/130, `MIGRANT` 637/648, `LEP` 497/603, `SWD` 160/393, `HISPANIC` 218/325, `TWOORMORE` 409/497, `NATIVE` 646/647, `ASIAN` 492/514, `BLACK` 109/159, `WHITE` 130/167, `PACIFIC` 648/650 (HS_GRADS / IN_COLLEGE).
 
 #### Null Counts
 
-All 35 columns have **0** null values across both files. Missing / suppressed data is encoded as the literal string `TFS`.
+All 35 columns have **0** null values across all three files. Missing / suppressed data is encoded as the literal string `TFS`.
 
 #### Categorical Columns
 
 | Column | Distinct Values / Pattern |
 |--------|---------------------------|
-| `#RPT_NAME` | `['C11 Report Metrics']` — constant. |
-| `REPORTING_YEAR` | Single value per file — `2023` or `2024`. |
-| `SCHOOL_YEAR` | Single value per file — `2021` or `2022`. |
-| `SCHOOL_DISTRCT_CD` | ~193 distinct zero-padded district codes per file + literal `ALL`. |
-| `SCHOOL_DSTRCT_NM` | ~193 district names + `All Systems`. |
-| `INSTN_NUMBER` | ~206 distinct 4-digit zero-padded school codes + `ALL`. |
-| `INSTN_NAME` | ~451-460 distinct school / aggregate names. |
+| `#RPT_NAME` | `['C11 Report Metrics']` — constant (all three files). |
+| `REPORTING_YEAR` | Single value per file — `2023`, `2024` or `2025`. |
+| `SCHOOL_YEAR` | Single value per file — `2021`, `2022` or `2023`. |
+| `SCHOOL_DISTRCT_CD` | 192 / 193 / 189 distinct district codes (2023 / 2024 / 2025 files) + literal `ALL`. 3-digit codes and 7-digit state-charter codes (`782xxxx` / `783xxxx`); 9 state charters in the 2025 file (13 in 2024). |
+| `SCHOOL_DSTRCT_NM` | One name per district code + `All Systems`. |
+| `INSTN_NUMBER` | 205 / 213 / 212 distinct 4-digit zero-padded school codes + `ALL`. |
+| `INSTN_NAME` | 450 / 456 / 452 distinct school names (+ `All Schools`). |
+
+**Entities new or gone in the 2025 file (vs 2024):**
+
+- **No new district codes.** Every 2025 district and school key exists in the rebuilt districts / schools dimensions (checked 2026-10-25).
+- **10 school keys not in the 2024 file.** 6 are new to the topic: 607-0300 Barrow Arts and Sciences Academy, 609-0392 Hurricane Transition Academy, 658-0704 East Forsyth High School, 660-1323 Global Impact Academy, 660-1325 Fulton Academy of Virtual Excellence, 667-1820 Seckinger High School. 4 return after a gap (last seen in the cohort shown): 604-0183 Baker County Learning Academy (2018), 625-0514 School of Humanities at Juliette Gordon Low (2021), 648-0507 Youth Villages at Inner Harbour (2019), 688-0209 Lee High School 9th Grade Campus (2018).
+- **14 school keys in 2024 but not 2025:** 611-0307, 625-0107, 633-0807, 660-0383 (McClarin High School, 111 graduates in 2024), 674-1051, 741-0207, 741-0699, 781-0207, 891-0298, 891-4199, and **four single-school state charters, which are gone at both the district and the school level**: 7820108 Mountain Education (433 graduates in the 2024 file), 7830210 Pataula Charter Academy (42), 7830103 Statesboro STEAM Academy (16), 7830310 Fulton Leadership Academy (11). All four still report in other 2024-25 GOEWS files, and the 2022-23 four-year graduation-rate file in this repo gives them 247, 43, 19 and 20 graduates. The 2025 state total (115,065) equals the sum of the published district totals within 7 (one TFS district row), so these schools are **not** in the state total either: the publisher left them out of the 2023 cohort, it did not just drop their rows.
+- **Known issues found in sibling 2024-25 GOEWS files are absent here:** every district code with school rows also has its district (`ALL`) row, and no charter is keyed under a parent code (`782` / `783` never appear as 3-digit district codes).
 
 #### Suppression Markers
 
 | Column | Non-Numeric Values |
 |--------|-------------------|
 | `SCHOOL_DISTRCT_CD` (aggregate-level marker) | `['ALL']` (1 per file) |
-| `INSTN_NUMBER` (aggregate-level marker) | `['ALL']` (193-195 per file) |
-| All 28 metric columns (`TOTAL_HS_GRADS` through `PACIFIC_IN_COLLEGE`) | `['TFS']` |
+| `INSTN_NUMBER` (aggregate-level marker) | `['ALL']` (193 / 194 / 190 per file: the state row + one per district) |
+| All 28 metric columns (`TOTAL_HS_GRADS` through `PACIFIC_IN_COLLEGE`) | `['TFS']` (the only non-numeric value in all three files; no new marker in 2025) |
 
 ---
 
@@ -384,7 +433,7 @@ All 35 columns have **0** null values across both files. Missing / suppressed da
 1. **Three distinct header patterns across Excel files (plus flat CSV in Era 4).** The transform must branch by file/era:
    - Era 1 (2012) and Era 3 (2015-2022): three-row header — skip row 0 (TFS note), forward-fill row 1 (demographic groups across merged cells), combine row 1 + row 2 into flat column names, then read from row 3.
    - Era 2 (2013-2014): two-row header — **no row 0 TFS note** — forward-fill row 0 (demographic groups), combine with row 1 (metric labels), read from row 2.
-   - Era 4 (2023-2024): single-row CSV header; already flat.
+   - Era 4 (2023-2025): single-row CSV header; already flat.
 
 2. **Never rely on hard-coded Excel sheet names** — they vary per year (`C11_Data_HS Graduate 2010`, `Export Worksheet`, `C11_FY{YYYY}_HS Graduates {YYYY}_En`). Always read the first sheet by index. The `SQL` sheets in 2014 and 2022 contain only a reference Oracle SQL string and must be skipped.
 
@@ -394,24 +443,25 @@ All 35 columns have **0** null values across both files. Missing / suppressed da
    - 2012: integer codes (district `601`, school `103`) — cast to string then pad.
    - 2013, 2014, 2020-2022: string codes already zero-padded (`0103`).
    - 2015-2019: integer codes in Excel (`103`) — zero-pad to `0103`.
-   - 2023-2024: already zero-padded strings in CSV.
+   - 2023-2025: already zero-padded strings in CSV.
 
 5. **Filename year ≠ data year.** Use the `School Year` / `SCHOOL_YEAR` column value for the fact-table `year` (HS graduating class year), not the filename year. The publication year (`REPORTING_YEAR` in Era 4) is incidental; filename year = data year + 2 is a consistent mapping but the CSV value is authoritative. Per the education domain convention, `year` should represent the HS graduating cohort year (e.g., `year=2020` means the 2019-2020 school year's graduates).
 
 6. **Demographic-group name inconsistencies across eras.** The same demographic group uses three different tokens across bronze:
-   - `Disability` (Excel) ↔ `SWD_*` (CSV) → gold `swd`
-   - `American Indian or Alaskan Native` (Excel) ↔ `NATIVE_*` (CSV) → gold `native` / `aian`
-   - `Two or More Race(s)` (Excel) ↔ `TWOORMORE_*` (CSV) → gold `twoormore`
-   - `Free Reduced Lunch` (Excel) ↔ `FRL_*` (CSV) → gold `frl`
-   - `Pacific Islander` (Excel) ↔ `PACIFIC_*` (CSV) → gold `pacific` / `nhpi`
-   - `Total All` (Excel) ↔ `TOTAL_*` (CSV) → gold `all_students`
-   The transform needs a single canonical mapping dictionary to normalize across eras; the canonical names should match the global demographics dimension at `data/gold/_dimensions/demographics.parquet`.
+   - `Disability` (Excel) ↔ `SWD_*` (CSV) → gold `students_with_disabilities`
+   - `American Indian or Alaskan Native` (Excel) ↔ `NATIVE_*` (CSV) → gold `native_american`
+   - `Two or More Race(s)` (Excel) ↔ `TWOORMORE_*` (CSV) → gold `multiracial`
+   - `Free Reduced Lunch` (Excel) ↔ `FRL_*` (CSV) → gold `economically_disadvantaged`
+   - `LEP` (Excel) ↔ `LEP_*` (CSV) → gold `english_learners`
+   - `Pacific Islander` (Excel) ↔ `PACIFIC_*` (CSV) → gold `pacific_islander`
+   - `Total All` (Excel) ↔ `TOTAL_*` (CSV) → gold `all`
+   The transform normalizes all eras through the shared `DEMOGRAPHIC_ALIASES` (`src/utils/demographics.py`), whose keys match the global demographics dimension at `data/gold/_dimensions/demographics.parquet`. The 2025 file adds no new group token.
 
 7. **Suppression marker is `TFS` (Too Few Students, <10).** The A1 cell text and the 2022 SQL-sheet query both confirm: `CASE WHEN {metric} < 10 THEN 'TFS' ELSE TO_CHAR({metric}) END`. Cast metric columns to `Int64` with `strict=False`; `TFS` becomes null. Do **not** coerce `TFS` to `0` — that would fabricate enrollment numbers.
 
 8. **Aggregate-row sentinels (`ALL`, `All Systems`, `All Schools`) must become NULL per `education/CLAUDE.md`.** Use a derived `detail_level` column (`state` / `district` / `school`) during transform to drive geography-nulling; then drop `detail_level` before writing, because gold splits fact tables into `states.parquet`, `districts.parquet`, `schools.parquet` per the domain convention.
 
-9. **Wide-to-tidy unpivot.** The bronze layout is (one row per school-year-entity) × (14 demographics × 2 metrics). The gold layout should be one row per `(year, district_code, school_code, demographic)` with two metric columns (`hs_grads`, `in_college`). Suggested unpivot path: build a multi-index of `(demographic, metric)` from flattened column headers, then melt once per metric family, then pivot the `metric` dimension back to wide (two metric columns per row).
+9. **Wide-to-tidy unpivot.** The bronze layout is (one row per school-year-entity) × (14 demographics × 2 metrics). The gold layout should be one row per `(year, district_code, school_code, demographic)` with two metric columns (`num_graduates`, `num_enrolled_in_college`). Suggested unpivot path: build a multi-index of `(demographic, metric)` from flattened column headers, then melt once per metric family, then pivot the `metric` dimension back to wide (two metric columns per row).
 
 10. **Pacific Islander, American Indian/Alaskan Native, Migrant, LEP are heavily suppressed.** Nearly every row at school-level has `TFS` for these groups; only state-total and a handful of large districts have real values. This is not a data bug — it is a consequence of the <10 threshold combined with small subgroup sizes. Gold should still emit rows for these groups (with null metrics) rather than silently dropping them, so downstream consumers know suppression is distinguishable from missing coverage.
 
@@ -420,6 +470,14 @@ All 35 columns have **0** null values across both files. Missing / suppressed da
 12. **No per-grade-level breakdown.** Unlike some other GOSA topics (e.g., `enrollment_by_grade_level`), this topic reports only the total graduating class — there are no grade-level rows, no gender-by-race crosstabs, and no age-based splits. The single categorical dimension beyond geography is `demographic`.
 
 13. **No year column drift.** The `School Year` / `SCHOOL_YEAR` column always holds a **single** integer (never a range like `2019-2020`) and the value is consistent across all rows of a given file. The transform can safely read it from the first row and propagate.
+
+14. **The 2025 file (cohort 2023) needs no transform change beyond extending Era 4.** Same 35 columns and order, same `#RPT_NAME`, `REPORTING_YEAR` 2025 = filename year, `SCHOOL_YEAR` 2023 = filename − 2, `TFS` the only marker, no duplicate `(district, school)` pairs. The bronze-level invariants the transform's quality checks pin all hold in it: zero rows with enrolled > graduates, zero published values below 10, zero rows with graduates `TFS` but enrolled published, state row never suppressed, male + female = total and the seven race buckets = total exactly at the state level. Gold `year` stays the cohort (`2023`), never the GOEWS page label "2024-25".
+
+15. **Four state charters are missing from the 2023 cohort at the source** (7820108 Mountain Education, 7830210 Pataula Charter Academy, 7830103 Statesboro STEAM Academy, 7830310 Fulton Leadership Academy; 502 graduates combined in the 2024 file). They are absent from the state total too, so the 2023 state, district and school figures are internally consistent; they are just not comparable with 2022 for those four charters, and the statewide graduate count omits their graduates (the 2022-23 four-year graduation-rate file counts 329 four-year graduates for the four; C11 counts all graduates, so the true gap is at least that). Nothing in the transform can restore them; publish as-is and say so in the contract's limitations.
+
+16. **The economically-disadvantaged (FRL) basis keeps moving.** State-level FRL share of graduates: 38.1% (cohort 2021), 26.2% (2022), **37.0% (2023)**, while the total graduate count moves only +0.8%. The 2022 dip and 2023 rebound are identification changes, not real swings in student poverty (the cause of the 2023 rebound is not documented in the file). Other subgroup shares move by under one point (LEP 3.0% → 3.1%, SWD 10.5% → 10.7%).
+
+17. **Suppression share drops slightly.** 49.4% of metric cells are `TFS` in the 2025 file, below the 50.2-53.7% range of the earlier files. Any prose that quotes the per-file range must widen to 49.4-53.7%.
 
 ## Gold Schema Classification
 
@@ -434,9 +492,9 @@ Across all four eras the bronze columns fall into these gold roles. Column names
 | `School District Name` (Eras 1-3) / `SCHOOL_DSTRCT_NM` (Era 4) | dimension_attribute | - | `district_name` lives in the districts dimension table; not stored in the fact table. |
 | `School Code` (Eras 1-3) / `INSTN_NUMBER` (Era 4) | fact_key | `school_code` | FK to schools dimension. Coerce to `pl.Utf8`, zfill(4). Aggregate sentinel `ALL` → NULL in gold (detail_level in {state, district}). |
 | `School Name` (Eras 1-3) / `INSTN_NAME` (Era 4) | dimension_attribute | - | `school_name` lives in the schools dimension table; not stored in the fact table. |
-| `{Group} Total High School Graduates` (Eras 1-3) / `{GROUP}_HS_GRADS` / `TOTAL_HS_GRADS` (Era 4) | fact_metric | `hs_grads` | Count of HS graduates in the demographic subgroup. `pl.Int64` after cast with strict=False. `TFS` → NULL. |
-| `{Group} Number of High School Graduates Enrolled in Postsecondary Institution` (Eras 1-3) / `{GROUP}_IN_COLLEGE` / `TOTAL_ENROLLED_IN_COLLEGE` (Era 4) | fact_metric | `in_college` | Count of HS graduates enrolled in any postsecondary institution. `pl.Int64`. `TFS` → NULL. |
-| Demographic-group label (from merged Row 1 in Excel; embedded in column prefix in CSV) | fact_key | `demographic` | Unpivoted from the wide bronze layout. FK to global demographics dimension (`data/gold/_dimensions/demographics.parquet`). Canonical values: `all_students`, `male`, `female`, `frl`, `migrant`, `lep`, `swd`, `hispanic`, `twoormore`, `native` (or `aian`), `asian`, `black`, `white`, `pacific` (or `nhpi`). |
+| `{Group} Total High School Graduates` (Eras 1-3) / `{GROUP}_HS_GRADS` / `TOTAL_HS_GRADS` (Era 4) | fact_metric | `num_graduates` | Count of HS graduates in the demographic subgroup. `pl.Int64` after cast with strict=False. `TFS` → NULL. (Earlier drafts of this doc called it `hs_grads`; the approved gold name is `num_graduates`.) |
+| `{Group} Number of High School Graduates Enrolled in Postsecondary Institution` (Eras 1-3) / `{GROUP}_IN_COLLEGE` / `TOTAL_ENROLLED_IN_COLLEGE` (Era 4) | fact_metric | `num_enrolled_in_college` | Key metric. Count of HS graduates enrolled in any postsecondary institution. `pl.Int64`. `TFS` → NULL. (Earlier drafts: `in_college`.) |
+| Demographic-group label (from merged Row 1 in Excel; embedded in column prefix in CSV) | fact_key | `demographic` | Unpivoted from the wide bronze layout. FK to global demographics dimension (`data/gold/_dimensions/demographics.parquet`), normalized through the shared aliases. Gold values: `all`, `male`, `female`, `economically_disadvantaged` (FRL), `migrant`, `english_learners` (LEP), `students_with_disabilities` (SWD / Disability), `hispanic`, `multiracial` (TWOORMORE / Two or More Race(s)), `native_american` (NATIVE), `asian`, `black`, `white`, `pacific_islander` (PACIFIC; absent in 2010). |
 
 **Implicit gold columns not present in bronze but required by downstream conventions:**
 
@@ -446,7 +504,7 @@ Across all four eras the bronze columns fall into these gold roles. Column names
 **Gold directory layout (per `education/CLAUDE.md`):**
 
 ```
-data/gold/education/postsecondary_c11_report/
+data/gold/education/postsecondary_c11/
 ├── year=2010/
 │   ├── states.parquet       # 1 row × 13 demographics = 13 rows
 │   ├── districts.parquet    # ~180 districts × 13 demographics
@@ -455,7 +513,9 @@ data/gold/education/postsecondary_c11_report/
 │   ├── states.parquet
 │   ├── districts.parquet
 │   └── schools.parquet
-├── ... (2012 through 2022) ...
-├── _metadata.json
-└── README.md
+├── ... (2012 through 2023) ...
+├── _transform_manifest.json
+└── _validation.json
 ```
+
+The topic's schema and documentation is the contract `contracts/education/postsecondary_c11.odcs.yaml`, emitted by the transform (no `_metadata.json` or gold README).

@@ -1,4 +1,4 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: _dimensions.demographics
 name: demographics
@@ -10,8 +10,9 @@ description:
   purpose: Global demographics dimension shared across all domains. One row per canonical demographic
     code with its label and category.
   usage: Join from any fact table's demographic FK on demographic to attach demographic_label / demographic_category.
-  limitations: Within a category, demographic values are mutually exclusive; only the 'all' total overlaps
-    the category-specific rows. See the schema 'semantics' custom property for the full rules.
+  limitations: Demographic groups may overlap across or within categories. Read each topic's definitions
+    and non_additive declarations; use its published 'all' total when available. See the schema 'semantics'
+    custom property for the full rules.
 tags:
 - shared
 - dimension
@@ -42,14 +43,41 @@ schema:
     value: demographics
   - property: semantics
     value:
-      mutual_exclusivity: Within a demographic_category, the demographic values are mutually exclusive
-        (a student appears in exactly one per category).
-      denominator: The 'all' demographic is the unfiltered total and the denominator for share calculations.
-      combined_buckets: asian_pacific_islander is mutually exclusive with the split asian/pacific_islander
-        pair -- a topic publishes one or the other.
+      mutual_exclusivity: 'Not guaranteed: groups overlap across categories and may be nested within one
+        (active_duty is a subset of military_connected in some datasets). Read the topic''s definitions
+        and non_additive declarations. Counts reconcile only for complete, disjoint, available groups;
+        rates generally do not add.'
+      denominator: When published, 'all' is the total within the other selected filters. Never add it
+        to its subgroups. Subgroup rates use their own group's denominator.
+      combined_buckets: Never combine asian_pacific_islander with its split asian/pacific_islander components
+        for the same population and period. A topic may change convention between years; its enum can
+        therefore contain both conventions.
       code_source: This dimension is data-driven and carries no enum of demographic codes; the canonical
         code list is the UNION of the per-topic fact-table demographic enums, which remain the source
         of truth for validating a fact's demographic values.
+  - property: search_aliases
+    value:
+      en:
+      - demographic groups
+      - demographic categories
+      - demographic codes
+      - race categories
+      - race and ethnicity
+      - ethnic groups
+      - subgroup codes
+      - group labels
+      - demographic labels
+      - racial groups
+      es:
+      - grupos demográficos
+      - categorías demográficas
+      - códigos demográficos
+      - categorías de raza
+      - raza y etnia
+      - grupos étnicos
+      - códigos de subgrupos
+      - etiquetas de grupos
+      - grupos raciales
   properties:
   - name: demographic
     logicalType: string
@@ -83,18 +111,18 @@ schema:
     examples:
     - race
     enum:
-    - aggregate
-    - disability
-    - economic_status
-    - esol
-    - foster_care
-    - gender
-    - grade
-    - homeless_status
-    - migrant_status
-    - military
-    - race
-    - sped
+    - value: aggregate
+    - value: disability
+    - value: economic_status
+    - value: esol
+    - value: foster_care
+    - value: gender
+    - value: grade
+    - value: homeless_status
+    - value: migrant_status
+    - value: military
+    - value: race
+    - value: sped
     customProperties:
     - property: column_role
       value: attribute

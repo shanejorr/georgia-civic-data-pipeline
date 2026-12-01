@@ -117,6 +117,38 @@ class TestDeriveTopicConfig:
         config = contract_reader.derive_topic_config(contract)
         assert config["exempt_pct_columns"] == ["scale_score_std_dev"]
 
+    def test_rate_per_population_metric_is_exempt_from_pct_scale(self):
+        contract = _contract(
+            [
+                _prop(
+                    "death_rate_per_100k",
+                    "double",
+                    role="metric",
+                    unit="rate_per_population",
+                )
+            ]
+        )
+        config = contract_reader.derive_topic_config(contract)
+        assert config["exempt_pct_columns"] == ["death_rate_per_100k"]
+
+    def test_signed_units_are_exempt_from_pct_scale(self):
+        contract = _contract(
+            [
+                _prop(
+                    "net_migration_rate_per_1k",
+                    "double",
+                    role="metric",
+                    unit="signed_rate_per_population",
+                ),
+                _prop("net_migration", "bigint", role="metric", unit="signed_count"),
+            ]
+        )
+        config = contract_reader.derive_topic_config(contract)
+        assert config["exempt_pct_columns"] == [
+            "net_migration_rate_per_1k",
+            "net_migration",
+        ]
+
 
 class TestPctClassification:
     def test_splits_bounded_and_ratio(self):
@@ -130,6 +162,51 @@ class TestPctClassification:
         bounded, ratio = contract_reader.pct_classification(contract)
         assert bounded == ["graduation_rate"]
         assert ratio == ["mobility_rate"]
+
+    def test_rate_per_population_lands_in_neither_bucket(self):
+        """A per-100k rate must not be classified as a ratio: the ratio bucket's
+        median>1.5 heuristic would fail it (real gold medians: 12.3, 8.8)."""
+        contract = _contract(
+            [
+                _prop(
+                    "death_rate_per_100k",
+                    "double",
+                    role="metric",
+                    unit="rate_per_population",
+                )
+            ]
+        )
+        bounded, ratio = contract_reader.pct_classification(contract)
+        assert bounded == []
+        assert ratio == []
+
+    def test_signed_rate_lands_in_neither_bucket(self):
+        contract = _contract(
+            [
+                _prop(
+                    "net_migration_rate_per_1k",
+                    "double",
+                    role="metric",
+                    unit="signed_rate_per_population",
+                )
+            ]
+        )
+        bounded, ratio = contract_reader.pct_classification(contract)
+        assert bounded == []
+        assert ratio == []
+
+
+class TestCountColumns:
+    def test_signed_count_is_not_a_disclosure_count(self):
+        """A signed count is a net flow, not a headcount: the disclosure rule's
+        [1, n) small-cell test does not apply to it."""
+        contract = _contract(
+            [
+                _prop("num_people", "bigint", role="metric", unit="count"),
+                _prop("net_migration", "bigint", role="metric", unit="signed_count"),
+            ]
+        )
+        assert contract_reader.count_columns(contract) == ["num_people"]
 
 
 class TestGrainColumns:

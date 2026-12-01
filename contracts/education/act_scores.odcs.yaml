@@ -1,28 +1,57 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.act_scores
 name: act_scores
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
 description:
   purpose: Average ACT scaled scores (1-36) and number of students tested for Georgia public schools,
     with official district and state rollups, by ACT test component. Covers graduating-class ACT results
-    published by GOSA from 2004 through 2024.
+    published by GOEWS (formerly GOSA) from 2004 through 2025.
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code. Read directly with DuckDB over Parquet.
   limitations: 'Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
-    District rows have NULL school_code. 2010 caveat: the 2010 source''s district-total rows are internally
-    inconsistent with its own school rows (~30 districts'' published means fall outside the feasible range
-    implied by their school rows, in both directions; the 2010 state count is also an outlier vs adjacent
-    years); the reporting basis is unknown and the published rows are preserved unchanged — use 2010 district
-    aggregates with caution. 2016 writing_subscore is on a 1-36 scale (ACT''s ''enhanced writing'' window)
-    vs the 2-12 writing domain scale in every other year.'
+    District rows have NULL school_code. From 2021 far more cells are suppressed: 26-39% of rows each
+    year in 2021-2025 have NULL num_tested and avg_score, against 7-19% of rows with a NULL avg_score
+    in 2004-2020, because fewer students took the ACT (statewide composite testers fell from 26,811 in
+    2020 to 12,574 in 2021) and more schools fell under the n<10 suppression floor. 2010 caveat: the 2010
+    source''s district-total rows are internally inconsistent with its own school rows (~30 districts''
+    published means fall outside the feasible range implied by their school rows, in both directions;
+    the 2010 state count is also an outlier vs adjacent years); the reporting basis is unknown and the
+    published rows are preserved unchanged — use 2010 district aggregates with caution. 2012 and 2013
+    seem to use a different reporting basis from the other years, and the source does not say what changed:
+    the statewide composite num_tested is 58,112 in 2012 and 62,743 in 2013, against 28,789 in 2011 and
+    44,185 in 2014, and in those two years the composite average on school and district rows is typically
+    only 0.03-0.04 points above the mean of the row''s four section averages (English, mathematics, reading,
+    science), against 0.11-0.13 in every other year through 2024 (the gap expected when each composite
+    is the rounded average of the same students'' four section scores). Do not read the rise into 2012
+    or the fall from 2013 to 2014 as a change in the number of test-takers, and compare 2012-2013 averages
+    with other years with caution. 2016 writing_subscore is on a 1-36 scale (ACT''s ''enhanced writing''
+    window) vs the 2-12 writing domain scale in every other year. Enhanced ACT (from 2025): ACT launched
+    the enhanced ACT in spring 2025, so from 2025 some students'' scores come from it. Its composite averages
+    English, mathematics and reading only (the legacy ACT averages all four sections, with science), and
+    science is optional. ACT links the scales by equipercentile equating and calls enhanced and legacy
+    scores interchangeable, so the composite stays on the same 1-36 scale, but 2025 composites mix the
+    two bases and the source does not say which students took which version. ACT moved online national
+    tests to the enhanced format in April 2025, paper national tests in September 2025 and state and district
+    school-day testing in spring 2026, so later years will carry more English-mathematics-reading composites.
+    From 2025 science averages cover only students who took science, so a science num_tested can be below
+    the composite num_tested and a school can lack a science row. Averages are of each student''s highest
+    recent ACT score (the 2024-2025 source files say so explicitly), so they need not match ACT''s own
+    Georgia reports, which use each student''s most recent score. District and state rows are GOEWS''s
+    official aggregates and are not sums of the school rows: school rows are suppressed under n<10, so
+    summing schools undercounts the official totals. Two source errors are repaired, so these values differ
+    from the published files: the 2004 row ''69::ALL9'' is the 699 (Meriwether County) district total,
+    and in 2007 the district-total rows of Calhoun County/Calhoun City, Decatur County/City Schools of
+    Decatur and Jefferson County/Jefferson City were swapped at the source and are re-attributed.'
 tags:
 - education
-- gosa
+- governor's office of education and workforce strategy
 - act_scores
+- goews
+- gosa
 servers:
 - server: s3_gold
   type: s3
@@ -88,18 +117,60 @@ schema:
       scope: domain
   - property: example_queries
     value:
-    - description: Latest year (2024), schools detail
-      query: SELECT * FROM act_scores WHERE year = 2024 LIMIT 100
-    - description: District 601 in 2024
-      query: SELECT * FROM act_scores WHERE district_code = '601' AND year = 2024 LIMIT 100
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM act_scores WHERE year = 2025 LIMIT 100
+    - description: District 601 in 2025
+      query: SELECT * FROM act_scores WHERE district_code = '601' AND year = 2025 LIMIT 100
     - description: Filter by test_component = composite
-      query: SELECT * FROM act_scores WHERE test_component = 'composite' AND year = 2024 LIMIT 100
+      query: SELECT * FROM act_scores WHERE test_component = 'composite' AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: test_component
+      reason: The same students are counted on every test component, so num_tested added across components
+        counts students more than once.
+      metrics:
+      - num_tested
+  - property: series_breaks
+    value:
+    - year: 2012
+      reason: '2012 and 2013 counts seem to use a different reporting basis (the publisher documents no
+        change): the statewide composite count rises from 28,789 (2011) to 58,112 (2012), and the composite
+        sits only 0.03-0.04 points above the mean of its four sections, against 0.11-0.13 in every other
+        year.'
+      metrics:
+      - num_tested
+    - year: 2014
+      reason: 'The count returns to the basis of the years before 2012: the statewide composite count
+        falls from 62,743 (2013) to 44,185 (2014), which is not a fall in test-takers.'
+      metrics:
+      - num_tested
+  - property: search_aliases
+    value:
+      en:
+      - ACT
+      - ACT test
+      - ACT composite
+      - college admissions test
+      - college entrance exam
+      - ACT math score
+      - ACT reading score
+      - ACT science score
+      - test scores
+      es:
+      - examen ACT
+      - puntaje ACT
+      - calificaciones ACT
+      - promedio ACT
+      - examen de admisión
+      - examen de ingreso
+      - pruebas de ingreso universitario
+      - exámenes universitarios
   properties:
   - name: year
     logicalType: integer
     physicalType: int
     required: true
-    description: Reporting year. For 2011-2024 this is the spring (ending) calendar year of the school
+    description: Reporting year. For 2011-2025 this is the spring (ending) calendar year of the school
       year in the source's LONG_SCHOOL_YEAR; for 2004-2010 the source carries no year column and the filename
       publication year is used.
     examples:
@@ -150,20 +221,21 @@ schema:
     logicalType: string
     physicalType: string
     required: true
-    description: ACT section. composite, english, mathematics, reading, and science are reported in all
-      years (2004-2010 label science as 'Science Reasoning'); writing_subscore appears from 2011 onward;
+    description: 'ACT section. composite, english, mathematics, reading, and science are reported in all
+      years (2004-2010 label science as ''Science Reasoning''); writing_subscore appears from 2011 onward;
       combined_english_writing only in 2011-2015 (students who took both English and the optional Writing
-      section).
+      section). From 2025 some scores come from the enhanced ACT, on which science is optional: a school
+      can lack a science row although its other sections are reported.'
     examples:
     - 'composite'
     enum:
-    - 'combined_english_writing'
-    - 'composite'
-    - 'english'
-    - 'mathematics'
-    - 'reading'
-    - 'science'
-    - 'writing_subscore'
+    - value: 'combined_english_writing'
+    - value: 'composite'
+    - value: 'english'
+    - value: 'mathematics'
+    - value: 'reading'
+    - value: 'science'
+    - value: 'writing_subscore'
     customProperties:
     - property: column_role
       value: categorical
@@ -176,6 +248,36 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'combined_english_writing'
+        first_year: 2011
+        last_year: 2015
+        rows: 2496
+      - value: 'composite'
+        first_year: 2004
+        last_year: 2025
+        rows: 10870
+      - value: 'english'
+        first_year: 2004
+        last_year: 2025
+        rows: 10868
+      - value: 'mathematics'
+        first_year: 2004
+        last_year: 2025
+        rows: 10871
+      - value: 'reading'
+        first_year: 2004
+        last_year: 2025
+        rows: 10870
+      - value: 'science'
+        first_year: 2004
+        last_year: 2025
+        rows: 10863
+      - value: 'writing_subscore'
+        first_year: 2011
+        last_year: 2025
+        rows: 4942
     primaryKey: true
     primaryKeyPosition: 4
   - name: num_tested
@@ -183,9 +285,13 @@ schema:
     physicalType: bigint
     required: false
     description: Number of students tested. 2004-2010 sources publish one count per school/district/state
-      entity, which is repeated on each of that entity's five test_component rows; 2011-2024 sources publish
+      entity, which is repeated on each of that entity's five test_component rows; 2011-2025 sources publish
       true per-component counts. In either case, summing num_tested across test_component double-counts
-      students — filter to one component (typically composite) for headcounts.
+      students — filter to one component (typically composite) for headcounts. From 2025 science is optional
+      on the enhanced ACT, so the science count covers only students who took science and can be below
+      the composite count. 2012 and 2013 counts are far above the neighbouring years' (statewide composite
+      58,112 and 62,743 vs 28,789 in 2011 and 44,185 in 2014) and seem to use a different reporting basis,
+      so the steps into and out of them are not real changes in test-takers.
     examples:
     - 24
     customProperties:
@@ -196,25 +302,30 @@ schema:
     - property: unit
       value: count
     - property: null_meaning
-      value: Suppressed by GOSA (too few students to report; TFS marker in 2011-2024 sources).
+      value: Suppressed by GOSA (too few students to report; TFS marker in 2011-2025 sources).
     - property: metric_component
       value: denominator
   - name: avg_score
     logicalType: number
     physicalType: double
     required: false
-    description: 'Average ACT scaled score. The 1-36 ACT scale applies to every test_component except
-      writing_subscore, which the source reports on the ACT writing domain 2-12 scale (typical statewide
-      averages 6-7) in every year EXCEPT 2016: ACT''s September 2015-June 2016 ''enhanced writing'' window
-      reported writing on a 1-36 scale, so 2016 writing_subscore values run 11.8-23.1 (mean ~17.2) vs
-      4.2-8.5 in all other years — do not read 2016 as a writing-performance jump in time series. The
-      [1, 36] range check below bounds all components and years. NULL when GOSA suppressed the value (too
-      few test-takers). Known source defects NULLed by the transform per data-cleaning-standards §4b (rows
-      and num_tested preserved): (a) the 2006 publication reported 10 impossible values of 36.9-41.5 (above
-      the ACT scale maximum of 36) across the five sections for Campbell High School (district 633, school
-      1054) and Cedar Grove High School (district 644, school 0172) — any avg_score outside [1, 36] is
-      NULLed; (b) the 2009 Atlanta City district rows (district 761) published scores of 34.2-35.5 while
-      the district''s own school rows bound every section at or below 17.7 — the five district avg_score
+    description: 'Stored at the source''s one-decimal precision (rounded to 1 dp; the 2006 xls float artifacts
+      such as 17.8999999999999 are repaired to 17.9). Average ACT scaled score. The 1-36 ACT scale applies
+      to every test_component except writing_subscore, which the source reports on the ACT writing domain
+      2-12 scale (typical statewide averages 6-7) in every year EXCEPT 2016: ACT''s September 2015-June
+      2016 ''enhanced writing'' window reported writing on a 1-36 scale, so 2016 writing_subscore values
+      run 11.8-23.1 (mean ~17.2) vs 4.2-8.5 in all other years — do not read 2016 as a writing-performance
+      jump in time series. From 2025 some students'' scores come from the enhanced ACT, whose composite
+      averages English, mathematics and reading only (the legacy ACT averages all four sections) and on
+      which science is optional; ACT links the two scales and calls the scores interchangeable, so 2025
+      composites stay on the 1-36 scale but mix the two bases, and science averages cover only students
+      who took science. The [1, 36] range check below bounds all components and years. NULL when GOSA
+      suppressed the value (too few test-takers). Known source defects NULLed by the transform per data-cleaning-standards
+      §4b (rows and num_tested preserved): (a) the 2006 publication reported 10 impossible values of 36.9-41.5
+      (above the ACT scale maximum of 36) across the five sections for Campbell High School (district
+      633, school 1054) and Cedar Grove High School (district 644, school 0172) — any avg_score outside
+      [1, 36] is NULLed; (b) the 2009 Atlanta City district rows (district 761) published scores of 34.2-35.5
+      while the district''s own school rows bound every section at or below 17.7 — the five district avg_score
       values are NULLed (num_tested 949 is consistent with the school rows and preserved). This revises
       the preserve-bronze default for this column; the 1-36 range check below remains enforceable because
       of it.'
@@ -267,6 +378,22 @@ schema:
       36)
     mustBe: 0
   - type: sql
+    name: era12_single_count_per_entity
+    description: 2004-2010 publish one num_tested per school/district/state entity, repeated on each of
+      that entity's five test_component rows - so no entity-year carries two distinct counts.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code FROM {object} WHERE year <= 2010
+      GROUP BY 1, 2, 3 HAVING COUNT(DISTINCT num_tested) > 1)
+    mustBe: 0
+  - type: sql
+    name: suppression_floor_2011_onward
+    description: 'GOSA''s n<10 suppression floor from 2011: every published num_tested is at least 10
+      (2004-2010 publish counts down to 1).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE year >= 2011 AND num_tested IS NOT NULL AND num_tested
+      < 10
+    mustBe: 0
+  - type: sql
     name: avg_score_requires_positive_num_tested
     description: 'A published average score implies at least one reported test-taker: avg_score must not
       be non-NULL while num_tested is NULL or < 1. Holds in every era (counts are published even for suppressed-score
@@ -312,15 +439,15 @@ customProperties:
   value: ACT College Readiness Test Scores
 - property: summary
   value: Average ACT college-admissions test scores and number of students tested, by Georgia school,
-    district, and ACT section, 2004-2024.
+    district, and ACT section, 2004-2025.
 - property: source
-  value: GOSA
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - property: source_url
-  value: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2004-2024
+  value: 2004-2025
 - property: schema_hash
   value: 066aaae84c463e97cd65c1d94af2de8c7731ddbca060c1fd1c52acae38431bd1
 - property: available_years
@@ -346,5 +473,6 @@ customProperties:
   - 2022
   - 2023
   - 2024
+  - 2025
 - property: year_gaps
   value: []

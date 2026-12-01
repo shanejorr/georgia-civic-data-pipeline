@@ -773,3 +773,38 @@ evidence; the body of this document above is preserved as originally written.
    of every sheet of every file in this directory finds none — graduation
    rates are plain numerics within [0, 100] plus the text suppression
    markers documented above.
+
+7. **(2026-09-05, data review) Family D is the 2020 cohort, and Era A1's
+   `School Year` on 5-year rows is the CCRPI report year, not the cohort
+   year.** Era D1's inferred data year — "**2021** (state ALL Students
+   5-year value = 85.63%, which corresponds to the 2021 5-year cohort that
+   started 9th grade in 2017)" — is refuted: a fall-2017 9th-grade entrant's
+   fifth year ends in summer 2022, after the file's December 2021 release,
+   so the file cannot hold a 2021-cohort 5-year outcome. A cohort-alignment
+   test on school-level ALL-Students rows (a 5-year rate can never fall more
+   than 0.5pp below the same cohort's 4-year rate) pairs the file with the
+   2020 4-year cohort at 1/442 violations (0.2%) versus 107/435 (24.6%)
+   against the 2021 cohort, and the 2022 CCRPI workbook's `School Year =
+   2021` 5-year slice — the genuine 2021 cohort — agrees with Family D on
+   only 12/431 school keys (mean |diff| 2.74pp, max 29.1pp), whereas
+   same-cohort sources agree exactly (448/448 for the 2022 CCRPI vs
+   standalone 4-year files). The file is the **2020** cohort's 5-year rate
+   (its only source); the transform's `FILENAME_DATA_YEARS` pins it to 2020.
+   Likewise, Era A1's `School Year` description ("the year the cohort
+   graduated") and the "Dual-year CCRPI files" note ("both 4-year and 5-year
+   measured for that same graduation year") do not hold for the 5-year rows
+   of the 2018, 2019 and 2020 workbooks: each carries a single `School
+   Year` equal to the CCRPI report year on BOTH rate types, but its 5-year
+   rows measure the PRIOR cohort (the 11/1/2018 release cannot contain a
+   fifth-year outcome for the 2018 cohort). Same test: 151/441 (34.2%),
+   119/440 (27.0%) and 159/436 (36.5%) violations against the same-labelled
+   4-year rows for the 2018, 2019 and 2020 workbooks versus 7/440 (1.6%),
+   7/442 (1.6%) and 3/440 (0.7%) against the prior year's, while the
+   2022-2025 workbooks — which label the 5-year slice with the cohort year
+   — score 0.2-1.5% against their own label. State rows agree: the 2018
+   workbook's 5-year `82.8` sits +2.2pp over the 2017 cohort's 4-year
+   `80.556` (02.19.18 file), the uniform +2.0 to +2.8pp 5-year-over-4-year
+   gap every correctly paired source shows. The transform re-keys the
+   2018-2020 workbooks' 5-year rows to `School Year - 1` and re-runs the
+   alignment test on every run. The "Year representation varies by family"
+   bullets for Families A and D above carry the same stale inference.

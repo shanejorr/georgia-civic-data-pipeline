@@ -35,7 +35,12 @@ artifact already states this?"
 Arguments: `$ARGUMENTS` (format: `[main_topic] [sub_topic] [topic]`)
 
 **Derived paths:**
-- Bronze: `data/bronze/$0/$1/$2/` (+ `bronze-data-structure.md`)
+- Bronze: `data/bronze/$0/$1/$2/` (+ `bronze-data-structure.md`), or, for a
+  topic built from shared bronze, the directories its `topic-status.yaml`
+  entry lists in a `bronze:` field (print them with
+  `uv run python -m src.utils.bronze_dirs $0 $1 $2`). Below, "bronze" and
+  `bronze-data-structure.md` mean those directories and their reports; a
+  shared report covers several topics, so review this topic's family only.
 - Gold: `data/gold/$0/$2/`
 - Transform: `src/etl/$0/$1/$2/transform.py`
 - Contract: `contracts/$0/$2.odcs.yaml`
@@ -137,9 +142,12 @@ Executable, not narrative. Triage: if `gold_values_produced` for
 `demographic` has no `asian` and gold has no `pct_asian` column, record
 `N/A` — except when gold emits `asian_pacific_islander` from an explicit
 combined bronze label: record PASS and run the math test anyway as the
-*positive* evidence for the convention. Otherwise:
+*positive* evidence for the convention. If `gold_values_produced` includes a
+separate `pacific_islander` bucket, record `PASS — split convention` (the
+script prints SPLIT and exits; race sums equaling the total then just mean
+the buckets are exhaustive, e.g. via `race_unknown`). Otherwise:
 
-1. `grep -iE 'pacific[ _-]?islander|native[ _-]?hawaiian|nhpi' data/bronze/$0/$1/$2/bronze-data-structure.md || echo NO_NHPI_LABEL_IN_BRONZE`
+1. `grep -iE 'pacific[ _-]?islander|native[ _-]?hawaiian|nhpi' $(uv run python -m src.utils.bronze_dirs $0 $1 $2 | sed 's|$|/bronze-data-structure.md|') || echo NO_NHPI_LABEL_IN_BRONZE`
 2. **Math test** (count metrics): at the latest state-level row, sum the race
    buckets (from `DEMOGRAPHIC_CATEGORIES`, race category — total row is
    `all`) and compare to the cohort total. ratio ≈ 1.00 → CONFLATED.
@@ -155,12 +163,14 @@ combined bronze label: record PASS and run the math test anyway as the
 uv run python -c "
 import polars as pl
 from src.utils.demographics import DEMOGRAPHIC_CATEGORIES
+from src.utils.validators import DOMAIN_CONFIGS
 gold = pl.read_parquet('data/gold/$0/$2/**/*.parquet', hive_partitioning=True)
 if 'demographic' not in gold.columns:
     print('SKIP: no demographic column'); raise SystemExit
 year = sorted(gold['year'].unique().to_list())[-1]
 state = gold.filter(pl.col('year') == year)
-for c in ('district_code', 'school_code'):
+# State-level rows = all of the domain's geography ID columns NULL
+for c in DOMAIN_CONFIGS['$0']['id_rules']:
     if c in state.columns:
         state = state.filter(pl.col(c).is_null())
 total_row = state.filter(pl.col('demographic') == 'all')
@@ -168,7 +178,12 @@ if total_row.height == 0:
     print('GUARD: no demographic==all state row — confirm the total key'); raise SystemExit
 race_buckets = [k for k, v in DEMOGRAPHIC_CATEGORIES.items() if v == 'race']
 races = state.filter(pl.col('demographic').is_in(race_buckets))
-print('Race buckets present:', sorted(races['demographic'].unique().to_list()))
+present = sorted(races['demographic'].unique().to_list())
+print('Race buckets present:', present)
+if 'pacific_islander' in present:
+    print('SPLIT: separate pacific_islander bucket -> bare Asian is Asian-only;')
+    print('math test not applicable (a ratio of 1.0 here just means the buckets')
+    print('are exhaustive, e.g. via a race_unknown bucket).'); raise SystemExit
 for m in [c for c in state.columns if state[c].dtype.is_numeric() and c != 'year']:
     if any(s in m for s in ['pct_', '_rate', '_percent']):
         continue
@@ -212,8 +227,9 @@ findings, status `NEEDS FIXES (EARLY TERMINATION)`, skip the rest.
 ```bash
 uv run python -c "
 import polars as pl
+from src.utils.validators import DOMAIN_CONFIGS
 df = pl.read_parquet('data/gold/$0/$2/**/*.parquet', hive_partitioning=True)
-key_cols = {'year', 'district_code', 'school_code', 'demographic'}
+key_cols = {'year', 'demographic', *DOMAIN_CONFIGS['$0']['id_rules']}
 for col in [c for c in df.columns if c not in key_cols]:
     by = (df.group_by('year').agg(pl.col(col).null_count().alias('n'), pl.len().alias('t'))
             .with_columns((pl.col('n')/pl.col('t')).alias('p')).sort('year'))
@@ -267,9 +283,11 @@ verdict without a quoted bronze line is not acceptable.
   count); a published district count must be ≥ the max school count and
   plausibly ≈ the school sum. For district-only topics, the variant is:
   reconcile the state rollup against the sum of district rows per
-  category-year (tolerate composition drift; flag swaps/garbling). For
+  category-year (tolerate composition drift; flag swaps/garbling); for
+  county-grain domains the same variant is the state rollup vs the sum of
+  county rows. For
   suppression-heavy topics, the useful direction is impossibly-LOW
-  aggregates (district < max school, district < visible school sum).
+  aggregates (parent < max child row, parent < visible child sum).
   (polars note: `is_between('850','888')` parses bare strings as column
   names — wrap literals in `pl.lit()`.) Provable violations → Required Fix
   (pinned repair or §4b mask); systematic-but-unprovable patterns →
@@ -299,8 +317,9 @@ verdict without a quoted bronze line is not acceptable.
   component totals, structural facts)? A missing obvious invariant is a
   MEDIUM Required Fix ("author quality_check X"), because un-authored
   invariants are unenforced forever.
-- **5d v1 parity** — if `docs/rebuild/v1-baseline.yaml` has an entry for this
-  topic, compare:
+- **5d v1 parity (education only)** — if `docs/rebuild/v1-baseline.yaml` has
+  an entry for this topic, compare. The baseline predates every non-education
+  domain — no entry means record `N/A — no v1 baseline` and move on:
 
 ```bash
 uv run python -c "
@@ -446,7 +465,65 @@ sections).
 - **Check ALL eras** — data-loss bugs cluster at era boundaries.
 - **Don't re-run the validator's checks by hand** — read `_validation.json`;
   your job is what code can't see.
-- The Codex review (`data-review-codex.md`) follows the contract in
-  `docs/codex-review-contract.md` and has no NEEDS_JUDGMENT section; both
+- One other reviewer writes alongside you: the Codex review
+  (`data-review-codex.md`), which follows the contract in
+  `docs/codex-review-contract.md` and has no NEEDS_JUDGMENT section. Both
   reports' `## Required Fixes` schemas are identical so the fix loop can
-  dedupe across them.
+  dedupe across them. (A `data-review-kimi.md` in an older topic folder is
+  historical: Kimi reviews were dropped on 2026-10-30.)
+
+---
+
+## Appendix: Geometry topics (`kind: geometry`)
+
+Applies when `topic-status.yaml` marks the topic `kind: geometry` (today only
+`education/school_zones/school_attendance_zones`; its companion crosswalk
+`school_attendance_zone_tracts` is a normal fact topic and gets the standard
+review). Full guide: `docs/school-attendance-zones.md`.
+
+**Paths.** Gold is `data/gold/education/school_attendance_zones/year=2027/`:
+review **only `zones.parquet`** (`_zones_display.parquet`, `_coverage.parquet` and
+the per-school `_school_status.parquet` are derived from it and the tracked
+registry). Bronze is one folder per district under
+`data/bronze/education/school_zones/school_attendance_zones/<district_code>/`. The
+transform's other inputs sit beside it and are part of what you review:
+`sources.yaml` (per district: terms, adapters, verbatim URLs, expected schools,
+causes), `aliases.yaml`, `exclusions.yaml`, `school_exceptions.yaml`, `params/`,
+`fetch_log.yaml`. The validator is `validate.py` beside the transform; it writes
+`_validation.json` plus `_validation_details.json` (per-zone test A/B/D/E/F and SABS
+results). Read geometry with `src.utils.geo.geoparquet.read_geoparquet`; measure
+areas with `src.utils.geo.crs.area_m2` (EPSG:5070). Avoid loading the 100 MB block
+layer unless a finding needs it.
+
+**Not applicable (write "N/A: geometry topic"):** demographic checks (Asian/PI
+conflation, mutual exclusivity), eras and cross-era consistency, derived aggregate
+rows, percentage scale, sentinel year attribution, per-column bronze coverage.
+
+**Replaces the categorical verification: the alias map.** The manifest's
+`categorical_mappings` carries every source zone name mapped to a school, keyed
+`"{district_code}|{source name}@{level}"`. Check a sample of at least 30 mappings across at
+least 10 districts, including every Tier C (digitized or street-list) district:
+the source name, grades and location must fit the school it maps to (normally the
+school's NCES point lies in its zone; test A lists the documented exceptions).
+Every `exclusions.yaml` entry must carry a reason, and the school must truly have
+no attendance zone (alternative, virtual, charter, program, closed).
+
+**Replaces the value traces: zone traces to bronze.** For about 10 districts
+spread across methods (`official_gis`, `vendor_api`, `geopdf_vector` /
+`raster_digitized` / `pdf_vector_georeferenced` / `tile_digitized`,
+`street_list_reconstructed`, `district_outline`), trace at least one zone back to
+its bronze file: find the source feature or label, compare the gold polygon (area
+within a few percent for vector sources; school point inside), and confirm the
+provenance columns (`method`, `accuracy_class`, `positional_rmse_m`,
+`boundary_vintage`, `currency_status`, `source_url`, `retrieved_on`) are true to the
+source.
+
+**Evidence to cross-read.** `_validation_details.json` and the coverage table:
+every warning (feeder patterns, enrollment ratio, second copies, SABS 2015-16) must
+carry a cause, and every partial or not-available district a reason. A flag with no
+cause is a Required Fix or a judgment call, not a pass.
+
+**Fixes** land in the registry files above, an adapter, or the digitizing code,
+never in gold. Re-running the zones transform takes about 8 minutes and
+self-validates; the crosswalk transform must be re-run after it (it refuses stale
+zones).

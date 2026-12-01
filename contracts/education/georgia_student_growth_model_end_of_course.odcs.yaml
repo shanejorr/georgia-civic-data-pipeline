@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.georgia_student_growth_model_end_of_course
 name: georgia_student_growth_model_end_of_course
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -19,8 +19,19 @@ description:
     algebra courses (2023).'
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code. Read directly with DuckDB over Parquet.
-  limitations: Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
-    District rows have NULL school_code.
+  limitations: 'Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
+    District rows have NULL school_code. No GSGM data exists for 2020-2022 (not reported during the COVID
+    years); gold emits partitions only for 2015-2019 and 2023. 2023 (Full-Year 2022-2023) covers only
+    coordinate_algebra and algebra_i and redesigns the metric set: the three SGP band shares replace pct_sgp_typical_or_high_growth,
+    and num_tested / sgp_received_rate / the achievement cumulatives are not reported. All percent columns
+    are 0-1 decimal scale (bronze ships 0-100); sgp_median keeps its natural 1-99 percentile-rank scale
+    and can carry half-point values. Suppression markers vary by era (''----'' in 2015-2016 and residually
+    in 2017, ''TFS'' in 2017-2019, ''--'' in 2023, 33 stray ''NULL'' literals in 2017 School, and an undocumented
+    9999 numeric sentinel in the 2016 System Physical Science sheet that is NULLed in all five rate/median
+    columns on 11 rows) - all land as NULL in gold. School-level rows for State/Commission Charter campuses
+    (systems 782/783) are keyed on the 7-digit campus district code; the 2015-2017 source files published
+    them under the bare system code, and they are re-keyed to the campus code so each campus''s series
+    continues into 2018 and later.'
 tags:
 - education
 - georgia insights
@@ -99,6 +110,27 @@ schema:
     - description: Filter by subject = algebra_i
       query: SELECT * FROM georgia_student_growth_model_end_of_course WHERE subject = 'algebra_i' AND
         year = 2023 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - student growth percentile
+      - SGP
+      - academic growth
+      - learning gains
+      - median growth
+      - high school growth
+      - growth model
+      - SGM
+      - typical growth
+      es:
+      - percentil de crecimiento
+      - crecimiento académico
+      - crecimiento estudiantil
+      - ganancias de aprendizaje
+      - mediana de crecimiento
+      - crecimiento en secundaria
+      - modelo de crecimiento
+      - crecimiento típico
   properties:
   - name: year
     logicalType: integer
@@ -163,16 +195,16 @@ schema:
     examples:
     - 'algebra_i'
     enum:
-    - '9th_grade_literature_and_composition'
-    - 'algebra_i'
-    - 'american_literature_and_composition'
-    - 'analytic_geometry'
-    - 'biology'
-    - 'coordinate_algebra'
-    - 'economics_business_free_enterprise'
-    - 'geometry'
-    - 'physical_science'
-    - 'us_history'
+    - value: '9th_grade_literature_and_composition'
+    - value: 'algebra_i'
+    - value: 'american_literature_and_composition'
+    - value: 'analytic_geometry'
+    - value: 'biology'
+    - value: 'coordinate_algebra'
+    - value: 'economics_business_free_enterprise'
+    - value: 'geometry'
+    - value: 'physical_science'
+    - value: 'us_history'
     customProperties:
     - property: column_role
       value: categorical
@@ -184,6 +216,48 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: '9th_grade_literature_and_composition'
+        first_year: 2015
+        last_year: 2019
+        rows: 3562
+      - value: 'algebra_i'
+        first_year: 2016
+        last_year: 2023
+        rows: 4017
+      - value: 'american_literature_and_composition'
+        first_year: 2015
+        last_year: 2019
+        rows: 3112
+      - value: 'analytic_geometry'
+        first_year: 2015
+        last_year: 2019
+        rows: 1543
+      - value: 'biology'
+        first_year: 2015
+        last_year: 2016
+        rows: 1271
+      - value: 'coordinate_algebra'
+        first_year: 2015
+        last_year: 2023
+        rows: 1796
+      - value: 'economics_business_free_enterprise'
+        first_year: 2015
+        last_year: 2016
+        rows: 1235
+      - value: 'geometry'
+        first_year: 2016
+        last_year: 2019
+        rows: 1699
+      - value: 'physical_science'
+        first_year: 2015
+        last_year: 2016
+        rows: 1493
+      - value: 'us_history'
+        first_year: 2015
+        last_year: 2016
+        rows: 1240
     primaryKey: true
     primaryKeyPosition: 4
   - name: num_tested
@@ -223,7 +297,8 @@ schema:
     physicalType: double
     required: false
     description: Share of tested students who received an SGP (num_sgp_received / num_tested), 0-1 scale
-      (bronze 0-100 divided by 100). NULL in 2023 (not reported).
+      (bronze 0-100 divided by 100). NULL in 2023 (not reported). The 9999 sentinel note on sgp_median
+      also applies (11 NULLed values in 2016 Physical Science system rows).
     examples:
     - 0.96
     customProperties:
@@ -281,7 +356,8 @@ schema:
     physicalType: double
     required: false
     description: Share of tested students at the Developing Learner achievement level or higher on the
-      EOC assessment (0-1 scale). Published 2015-2019 only; NULL in 2023.
+      EOC assessment (0-1 scale). Published 2015-2019 only; NULL in 2023. The 9999 sentinel note on sgp_median
+      also applies (11 NULLed values in 2016 Physical Science system rows).
     examples:
     - 0.8
     customProperties:
@@ -297,7 +373,8 @@ schema:
     required: false
     description: Share of SGP-scored students with SGP >= 35 (Typical or High growth), 0-1 scale. Published
       2015-2019 only — 2023 replaces it with the three-band split. NOT equal to pct_sgp_typical_growth,
-      which excludes High.
+      which excludes High. The 9999 sentinel note on sgp_median also applies (11 NULLed values in 2016
+      Physical Science system rows).
     examples:
     - 0.68
     customProperties:

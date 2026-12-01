@@ -5,115 +5,137 @@
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: bronze checksums, manifest, contract, validator, and keyed bronze-to-gold comparisons all support the current transform; no must-fix accuracy issues found.
+Summary: The 2025 refresh preserves every published row and metric. The smaller 2025 entity set is present in the source itself.
 
 ## Summary
 
-- Review date: 2026-06-10
-- Review mode: Contract-and-manifest-first
+- Review date: 2026-10-25
+- Review mode: Contract-and-manifest-first, prioritizing school year 2024-25
 - Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH - bronze freshness gate passed for all 14 CSV files; transform mtime `2026-06-10T17:02:02.198635+00:00`, manifest `generated_at` `2026-06-10T17:08:26.224161+00:00`, validation timestamp `2026-06-10T17:08:26.283882+00:00`
+- Artifact freshness: FRESH — all 15 CSV checksums match the bronze structure inventory; the transform predates the manifest, and validation followed the manifest.
+- Limitation: This local audit does not independently verify the publisher's financial definitions or the live online source.
 
 ## Files Reviewed
 
-- Transform: `src/etl/education/gosa/salaries_and_benefits/transform.py`
-- Contract: `contracts/education/salaries_and_benefits.odcs.yaml`
-- Bronze files: 14 CSV files, `salaries_and_benefits_2011.csv` through `salaries_and_benefits_2024.csv`
-- Gold files: 28 parquet files, `districts.parquet` and `states.parquet` for each year 2011-2024
-- Manifest: `data/gold/education/salaries_and_benefits/_transform_manifest.json`
-- Validation report: `data/gold/education/salaries_and_benefits/_validation.json`
-- Supporting docs: `docs/contract-creation.md`, `docs/codex-review-contract.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `.claude/skills/bronze-data-structure/SKILL.md`, `.claude/skills/transform-topic/SKILL.md`, `.claude/skills/data-review-claude/SKILL.md`, `.claude/skills/fix-from-reviews/SKILL.md`, `.claude/skills/full-pipeline/SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `src/etl/education/CLAUDE.md`, and relevant utility snippets
+- Transform: src/etl/education/gosa/salaries_and_benefits/transform.py
+- Contract: contracts/education/salaries_and_benefits.odcs.yaml
+- Bronze files: all 15 CSVs under data/bronze/education/gosa/salaries_and_benefits/, 2011-2025; all were directly reconciled.
+- Gold files: all 30 district/state Parquet files under data/gold/education/salaries_and_benefits/, 2011-2025.
+- Manifest: data/gold/education/salaries_and_benefits/_transform_manifest.json
+- Validation report: data/gold/education/salaries_and_benefits/_validation.json
+- Supporting docs: bronze-data-structure.md, docs/codex-review-contract.md, docs/contract-creation.md, education ETL and data-cleaning standards. The sibling 2025 finance bronze file was used only to check the stated coverage change. Prior review reports were not read.
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS - contract, transform `STANDARD_COLUMNS` minus `detail_level`, and sampled parquet order all match: `year`, `district_code`, `school_code`, `staff_category`, seven metrics
-- Column roles and grain: PASS - roles are year, `fk_district`, `fk_school`, categorical `staff_category`, and metric columns; grain is `year`, `district_code`, `school_code`, `staff_category`
-- Metric units and derived quality checks: PASS - dollar columns are `currency`; four `pct_*` columns are `ratio` with non-negative SQL checks, which is correct for source values above 100 in 2021
-- Categorical enums: PASS - `staff_category` enum is exactly `general_administration`, `school_administration`, `teachers_and_paraprofessionals`, matching manifest and gold
-- Detail levels and layout metadata: PASS - contract detail levels are `districts` and `states`, default `districts`, path template `education/salaries_and_benefits/year={year}/{detail}.parquet`
-- Foreign-key descriptors: PASS - `district_code` targets districts; `school_code` targets the composite schools key but has no populated values in this district-only topic
-- Schema hash/version consistency: PASS - version `1.0.0`, schema hash `9382b972c0107d427932df1c149dd4585fa8a0e96a310849bedb7a92b95c937f`, year range `2011-2024`, no year gaps
+- Schema/parquet column match: PASS — all 30 files have the 11 properties in exact contract order and matching types: Int32 year, string keys/category, seven Float64 metrics.
+- Column roles and grain: PASS — year, two education geography FKs, staff category, and seven metrics; four primary-key positions describe the natural grain. State rows have NULL district/school codes; district rows have NULL school code.
+- Metric units and derived quality checks: PASS — three currency metrics and four decimal ratios; 14 SQL checks include nonnegative ratios, component reconciliation, category completeness, metric nonnullness, and school-code nulling. salaries_and_benefits is the sole key metric.
+- Categorical enums: PASS — the three staff-category values equal the transform map, manifest, and actual gold values.
+- Detail levels and layout metadata: PASS — districts/states, districts default, year partition, and education/salaries_and_benefits/year={year}/{detail}.parquet match disk. Contract coverage is 2011-2025 without gaps.
+- Foreign-key descriptors: PASS — district code joins districts; school code declares the composite (district_code, school_code) schools key, though all fact school codes are NULL.
+- Schema hash/version consistency: PASS — recomputing the emitter hash from contract properties and grain gives ffaac60d83b2d20322b3c674737f23db80fbe61eabbf8d3c1b9d39848a5a7629, matching the contract. Version 1.1.0 retains the same schema shape.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS - `passed: true`; validation timestamp is newer than manifest generation
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS - 20 validation checks passed, including contract/parquet schema, grain uniqueness, all 11 contract quality SQL checks, foreign keys, and canonical vocabulary
-- Validator warnings explained: N/A - validator reported 0 warnings
-- §15b quality-check coverage (cross-column invariants authored): PASS - contract enforces component reconciliation, all-null `school_code`, no metric nulls, one row per staff category per entity, RESA presence every year, and ratio non-negativity
+- _validation.json fresh + passing: PASS — manifest generated 2026-10-25T14:16:19Z; validation ran 2026-10-25T14:17:38Z with 22 passes, zero failures, zero warnings.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — all named checks passed; 254 distinct district keys resolve and the school FK has no populated keys.
+- Validator warnings explained: N/A — none.
+- §15b quality-check coverage (cross-column invariants authored): PASS for current data — total/components, subset-base ratio ordering, three categories per entity, all-metric nonnullness, and school-code nullness are checked. A future-year state-row guard weakness is recorded below.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS - all 14 current bronze CSV files appear in `files_processed`; bronze freshness check reports all checksums match and no unanalyzed files
-- Categorical and recode coverage: PASS - `staff_category` and Era 2 `detail_level` mappings have `unmapped_count: 0`; Era 1 detail level is derived from the `ALL` sentinel and verified by row counts
-- Row-count reconciliation: PASS - total bronze rows `9,312`, total gold rows `9,312`, total filtered `0`; every year has expansion factor `1.0`
-- Metric stats sanity: PASS - all seven metrics have zero nulls; ratios are non-negative and max at `1.2731`; negative dollar values are source-backed refunds/restatements and preserved as currency
+- Files processed coverage: PASS — exactly one record for each current CSV; 2025 is era 2 with 16 columns and 612 rows. No read-loss event exists.
+- Categorical and recode coverage: PASS — the three staff labels and era 2 District, State, DOE OTHER exhaust observed values; all map correctly with unmapped_count 0. The 2025 source contains only District and State.
+- Row-count reconciliation: PASS — 9,924 bronze and 9,924 gold, no filtered rows, expansion factor 1 each year. Independent key comparison found zero missing, extra, or duplicate gold keys.
+- Metric stats sanity: PASS — all seven metrics have zero NULLs every year; 69,468 direct numeric source-to-gold comparisons found zero mismatches. Source-published 2021 ratios above 1 and rare signed currency values retain their documented units.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS - every file from 2011-2024 is processed once, with `LONG_SCHOOL_YEAR` cross-checked against filename year
-- Filter accounting: N/A - no rows are filtered; manifest `total_filtered` is `0`
-- Join accounting: N/A - transform performs no joins or lookups; FK coverage is validated post-export
-- Deduplication accounting: PASS - bronze per-file `SCHOOL_DSTRCT_CD` x `CATEGORY` duplicate groups are 0; expected and gold grains are both unique
-- Aggregation/unpivot accounting: N/A - source is already long by `CATEGORY`; state rows are source-published rows, not derived aggregates
+| Year | Bronze | District gold | State gold |
+| --- | ---: | ---: | ---: |
+| 2011 | 618 | 615 | 3 |
+| 2012 | 627 | 624 | 3 |
+| 2013 | 636 | 633 | 3 |
+| 2014 | 630 | 627 | 3 |
+| 2015 | 627 | 624 | 3 |
+| 2016 | 651 | 648 | 3 |
+| 2017 | 657 | 654 | 3 |
+| 2018 | 657 | 654 | 3 |
+| 2019 | 672 | 669 | 3 |
+| 2020 | 678 | 675 | 3 |
+| 2021 | 678 | 675 | 3 |
+| 2022 | 711 | 708 | 3 |
+| 2023 | 723 | 720 | 3 |
+| 2024 | 747 | 744 | 3 |
+| **2025** | **612** | **609** | **3** |
+
+- Bronze file/year disposition: PASS — all 15 CSVs processed. The 2025 file has 609 district rows (203 codes × 3 categories) and 3 state rows. It has no RESA row and 29 fewer charter codes than 2024; the sibling finance bronze file has exactly the same 203 district-detail codes. The 135-row decrease is 16 RESAs plus 29 charters, each with three categories.
+- Filter accounting: N/A — no row filter. The absent 2025 charter and RESA rows do not exist in the 2025 source; no row was carried forward.
+- Join accounting: N/A — no transform merge or lookup. The downstream dimension FK check passed.
+- Deduplication accounting: PASS — zero duplicate source grain groups in every year before dedup and zero duplicate gold natural keys. Dedup removed zero rows.
+- Aggregation/unpivot accounting: N/A — source already has one row per entity and category. Published state rows pass through; no source rows collapse. Independently, the 2025 state category totals equal sums over the 180 standard district rows within $0.08 source rounding; charters are outside that source rollup.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS - bronze checksums match; manifest and validation are current relative to transform mtime
-- Contract freshness: PASS - contract schema matches current transform declaration and parquet; no `_metadata.json` dependency used
-- Year coverage: PASS - current bronze, manifest, contract, and gold all cover 2011-2024
-- Row preservation: PASS - independent CSV parsing and scaling produced 9,312 expected rows; null-sentinel keyed comparison joined all 9,312 rows with 0 missing keys, 0 extra keys, and 0 metric mismatches
-- Column coverage: PASS - `LONG_SCHOOL_YEAR`, `SCHOOL_DSTRCT_CD`, `CATEGORY`, all dollar metrics, and all four percentage metrics feed gold; names, constant institution fields, `#RPT_NAME`, and `GRADES_SERVED_DESC` are validly excluded from the fact table
-- Recode accuracy: PASS - staff category recodes are semantically correct; Era 2 `State` -> `state`, `District` -> `district`, and `DOE OTHER` -> `district` are documented and preserve RESA codes
-- Asian-family demographic recodes (§5b): N/A - no demographic column or Asian-family wide metrics
-- Demographic mutual exclusivity (§5a - no rollup row alongside split source rows in the same category): N/A - no demographic column
-- Demographic collision aggregation before dedup (§5): N/A - no demographic normalization
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, §1): PASS - parquet order is `year`, `district_code`, `school_code`, `staff_category`, then metrics
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS - exported parquet excludes `detail_level`, district names, school names, census IDs, `topic`, school year, and institution labels
-- Canonical column vocabulary (§16 - `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS - no forbidden variants detected; finance metric names are descriptive and education-specific
-- Shared categorical utilities applied (§10a - `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): N/A - no `grade_level` or `subject` column
-- Tidy long format (§9 - no demographics/years/components as column names): PASS - staff category is a row categorical; years and categories are not encoded as metric columns
-- FK keys present in dimension tables (§13 - `district_code`, `school_code`, `demographic`): PASS - 254 populated district keys all resolve in `data/gold/education/_dimensions/districts.parquet`; `school_code` has 0 populated rows
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS - row grain and `staff_category` filter surface are contract-derived; state rows use null geography and district rows include queryable RESA codes
-- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS - IDs stay strings, percentages are scaled to 0-1 ratios, suppression markers do not survive, and district-only `school_code` is retained as all-null
+- Artifact freshness: PASS — every current CSV SHA-256 matches the structure report; transform mtime 14:14:38Z precedes manifest 14:16:19Z and validation 14:17:38Z.
+- Contract freshness: PASS — transform, emitted contract, manifest, and Parquet schemas agree; no _metadata.json dependency.
+- Year coverage: PASS — every LONG_SCHOOL_YEAR ends in its filename year; 2025 contains only 2024-25. Every year has district and state gold files.
+- Row preservation: PASS — all 9,924 source keys and rows match gold; no extra, missing, or duplicate key, and no metric NULL introduced by casting.
+- Column coverage: PASS — school year and district code supply keys; CATEGORY supplies staff category; all seven numeric fields map to gold. Name, report name, institution sentinel, and grades-served fields are metadata/constant. Era 2 detail decides the output file.
+- Recode accuracy: PASS — all explicit maps match source distincts; ALL -> NULL only on state rows, 2023-24 DOE OTHER rows remain RESAs at district detail, and era-specific percentage headers divide by 100.
+- Asian-family demographic recodes (§5b): N/A — no demographic axis.
+- Demographic mutual exclusivity (§5a): N/A — no demographic axis.
+- Demographic collision aggregation before dedup (§5): N/A — no demographic axis.
+- Fact-table column order (§1): PASS — year, district code, school code, staff category, seven metrics.
+- Forbidden columns absent (§11/§12): PASS — no topic, detail_level, name, grades-served, or crosswalk ID in gold.
+- Canonical column vocabulary (§16): PASS — no noncanonical metric/category name; grade, subject, test, and proficiency fields do not apply.
+- Shared categorical utilities (§10a): N/A — no grade_level or subject column.
+- Tidy long format (§9): PASS — staff categories occupy rows.
+- FK keys present in dimension tables (§13): PASS — all 254 district keys resolve; school code is always NULL.
+- Contract-driven API semantics: PASS — staff_category is the filterable categorical, and FK join declarations and Parquet grain agree.
+- Standards compliance: PASS — string IDs, Int32 year, Float64 currency/ratios, geographic nulling, published zeros, and signed currency values are preserved; source metrics contain no suppression marker.
 
 ## Spot Checks
 
-### Check 1
+### Check 1 — 2025 leading-dot decimal
 
-- Bronze: `data/bronze/education/gosa/salaries_and_benefits/salaries_and_benefits_2011.csv`, state `Teachers and Paraprofessionals`, `LONG_SCHOOL_YEAR=2010-11`, `SCHOOL_DSTRCT_CD=ALL`, `SALARIES=5932372355.19`, `BENEFITS=2185019947.74`, `SALARIES_AND_BENEFITS=8117392302.93`, `% Rev- GF/Title/Lottery=54.21`
-- Transform path: `transform_file()` lines 349-405 parse year, null the `ALL` district sentinel, recode staff category, cast dollars, and divide percent columns by 100
-- Gold: `year=2011`, `district_code=NULL`, `school_code=NULL`, `staff_category=teachers_and_paraprofessionals`, `salaries_dollars=5932372355.19`, `benefits_dollars=2185019947.74`, `salaries_and_benefits_dollars=8117392302.93`, `pct_revenue_gf_title_lottery=0.5421`
-- Result: MATCH
+- Bronze: salaries_and_benefits_2025.csv row 2, district 601, General Administration: salaries 204384.9, benefits 203032.55, total 407417.45, REV__GF/TITLE/LOTTERY .86.
+- Transform path: transform_file() era 2, lines 365-437; category mapping, numeric cast, and /100.
+- Gold: year=2025/districts.parquet, 601/general_administration: same dollars and pct_revenue_gf_title_lottery 0.0086.
+- Result: MATCH — row preserved and leading-dot percentage parsed.
 
-### Check 2
+### Check 2 — 2025 state row
 
-- Bronze: `data/bronze/education/gosa/salaries_and_benefits/salaries_and_benefits_2022.csv`, Charlton County `Teachers and Paraprofessionals`, `SCHOOL_DSTRCT_CD=624`, `SALARIES=6204434.85`, `BENEFITS=3059444.6`, `SALARIES_AND_BENEFITS=9263879.45`, `% Exp-Total K-12=40.58`
-- Transform path: `transform_file()` lines 395-405 zero-pads district code, keeps `school_code` null, casts metrics, and scales percent columns
-- Gold: `year=2022`, `district_code=624`, `staff_category=teachers_and_paraprofessionals`, `salaries_dollars=6204434.85`, `benefits_dollars=3059444.6`, `salaries_and_benefits_dollars=9263879.45`, `pct_expense_total_k12=0.4058`
-- Result: MATCH
+- Bronze: 2025 CSV row 613, ALL/Teachers and Paraprofessionals: salaries 8841707273.6, benefits 5278221143.2, total 14119928416.8, EXP__GF/TITLE/LOTTERY 52.97.
+- Transform path: State mapping at lines 321-345; ALL -> NULL at lines 425-434; no rollup computation.
+- Gold: year=2025/states.parquet, NULL district, teachers_and_paraprofessionals: same dollars and pct_expense_gf_title_lottery 0.5297.
+- Result: MATCH — published state row preserved rather than recomputed.
 
-### Check 3
+### Check 3 — zero and discontinued charter
 
-- Bronze: `data/bronze/education/gosa/salaries_and_benefits/salaries_and_benefits_2023.csv`, `DETAIL_LVL_DESC=DOE OTHER`, district code `850`, Northwest Georgia RESA `General Administration`, `SALARIES=155001.96`, `BENEFITS=90932`, `SALARIES_AND_BENEFITS=245933.96`, `EXP_TOTAL_K_12=2.5`
-- Transform path: `_detail_level_era2()` lines 291-310 maps `DOE OTHER` to district detail; lines 395-405 preserve code `850` and scale `EXP_TOTAL_K_12`
-- Gold: `year=2023`, `district_code=850`, `school_code=NULL`, `staff_category=general_administration`, `salaries_dollars=155001.96`, `benefits_dollars=90932.0`, `salaries_and_benefits_dollars=245933.96`, `pct_expense_total_k12=0.025`
-- Result: MATCH
+- Bronze: 2025 charter 7830632/General Administration has salaries, benefits, and total all 0. The 2024 CSV has charter 7820121 in rows 530-532, but the 2025 CSV has none.
+- Transform path: numeric casts at lines 262-275 and 425-437; file iteration at lines 449-460; no carry-forward fill.
+- Gold: 2025 district file retains the 7830632 zero row and has no 7820121; 2024 district file retains that charter's three rows.
+- Result: MATCH — source zero preserved; absent 2025 entity not fabricated.
 
-### Check 4
+### Check 4 — earlier era and RESA
 
-- Bronze: `data/bronze/education/gosa/salaries_and_benefits/salaries_and_benefits_2021.csv`, Forsyth County `Teachers and Paraprofessionals`, `% Rev- GF/Title/Lottery=122.53`, `% Rev- Total K-12=101.23`, `% Exp- GF/Title/Lottery=127.31`, `% Exp-Total K-12=90.44`
-- Transform path: lines 48-56 document ratios above 100 as valid; lines 403-405 divide by 100; contract marks the four columns as `unit: ratio`
-- Gold: `district_code=658`, `staff_category=teachers_and_paraprofessionals`, `pct_revenue_gf_title_lottery=1.2253`, `pct_revenue_total_k12=1.0123`, `pct_expense_gf_title_lottery=1.2731`, `pct_expense_total_k12=0.9044`
-- Result: MATCH
+- Bronze: 2011 CSV row 569, code 850/General Administration: total 168647.38, % Rev- GF/Title/Lottery 2.35; 2023 CSV row 674 has code 850, DOE OTHER, total 245933.96.
+- Transform path: era 1 district routing at lines 306-318; era 2 DOE OTHER -> district at lines 321-345; category and percentage normalization at lines 404-437.
+- Gold: 2011 and 2023 district files retain code 850 with totals 168647.38 and 245933.96; the 2011 revenue ratio is 0.0235.
+- Result: MATCH — consistent RESA facts across both eras.
 
-### Check 5
+### Check 5 — ratio above one
 
-- Bronze: `data/bronze/education/gosa/salaries_and_benefits/salaries_and_benefits_2024.csv`, district `7830619`, `General Administration`, `SALARIES=-2000`, `BENEFITS=25409.58`, `SALARIES_AND_BENEFITS=23409.58`
-- Transform path: lines 42-47 document negative dollars as preserved currency; lines 403-405 cast dollars without nulling them
-- Gold: `year=2024`, `district_code=7830619`, `staff_category=general_administration`, `salaries_dollars=-2000.0`, `benefits_dollars=25409.58`, `salaries_and_benefits_dollars=23409.58`
-- Result: MATCH
+- Bronze: 2021 CSV row 679, state Teachers and Paraprofessionals, % Exp- GF/Title/Lottery 107.98, total 20976446517.79.
+- Transform path: era 1 percent rename/division at lines 171-176 and 425-434; ratio unit declaration at lines 697-715.
+- Gold: 2021 state file has pct_expense_gf_title_lottery 1.0798 and unchanged total.
+- Result: MATCH — source-published ratio, not a scale error.
+
+## Needs Follow-up
+
+- The state_rows_present_every_year SQL at transform.py:984-997 groups only rows whose district_code is NULL. If a future year loses all state rows, that year disappears from its subquery and the check returns zero. Current bronze and gold each have three state rows for every year, so this guard weakness creates no current mismatch. Compare against the full year set in a future transform update.
 
 ## Notes
 
-- Existing `data-review-claude.md` was intentionally not read before completing this independent review.
-- No collapsed-row or derived-aggregate formula exists in this transform; the applicable formula-level check is component reconciliation, and sampled source rows plus the contract SQL show `SALARIES + BENEFITS = SALARIES_AND_BENEFITS` with zero violations.
+- No source rows collapse into one gold row, so there is no transform aggregation formula to recompute. The independent 2025 standard-district-to-state comparison checks the publisher's rollup without treating it as transform output.

@@ -1,21 +1,25 @@
 """Transform bronze georgia_milestones_end_of_grade_by_grade_level
 files to gold.
 
-Source: Governor's Office of Student Achievement (GOSA) — Georgia Milestones
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — Georgia Milestones
 End-of-Grade (EOG) assessment results disaggregated by individual grade level
 (grades 3-8). Each bronze row is one (entity x grade x demographic subgroup x
 subject) cell reporting the total Number Tested plus the count and percentage
 of test-takers at each of four achievement levels (Beginning, Developing,
-Proficient, Distinguished). Coverage: school years 2014-15 through 2023-24
-(9 files; 2019-20 absent — EOG administration cancelled during the COVID-19
+Proficient, Distinguished). Coverage: school years 2014-15 through 2024-25
+(10 files; 2019-20 absent — EOG administration cancelled during the COVID-19
 school closures).
 
 Design decisions (from bronze-data-structure.md and data-cleaning-standards):
 
 - **Two bronze eras, one shared transform.** Era 1 (2015-2023, 8 files) is a
-  17-column tidy format; Era 2 (2024, 1 file) prepends one constant column
-  ``#ASSMT_CD = "EOG_by_GRADE"`` (validated then dropped — no signal). All
-  other columns are identical, so both eras route through one function.
+  17-column tidy format; Era 2 (2024-2025, 2 files with identical headers)
+  prepends one constant column ``#ASSMT_CD = "EOG_by_GRADE"`` (validated then
+  dropped — no signal). All other columns are identical, so both eras route
+  through one function. The 2025 file (2024-25, added 2026-10-24) matches the
+  Era 2 signature unchanged and adds no categorical values (same 21
+  subgroups, 5 subjects, grades 03-08).
 - **Year = filename year, cross-checked.** Each file carries exactly one
   ``LONG_SCHOOL_YEAR`` (``YYYY-YY``); its ending calendar year must equal the
   filename year or the transform raises (source-drift guard).
@@ -39,7 +43,7 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   (a no-op for these five values, applied for cross-topic consistency).
 - **Demographics use the split race convention (§5a/§5b).** Bronze publishes
   separate ``Asian`` and ``Native Hawaiian or Other Pacific Islander`` rows
-  in every file (verified across all 9 files), so bare "Asian" is genuinely
+  in every file (verified across all 10 files), so bare "Asian" is genuinely
   Asian-only — no combined-bucket remap. Gold keeps ``asian`` and
   ``pacific_islander`` distinct and never synthesizes a rollup row.
   Subgroup evolution: 18 core labels (2015-2019); 2021 adds ``Active Duty``
@@ -53,11 +57,21 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   (non-additive across years; documented in the contract).
 - **Suppression** mixes the ``TFS`` string ("Too Few Students") and genuine
   empty CSV fields, varying by year (2015/2019: both; 2016-2018: empties
-  only; 2021-2023: TFS only, occasionally on the pct columns; 2024: TFS on
-  counts including ~30%% of NUM_TESTED_CNT, never on pct columns). Reading
+  only; 2021-2023: TFS only, occasionally on the pct columns; 2024-2025: TFS
+  on counts including ~30-31% of NUM_TESTED_CNT, never on pct columns). Reading
   with ``infer_schema_length=0`` (all-Utf8) plus ``read_bronze_file``'s
   suppression-marker nulling and non-strict numeric casts converts both
   mechanisms to NULL.
+- **Not Economically Disadvantaged thins out in 2025 (D-33, verified in
+  bronze 2026-10-25).** 7,162 rows against 10,104 in 2024 (district 1,085
+  vs 1,726; school 6,061 vs 8,362). Not new suppression: the TFS share of
+  Not ED school rows fell (10.4% -> 6.4%). In 2024 and 2025 every district
+  or school cell without a Not ED row has an Economically Disadvantaged
+  NUM_TESTED_CNT equal to All Students' (no exception), and such cells grew
+  from 1,611 to 2,264 (district) and 5,646 to 7,921 (school): more
+  districts count every tested student as ED (e.g. district 606 grade-3
+  ELA: 150 of 225 ED in 2024, 213 of 213 in 2025). Served as one sentence
+  in the limitations.
 - **Percentage scaling.** All ``*_PCT`` columns are 0-100 in bronze; divided
   by 100 to the canonical 0-1 scale (§4). Verified per level:
   |pct/100 - count/num_tested| <= 0.0005 wherever all parts are non-null —
@@ -71,22 +85,45 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   excursions pass through for the bounded-proportion validator to flag.
   Polars NULL-propagation keeps either cumulative NULL when any summand is
   NULL (suppression-as-NULL preserved).
-- **Foster Care reporting quirks (2022-2024), preserved bronze-faithfully.**
-  Every row in any year whose four per-level percentages do NOT sum to ~1 is
-  a ``Foster Care`` row (verified: 206/282/4,738 deviating rows in
-  2022/2023/2024, zero in 2015-2021, all Foster Care):
-    * 28 fully-unsuppressed state-level Foster Care rows (7/11/10 in
-      2022/2023/2024) carry level counts summing to LESS than num_tested —
-      students tested but not assigned a performance level at publication
-      time. The shortfall never exceeds num_tested in the other direction.
-    * The remaining deviators are partially- or fully-suppressed Foster Care
-      cells where the published percentages cover only the unsuppressed
-      levels, including an all-four-zero placeholder pattern (157/173/4,106
-      rows) on cells whose counts are entirely suppressed.
-  Zeros and shortfalls are published GOSA values on a possible domain — not
-  §4b-impossible — so they are preserved exactly and documented in the
-  contract; the partition-sum quality check is scoped to exclude
-  ``foster_care`` (where it provably holds with margin ~0.002).
+- **Foster Care publisher artifacts (2022-2025): untested cells dropped,
+  placeholder shares nulled (D-2, decided 2026-10-25).** Every row in any
+  year whose four per-level percentages do NOT sum to 1 +/- 0.02 is a
+  ``Foster Care`` row (206/282/4,738/5,785 deviating rows in 2022-2025, zero
+  in 2015-2021). Two artifacts, handled after geography nulling:
+    * **Untested cells are dropped** (``_drop_untested_foster_cells``).
+      GOSA publishes Foster Care rows at (year, geography, grade, subject)
+      cells that have no All Students row — science grades 3/4/6/7 and
+      social studies grades 3-7, which are not administered, plus 11 school
+      rows in 2024-2025 at administered combinations the school has no All
+      Students row for: 149 / 168 / 4,053 / 4,871 rows in 2022-2025 (38% of
+      the 2025 Foster Care rows). Every one has all four counts suppressed
+      and all-zero shares; the ``num_tested`` some of them carry (149 / 168
+      / 143 / 182) is mostly the subgroup's ELA count copied over (state
+      grade-3 science 2025 shows 732 tested). A quality check asserts every
+      non-``all`` row has an ``all`` row in its cell, so another subgroup
+      showing the pattern fails the run.
+    * **Placeholder shares are nulled** (``_mask_placeholder_shares``; rule
+      narrowed 2026-10-25). On Foster Care rows with a suppressed level
+      count GOSA often publishes 0 for the suppressed levels (157 / 173 /
+      4,106 / 4,909 rows publish 0/0/0/0 outright, so the key metric read
+      0.0). A row's four level shares and both ``_or_above`` cumulatives
+      are NULLed (counts and ``num_tested`` kept) when ALL of: at least one
+      level count is suppressed; the four shares sum outside 1 +/- 0.02;
+      and either ``num_tested`` is suppressed or a level whose count is
+      suppressed publishes a share of exactly 0. The rule runs on every
+      subgroup, but only Foster Care rows match: 48 / 93 / 663 / 871 rows
+      in 2022-2025 after the untested cells are dropped (every dropped row
+      matches too).
+  Foster Care rows whose shares fall short without that signature are real
+  publications and are kept: the 43 fully published state-level rows
+  (7/11/10/15 in 2022-2025) whose level counts sum to LESS than num_tested —
+  students tested but not assigned a performance level at publication — and
+  77 rows with a suppressed count and a reported ``num_tested`` whose shares
+  show no 0 at a suppressed level and fall 1-121 students short (8/14/19/36
+  in 2022-2025; 72 district, 2 school, 3 state rows; the small cells' shares
+  are exact whole-student shares; e.g. 2022 state grade 8 social studies,
+  622 tested, counts 294/207/83/TFS, shares sum 0.953). The partition-sum
+  quality check exempts exactly those kept rows.
 - **Dedup tie-break.** Each bronze file covers a distinct year and no file
   contains duplicate natural keys (verified per file: zero duplicate
   (district, school, grade, subgroup, subject) tuples), so dedup is a safety
@@ -95,12 +132,15 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
 - **Not in gold:** name columns (dimension attributes), the Era 2 constant
   ``#ASSMT_CD``, and ``LONG_SCHOOL_YEAR`` (derivable from ``year``).
 - **Natural PK:** (year, district_code, school_code, demographic,
-  grade_level, subject) with geography NULLs per detail level — the
-  ``grade_level`` key is what distinguishes this topic from the all-grades
-  rollup sibling. Grade x subject availability is naturally sparse (Science /
+  grade_level, subject) with geography NULLs per detail level; there is no
+  all-grades row (Lexile measures from the same test are the sibling
+  ``georgia_milestones_end_of_grade_lexile``). Grade x subject availability
+  is naturally sparse (Science /
   Social Studies restricted to grades 5/8 from 2017, Social Studies to grade
   8 from 2021, Physical Science grade 8 only) and the sparsity is preserved —
   no fabricated cells; rare out-of-pattern audit/retest rows are retained.
+  The Foster Care rows GOSA publishes at untested cells are dropped (see the
+  Foster Care bullet above).
 """
 
 import logging
@@ -108,6 +148,7 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.utils.demographics import (
     DEMOGRAPHIC_ALIASES,
     normalize_demographic_column,
@@ -156,7 +197,6 @@ BRONZE_DIR = Path(
     "data/bronze/education/gosa/georgia_milestones_end_of_grade_by_grade_level"
 )
 GOLD_DIR = Path("data/gold/education/georgia_milestones_end_of_grade_by_grade_level")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Bronze sentinel marking aggregate rows in SCHOOL_DISTRCT_CD / INSTN_NUMBER.
 # Both eras use the same uppercase literal.
@@ -196,7 +236,7 @@ PCT_MAP: dict[str, str] = {
 # Era-detection signatures, most-specific first: Era 2 is an Era-1 superset
 # distinguished only by the prepended constant `#ASSMT_CD`.
 ERA_SIGNATURES: dict[str, list[str]] = {
-    "era_2_2024": [
+    "era_2_2024_2025": [
         ASSMT_CD_COLUMN,
         "LONG_SCHOOL_YEAR",
         "SCHOOL_DISTRCT_CD",
@@ -305,6 +345,62 @@ NATURAL_KEYS: list[str] = [
 # scale). A probability cannot exceed 1.0; anything above the tolerance is a
 # real anomaly and passes through for the bounded-proportion check to flag.
 _OR_ABOVE_ROUNDING_TOLERANCE = 0.005
+
+# Foster Care publisher artifacts (module docstring, D-2). The untested-cell
+# filter drops foster_care only; the placeholder-share mask runs on every
+# subgroup and year (only foster_care 2022-2025 rows match).
+FOSTER_CARE = "foster_care"
+# Four level shares that sum outside 1 +/- this are not a partition of the
+# tested students (publisher rounding moves a sum by at most 0.002). The
+# float slack keeps a sum of exactly 0.98 or 1.02 inside (0.64 + 0.26 + 0.06
+# + 0.02 evaluates to 0.98 - 1.8e-17); the quality SQL uses the same bound.
+PCT_PARTITION_TOLERANCE = 0.02
+_FLOAT_SLACK = 1e-9
+COUNT_COLUMNS: list[str] = list(COUNT_MAP.values())
+PCT_COLUMNS: list[str] = list(PCT_MAP.values())
+OR_ABOVE_COLUMNS: list[str] = [
+    "pct_developing_learner_or_above",
+    "pct_proficient_learner_or_above",
+]
+# A test cell: one grade x subject at one geography in one year. Every
+# subgroup row needs the cell's All Students row (detail_level separates a
+# district aggregate from its schools).
+CELL_KEYS: list[str] = [
+    "year",
+    "detail_level",
+    "district_code",
+    "school_code",
+    "grade_level",
+    "subject",
+]
+UNTESTED_CELL_REASON = (
+    "publisher placeholder cell for a grade × subject not administered"
+)
+
+PLACEHOLDER_SHARE_REASON = (
+    "placeholder share: a level count is suppressed, the four published "
+    f"shares sum outside 1 +/- {PCT_PARTITION_TOLERANCE}, and num_tested is "
+    "suppressed or a suppressed level publishes a share of 0"
+)
+
+# Served null_meaning shared by the four level-share columns.
+_PCT_NULL_MEANING = (
+    "Suppressed by GOSA (whole-cell suppression), or a placeholder share "
+    "NULLed here (foster_care rows, 2022-2025; see pct_beginning_learner). "
+    "Outside those rows, never NULL in 2024-2025."
+)
+
+# Quality-SQL predicate for the placeholder signature the transform masks
+# (evaluated on rows whose four shares are still published).
+_PLACEHOLDER_SIGNATURE_SQL = (
+    "(num_beginning_learner IS NULL OR num_developing_learner IS NULL "
+    "OR num_proficient_learner IS NULL OR num_distinguished_learner IS NULL) "
+    "AND (num_tested IS NULL "
+    "OR (num_beginning_learner IS NULL AND pct_beginning_learner = 0) "
+    "OR (num_developing_learner IS NULL AND pct_developing_learner = 0) "
+    "OR (num_proficient_learner IS NULL AND pct_proficient_learner = 0) "
+    "OR (num_distinguished_learner IS NULL AND pct_distinguished_learner = 0))"
+)
 
 
 # =============================================================================
@@ -533,7 +629,7 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame:
         "Processing %s as %s (year %d, %d rows)", path.name, era, year, df.height
     )
 
-    if era == "era_2_2024":
+    if era == "era_2_2024_2025":
         # Validate then drop the Era-2 constant. Any value other than the
         # expected code means foreign rows are mixed into this topic's bronze.
         codes = df[ASSMT_CD_COLUMN].drop_nulls().unique().to_list()
@@ -545,6 +641,99 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame:
         df = df.drop(ASSMT_CD_COLUMN)
 
     return _transform_era(df, year, era, manifest)
+
+
+# =============================================================================
+# Foster Care publisher artifacts (D-2; see module docstring)
+# =============================================================================
+
+
+def _drop_untested_foster_cells(
+    df: pl.DataFrame, manifest: TransformManifest
+) -> pl.DataFrame:
+    """Drop Foster Care rows at cells with no All Students row.
+
+    A subgroup cannot have test-takers where All Students has none, so these
+    rows are placeholders, not results. Only foster_care is dropped; the
+    quality check ``subgroup_rows_have_all_students_row`` fails the run if
+    any other subgroup ever shows the pattern.
+    """
+    all_cells = (
+        df.filter(pl.col("demographic") == "all")
+        .select(CELL_KEYS)
+        .unique()
+        .with_columns(pl.lit(True).alias("_has_all_row"))
+    )
+    df = df.join(
+        all_cells, on=CELL_KEYS, how="left", nulls_equal=True, maintain_order="left"
+    )
+    untested = (pl.col("demographic") == FOSTER_CARE) & pl.col("_has_all_row").is_null()
+    for row in df.filter(untested).group_by("year").len().sort("year").iter_rows():
+        manifest.record_filtered(row[0], row[1], UNTESTED_CELL_REASON)
+    return df.filter(~untested).drop("_has_all_row")
+
+
+def _placeholder_share_signature() -> pl.Expr:
+    """True on a row whose published level shares are placeholders.
+
+    ALL of: at least one level count suppressed; the four shares (all
+    published) sum outside 1 +/- PCT_PARTITION_TOLERANCE; and either
+    num_tested is suppressed or a level whose count is suppressed publishes
+    a share of exactly 0. Rows that fall short without the last condition
+    are real publications (tested students not assigned a level).
+    """
+    share_sum = pl.sum_horizontal(PCT_COLUMNS)
+    zero_at_suppressed_level = pl.any_horizontal(
+        [
+            pl.col(cnt).is_null() & (pl.col(pct) == 0.0)
+            for cnt, pct in zip(COUNT_COLUMNS, PCT_COLUMNS, strict=True)
+        ]
+    )
+    return (
+        pl.any_horizontal([pl.col(c).is_null() for c in COUNT_COLUMNS])
+        & pl.all_horizontal([pl.col(c).is_not_null() for c in PCT_COLUMNS])
+        & ((share_sum - 1.0).abs() > PCT_PARTITION_TOLERANCE + _FLOAT_SLACK)
+        & (pl.col("num_tested").is_null() | zero_at_suppressed_level)
+    )
+
+
+def _mask_placeholder_shares(
+    df: pl.DataFrame, manifest: TransformManifest
+) -> pl.DataFrame:
+    """NULL the level shares and cumulatives on placeholder-share rows.
+
+    Runs on every subgroup and year (only foster_care 2022-2025 rows match
+    today); counts and num_tested are kept. Records the masked values per
+    column and year, and the masked rows per year and subgroup.
+    """
+    df = df.with_columns(_placeholder_share_signature().alias("_placeholder"))
+    masked = df.filter(pl.col("_placeholder"))
+    masked_cols = PCT_COLUMNS + OR_ABOVE_COLUMNS
+    counts = (
+        masked.group_by("year")
+        .agg([pl.col(c).is_not_null().sum().alias(c) for c in masked_cols])
+        .sort("year")
+    )
+    for row in counts.iter_rows(named=True):
+        for col in masked_cols:
+            manifest.record_masked(
+                column=col,
+                count=int(row[col]),
+                reason=PLACEHOLDER_SHARE_REASON,
+                years=[int(row["year"])],
+            )
+    by_subgroup: dict[str, dict[str, int]] = {}
+    for year, demo, n in (
+        masked.group_by("year", "demographic").len().sort("year", "demographic").rows()
+    ):
+        by_subgroup.setdefault(str(year), {})[demo] = int(n)
+    manifest.add_note("placeholder_share_rows", by_subgroup)
+    return df.with_columns(
+        [
+            pl.when(pl.col("_placeholder")).then(None).otherwise(pl.col(c)).alias(c)
+            for c in masked_cols
+        ]
+    ).drop("_placeholder")
 
 
 # =============================================================================
@@ -611,10 +800,16 @@ def main() -> None:
         geography_rules=EDUCATION_DOMAIN_CONFIG["detail_level_geography_rules"],
     )
 
+    # 4b. Publisher artifacts (D-2): drop the untested foster_care cells
+    # first, so the masked counts on the manifest describe rows in gold
+    # (every dropped row would also match the mask).
+    combined = _drop_untested_foster_cells(combined, manifest)
+    combined = _mask_placeholder_shares(combined, manifest)
+
     # Pre-export sanity. NULL-rate spikes are expected with a documented
     # bronze cause: suppression patterns vary by year (counts ~TFS-heavy in
-    # 2015/2019/2021+, near-zero NULLs in 2016-2018; num_tested ~30% NULL in
-    # 2024 when GOSA extended TFS to NUM_TESTED_CNT).
+    # 2015/2019/2021+, near-zero NULLs in 2016-2018; num_tested ~30% NULL
+    # in 2024-2025 since GOSA extended TFS to NUM_TESTED_CNT).
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike_result.status == "warning":
         logger.warning("NULL-rate spikes (documented cause): %s", spike_result.details)
@@ -661,6 +856,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     the contract's properties (and the validator's schema check) follow it.
     """
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -673,14 +869,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "Proficient, Distinguished), with derived cumulative "
             "developing-or-above and proficient-or-above shares. State, "
             "district, and school detail levels. School years 2014-15 "
-            "through 2023-24; 2019-20 is absent (EOG administration "
+            "through 2024-25; 2019-20 is absent (EOG administration "
             "cancelled, COVID-19)."
         ),
         title="Georgia Milestones End-of-Grade Assessment by Grade",
         summary=(
             "Georgia Milestones End-of-Grade achievement levels by grade, "
             "subject, and demographic for schools, districts, and the state, "
-            "2015-2024."
+            "2015-2025."
         ),
         columns=[
             {
@@ -750,17 +946,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": "05",
                 "validValues": ["03", "04", "05", "06", "07", "08"],
                 "short_description": (
-                    "Grade tested, 03-08; this is the grade-by-grade "
-                    "breakout that distinguishes this topic from the "
-                    "all-grades rollup."
+                    "Grade tested, 03-08; one row per grade (no all-grades row)."
                 ),
                 "description": (
                     "Grade of the test-takers in this row, as a canonical "
                     "2-char zero-padded string. Bronze ACDMC_LVL is unpadded "
                     "(3-8) in 2015 and 2019 and zero-padded (03-08) in all "
-                    "other years; gold normalizes both to 03-08. This column "
-                    "is the grain difference vs the all-grades rollup "
-                    "sibling topic."
+                    "other years; gold normalizes both to 03-08. There is "
+                    "no all-grades row. Lexile measures from the same test "
+                    "are in georgia_milestones_end_of_grade_lexile."
                 ),
             },
             {
@@ -781,8 +975,11 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "2017 (social_studies to grade 8 only from 2021); "
                     "physical_science (2022+) is an 8th-grade accelerated "
                     "option. The natural grade x subject sparsity is "
-                    "preserved — untested combinations have no rows; rare "
-                    "out-of-pattern audit/retest cells are retained."
+                    "preserved — untested combinations have no rows (from "
+                    "2022 the source also publishes foster_care placeholder "
+                    "rows at untested combinations; they are dropped). "
+                    "Genuine out-of-pattern audit/retest cells are rare "
+                    "(12-96 rows a year from 2017) and are retained."
                 ),
             },
             {
@@ -793,14 +990,14 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 144,
                 "null_meaning": (
                     "Suppressed by GOSA (TFS, too few students). Rare before "
-                    "2024; ~30%% of 2024 rows."
+                    "2024; ~30% of 2024-2025 rows."
                 ),
                 "description": (
                     "Number of students tested in this (entity x grade x "
                     "subgroup x subject) cell. NULL when GOSA suppressed the "
-                    "cell (TFS); in 2024 GOSA extended suppression to this "
-                    "column (~30%% of rows) while still publishing the "
-                    "rounded percentage distribution."
+                    "cell (TFS); from 2024 GOSA extended suppression to this "
+                    "column (~30%% of rows in 2024-2025) while still "
+                    "publishing the rounded percentage distribution."
                 ),
             },
             {
@@ -858,18 +1055,21 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "type": "float64",
                 "unit": "proportion",
                 "example": 0.157,
-                "null_meaning": (
-                    "Suppressed by GOSA (whole-cell suppression; never NULL in 2024)."
-                ),
+                "null_meaning": _PCT_NULL_MEANING,
                 "description": (
                     "Share of tested students at the Beginning level, 0-1 "
                     "scale (bronze 0-100 divided by 100). Published shares "
                     "are exact to one decimal on the 0-100 scale against "
-                    "num_tested. CAVEAT: on foster_care rows from 2022 "
-                    "onward the four level shares can sum below 1 (students "
-                    "tested but not assigned a level, plus all-zero "
-                    "placeholder rows on fully-suppressed cells) — published "
-                    "GOSA values are preserved exactly."
+                    "num_tested. FOSTER CARE CAVEAT (2022-2025): where a "
+                    "row has a suppressed level count, its four shares sum "
+                    "outside 1 +/- 0.02, and either num_tested is "
+                    "suppressed or a suppressed level shows a share of 0, "
+                    "the shares are source placeholders and are NULL here, "
+                    "as are both cumulative shares (only foster_care rows "
+                    "match). Other foster_care rows whose shares sum below "
+                    "1 are real: some tested students were not assigned a "
+                    "level (43 fully published state rows and 77 rows with "
+                    "a suppressed count)."
                 ),
             },
             {
@@ -877,9 +1077,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "type": "float64",
                 "unit": "proportion",
                 "example": 0.549,
-                "null_meaning": (
-                    "Suppressed by GOSA (whole-cell suppression; never NULL in 2024)."
-                ),
+                "null_meaning": _PCT_NULL_MEANING,
                 "description": (
                     "Share of tested students at the Developing level, 0-1 "
                     "scale. See pct_beginning_learner for the foster_care "
@@ -891,9 +1089,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "type": "float64",
                 "unit": "proportion",
                 "example": 0.255,
-                "null_meaning": (
-                    "Suppressed by GOSA (whole-cell suppression; never NULL in 2024)."
-                ),
+                "null_meaning": _PCT_NULL_MEANING,
                 "description": (
                     "Share of tested students at the Proficient level, 0-1 "
                     "scale. See pct_beginning_learner for the foster_care "
@@ -905,9 +1101,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "type": "float64",
                 "unit": "proportion",
                 "example": 0.039,
-                "null_meaning": (
-                    "Suppressed by GOSA (whole-cell suppression; never NULL in 2024)."
-                ),
+                "null_meaning": _PCT_NULL_MEANING,
                 "description": (
                     "Share of tested students at the Distinguished level, "
                     "0-1 scale. See pct_beginning_learner for the "
@@ -950,7 +1144,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
             },
         ],
-        source="Governor's Office of Student Achievement (GOSA)",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
@@ -962,40 +1156,62 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "Grade x subject coverage is naturally sparse and changes over "
             "time (science/social_studies grades 5+8 only from 2017, "
             "social_studies grade 8 only from 2021, physical_science grade 8 "
-            "only). Foster Care caveat (2022-2024): the foster_care rows are "
-            "the only rows whose four per-level shares can fail to sum to 1 "
-            "— 28 fully-unsuppressed state-level rows carry level counts "
-            "summing below num_tested (students tested but not assigned a "
-            "performance level at publication), and partially- or "
-            "fully-suppressed foster_care cells publish shares covering "
-            "only the unsuppressed levels, including an all-four-zeros "
-            "placeholder pattern. The published GOSA values are preserved "
-            "exactly rather than reconciled."
+            "only). Foster Care caveats (2022-2025): the source publishes "
+            "foster_care rows at grade x subject cells no one was tested in "
+            "(no all-students row, mostly science and social studies grades "
+            "where the test is not given); these placeholders are not in "
+            "this table (149 / 168 / 4,053 / 4,871 rows in 2022-2025). Where "
+            "a row has a suppressed level count, its four shares sum "
+            "outside 1 +/- 0.02, and either num_tested is suppressed or a "
+            "suppressed level shows a share of 0, the shares are source "
+            "placeholders and are NULL here, as are both cumulative shares "
+            "(48 / 93 / 663 / 871 rows in 2022-2025, all foster_care). "
+            "Other foster_care rows whose shares sum below 1 are kept as "
+            "published, because some tested students were not assigned a "
+            "performance level at publication: 43 fully published "
+            "state-level rows and 77 rows with a suppressed count. "
+            "not_economically_disadvantaged rows thin out in 2025 (7,162 "
+            "against 10,104 in 2024): the source publishes no row for that "
+            "group where it counts every tested student as economically "
+            "disadvantaged, which held for 2,264 district and 7,921 school "
+            "grade x subject cells in 2025 against 1,611 and 5,646 in 2024. "
+            "economically_disadvantaged is not a like-for-like group across "
+            "years: statewide it is 66.0% of ELA test-takers in 2019, 64.3% "
+            "in 2021, 56.6% in 2022, 65.0% in 2023, 70.5% in 2024 and 73.5% "
+            "in 2025; Cobb County (633) counts all of its tested students in "
+            "the group in 2021 (100%, against 45.2% in 2019, 25.6% in 2022 "
+            "and 46.0% in 2023). GOEWS does not document these shifts; check "
+            "the group's share before comparing it across years or districts."
         ),
         quality_checks=[
             {
-                "name": "pct_levels_sum_to_one_excluding_foster_care",
+                "name": "pct_levels_sum_to_one_except_foster_care_shortfall",
                 "description": (
                     "The four achievement-level shares partition the tested "
                     "population: where all four are non-NULL they must sum "
-                    "to 1.0 within rounding (+/-0.02) on every row except "
-                    "demographic = 'foster_care' (the documented source "
-                    "quirk where partially-suppressed and "
-                    "unassigned-level rows sum below 1). Verified in bronze: "
-                    "every deviating row in every year is a Foster Care row; "
-                    "all other rows deviate by at most 0.002."
+                    "to 1.0 within rounding (+/-0.02), except on foster_care "
+                    "rows without the placeholder signature (no suppressed "
+                    "level count; or num_tested reported and no suppressed "
+                    "level showing a share of 0), where 18 fully published "
+                    "state rows and 77 rows with a suppressed count fall "
+                    "short because some tested students were not assigned a "
+                    "level. A row with the signature fails the check (the "
+                    "transform NULLs its shares), whatever its subgroup. "
+                    "Outside foster_care every row deviates by at most "
+                    "0.002."
                 ),
                 "dimension": "consistency",
                 "query": (
                     "SELECT COUNT(*) FROM {object} WHERE "
-                    "demographic != 'foster_care' "
+                    "(demographic <> 'foster_care' OR "
+                    f"({_PLACEHOLDER_SIGNATURE_SQL})) "
                     "AND pct_beginning_learner IS NOT NULL "
                     "AND pct_developing_learner IS NOT NULL "
                     "AND pct_proficient_learner IS NOT NULL "
                     "AND pct_distinguished_learner IS NOT NULL "
                     "AND ABS((pct_beginning_learner + pct_developing_learner "
                     "+ pct_proficient_learner + pct_distinguished_learner) "
-                    "- 1.0) > 0.02"
+                    "- 1.0) > 0.020000001"
                 ),
                 "mustBe": 0,
             },
@@ -1085,8 +1301,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "Where all four level counts and num_tested are "
                     "non-NULL, the level counts sum to at most num_tested "
                     "(the four levels partition test-takers; the only "
-                    "source deviation — 28 state-level foster_care rows — "
-                    "falls short, never over)."
+                    "source deviation — 43 state-level foster_care rows, "
+                    "2022-2025 — falls short, never over)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1108,8 +1324,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "NOT NULL — quality SQL self-scopes by geography "
                     "NULL-ness), fully-unsuppressed cells reconcile exactly: "
                     "the four level counts sum to num_tested. The only "
-                    "source exceptions are 28 STATE-level foster_care rows "
-                    "(2022-2024), excluded by the scope and documented in "
+                    "source exceptions are 43 STATE-level foster_care rows "
+                    "(2022-2025), excluded by the scope and documented in "
                     "limitations."
                 ),
                 "dimension": "consistency",
@@ -1160,63 +1376,52 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "mustBe": 0,
             },
+            {
+                "name": "subgroup_rows_have_all_students_row",
+                "description": (
+                    "Every row with demographic other than 'all' has an "
+                    "'all' row in the same cell (same year, district_code, "
+                    "school_code, grade_level and subject): a subgroup "
+                    "cannot have test-takers where all students has none. "
+                    "The foster_care rows the source publishes at untested "
+                    "cells are dropped by the transform."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} t WHERE t.demographic <> "
+                    "'all' AND NOT EXISTS (SELECT 1 FROM {object} a WHERE "
+                    "a.demographic = 'all' AND a.year = t.year "
+                    "AND a.grade_level = t.grade_level "
+                    "AND a.subject = t.subject "
+                    "AND a.district_code IS NOT DISTINCT FROM t.district_code "
+                    "AND a.school_code IS NOT DISTINCT FROM t.school_code)"
+                ),
+                "mustBe": 0,
+            },
         ],
-        notes=[
-            (
-                "Two bronze eras share one gold schema: Era 1 (2015-2023, 8 "
-                "files) is the 17-column tidy by-grade format; Era 2 (2024) "
-                "adds only the constant '#ASSMT_CD' = 'EOG_by_GRADE', "
-                "validated and dropped. 2020 is absent (COVID-19)."
-            ),
-            (
-                "grade_level is part of the natural key — this topic "
-                "disaggregates the all-grades rollup sibling "
-                "(georgia_milestones_end_of_grade_eog_assessment) into one "
-                "row per grade 3-8. Do not merge the two topics; they are "
-                "different grains. Lexile scores live in a third sibling "
-                "(georgia_milestones_end_of_grade_lexile)."
-            ),
-            (
-                "Race rows follow the split convention (asian and "
-                "pacific_islander published separately in every year); no "
-                "combined asian_pacific_islander rollup exists or is "
-                "synthesized (data-cleaning-standards §5a/§5b)."
-            ),
-            (
-                "Military keys are non-additive: active_duty (2021 only) "
-                "and military_connected (2022+, the renamed label) are "
-                "distinct canonical keys; active-duty dependents are "
-                "conceptually a subset of military-connected students."
-            ),
-            (
-                "Suppression mechanisms vary by year: 2015/2019 use both "
-                "'TFS' strings and empty fields; 2016-2018 use empty fields "
-                "only; 2021-2023 use 'TFS' only (occasionally on the pct "
-                "columns); 2024 extends 'TFS' to NUM_TESTED_CNT (~30% of "
-                "rows) while pct columns are never suppressed there. All "
-                "suppressed values are NULL in gold."
-            ),
-            (
-                "The two cumulative '_or_above' columns are derived at "
-                "transform time from the published per-level shares "
-                "(bronze does not publish them); sums landing within 0.005 "
-                "above 1.0 from publisher rounding are snapped to 1.0."
-            ),
-            (
-                "Foster Care (2022-2024) is the only subgroup whose level "
-                "shares can fail to sum to 1: 28 state-level rows have "
-                "level counts summing below num_tested (tested but no "
-                "level assigned), and partially/fully suppressed "
-                "foster_care cells publish shares covering only "
-                "unsuppressed levels (including all-four-zeros placeholder "
-                "rows). Published values preserved exactly."
-            ),
-            (
-                "ID formatting: district_code zfill(3) with 7-digit "
-                "state-administered codes passed through; school_code "
-                "zfill(4) repairs the unpadded 2015/2019 codes."
-            ),
-        ],
+        tags=SOURCE_TAGS,
+        search_aliases={
+            "en": [
+                "EOG by grade",
+                "proficient or above",
+                "achievement levels",
+                "EOG proficiency",
+                "scores by subgroup",
+                "grade-by-grade results",
+                "GMAS",
+                "test scores by demographic",
+            ],
+            "es": [
+                "exámenes finales por grado",
+                "nivel de dominio",
+                "niveles de logro",
+                "competentes o superior",
+                "exámenes por subgrupo",
+                "resultados por grado",
+                "pruebas estatales",
+                "puntajes por demografía",
+            ],
+        },
     )
 
 

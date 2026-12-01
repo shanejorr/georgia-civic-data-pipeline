@@ -1,4 +1,4 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.postsecondary_c12
 name: postsecondary_c12
@@ -10,14 +10,14 @@ description:
   purpose: 'GOSA Postsecondary C12 Report: three raw student counts per demographic subgroup along the
     high-school-graduate-to-postsecondary pipeline, for every Georgia public high school with official
     district and state rollups — high school graduates in the cohort year (num_graduates), graduates who
-    enrolled in a Georgia postsecondary institution (num_enrolled_in_college), and graduates who earned
-    at least 24 postsecondary credit hours (roughly one year of college) within two years of initial enrollment
-    (num_earned_24_credits). IMPORTANT: unlike the sibling C11 report, which counts enrollment in institutions
-    anywhere in the nation, C12 counts Georgia institutions only (verified: for the same 2016 cohort C11
-    reports 71,095 enrolled statewide vs C12''s 57,468, while graduate counts agree), so C11 and C12 enrollment
-    figures are NOT directly comparable. Covers HS graduating cohorts 2008-2020; no rates are published
-    — derive college-going rate as num_enrolled_in_college / num_graduates and credit-earning rate as
-    num_earned_24_credits / num_graduates at query time.'
+    enrolled in a Georgia postsecondary institution within 16 months of graduation (num_enrolled_in_college),
+    and graduates who earned at least 24 postsecondary credit hours (roughly one year of college) within
+    two years of initial enrollment (num_earned_24_credits). IMPORTANT: unlike the sibling C11 report,
+    which counts enrollment in institutions anywhere in the nation, C12 counts Georgia institutions only
+    (verified: for the same 2016 cohort C11 reports 71,095 enrolled statewide vs C12''s 57,468, while
+    graduate counts agree), so C11 and C12 enrollment figures are NOT directly comparable. Covers HS graduating
+    cohorts 2008-2021; no rates are published — derive college-going rate as num_enrolled_in_college /
+    num_graduates and credit-earning rate as num_earned_24_credits / num_graduates at query time.'
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code; the demographics dimension on demographic. Read directly with DuckDB
     over Parquet.
@@ -26,12 +26,32 @@ description:
     level, and summing only published school rows undercounts true totals — use district or state rows
     for official aggregates (a district total is NOT the sum of its published school rows). num_enrolled_in_college
     counts enrollment in GEORGIA institutions only; it is not comparable to the C11 report''s nationwide
-    enrollment count. pacific_islander rows are absent in year=2008. State rows have NULL district_code
-    and school_code; district rows have NULL school_code.'
+    enrollment count. pacific_islander rows are absent in year=2008. economically_disadvantaged (free/reduced
+    lunch) counts break from the class of 2020: the statewide share of graduates falls from 49-50% (2015-2019)
+    to 35% (2020) and 38% (2021). Through 2019 that share is within about 3 points of the group''s share
+    of the same class''s four-year graduates in GOEWS''s graduation-rate file; in 2020 and 2021 it is
+    17 and 15 points lower (2020: 35% vs 53%). Districts also code it inconsistently. In 2021 Cobb County
+    reports all 7,868 graduates as economically disadvantaged (33-34% in 2015-2020; under 1% in 2011,
+    2012 and 2014), while Bibb, Muscogee, Clarke and Richmond report 1-6% of graduates (the graduation-rate
+    file counts 63-100% of theirs); in 2020 and 2021, 34 and 23 districts with 100+ graduates publish
+    a share of 10% or less or suppress it (at most 5 a year in 2015-2019, 13 in 2014). GOEWS does not
+    document the change. An economically_disadvantaged trend (count or rate) across the class of 2020
+    is not like-for-like: do not compare the group across districts in 2020-2021, and check a district''s
+    share in each cohort before comparing it across earlier years. Furlow Charter School changes key:
+    it is school 0396 of district 729 (Sumter County, whose district total includes it) for the class
+    of 2020 and its own charter district 7830626 (school 0626) in 2021, so a Furlow trend must join both
+    keys. Year 2021 omits four charters that reported through 2020: 7820108 Mountain Education (375 graduates
+    in 2020-21 per GOEWS''s high school completers file), 7830210 Pataula Charter Academy (40), 7830103
+    Statesboro STEAM Academy (21) and 7830310 Fulton Leadership Academy (11). The source file has no district
+    or school rows for them, and the 2021 state row (110,347) is 471 below the completers file''s statewide
+    110,818, so it leaves their graduates out too — a coverage gap, not zero graduates. State rows have
+    NULL district_code and school_code; district rows have NULL school_code.'
 tags:
 - education
-- gosa
+- governor's office of education and workforce strategy
 - postsecondary_c12
+- goews
+- gosa
 servers:
 - server: s3_gold
   type: s3
@@ -105,10 +125,28 @@ schema:
       scope: global
   - property: example_queries
     value:
-    - description: Latest year (2020), schools detail
-      query: SELECT * FROM postsecondary_c12 WHERE year = 2020 LIMIT 100
-    - description: District 601 in 2020
-      query: SELECT * FROM postsecondary_c12 WHERE district_code = '601' AND year = 2020 LIMIT 100
+    - description: Latest year (2021), schools detail
+      query: SELECT * FROM postsecondary_c12 WHERE year = 2021 LIMIT 100
+    - description: District 601 in 2021
+      query: SELECT * FROM postsecondary_c12 WHERE district_code = '601' AND year = 2021 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - in-state college enrollment
+      - college credits earned
+      - 24 credit hours
+      - first-year college credit
+      - college persistence
+      - college success
+      - staying in-state for college
+      es:
+      - créditos universitarios
+      - 24 créditos
+      - universidad en el estado
+      - matrícula universitaria
+      - persistencia universitaria
+      - éxito universitario
+      - primer año de universidad
   properties:
   - name: year
     logicalType: integer
@@ -130,8 +168,9 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: 'GOSA district code (FK to districts dimension): 3-digit zero-padded county/city codes
-      or 7-digit state-charter codes. NULL on state-level rows.'
+    description: 'GOSA district code (FK to districts dimension): 3-digit zero-padded county/city codes,
+      or 7-digit codes for state-charter, commission-charter and state-school (799-prefix) districts.
+      NULL on state-level rows.'
     examples:
     - '601'
     relationships:
@@ -169,29 +208,31 @@ schema:
     description: 'Demographic subgroup (FK to the global demographics dimension). Race uses the SPLIT
       convention: asian and pacific_islander are separate buckets (the source publishes a distinct Pacific
       Islander group from cohort 2009 onward, and at the state level the seven race buckets sum exactly
-      to the all-students total in most years), never the combined asian_pacific_islander rollup. pacific_islander
-      rows are absent (not NULL) in year=2008 — the 2012 source file does not carry the group. ''all''
-      is the unfiltered total and overlaps every other value; subgroups are mutually exclusive only within
-      their own category (race, gender, economic status, special population).'
+      to the all-students total in most years), never the combined asian_pacific_islander rollup. In 2008
+      and 2009 the state race buckets fall short of the ''all'' graduate count by 1,433 and 1,779 (graduates
+      with no race group), and in 2017 and 2018 by 8 and 1, so use the ''all'' rows for totals rather
+      than summing race rows. pacific_islander rows are absent (not NULL) in year=2008 — the 2012 source
+      file does not carry the group. ''all'' is the unfiltered total and overlaps every other value; subgroups
+      are mutually exclusive only within their own category (race, gender, economic status, special population).'
     examples:
     - 'all'
     relationships:
     - to: demographics.demographic
     enum:
-    - 'all'
-    - 'asian'
-    - 'black'
-    - 'economically_disadvantaged'
-    - 'english_learners'
-    - 'female'
-    - 'hispanic'
-    - 'male'
-    - 'migrant'
-    - 'multiracial'
-    - 'native_american'
-    - 'pacific_islander'
-    - 'students_with_disabilities'
-    - 'white'
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'economically_disadvantaged'
+    - value: 'english_learners'
+    - value: 'female'
+    - value: 'hispanic'
+    - value: 'male'
+    - value: 'migrant'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'students_with_disabilities'
+    - value: 'white'
     customProperties:
     - property: column_role
       value: fk_demographic
@@ -206,6 +247,80 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2008
+        last_year: 2021
+        rows: 8170
+      - value: 'asian'
+        first_year: 2008
+        last_year: 2021
+        rows: 1369
+      - value: 'black'
+        first_year: 2008
+        last_year: 2021
+        rows: 6458
+      - value: 'economically_disadvantaged'
+        first_year: 2008
+        last_year: 2021
+        rows: 7398
+      - value: 'english_learners'
+        first_year: 2008
+        last_year: 2021
+        rows: 244
+      - value: 'female'
+        first_year: 2008
+        last_year: 2021
+        rows: 7961
+      - value: 'hispanic'
+        first_year: 2008
+        last_year: 2021
+        rows: 2881
+      - value: 'male'
+        first_year: 2008
+        last_year: 2021
+        rows: 7682
+      - value: 'migrant'
+        first_year: 2008
+        last_year: 2021
+        rows: 18
+      - value: 'multiracial'
+        first_year: 2010
+        last_year: 2021
+        rows: 955
+      - value: 'native_american'
+        first_year: 2008
+        last_year: 2021
+        rows: 33
+      - value: 'pacific_islander'
+        first_year: 2010
+        last_year: 2021
+        rows: 16
+      - value: 'students_with_disabilities'
+        first_year: 2008
+        last_year: 2021
+        rows: 1787
+      - value: 'white'
+        first_year: 2008
+        last_year: 2021
+        rows: 6692
+    - property: total_row_years
+      value:
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
     primaryKey: true
     primaryKeyPosition: 4
   - name: num_graduates
@@ -231,9 +346,10 @@ schema:
     physicalType: bigint
     required: false
     description: Number of those graduates who enrolled in a postsecondary institution located in Georgia
-      (public or private, 2-year or 4-year). Georgia institutions ONLY — the sibling C11 report counts
-      enrollment anywhere in the nation, so C11 and C12 enrollment figures are not comparable. Never exceeds
-      num_graduates where both are published (enforced by a quality check).
+      (public or private, 2-year or 4-year) within 16 months of graduation, as GOEWS defines the C12 report.
+      Georgia institutions ONLY — the sibling C11 report counts enrollment anywhere in the nation, so
+      C11 and C12 enrollment figures are not comparable. Never exceeds num_graduates where both are published
+      (enforced by a quality check).
     examples:
     - 96
     customProperties:
@@ -352,7 +468,7 @@ schema:
   - type: sql
     name: state_gender_partition_sums_to_all
     description: At the state level male + female sums exactly to the 'all' value for ALL THREE metrics
-      in every cohort year (verified, diff 0 in 13/13 years). Pivoted via conditional aggregation per
+      in every cohort year (verified, diff 0 in 14/14 years). Pivoted via conditional aggregation per
       data-cleaning-standards §15b (never a self-join); the companion completeness check guarantees the
       compared cells are non-NULL.
     dimension: consistency
@@ -369,7 +485,7 @@ schema:
     name: state_race_sum_within_all_total
     description: The seven split-convention race buckets are mutually exclusive (§5a), so their published
       state-level sums never exceed the 'all' total for any metric in any year (exact equality 2010-2016
-      and 2019-2020; short by unclassified-race residue in 2008-2009 and by <= 8 in 2017-2018). An overshoot
+      and 2019-2021; short by unclassified-race residue in 2008-2009 and by <= 8 in 2017-2018). An overshoot
       would mean a synthesized rollup row or double-counted bucket. NULL race cells (suppressed) contribute
       zero, which only lowers the sum.
     dimension: consistency
@@ -396,15 +512,15 @@ customProperties:
   value: Postsecondary Outcomes of HS Graduates (C12, Georgia)
 - property: summary
   value: How many Georgia public high school graduates enrolled in a Georgia college and earned a year
-    of credit, by school, district, and demographic subgroup, 2008-2020 cohorts.
+    of credit, by school, district, and demographic subgroup, 2008-2021 cohorts.
 - property: source
-  value: GOSA
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - property: source_url
-  value: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2008-2020
+  value: 2008-2021
 - property: schema_hash
   value: afe2abc74f9ed5efae21d79e7d6fe5443c7cde363ede99c1633b95483a81971b
 - property: available_years
@@ -422,5 +538,6 @@ customProperties:
   - 2018
   - 2019
   - 2020
+  - 2021
 - property: year_gaps
   value: []

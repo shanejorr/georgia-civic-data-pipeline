@@ -1,0 +1,419 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.overdose_deaths
+name: overdose_deaths
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Unintentional or undetermined drug overdose deaths among the residents of each of Georgia''s
+    159 counties, 2019-2024: CDC''s crude death rate per 100,000 residents (the observed rate, or an estimate
+    from CDC''s Bayesian model with its 95% credible interval where the county had 1-9 deaths) and the
+    number of deaths, from CDC''s Mapping Injury, Overdose, and Violence (MIOV) dashboard (National Vital
+    Statistics System death records). Counts of 1-9 are withheld by CDC.'
+  usage: Compare counties or follow one county over 2019-2024 with death_rate_per_100k; where rate_modeled
+    is true it is an estimate from CDC's model for a county with 1-9 deaths, best read with its 95% credible
+    interval (death_rate_per_100k_ci_lower, death_rate_per_100k_ci_upper). Do not add or average rates
+    across counties (no population is published); there is no Georgia total in this table. num_deaths
+    adds across counties only where none is NULL (1-9). Never set beside OASIS overdose deaths as one
+    series. Read directly with DuckDB over Parquet.
+  limitations: 'Unintentional or undetermined drug overdose deaths only, by county of residence: not every
+    drug overdose death. Counties with 1 to 9 deaths get a CDC model estimate in place of an observed
+    rate (rate_modeled true), so many county rates are estimates. Georgia DPH''s OASIS drug overdose deaths
+    also count drug suicides and assaults, and the two sources process death records separately, so the
+    counts differ: usually a little lower here (Fulton 2024: 222 here, 229 in OASIS) but not always (Fulton
+    2021: 263 here, 255 in OASIS). Never compare the two head to head or mix them in one series. Where
+    a county had 1 to 9 deaths CDC withholds the count (shown as ''1-9'': num_deaths NULL, never a zero,
+    never backed out of a total) and publishes instead an estimate from its Bayesian model, which borrows
+    strength from neighboring counties (rate_modeled true), with a 95% credible interval; a modeled rate
+    is not deaths divided by population, and where CDC flags the modeled rate as unstable and does not
+    publish it (-999 in the source) the rate and interval are NULL. 61% of county-years had 1-9 deaths
+    (a modeled estimate, or no rate on 30). So county counts do not add up to a Georgia total (no statewide
+    row is published, and none is built here), and rates cannot be pooled or averaged across counties
+    from this table: no population is published, and modeled estimates are not deaths divided by population.
+    Rates are crude (deaths per 100,000 residents of all ages), not age-adjusted, so places with older
+    or younger populations are not directly comparable. Final annual data as of 2026-05-14. Not included:
+    CDC''s provisional trailing 12 months (April 2025 to March 2026), which CDC revises and rolls forward
+    monthly; every row here is a calendar year. CDC''s measure counts deaths whose intent was unintentional
+    or undetermined (its cause-of-death codes are in CDC''s data dictionary, not in this source file).
+    OASIS''s case definition (underlying cause X40-X44, X60-X64, X85, Y10-Y14) adds intentional self-poisoning
+    and assault by drugs, and OASIS publishes age-adjusted rates, drug types (opioids, fentanyl, heroin,
+    methadone) and demographics, with final calendar 2025. No drug types, demographics or nonfatal overdose
+    visits in this table. tract_geoid is always NULL.'
+tags:
+- health
+- centers for disease control and prevention, national center for injury prevention and control, mapping
+  injury, overdose, and violence
+- overdose_deaths
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/overdose_deaths/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/overdose_deaths/**/*.parquet
+  format: parquet
+schema:
+- name: overdose_deaths
+  logicalType: object
+  physicalType: parquet
+  physicalName: overdose_deaths
+  description: overdose_deaths fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid.
+  customProperties:
+  - property: sub_topic
+    value: cdc_miov
+  - property: detail_levels
+    value:
+    - counties
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+  - property: key_metric
+    value: death_rate_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/overdose_deaths/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM overdose_deaths WHERE year = 2024 LIMIT 100
+    - description: Filter by rate_modeled = False
+      query: SELECT * FROM overdose_deaths WHERE rate_modeled = 'False' AND year = 2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - accidental overdoses
+      - unintentional overdose deaths
+      - overdose mortality
+      - dying of overdose
+      - deaths from drugs
+      - drug death counts
+      - CDC overdose map
+      - MIOV
+      - drug poisoning deaths
+      - overdose crisis
+      es:
+      - sobredosis accidentales
+      - muertes por sobredosis
+      - mortalidad por sobredosis
+      - defunciones por sobredosis
+      - muerte por sobredosis
+      - morir de sobredosis
+      - muertes por drogas
+      - mapa de sobredosis CDC
+      - envenenamiento por drogas
+      - crisis de sobredosis
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of death (2019-2024), final as CDC publishes it. CDC's provisional trailing
+      12 months (April 2025 to March 2026) are not included.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '5-digit county FIPS code as published (FK to the counties dimension): the decedent''s
+      county of residence. Every row is a county; CDC publishes no Georgia total in this dataset.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: this dataset is by county. Kept for the health domain''s standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    - property: null_meaning
+      value: Always NULL (county rows only).
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: death_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Unintentional or undetermined drug overdose deaths per 100,000 residents of the county
+      in the year, crude (all ages, not age-adjusted), as CDC publishes it (rounded to 0.1). With 0 or
+      10 or more deaths it is the observed rate (deaths / population x 100,000; 0 with no deaths). With
+      1 to 9 deaths it is an estimate from CDC''s Bayesian model, which borrows strength from neighboring
+      counties to steady small counts and protect privacy (rate_modeled true), with a 95% credible interval:
+      not deaths / population, and never 0. Rates never add or average across counties, and no population
+      is published to weight them. The highest is 76.4 (Crisp County, 13081, 2023: 15 deaths), preserved
+      as published.'
+    examples:
+    - 20.6
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Unintentional or Undetermined Overdose Death Rate (per 100,000)
+    - property: short_description
+      value: Unintentional or undetermined drug overdose deaths per 100,000 residents a year (crude);
+        an estimate from CDC's model where the county had 1-9 deaths.
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the county had 1 to 9 deaths (rate_modeled true) and CDC flags the modeled rate
+        as unstable and does not publish it (-999 in the source). Never a zero.'
+    - property: key_metric
+      value: true
+  - name: death_rate_per_100k_ci_lower
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Lower bound of the 95% credible interval of death_rate_per_100k, as CDC publishes it,
+      for modeled rates only (rate_modeled true): under CDC''s model, the true rate lies in the interval
+      with 95% probability. Wide for small counties. The interval belongs to CDC''s model estimate (rate_modeled
+      true), not to an observed rate.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Modeled Rate 95% Credible Interval Lower Bound
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No interval: the rate is observed (rate_modeled false: 0 or 10 or more deaths), and CDC
+        publishes credible intervals only for modeled rates; or the county had 1 to 9 deaths (rate_modeled
+        true) and CDC flags the modeled rate as unstable and does not publish it or its interval (-999
+        in the source).'
+  - name: death_rate_per_100k_ci_upper
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Upper bound of the 95% credible interval of death_rate_per_100k, as CDC publishes it,
+      for modeled rates only (rate_modeled true). The interval belongs to CDC's model estimate (rate_modeled
+      true), not to an observed rate.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Modeled Rate 95% Credible Interval Upper Bound
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No interval: the rate is observed (rate_modeled false: 0 or 10 or more deaths), and CDC
+        publishes credible intervals only for modeled rates; or the county had 1 to 9 deaths (rate_modeled
+        true) and CDC flags the modeled rate as unstable and does not publish it or its interval (-999
+        in the source).'
+  - name: num_deaths
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of unintentional or undetermined drug overdose deaths among residents of the
+      county in the year, as CDC publishes it: 0, or 10 and more; CDC withholds 1 to 9 (NULL here, rate_modeled
+      true). A published 0 is a real zero. Adds across counties only where none is NULL, so a sum over
+      counties with a NULL is an undercount: there is no Georgia total in this dataset. Not every drug
+      overdose death: CDC''s measure leaves out drug suicides and assaults (see limitations).'
+    examples:
+    - 222
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Deaths
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Withheld by CDC: the county had 1 to 9 deaths in the year (shown as ''1-9''); its rate is
+        CDC''s modeled estimate (rate_modeled true). Never a zero, and never backed out of a total.'
+  - name: rate_modeled
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+    description: 'CDC''s modeled-rate flag (rate_m): true where the county had 1 to 9 deaths, so num_deaths
+      is withheld and death_rate_per_100k is an estimate from CDC''s Bayesian model with a 95% credible
+      interval (rate and interval NULL where CDC flags the modeled rate as unstable and does not publish
+      it, -999 in the source); false where the rate is observed (0 or 10 or more deaths). Describes the
+      row, not part of its key.'
+    examples:
+    - false
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Rate Is Modeled
+    - property: short_description
+      value: True when the rate is CDC's model estimate (1-9 deaths, count withheld).
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: death_rate_per_100k_non_negative
+    description: death_rate_per_100k is a population-scaled rate (>= 0; events per N residents, e.g. per
+      100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k IS NOT NULL AND death_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: death_rate_per_100k_ci_lower_non_negative
+    description: death_rate_per_100k_ci_lower is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k_ci_lower IS NOT NULL AND death_rate_per_100k_ci_lower
+      < 0
+    mustBe: 0
+  - type: sql
+    name: death_rate_per_100k_ci_upper_non_negative
+    description: death_rate_per_100k_ci_upper is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k_ci_upper IS NOT NULL AND death_rate_per_100k_ci_upper
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_deaths_non_negative
+    description: num_deaths is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths IS NOT NULL AND num_deaths < 0
+    mustBe: 0
+  - type: sql
+    name: rate_inside_its_credible_interval
+    description: death_rate_per_100k_ci_lower <= death_rate_per_100k <= death_rate_per_100k_ci_upper wherever
+      an interval is published (modeled rates).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k_ci_lower IS NOT NULL AND (death_rate_per_100k
+      IS NULL OR death_rate_per_100k_ci_upper IS NULL OR death_rate_per_100k_ci_lower > death_rate_per_100k
+      OR death_rate_per_100k > death_rate_per_100k_ci_upper)
+    mustBe: 0
+  - type: sql
+    name: count_withheld_exactly_when_rate_modeled
+    description: num_deaths is NULL (CDC's '1-9') exactly on the rows whose rate is modeled (rate_modeled
+      true).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE rate_modeled IS NULL OR (num_deaths IS NULL) <> rate_modeled
+    mustBe: 0
+  - type: sql
+    name: interval_exactly_on_published_modeled_rates
+    description: 'Both interval bounds are published exactly where the rate is modeled and published:
+      CDC gives intervals only for modeled rates, and where CDC flags the modeled rate as unstable and
+      does not publish it (-999 in the source) there is neither rate nor interval. An observed rate is
+      never NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (death_rate_per_100k_ci_lower IS NULL) <> (death_rate_per_100k_ci_upper
+      IS NULL) OR (death_rate_per_100k_ci_lower IS NOT NULL) <> (rate_modeled AND death_rate_per_100k
+      IS NOT NULL) OR (death_rate_per_100k IS NULL AND NOT rate_modeled)
+    mustBe: 0
+  - type: sql
+    name: published_count_zero_or_at_least_10
+    description: 'A published num_deaths is 0 or at least 10: CDC withholds 1 to 9.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths BETWEEN 1 AND 9
+    mustBe: 0
+  - type: sql
+    name: zero_deaths_exactly_when_rate_zero
+    description: death_rate_per_100k is 0 exactly where num_deaths is 0 (an observed rate of no deaths);
+      every other published rate, modeled ones included, is above 0.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_deaths = 0 AND (death_rate_per_100k IS NULL OR death_rate_per_100k
+      <> 0)) OR (death_rate_per_100k IS NOT NULL AND death_rate_per_100k <= 0 AND (num_deaths IS NULL
+      OR num_deaths <> 0))
+    mustBe: 0
+  - type: sql
+    name: full_county_grid_every_year
+    description: 'Each year has 159 rows: all 159 counties (CDC publishes zeros and withheld counts as
+      rows).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n, COUNT(DISTINCT county_fips) AS c FROM {object}
+      GROUP BY year) WHERE n <> 159 OR c <> 159
+    mustBe: 0
+  - type: sql
+    name: year_not_before_2000
+    description: Health topics start in calendar year 2000 (the domain floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+  - type: sql
+    name: county_rows_only
+    description: 'Structural fact: MIOV''s county dataset has county rows only (no Georgia total), so
+      county_fips is never NULL and tract_geoid always is.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL OR tract_geoid IS NOT NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Unintentional or Undetermined Drug Overdose Deaths
+- property: summary
+  value: Unintentional or undetermined drug overdose death rates per 100,000 and deaths, by Georgia county,
+    2019-2024 (CDC MIOV).
+- property: source
+  value: Centers for Disease Control and Prevention, National Center for Injury Prevention and Control,
+    Mapping Injury, Overdose, and Violence (MIOV), county dataset (data.cdc.gov psx4-wq38), based on National
+    Center for Health Statistics National Vital Statistics System death records, as retrieved 2026-10-24;
+    final annual data as of 2026-05-14
+- property: source_url
+  value: https://www.cdc.gov/injury-violence-data/data-vis/index.html
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2019-2024
+- property: schema_hash
+  value: 60815cc0b3fff72f6c09a94ecdd6e46c83e862ba271741fc3df4af38826bde22
+- property: available_years
+  value:
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

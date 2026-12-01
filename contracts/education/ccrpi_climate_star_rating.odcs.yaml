@@ -1,4 +1,4 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.ccrpi_climate_star_rating
 name: ccrpi_climate_star_rating
@@ -8,15 +8,27 @@ domain: education
 tenant: georgia-public-data
 description:
   purpose: 'Georgia public schools'' School Climate Star Rating (CCRPI) from Georgia Insights / GaDOE:
-    an ordinal 1-5 whole-star rating built from four equally weighted components (climate surveys, student
-    discipline, safe & substance-free environment, school-wide attendance), published 2014-2019 and 2024.
-    School-level only — the source publishes no district or state aggregate rows — with no demographic
-    breakdowns. Years 2020-2023 are absent (Georgia paused CCRPI during COVID). The CCRPI Single Score
-    that GaDOE paired with this rating is not carried here; it lives in the `ccrpi_scoring_by_component`
-    topic.'
+    an ordinal 1-5 rating of school climate, published 2014-2019 and 2024-2025. Through 2024 it is a whole-star
+    rating built from four equally weighted components (climate surveys, student discipline, safe & substance-free
+    environment, school-wide attendance). 2025 (school year 2024-25) uses GaDOE''s revised calculation
+    and is reported in quarter-star steps (1.00, 1.25, ..., 5.00). GaDOE calls 2024-25 a statewide Hold
+    Harmless year and says its results should not be used for accountability decisions, consequences,
+    or comparisons to previous years, so 2025 is not comparable with earlier years and a trend across
+    2024-2025 mixes two methods. School-level only — the source publishes no district or state aggregate
+    rows — with no demographic breakdowns. Years 2020-2023 are absent (GaDOE published no star-rating
+    files for them; Georgia paused CCRPI during COVID). The CCRPI Single Score that GaDOE paired with
+    this rating through 2019 is not carried here; it lives in the `ccrpi_scoring_by_component` topic.'
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code. Read directly with DuckDB over Parquet.
-  limitations: Suppressed cells are NULL (not zero).
+  limitations: 'A NULL rating means the school was not rated (the source publishes NA): never a withheld
+    small group and never a zero. In 2025 these are the 89 schools GaDOE marks exempt; in earlier years
+    they are mostly special-purpose programs (treatment centers, youth-detention campuses, alternative
+    and virtual schools). 2025 ratings are not comparable with earlier years: GaDOE rated 2025 with a
+    revised calculation, in quarter stars, and calls 2024-25 a Hold Harmless year. Across the 2,193 schools
+    rated in both years, 2025 ratings average 0.31 stars higher than 2024 and the two years correlate
+    at only 0.57 (from 2018 to 2019 the average rose 0.05 stars, with a correlation of 0.74), so do not
+    read a 2024-2025 change as a trend. Years 2020-2023 are absent (GaDOE published no ratings during
+    the COVID pause). School-level rows only; no district or state figures.'
 tags:
 - education
 - georgia insights
@@ -55,7 +67,7 @@ schema:
     value: school_climate_star_rating
   - property: null_semantics
     value:
-      suppressed_to_null: true
+      suppressed_to_null: false
       zero_is_real: true
   - property: partition_columns
     value:
@@ -83,11 +95,37 @@ schema:
       scope: domain
   - property: example_queries
     value:
-    - description: Latest year (2024), schools detail
-      query: SELECT * FROM ccrpi_climate_star_rating WHERE year = 2024 LIMIT 100
-    - description: District 601 in 2024
-      query: SELECT * FROM ccrpi_climate_star_rating WHERE district_code = '601' AND year = 2024 LIMIT
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM ccrpi_climate_star_rating WHERE year = 2025 LIMIT 100
+    - description: District 601 in 2025
+      query: SELECT * FROM ccrpi_climate_star_rating WHERE district_code = '601' AND year = 2025 LIMIT
         100
+  - property: series_breaks
+    value:
+    - year: 2025
+      reason: GaDOE rated 2025 (the 2024-25 school year) with a revised calculation, in quarter stars
+        rather than whole stars, and calls it a Hold Harmless year whose ratings are not for comparison
+        with earlier years.
+  - property: search_aliases
+    value:
+      en:
+      - school climate rating
+      - climate star
+      - 1-5 stars
+      - school climate survey
+      - safe and substance-free
+      - school discipline climate
+      - student behavior climate
+      - school environment rating
+      es:
+      - clima escolar
+      - calificación de clima escolar
+      - estrellas de clima
+      - encuesta de clima escolar
+      - disciplina escolar
+      - ambiente escolar seguro
+      - conducta estudiantil
+      - ambiente libre de sustancias
   properties:
   - name: year
     logicalType: integer
@@ -95,7 +133,9 @@ schema:
     required: true
     description: 'Ending calendar year of the school year (e.g., 2018 = 2017-2018). Sourced from the in-file
       Year / School Year column, not the filename — the 2014 data ships in a file named with its 04.14.15
-      publication date. Coverage: 2014-2019 and 2024 (2020-2023 absent; COVID CCRPI pause).'
+      publication date. Coverage: 2014-2019 and 2024-2025 (2020-2023 absent; no GaDOE files, COVID CCRPI
+      pause). 2025 (2024-25) is a GaDOE Hold Harmless year under a revised calculation, not comparable
+      with earlier years.'
     examples:
     - 2018
     customProperties:
@@ -128,8 +168,8 @@ schema:
     physicalType: string
     required: true
     description: 4-digit GOSA school code, zero-padded (FK to schools dimension; composite key with district_code).
-      The 2024 file ships bare integer codes ('100'), padded to align with prior years ('0100'). Non-NULL
-      on every row.
+      The 2024 file ships bare integer codes ('100'), padded to align with prior years ('0100'); the 2025
+      file ships 4-digit text codes. Non-NULL on every row.
     examples:
     - '0103'
     relationships:
@@ -146,12 +186,16 @@ schema:
     logicalType: number
     physicalType: double
     required: false
-    description: 'School Climate Star Rating, ordinal 1-5 — a diagnostic measure of school climate from
-      four equally weighted (25% each) components: (1) student/teacher/parent climate surveys, (2) student
-      discipline (weighted suspension rate), (3) safe & substance-free learning environment, (4) school-wide
-      attendance. 5 = excellent, 1 = most in need of improvement. Whole stars only — no half-steps in
-      any bronze year (enforced as a quality check) — but stored Float64 for cross-topic consistency with
-      the half-step FESR star ratings, so the API exposes one star-rating type. NOT scaled to 0-1.'
+    description: 'School Climate Star Rating, ordinal 1-5 — a diagnostic measure of school climate; 5
+      = excellent, 1 = most in need of improvement. 2014-2024: whole stars only (enforced as a quality
+      check), from four equally weighted (25% each) components: (1) student/teacher/parent climate surveys,
+      (2) student discipline (weighted suspension rate), (3) safe & substance-free learning environment,
+      (4) school-wide attendance. 2025: GaDOE''s revised calculation, reported in quarter-star steps (1.00,
+      1.25, ..., 5.00; enforced as a quality check) and kept exactly as published, never rounded. GaDOE
+      calls 2024-25 a Hold Harmless year and says its results should not be compared with previous years:
+      a change between 2024 and 2025 mixes two methods. Stored Float64 (the quarter stars need it, and
+      it matches the half-step FESR star ratings, so the API exposes one star-rating type). NOT scaled
+      to 0-1.'
     examples:
     - 4.0
     customProperties:
@@ -160,8 +204,9 @@ schema:
     - property: label
       value: School Climate Star Rating
     - property: short_description
-      value: Overall school climate rating from 1 (most in need of improvement) to 5 (excellent); NULL
-        if not rated.
+      value: 'Overall school climate rating from 1 (most in need of improvement) to 5 (excellent): whole
+        stars through 2024, quarter stars in 2025 (revised method, not comparable with earlier years);
+        NULL if not rated.'
     - property: unit
       value: rating
     - property: value_min
@@ -169,9 +214,10 @@ schema:
     - property: value_max
       value: 5
     - property: null_meaning
-      value: School did not receive a climate rating — a literal `NA` text marker in bronze (typically
-        new schools, special-purpose facilities such as youth detention centers, and very small enrollments);
-        11-60 NULLs per year, every one tracing to an `NA` marker, never a blank cell.
+      value: 'School did not receive a climate rating — a literal `NA` text marker in bronze, never a
+        blank cell; 11-89 NULLs per year. 2014-2024: typically new schools, special-purpose facilities
+        such as youth detention centers, and very small enrollments. 2025: all 89 NULLs are schools GaDOE
+        marks exempt (legend: ''Not Applicable – School is exempt''; comparison group ''Exempt'').'
     - property: key_metric
       value: true
   quality:
@@ -190,11 +236,21 @@ schema:
     mustBe: 0
   - type: sql
     name: school_climate_star_rating_whole_star
-    description: 'school_climate_star_rating is a whole star in {1, 2, 3, 4, 5} when present — no half-steps
-      in any bronze year 2014-2019/2024 (verified: 0 violations).'
+    description: 'school_climate_star_rating is a whole star in {1, 2, 3, 4, 5} when present, for years
+      2014-2024 — no fractional stars in any bronze year 2014-2019/2024 (verified: 0 violations). 2025
+      uses quarter stars (see school_climate_star_rating_quarter_star).'
     dimension: accuracy
-    query: SELECT COUNT(*) FROM {object} WHERE school_climate_star_rating IS NOT NULL AND school_climate_star_rating
-      NOT IN (1, 2, 3, 4, 5)
+    query: SELECT COUNT(*) FROM {object} WHERE year <= 2024 AND school_climate_star_rating IS NOT NULL
+      AND school_climate_star_rating NOT IN (1, 2, 3, 4, 5)
+    mustBe: 0
+  - type: sql
+    name: school_climate_star_rating_quarter_star
+    description: 'From 2025, school_climate_star_rating is a quarter-star step (rating * 4 is a whole
+      number) when present — GaDOE''s revised calculation (verified 2025: 17 distinct values 1.00-5.00,
+      0 off-grid).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE year >= 2025 AND school_climate_star_rating IS NOT NULL
+      AND school_climate_star_rating * 4 <> ROUND(school_climate_star_rating * 4)
     mustBe: 0
   - type: sql
     name: all_rows_school_level
@@ -207,8 +263,8 @@ customProperties:
 - property: title
   value: CCRPI Climate Star Rating
 - property: summary
-  value: Georgia public schools' 1-5 School Climate Star Rating (a CCRPI component), school-level, 2014-2019
-    and 2024.
+  value: Georgia schools' 1-5 School Climate Star Rating (CCRPI), school-level, 2014-2019 and 2024-2025;
+    2025 uses a revised method, not comparable with earlier years.
 - property: source
   value: Georgia Insights (GaDOE)
 - property: source_url
@@ -216,7 +272,7 @@ customProperties:
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2014-2024
+  value: 2014-2025
 - property: schema_hash
   value: 6688f79cce941b9180fa824ee3d2cccc4fba2c44eeb61e785b8dbd3549d5879d
 - property: available_years
@@ -228,6 +284,7 @@ customProperties:
   - 2018
   - 2019
   - 2024
+  - 2025
 - property: year_gaps
   value:
   - 2020

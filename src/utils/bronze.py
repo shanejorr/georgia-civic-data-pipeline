@@ -121,7 +121,7 @@ def download_from_url(
 
     Example:
         >>> download_from_url(
-        ...     url="https://gosa.georgia.gov/data/Enrollment2024.xlsx",
+        ...     url="https://goews.georgia.gov/data/Enrollment2024.xlsx",
         ...     folder="education/enrollment",
         ... )
         PosixPath('data/bronze/education/enrollment/enrollment_2024.xlsx')
@@ -239,7 +239,7 @@ def download_and_upload(
 
     Example:
         >>> download_and_upload(
-        ...     url="https://gosa.georgia.gov/data/Enrollment2024.xlsx",
+        ...     url="https://goews.georgia.gov/data/Enrollment2024.xlsx",
         ...     folder="education/enrollment",
         ...     description="K-12 enrollment by county",
         ... )

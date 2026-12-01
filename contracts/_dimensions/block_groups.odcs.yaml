@@ -1,0 +1,246 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: _dimensions.block_groups
+name: block_groups
+version: 1.0.0
+status: active
+domain: shared
+tenant: georgia-public-data
+description:
+  purpose: Global Georgia census block groups dimension (2020 boundary vintage, 7,446 block groups) shared
+    across all domains. One row per block group with its 12-digit GEOID, display name, containing tract
+    and county, land area, and 2020 Census population, housing units and households.
+  usage: Join from any fact table's block_group_geoid FK on block_group_geoid to attach block_group_name.
+    Tract and county context come from tract_geoid / county_fips (block groups nest in tracts, tracts
+    in counties).
+  limitations: 2020-vintage boundaries only, matching ACS 5-year vintages 2020 onward. Block group numbers
+    repeat across tracts; only block_group_geoid is unique. The 2020 counts are decennial full counts
+    (April 1, 2020) with the Census's disclosure-avoidance noise, not ACS estimates.
+tags:
+- shared
+- dimension
+- block_groups
+- geography
+- census
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/_dimensions/block_groups.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/_dimensions/block_groups.parquet
+  format: parquet
+schema:
+- name: block_groups
+  logicalType: object
+  physicalType: parquet
+  physicalName: block_groups
+  description: Census block groups dimension table; single (non-partitioned) Parquet file. Shared globally
+    across domains.
+  dataGranularityDescription: One row per Georgia census block group (2020 vintage).
+  customProperties:
+  - property: entity_kind
+    value: dimension
+  - property: scope
+    value: global
+  - property: physical_basename
+    value: block_groups
+  - property: search_aliases
+    value:
+      en:
+      - census block groups
+      - block group codes
+      - block group GEOID
+      - block group lookup
+      - list of block groups
+      - block group population
+      - block group households
+      - housing units
+      - block group land area
+      - neighborhood areas
+      es:
+      - grupos de bloques
+      - grupos de bloques censales
+      - bloques censales
+      - códigos GEOID
+      - población por bloque
+      - hogares por bloque
+      - unidades de vivienda
+      - viviendas por bloque
+      - millas cuadradas
+  properties:
+  - name: block_group_geoid
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 12-digit census block group GEOID (2-digit state 13 + 3-digit county + 6-digit tract
+      + 1-digit block group), 2020 boundary vintage. Primary key; natural join key for every fact table's
+      block_group_geoid FK. ACS 5-year vintages 2020+ use these boundaries.
+    examples:
+    - '131210111001'
+    customProperties:
+    - property: column_role
+      value: key
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: block_group_name
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Self-contained display name: block group, tract and county as published by the Census
+      (e.g. ''Block Group 2, Census Tract 9501, Appling County''). Block group numbers repeat across tracts;
+      only block_group_geoid is unique.'
+    examples:
+    - Block Group 2, Census Tract 9501, Appling County
+    customProperties:
+    - property: column_role
+      value: attribute
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '11-digit GEOID of the containing 2020 census tract (block groups nest in tracts): the
+      first 11 digits of block_group_geoid.'
+    examples:
+    - '13121011100'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '5-digit FIPS of the containing county: the first 5 digits of block_group_geoid.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: land_area_sq_mi
+    logicalType: number
+    physicalType: double
+    required: true
+    description: 'Land area in square miles: the 2020 TIGER/Line ALAND20 of the block group''s blocks,
+      summed. Zero for water-only block groups.'
+    examples:
+    - 0.412
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: population_2020
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: Total population from the 2020 Decennial Census (P.L. 94-171 P1_001N), an April 1, 2020
+      count, NOT an ACS estimate.
+    examples:
+    - 1532
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: housing_units_2020
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: Housing units, 2020 Decennial Census (P.L. 94-171 H1_001N).
+    examples:
+    - 640
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: households_2020
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: Occupied housing units (households), 2020 Decennial Census (P.L. 94-171 H1_002N).
+    examples:
+    - 598
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dimension has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: block_group_geoid_not_null
+    description: Primary-key column block_group_geoid is never NULL.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE block_group_geoid IS NULL
+    mustBe: 0
+  - type: sql
+    name: primary_key_unique
+    description: The primary key block_group_geoid is unique (no duplicate rows).
+    dimension: uniqueness
+    query: SELECT COUNT(*) FROM (SELECT block_group_geoid FROM {object} GROUP BY block_group_geoid HAVING
+      COUNT(*) > 1)
+    mustBe: 0
+  - type: sql
+    name: block_group_geoid_is_12_digit_ga
+    description: block_group_geoid is a 12-digit code with Georgia state prefix 13.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE block_group_geoid IS NOT NULL AND NOT regexp_matches(block_group_geoid,
+      '^13[0-9]{10}$')
+    mustBe: 0
+  - type: sql
+    name: all_7446_block_groups_present
+    description: Georgia has exactly 7,446 block groups (2020 vintage).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBe: 7446
+  - type: sql
+    name: geography_prefixes_match_geoid
+    description: tract_geoid is the first 11 and county_fips the first 5 digits of block_group_geoid.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS DISTINCT FROM substr(block_group_geoid,
+      1, 11) OR county_fips IS DISTINCT FROM substr(block_group_geoid, 1, 5)
+    mustBe: 0
+  - type: sql
+    name: households_within_housing_units
+    description: Counts are non-negative, households never exceed housing units, and land area is never
+      negative.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE households_2020 < 0 OR population_2020 < 0 OR households_2020
+      > housing_units_2020 OR land_area_sq_mi < 0
+    mustBe: 0
+  - type: sql
+    name: population_2020_sums_to_ga_total
+    description: Block group populations sum to Georgia's 2020 Census total (10,711,908).
+    dimension: completeness
+    query: SELECT COALESCE(SUM(population_2020), 0) FROM {object}
+    mustBe: 10711908
+  - type: sql
+    name: housing_units_2020_sums_to_ga_total
+    description: Block group housing units sum to Georgia's 2020 Census total (4,410,956).
+    dimension: completeness
+    query: SELECT COALESCE(SUM(housing_units_2020), 0) FROM {object}
+    mustBe: 4410956
+  - type: sql
+    name: households_2020_sums_to_ga_total
+    description: Block group households (occupied housing units) sum to Georgia's 2020 Census total (4,020,808).
+    dimension: completeness
+    query: SELECT COALESCE(SUM(households_2020), 0) FROM {object}
+    mustBe: 4020808
+customProperties:
+- property: schema_hash
+  value: 107a48605a981575751a2322bdb5bcf79962972ded0f92b59eb6afc3db4b3aff

@@ -1,0 +1,347 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.hiv_new_diagnoses
+name: hiv_new_diagnoses
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'New HIV diagnoses (any stage, including people first diagnosed at stage 3, AIDS) among Georgia
+    residents in each calendar year 2019-2024, for Georgia and each of its 159 counties (the county of
+    residence at diagnosis): the number of diagnoses and diagnoses per 100,000 residents, from the Georgia
+    Department of Public Health''s annual HIV Surveillance Summary Reports. DPH censors counts of 1 to
+    4 and calculates no rate under 12 diagnoses.'
+  usage: 'Compare counties, or follow one county or Georgia over 2019-2024, with hiv_diagnoses_per_100k
+    (NULL where DPH calculates no rate: 1 to 11 diagnoses, or a censored count). For Georgia use the state
+    row (county_fips NULL): never add or average county rates (no county population is published), and
+    county num_hiv_diagnoses values do not add up to it. The Georgia rate for 2019-2022 is our calculation
+    from DPH''s own count and population; 2023-2024 are DPH''s. Read 2020 with caution (COVID-19 disrupted
+    testing). Counties with prisons or the Stewart County immigration detention facility can have inflated
+    rates. Read directly with DuckDB over Parquet.'
+  limitations: 'New HIV diagnoses by county of residence; 2020 is low because COVID-19 cut HIV testing,
+    and the Georgia rate for 2019-2022 is our calculation. DPH censors counts of 1 to 4 (printed ''<5'':
+    NULL here, never a zero or backed out of a total) and calculates no rate under 12 cases. People living
+    in correctional facilities are included, which DPH warns may inflate rates where many inmates have
+    HIV; in Stewart County many cases are associated with a federal immigration detention facility. Most
+    counties have fewer than 12 diagnoses in a year, so no rate; DPH''s 2019-2021 reports printed rates
+    on counts of 5 to 11 anyway, and those are NULL here too, so every year follows the same rule. The
+    Georgia row''s count is DPH''s statewide total (Table 1); its rate is DPH''s for 2023-2024, and for
+    2019-2022, when DPH printed no state rate, it is our calculation: the count divided by the Georgia
+    population the same report prints (OASIS), x 100,000, which reproduces DPH''s 2023 and 2024 rates
+    exactly. County figures do not add up to the Georgia row: censored counts are missing from any county
+    sum, and some cases are assigned to no county (DPH does not say why). Rates are crude (diagnoses per
+    100,000 residents of all ages), not age-adjusted, and cannot be pooled or averaged across counties
+    from this table (no county population is published): use the Georgia row for the state. A diagnosis
+    depends on testing, so diagnoses are not new infections. Each year is as DPH''s report for that year
+    published it (DPH waits for late reports before publishing); later reports are not used to revise
+    earlier years. DPH''s statewide splits by gender identity, race and ethnicity, age and transmission
+    category, and its late and stage 3 (AIDS) diagnoses, are not in this table (they carry no rates);
+    people living with diagnosed HIV are the separate topic people_living_with_hiv. tract_geoid is always
+    NULL.'
+tags:
+- health
+- georgia department of public health, hiv epidemiology unit, hiv surveillance summary report, georgia,
+  2019-2024
+- hiv_new_diagnoses
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/hiv_new_diagnoses/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/hiv_new_diagnoses/**/*.parquet
+  format: parquet
+schema:
+- name: hiv_new_diagnoses
+  logicalType: object
+  physicalType: parquet
+  physicalName: hiv_new_diagnoses
+  description: hiv_new_diagnoses fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid (geography columns are NULL at
+    higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: dph
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+  - property: key_metric
+    value: hiv_diagnoses_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/hiv_new_diagnoses/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM hiv_new_diagnoses WHERE year = 2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - new HIV cases
+      - HIV infections
+      - newly diagnosed HIV
+      - HIV incidence
+      - AIDS cases
+      - stage 3 HIV
+      - HIV surveillance
+      - infectious disease
+      - DPH HIV report
+      es:
+      - nuevos casos de VIH
+      - infecciones por VIH
+      - diagnósticos de VIH
+      - enfermedades infecciosas
+      - casos de SIDA
+      - incidencia de VIH
+      - vigilancia del VIH
+      - enfermedad infecciosa
+      - VIH etapa 3
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of HIV diagnosis (2019-2024), each year as published in DPH's HIV Surveillance
+      Summary Report for that year.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit county FIPS code (FK to the counties dimension): the county of residence DPH
+      assigns. NULL on the Georgia (state) row.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    - property: null_meaning
+      value: The Georgia (state) row.
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: DPH publishes these figures by county and for Georgia. Kept for the health
+      domain''s standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    - property: null_meaning
+      value: Always NULL (county and state rows only).
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: num_hiv_diagnoses
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of people newly diagnosed with HIV in the year (any stage) whose address at diagnosis
+      was in the county, or in Georgia on the state row, as DPH publishes it. DPH censors 1 to 4 (printed
+      ''<5''; NULL here); a published 0 is a real zero. Georgia row: Table 1''s statewide total (the county
+      table''s ''Georgia (Total)'' row in 2023-2024 is equal to it). County values add up only where none
+      is NULL, and even then fall short of the Georgia row: some cases are assigned to no county.'
+    examples:
+    - 481
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: New HIV Diagnoses
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Censored by DPH: the county had 1 to 4 new diagnoses (printed ''<5''). Never a zero, and
+        never backed out of a total.'
+    - property: metric_component
+      value: numerator
+  - name: hiv_diagnoses_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'New HIV diagnoses per 100,000 residents in the year, crude (all ages, not age-adjusted),
+      over DPH''s population estimate for the same year (OASIS), rounded to 0.1. County rows: DPH''s printed
+      rate, published only where the county had 0 (rate 0.0) or at least 12 diagnoses. Georgia row: DPH''s
+      printed rate in 2023-2024; in 2019-2022, when the reports print no state rate, our calculation:
+      Table 1''s count / the Georgia population the same report prints x 100,000 (the same calculation
+      reproduces DPH''s 2023 and 2024 Georgia rates exactly). Rates never add or average across counties
+      and no county population is published to weight them: the Georgia row is the statewide rate. Correctional
+      facilities can inflate a county''s rate. The highest is 112.6 (Butts County, 13035, 2022: 30 diagnoses),
+      preserved as published.'
+    examples:
+    - 44.1
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: New HIV Diagnoses per 100,000
+    - property: short_description
+      value: 'New HIV diagnoses per 100,000 residents in the year (crude). NULL under 12 diagnoses (DPH''s
+        rule; the rates DPH''s 2019-2021 reports printed on 5-11 are removed). Georgia 2019-2022: our
+        calculation from DPH''s count and population.'
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: DPH calculates none under 12 diagnoses, so the county had 1 to 11 (or a censored
+        1 to 4, num_hiv_diagnoses NULL). The 2019-2021 rates DPH printed on 5 to 11 are NULL here too,
+        so every year follows the same rule. Never a zero.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: num_hiv_diagnoses_non_negative
+    description: num_hiv_diagnoses is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_hiv_diagnoses IS NOT NULL AND num_hiv_diagnoses < 0
+    mustBe: 0
+  - type: sql
+    name: hiv_diagnoses_per_100k_non_negative
+    description: hiv_diagnoses_per_100k is a population-scaled rate (>= 0; events per N residents, e.g.
+      per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE hiv_diagnoses_per_100k IS NOT NULL AND hiv_diagnoses_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: one_state_row_and_159_counties_every_year
+    description: 'Each year has 160 rows: the Georgia row and all 159 counties (DPH prints every county,
+      censored or zero).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n, COUNT(DISTINCT county_fips) AS c, COUNT(*)
+      FILTER (WHERE county_fips IS NULL) AS s FROM {object} GROUP BY year) WHERE n <> 160 OR c <> 159
+      OR s <> 1
+    mustBe: 0
+  - type: sql
+    name: published_count_never_1_to_4
+    description: 'A published num_hiv_diagnoses is 0 or at least 5: DPH censors 1 to 4.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_hiv_diagnoses BETWEEN 1 AND 4
+    mustBe: 0
+  - type: sql
+    name: zero_count_exactly_when_rate_zero
+    description: hiv_diagnoses_per_100k is 0 exactly where num_hiv_diagnoses is 0; every other published
+      rate is above 0.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_hiv_diagnoses = 0 AND (hiv_diagnoses_per_100k IS NULL
+      OR hiv_diagnoses_per_100k <> 0)) OR (hiv_diagnoses_per_100k = 0 AND (num_hiv_diagnoses IS NULL OR
+      num_hiv_diagnoses <> 0))
+    mustBe: 0
+  - type: sql
+    name: state_row_never_censored
+    description: The Georgia row always has num_hiv_diagnoses and hiv_diagnoses_per_100k.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND (num_hiv_diagnoses IS NULL OR hiv_diagnoses_per_100k
+      IS NULL)
+    mustBe: 0
+  - type: sql
+    name: county_sum_not_above_state
+    description: The published county num_hiv_diagnoses values of a year never sum above the Georgia row
+      (counties miss censored and unassigned cases).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(num_hiv_diagnoses) FILTER (WHERE county_fips IS NOT
+      NULL) AS c, MAX(num_hiv_diagnoses) FILTER (WHERE county_fips IS NULL) AS s FROM {object} GROUP BY
+      year) WHERE c > s
+    mustBe: 0
+  - type: sql
+    name: year_not_before_2000
+    description: Health topics start in calendar year 2000 (the domain floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: county and state rows only.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: rate_exactly_where_count_zero_or_12_plus
+    description: hiv_diagnoses_per_100k is published exactly where num_hiv_diagnoses is 0 or at least
+      12 (DPH calculates no rate under 12; censored counts have none).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (hiv_diagnoses_per_100k IS NOT NULL) <> COALESCE(num_hiv_diagnoses
+      = 0 OR num_hiv_diagnoses >= 12, FALSE)
+    mustBe: 0
+customProperties:
+- property: title
+  value: New HIV Diagnoses
+- property: summary
+  value: New HIV diagnoses per 100,000 residents and diagnoses, Georgia and its 159 counties, 2019-2024
+    (Georgia DPH HIV surveillance).
+- property: source
+  value: 'Georgia Department of Public Health, HIV Epidemiology Unit, HIV Surveillance Summary Report,
+    Georgia, 2019-2024 (annual PDF reports, from the enhanced HIV/AIDS Reporting System, eHARS): the county
+    table (Table 29 in 2019-2022, Table 35 in 2023-2024), Table 1 and the general population table, as
+    retrieved 2026-10-24'
+- property: source_url
+  value: https://dph.georgia.gov/epidemiology/hiv-epidemiology-unit/hiv-case-surveillance-and-care-continuum
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2019-2024
+- property: schema_hash
+  value: d3775c93c7985052da8ba83e6f752e6f4aff514ad412756ab9039ce8891df142
+- property: available_years
+  value:
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

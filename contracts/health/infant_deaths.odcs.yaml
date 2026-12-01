@@ -1,0 +1,1096 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.infant_deaths
+name: infant_deaths
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Deaths of Georgia infants (under 1 year) by year of death, Georgia and each of its 159 counties,
+    2000-2025, from Georgia DPH OASIS: the death rate per 1,000 live births (key metric; at age_at_death
+    = ''all'' and cause = ''all'' it is the infant mortality rate), the number of deaths and the live
+    births of the same year it divides by. By age at death (all; neonatal, 0-27 days, split into early
+    neonatal, 0-6 days, and late neonatal, 7-27 days; postneonatal, 28-364 days), by OASIS''s infant cause
+    list (4 nested groups: fetal and infant conditions, birth defects, SIDS, external causes, and 14 causes
+    within them), overall, by race and ethnicity and by sex. Deaths are counted by year of death (period
+    rates); the birth-cohort module, by year of birth, is a different set of deaths: never mix the two.'
+  usage: 'For the infant mortality rate pin age_at_death = ''all'', cause = ''all'' and demographic =
+    ''all'' and read death_rate_per_1k_births; follow it over time or compare places. For neonatal or
+    postneonatal mortality pin that age_at_death. Combine places (or years) by adding the counts: SUM(num_deaths)
+    * 1000 / SUM(num_births) within one cause, age at death and group (never to rebuild a withheld rate);
+    never for male or female rows (no births). For a race group, pool only rows that carry both counts
+    (the race mask NULLs one or both in some county-years, so a race group''s sums across counties skip
+    them). Causes and ages nest and births repeat on every cause and age row, so never sum across causes
+    or ages (early_neonatal + late_neonatal + postneonatal deaths do add to all). Compare causes only
+    within one level: the 4 groups with each other, or the causes listed in one group. Read directly with
+    DuckDB over Parquet.'
+  limitations: 'Infant deaths (under 1 year) by year of death and county of residence; rates are per 1,000
+    live births. OASIS withholds rates on 1-4 deaths (NULL here). Race-group rates divide deaths by the
+    infant''s race (death record) by births by the mother''s race (birth record); race series break before
+    2015; race-group deaths or births are NULL where over 20% of the place-year''s lack race, rates with
+    either (our mask). Sex rows have no births count. OASIS says 2010''s rate is low from under-reporting.
+    Age at death nests: all = neonatal + postneonatal and neonatal = early_neonatal + late_neonatal, so
+    never add neonatal to its parts. Causes nest: each of the 4 groups contains the causes listed in it
+    and all is every infant death, so never add causes together; the listed causes never add up to their
+    group, and the groups leave 11%-19% of Georgia''s infant deaths a year in none of them (105 of 817
+    in 2024: infections, respiratory and circulatory diseases, ill-defined causes other than SIDS and
+    others). num_births is OASIS''s births module''s count for the place, year and group (all, and the
+    seven race groups by the mother''s race and ethnicity), the denominator of every rate (num_deaths
+    x 1,000 / num_births reproduces each published rate), repeated on every cause and age row. A period
+    rate: deaths and births of the same calendar year, so a death in January may be of a baby born the
+    year before. Male and female rates are OASIS''s, per 1,000 births of that sex, but OASIS publishes
+    no births by sex (its births module has no sex breakdown), so num_births is NULL there and male or
+    female rates cannot be pooled across places. race_unknown is our calculation, all minus the seven
+    race groups (unknown ethnicity, or non-Hispanic of unknown race): deaths only, no births or rate.
+    Deaths carry the infant''s race and ethnicity from the death certificate (OASIS''s infant deaths equal
+    its mortality module''s deaths under age 1 in every race, ethnicity and sex cell, checked every year),
+    while births, the denominator, carry the mother''s (OASIS''s known data issues: imputing the mother''s
+    race in birth data lowered the white infant mortality rate), so a race group''s rate can be biased
+    where the two differ, as for multiracial infants; 118 rows (2000-2025) have deaths but no births in
+    the group (all with 1-4 deaths, so no rate). Race groups follow the platform convention from OASIS''s
+    race x ethnicity cross: hispanic is Hispanic of any race; white, black, asian, native_american (American
+    Indian or Alaska Native), pacific_islander (Native Hawaiian or Other Pacific Islander) and multiracial
+    are non-Hispanic. The smaller groups'' series break in ways that look like recording changes (our
+    reading): native_american deaths were 4-13 a year in 2000-2005 on about 200 births (a rate of 69.9
+    in 2004), and at most 2 since 2010, the break the mortality module shows; births to multiracial mothers
+    were 237-648 a year in 2000-2006, then 3,538 in 2007 and 6,961 in 2008, while births to white mothers
+    fell from 66,940 to 57,568 (probably the revised birth certificate Georgia introduced in mid-2007,
+    which OASIS links to more births of unknown race; our reading); and 42-64 infant deaths a year in
+    2000-2006 are race_unknown, against at most 28 since. OASIS also cautions that Hispanic ethnicity
+    in birth data from 2008 may be misreported. Don''t read the small groups'' changes before 2015 as
+    trends. Counties break harder and for longer: in 84 county-years of 2000-2012 (none since; 17 counties,
+    most often Dade, Catoosa and Walker on the Tennessee border, 12 years each, and Tift and nearby counties
+    from 2007) more than 25% of births have no recorded race or ethnicity of the mother, up to 78%. Those
+    births drop out of every race group''s num_births while the infant''s death record keeps its ethnicity,
+    so those counties'' race-group rates run far high: Tift''s black rate in 2008 is 263.2 (5 deaths on
+    19 births to non-Hispanic black mothers, when 70% of its births had no recorded race or ethnicity),
+    and Catoosa''s white rate in 2009 is 31.4 (6 deaths, 191 births), as OASIS publishes them; those county-years''
+    race-group births and rates are NULL here, their deaths served (our mask, below). Compare a county''s
+    race-group rates over time from 2013 only (its share of births without race or ethnicity has been
+    at most 17% since). The rate counts two recorded events, each with its own race, so our mask (OASIS''s
+    own 20% threshold for missing items) measures the unknown share on each, on the place-year''s all-causes,
+    all-ages rows: where race or ethnicity is unknown for more than 20% of a place-year''s infant deaths
+    (the infant''s), every race group''s deaths for that place and year, every cause and age, are NULL;
+    where the mother''s is unknown for more than 20% of its live births (the county-years the births topic
+    masks), every race group''s births are; and the rate is NULL where either count is. Each group''s
+    count would miss its share of the unknowns, so its rate follows the recording. A place-year with no
+    infant deaths has no deaths'' share: its 0 deaths stay. The all, male, female and race_unknown rows
+    are kept. That covers 182 place-years (2000-2018, 57 counties, 4 of them from 2013; never Georgia):
+    109 on the deaths'' share (often a county''s few deaths; 85 of them keep their births) and 97 on the
+    births'' (73 keep their deaths). OASIS''s known data issues say 2010''s infant mortality rate (6.3)
+    is low from under-reporting and should be about 6.5: Georgia''s infant deaths were 1,060 in 2009,
+    836 in 2010 and 904 in 2011. Rates on few births swing widely: the highest county infant mortality
+    rate (all groups) is 58.3 (county 13065, 2015: 6 deaths, 103 births), and the highest county rate
+    of any row is 333.3 (county 13135, 2004, native_american: 7 deaths, 21 births). 86% of rows with at
+    least one death have no rate (1-4 deaths in small counties, groups and causes, or a race group''s
+    births our mask NULLs). OASIS publishes every count, however small, and withholds rates on 1-4 deaths
+    (NULL here); the platform adds no small-cell suppression of its own (its race mask is a quality mask)
+    and never recomputes a withheld rate. A place and group with no live births (num_births 0) has no
+    rate (NULL): OASIS shows 0 there, but a rate per 1,000 births with no births is undefined and would
+    rank as the lowest (our mask; deaths stay as published). Deaths are placed by county of residence
+    (not where the death occurred). Counties add up to Georgia, in deaths and births, and the race groups
+    (with race_unknown) and the sexes to all in deaths, except a race group''s in the place-years our
+    race mask NULLs it: there a race group''s counties fall short of Georgia''s row. Not served: OASIS''s
+    SES-vulnerability rows (in this module its SES rates divide by the SES group''s own births, but the
+    platform''s demographics have no SES category yet), and the percent measures; this module has no payer
+    list. 2025 is the newest year. tract_geoid is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- infant_deaths
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/infant_deaths/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/infant_deaths/**/*.parquet
+  format: parquet
+schema:
+- name: infant_deaths
+  logicalType: object
+  physicalType: parquet
+  physicalName: infant_deaths
+  description: infant_deaths fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, cause, age_at_death
+    (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - cause
+    - age_at_death
+  - property: key_metric
+    value: death_rate_per_1k_births
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/infant_deaths/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM infant_deaths WHERE year = 2025 LIMIT 100
+    - description: Filter by cause = all
+      query: SELECT * FROM infant_deaths WHERE cause = 'all' AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: cause
+      reason: 'Causes nest: each of the 4 groups contains the causes listed in it and all contains every
+        infant death, so deaths summed across causes count the same deaths more than once; num_births
+        is the place and group''s births, repeated on every cause row.'
+    - column: age_at_death
+      reason: 'Ages nest: all = neonatal + postneonatal and neonatal = early_neonatal + late_neonatal,
+        so deaths summed across ages with neonatal count the same deaths twice (early_neonatal + late_neonatal
+        + postneonatal do add to all); num_births is the same live births on every age row.'
+  - property: pooled_min_count
+    value:
+      count: 5
+      reason: OASIS withholds rates based on 1-4 deaths (shown as * on OASIS), so no figure combined from
+        fewer than 5 deaths is given.
+  - property: search_aliases
+    value:
+      en:
+      - infant mortality
+      - babies dying
+      - baby deaths
+      - newborn deaths
+      - SIDS
+      - sudden infant death
+      - neonatal deaths
+      - infant death rate
+      - birth defect deaths
+      - deaths before age one
+      es:
+      - mortalidad infantil
+      - muerte infantil
+      - muertes de bebés
+      - bebés que mueren
+      - muertes neonatales
+      - muerte súbita del lactante
+      - defunciones infantiles
+      - SMSL
+      - muertes de recién nacidos
+      - muertes antes del año
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of death, 2000-2025; births are those of the same calendar year (a period
+      rate).
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the county of residence (FK to the counties dimension); NULL on Georgia's
+      statewide row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The group: all; race groups hispanic (any race) and non-Hispanic white, black, asian,
+      native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian or Other Pacific
+      Islander) and multiracial, plus race_unknown (our calculation: all minus those seven; deaths only);
+      gender male and female (the infant''s sex). Deaths carry the infant''s race and ethnicity from the
+      death certificate; births carry the mother''s. The race groups'' deaths add up to all, except in
+      the place-years our race mask NULLs them, and so do male and female.'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'female'
+    - value: 'hispanic'
+    - value: 'male'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'race_unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 356645
+      - value: 'asian'
+        first_year: 2000
+        last_year: 2025
+        rows: 270463
+      - value: 'black'
+        first_year: 2000
+        last_year: 2025
+        rows: 346426
+      - value: 'female'
+        first_year: 2000
+        last_year: 2025
+        rows: 369237
+      - value: 'hispanic'
+        first_year: 2000
+        last_year: 2025
+        rows: 348957
+      - value: 'male'
+        first_year: 2000
+        last_year: 2025
+        rows: 366371
+      - value: 'multiracial'
+        first_year: 2000
+        last_year: 2025
+        rows: 276166
+      - value: 'native_american'
+        first_year: 2000
+        last_year: 2025
+        rows: 122940
+      - value: 'pacific_islander'
+        first_year: 2000
+        last_year: 2025
+        rows: 85668
+      - value: 'white'
+        first_year: 2000
+        last_year: 2025
+        rows: 353538
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: cause
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Underlying cause of the infant''s death in OASIS''s infant cause list, nested: all (every
+      infant death, OASIS''s All Causes), then 4 groups, each containing the causes listed after it. perinatal_conditions
+      (OASIS: Fetal and Infant Conditions, P00-P96, conditions originating in the perinatal period) contains
+      prematurity_and_low_birth_weight (OASIS: Prematurity, P07, disorders related to short gestation
+      and low birth weight), lack_of_oxygen_to_the_fetus (P20-P21, intrauterine hypoxia and birth asphyxia),
+      respiratory_distress_syndrome (P22, respiratory distress of newborn), perinatal_infections (OASIS:
+      Birth-Related Infections, P35-P39, infections specific to the perinatal period); birth_defects (Q00-Q99,
+      congenital malformations, deformations and chromosomal abnormalities) contains nervous_system_malformations
+      (OASIS: Neural Tube Defects, but its codes are Q00-Q07: every congenital malformation of the nervous
+      system, not only neural tube defects); sids (sudden infant death syndrome, R95) (no causes listed
+      in it); external_causes (V01-Y97, injuries of every intent, including undetermined intent and complications
+      of medical care) contains motor_vehicle_crashes (OASIS: Motor Vehicle Crashes (MVC)), falls, accidental_shooting,
+      drowning, fire_and_smoke_exposure, unintentional_poisoning (OASIS: Poisoning, X40-X49, accidental
+      poisoning), suffocation (W75-W84, accidental suffocation: in bed, by gastric contents or food, in
+      an airtight space or by a plastic bag (OASIS''s description)), other_unintentional_injuries (OASIS:
+      All Other Unintentional Injury), homicide (OASIS: Assault (Homicide), X85-Y09 and Y87.1). A group''s
+      listed causes never overlap and never add to more than the group, nor do they add up to it (the
+      rest of the group is in no listed cause). The groups never overlap and add to no more than all:
+      other infant deaths (infections, respiratory and circulatory diseases, ill-defined causes other
+      than SIDS, and more) are in none of them. Never sum across causes. ICD-10 codes of each: https://oasis.state.ga.us/dtt/content/DefInfantDeath.html.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'perinatal_conditions'
+    - value: 'prematurity_and_low_birth_weight'
+    - value: 'lack_of_oxygen_to_the_fetus'
+    - value: 'respiratory_distress_syndrome'
+    - value: 'perinatal_infections'
+    - value: 'birth_defects'
+    - value: 'nervous_system_malformations'
+    - value: 'sids'
+    - value: 'external_causes'
+    - value: 'motor_vehicle_crashes'
+    - value: 'falls'
+    - value: 'accidental_shooting'
+    - value: 'drowning'
+    - value: 'fire_and_smoke_exposure'
+    - value: 'unintentional_poisoning'
+    - value: 'suffocation'
+    - value: 'other_unintentional_injuries'
+    - value: 'homicide'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Cause
+    - property: short_description
+      value: OASIS infant cause of death (nested)
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 118130
+      - value: 'perinatal_conditions'
+        first_year: 2000
+        last_year: 2025
+        rows: 130756
+      - value: 'prematurity_and_low_birth_weight'
+        first_year: 2000
+        last_year: 2025
+        rows: 144553
+      - value: 'lack_of_oxygen_to_the_fetus'
+        first_year: 2000
+        last_year: 2025
+        rows: 156620
+      - value: 'respiratory_distress_syndrome'
+        first_year: 2000
+        last_year: 2025
+        rows: 155270
+      - value: 'perinatal_infections'
+        first_year: 2000
+        last_year: 2025
+        rows: 153932
+      - value: 'birth_defects'
+        first_year: 2000
+        last_year: 2025
+        rows: 141368
+      - value: 'nervous_system_malformations'
+        first_year: 2000
+        last_year: 2025
+        rows: 156094
+      - value: 'sids'
+        first_year: 2000
+        last_year: 2025
+        rows: 149965
+      - value: 'external_causes'
+        first_year: 2000
+        last_year: 2025
+        rows: 154061
+      - value: 'motor_vehicle_crashes'
+        first_year: 2000
+        last_year: 2025
+        rows: 159387
+      - value: 'falls'
+        first_year: 2000
+        last_year: 2025
+        rows: 160277
+      - value: 'accidental_shooting'
+        first_year: 2000
+        last_year: 2025
+        rows: 160382
+      - value: 'drowning'
+        first_year: 2000
+        last_year: 2025
+        rows: 160050
+      - value: 'fire_and_smoke_exposure'
+        first_year: 2000
+        last_year: 2025
+        rows: 160205
+      - value: 'unintentional_poisoning'
+        first_year: 2000
+        last_year: 2025
+        rows: 160152
+      - value: 'suffocation'
+        first_year: 2000
+        last_year: 2025
+        rows: 156691
+      - value: 'other_unintentional_injuries'
+        first_year: 2000
+        last_year: 2025
+        rows: 159896
+      - value: 'homicide'
+        first_year: 2000
+        last_year: 2025
+        rows: 158622
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: age_at_death
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The infant''s age at death, OASIS''s periods: all (under 1 year, 0-364 days); neonatal
+      (0-27 days); early_neonatal (0-6 days); late_neonatal (7-27 days); postneonatal (28-364 days). all
+      = neonatal + postneonatal and neonatal = early_neonatal + late_neonatal, so never add neonatal to
+      its parts; every period is per 1,000 live births. all is the infant mortality rate''s deaths. Definitions:
+      https://oasis.state.ga.us/dtt/content/DefInfantDeath.html.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'neonatal'
+    - value: 'early_neonatal'
+    - value: 'late_neonatal'
+    - value: 'postneonatal'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Age at Death
+    - property: short_description
+      value: Infant's age at death (nested periods)
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 562316
+      - value: 'neonatal'
+        first_year: 2000
+        last_year: 2025
+        rows: 574370
+      - value: 'early_neonatal'
+        first_year: 2000
+        last_year: 2025
+        rows: 579534
+      - value: 'late_neonatal'
+        first_year: 2000
+        last_year: 2025
+        rows: 594767
+      - value: 'postneonatal'
+        first_year: 2000
+        last_year: 2025
+        rows: 585424
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: death_rate_per_1k_births
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Infant deaths at the row''s age at death per 1,000 live births of the place, year and
+      group (num_deaths x 1,000 / num_births, OASIS''s rate, reproduced on every row whose births are
+      known); at age_at_death = ''all'' and cause = ''all'' it is the infant mortality rate. Combine places
+      as SUM(num_deaths) * 1000 / SUM(num_births) over rows where both are published (the race mask NULLs
+      one or the other on a race group''s rows in some county-years); never add or average it across rows.
+      0 where there were no deaths; NULL on 1-4 deaths (withheld) or no births. Georgia 2024: 6.47 (817
+      deaths, 126,304 births). The highest county infant mortality rate (all groups), 58.3 (county 13065,
+      2015: 6 deaths, 103 births), and the highest county rate of any row, 333.3 (county 13135, 2004,
+      native_american: 7 deaths, 21 births), are preserved as published: rates on few births.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Death Rate per 1k Births
+    - property: short_description
+      value: Deaths per 1,000 live births
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: OASIS withholds rates based on 1-4 events (shown as * on OASIS) (code -5, 153,968
+        rows); no live births in the place and group (num_births 0) and no deaths, where OASIS shows 0:
+        a rate per 1,000 births with no births is undefined (our mask, 824,565 rows) (row counts are totals
+        over all years). race_unknown rows never have one (our residual of deaths only). Male and female
+        rows have OASIS''s rate (per 1,000 births of that sex) where published, though their births are
+        NULL. The no-births rows are counted before the race mask, which NULLs some of their births. Never
+        recompute a withheld rate from the counts. NULL on every race group''s row (every cause and age)
+        of a place-year whose infant deaths are more than 20% race_unknown or whose live births are more
+        than 20% of unknown race or ethnicity of the mother, with the count our mask NULLs (182 place-years).'
+    - property: key_metric
+      value: true
+  - name: num_deaths
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Infant deaths of residents of the place and group at the row''s age at death and cause.
+      OASIS publishes every count, however small. Causes and ages nest, so never sum across them. race_unknown
+      is our subtraction from OASIS''s counts. Georgia 2024, all causes and ages: 817.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Deaths
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL on every race group's row (every cause and age) of a place-year whose infant deaths
+        are more than 20% race_unknown (our mask; 109 place-years). The all, male, female and race_unknown
+        rows always carry it.
+    - property: metric_component
+      value: numerator
+  - name: num_births
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Live births of the place and group in the same calendar year (OASIS''s births module;
+      the race groups by the mother''s race and ethnicity), the rate''s denominator. The same on every
+      cause and age row of a place and group, so never sum it across them. 0 where the group had no births,
+      whose rate is then NULL. Georgia 2024: 126,304.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Births
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL on male and female rows (OASIS publishes no births by sex) and on race_unknown rows
+        (our residual of deaths only). NULL on every race group's row of a place-year whose live births
+        are more than 20% of unknown race or ethnicity of the mother (our mask; 97 place-years, those
+        the births topic masks).
+    - property: metric_component
+      value: denominator
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 11 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian', 'black', 'female', 'hispanic', 'male', 'multiracial', 'native_american', 'pacific_islander',
+      'race_unknown', 'white')
+    mustBe: 0
+  - type: sql
+    name: cause_in_allowed_values
+    description: cause is one of the 19 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE cause IS NOT NULL AND cause NOT IN ('all', 'perinatal_conditions',
+      'prematurity_and_low_birth_weight', 'lack_of_oxygen_to_the_fetus', 'respiratory_distress_syndrome',
+      'perinatal_infections', 'birth_defects', 'nervous_system_malformations', 'sids', 'external_causes',
+      'motor_vehicle_crashes', 'falls', 'accidental_shooting', 'drowning', 'fire_and_smoke_exposure',
+      'unintentional_poisoning', 'suffocation', 'other_unintentional_injuries', 'homicide')
+    mustBe: 0
+  - type: sql
+    name: age_at_death_in_allowed_values
+    description: age_at_death is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE age_at_death IS NOT NULL AND age_at_death NOT IN ('all',
+      'neonatal', 'early_neonatal', 'late_neonatal', 'postneonatal')
+    mustBe: 0
+  - type: sql
+    name: death_rate_per_1k_births_non_negative
+    description: death_rate_per_1k_births is a population-scaled rate (>= 0; events per N residents, e.g.
+      per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_1k_births IS NOT NULL AND death_rate_per_1k_births
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_deaths_non_negative
+    description: num_deaths is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths IS NOT NULL AND num_deaths < 0
+    mustBe: 0
+  - type: sql
+    name: num_births_non_negative
+    description: num_births is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_births IS NOT NULL AND num_births < 0
+    mustBe: 0
+  - type: sql
+    name: rate_is_deaths_per_1000_births
+    description: death_rate_per_1k_births = num_deaths x 1,000 / num_births wherever both are published
+      and births are above 0 (the components the key metric declares).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_1k_births IS NOT NULL AND num_births > 0
+      AND ABS(death_rate_per_1k_births - num_deaths * 1000.0 / num_births) > 1e-6 * GREATEST(1, death_rate_per_1k_births)
+    mustBe: 0
+  - type: sql
+    name: rate_withheld_on_1_to_4_deaths
+    description: 'OASIS withholds rates on 1-4 deaths: the rate is NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths BETWEEN 1 AND 4 AND death_rate_per_1k_births
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: rate_published_unless_withheld
+    description: Every row but race_unknown has a rate unless it has 1-4 deaths, no births, or a count
+      the race mask NULLs (OASIS uses no other code in this module).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_1k_births IS NULL AND demographic <> 'race_unknown'
+      AND num_deaths IS NOT NULL AND num_deaths NOT BETWEEN 1 AND 4 AND COALESCE(num_births, -1) <> 0
+      AND NOT (demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND num_births IS NULL)
+    mustBe: 0
+  - type: sql
+    name: zero_deaths_zero_rate
+    description: A group with no deaths has a rate of 0 where published; where it had no births the rate
+      is NULL (no_rate_without_births).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths = 0 AND COALESCE(death_rate_per_1k_births, 0)
+      <> 0
+    mustBe: 0
+  - type: sql
+    name: no_rate_without_births
+    description: 'No rate where the place and group had no live births (num_births 0): OASIS shows 0 there,
+      which is undefined, so the rate is NULL (our mask).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_births = 0 AND death_rate_per_1k_births IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: births_null_exactly_on_sex_and_race_unknown
+    description: 'num_births is NULL on every male, female and race_unknown row (no published births),
+      and elsewhere only on a race group''s rows the race mask NULLs (all or none of a place-year''s:
+      race_groups_masked_together); present on every other row.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE (demographic IN ('male', 'female', 'race_unknown') AND
+      num_births IS NOT NULL) OR (num_births IS NULL AND demographic NOT IN ('male', 'female', 'race_unknown')
+      AND demographic NOT IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial'))
+    mustBe: 0
+  - type: sql
+    name: race_unknown_has_no_rate
+    description: 'race_unknown is a count of deaths only: no rate.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'race_unknown' AND death_rate_per_1k_births
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: births_same_on_every_cause_and_age
+    description: num_births is the place and group's, the same on every cause and age at death.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, COUNT(DISTINCT num_births) AS
+      n FROM {object} GROUP BY year, county_fips, demographic) WHERE n > 1
+    mustBe: 0
+  - type: sql
+    name: age_at_death_periods_add_up
+    description: 'Deaths: all = neonatal + postneonatal and neonatal = early_neonatal + late_neonatal,
+      in every place, year, group and cause, every period present (a group the race mask NULLs is skipped).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, cause, SUM(CASE WHEN age_at_death
+      = 'all' THEN num_deaths END) AS d_all, SUM(CASE WHEN age_at_death = 'neonatal' THEN num_deaths END)
+      AS d_neonatal, SUM(CASE WHEN age_at_death = 'early_neonatal' THEN num_deaths END) AS d_early_neonatal,
+      SUM(CASE WHEN age_at_death = 'late_neonatal' THEN num_deaths END) AS d_late_neonatal, SUM(CASE WHEN
+      age_at_death = 'postneonatal' THEN num_deaths END) AS d_postneonatal, COUNT(*) AS n, COUNT(num_deaths)
+      AS k FROM {object} GROUP BY year, county_fips, demographic, cause) WHERE n <> 5 OR (k > 0 AND (d_all
+      IS NULL OR d_all <> d_neonatal + d_postneonatal OR d_neonatal IS NULL OR d_neonatal <> d_early_neonatal
+      + d_late_neonatal))
+    mustBe: 0
+  - type: sql
+    name: listed_causes_never_exceed_their_group
+    description: 'In every place, year, demographic and age at death, the causes listed in a group add
+      to no more than the group''s deaths (so none exceeds it): they never overlap, and the group holds
+      more.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, age_at_death, h.grp, SUM(CASE
+      WHEN cause = h.grp THEN num_deaths END) AS total, SUM(CASE WHEN cause <> h.grp THEN num_deaths END)
+      AS listed, COUNT(num_deaths) AS k FROM {object} JOIN (VALUES ('perinatal_conditions', 'perinatal_conditions'),
+      ('prematurity_and_low_birth_weight', 'perinatal_conditions'), ('lack_of_oxygen_to_the_fetus', 'perinatal_conditions'),
+      ('respiratory_distress_syndrome', 'perinatal_conditions'), ('perinatal_infections', 'perinatal_conditions'),
+      ('birth_defects', 'birth_defects'), ('nervous_system_malformations', 'birth_defects'), ('external_causes',
+      'external_causes'), ('motor_vehicle_crashes', 'external_causes'), ('falls', 'external_causes'),
+      ('accidental_shooting', 'external_causes'), ('drowning', 'external_causes'), ('fire_and_smoke_exposure',
+      'external_causes'), ('unintentional_poisoning', 'external_causes'), ('suffocation', 'external_causes'),
+      ('other_unintentional_injuries', 'external_causes'), ('homicide', 'external_causes')) AS h(code,
+      grp) ON cause = h.code GROUP BY year, county_fips, demographic, age_at_death, h.grp) WHERE k > 0
+      AND (total IS NULL OR listed IS NULL OR listed > total)
+    mustBe: 0
+  - type: sql
+    name: groups_never_exceed_all
+    description: The 4 groups add to no more than cause = 'all' (they never overlap; some infant deaths
+      are in none of them).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, age_at_death, SUM(CASE WHEN cause
+      = 'all' THEN num_deaths END) AS total, SUM(CASE WHEN cause IN ('perinatal_conditions', 'birth_defects',
+      'sids', 'external_causes') THEN num_deaths END) AS grps, COUNT(CASE WHEN cause IN ('perinatal_conditions',
+      'birth_defects', 'sids', 'external_causes') THEN 1 END) AS n, COUNT(num_deaths) AS k FROM {object}
+      GROUP BY year, county_fips, demographic, age_at_death) WHERE n <> 4 OR (k > 0 AND (total IS NULL
+      OR grps IS NULL OR grps > total))
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all
+    description: 'The seven race groups plus race_unknown add up to all (deaths; where every group''s
+      is published: the race mask NULLs them).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, age_at_death, SUM(CASE WHEN demographic
+      = 'all' THEN num_deaths END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black',
+      'asian', 'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_deaths END)
+      AS parts, COUNT(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial',
+      'race_unknown') THEN num_deaths END) AS k FROM {object} GROUP BY year, county_fips, cause, age_at_death)
+      WHERE n <> 8 OR (k = n AND (total IS NULL OR parts IS NULL OR total <> parts))
+    mustBe: 0
+  - type: sql
+    name: sexes_add_to_all
+    description: male + female = all (deaths; OASIS has no unknown sex).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, age_at_death, SUM(CASE WHEN demographic
+      = 'all' THEN num_deaths END) AS total, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_deaths
+      END) AS parts, COUNT(CASE WHEN demographic IN ('male', 'female') THEN 1 END) AS n, COUNT(CASE WHEN
+      demographic IN ('male', 'female') THEN num_deaths END) AS k FROM {object} GROUP BY year, county_fips,
+      cause, age_at_death) WHERE n <> 2 OR (k = n AND (total IS NULL OR parts IS NULL OR total <> parts))
+    mustBe: 0
+  - type: sql
+    name: race_group_births_within_all
+    description: The seven race groups' births add to no more than all's (the rest are births to mothers
+      of unknown race or ethnicity).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN demographic = 'all' THEN num_births
+      END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') AND cause = 'all' AND age_at_death = 'all' THEN num_births END)
+      AS parts FROM {object} GROUP BY year, county_fips) WHERE total IS NULL OR parts > total
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia
+    description: 'County deaths add up to Georgia''s row (where every county''s is published: the race
+      mask NULLs race groups; race_group_counties_bounded_by_georgia bounds those).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, cause, age_at_death, SUM(CASE WHEN county_fips
+      IS NULL THEN num_deaths END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_deaths END)
+      AS counties, COUNT(CASE WHEN county_fips IS NOT NULL AND num_deaths IS NULL THEN 1 END) AS masked
+      FROM {object} WHERE TRUE GROUP BY year, demographic, cause, age_at_death) WHERE masked = 0 AND (state
+      IS NULL OR counties IS NULL OR state <> counties)
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_race_mostly_unknown
+    description: 'No race group''s deaths or rate where the place-year''s infant deaths (all causes and
+      ages) are more than 20% race_unknown (our mask; the births'' half: race_groups_masked_where_births_mostly_unknown).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_deaths END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_deaths
+      END) AS t_unknown FROM {object} WHERE cause = 'all' AND age_at_death = 'all' GROUP BY year, county_fips)
+      t ON f.year = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE t.t_all > 0 AND
+      t.t_unknown > 0.2 * t.t_all AND f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') AND (f.num_deaths IS NOT NULL OR f.death_rate_per_1k_births IS
+      NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: deaths_null_only_where_deaths_mostly_unknown
+    description: num_deaths is NULL only on a race group's row of a place-year whose infant deaths (all
+      causes and ages) are more than 20% race_unknown (our mask); a place-year with no infant deaths keeps
+      its 0s.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic
+      = 'all' THEN num_deaths END) AS d_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_deaths
+      END) AS d_unknown FROM {object} WHERE cause = 'all' AND age_at_death = 'all' GROUP BY year, county_fips)
+      t ON f.year = t.year AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE f.num_deaths IS
+      NULL AND NOT (f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND t.d_all > 0 AND t.d_unknown * 5 > t.d_all)
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_births_mostly_unknown
+    description: No race group's births where the mother's race or ethnicity is unknown for more than
+      20% of the place-year's live births (all births minus the seven groups'; our mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN demographic = 'all' THEN num_births
+      END) AS b_all, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial') THEN num_births END) AS b_grp, COUNT(CASE WHEN demographic IN
+      ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') THEN
+      num_births END) AS k FROM {object} WHERE cause = 'all' AND age_at_death = 'all' GROUP BY year, county_fips)
+      WHERE k > 0 AND b_all > 0 AND (b_all - b_grp) * 5 > b_all
+    mustBe: 0
+  - type: sql
+    name: births_null_only_where_births_mostly_unknown
+    description: A race group's num_births is NULL exactly on the 97 place-years whose live births are
+      more than 20% of unknown race or ethnicity of the mother (our mask; the births topic's county-years,
+      listed here because the share cannot be read back from the masked rows), every cause and age, and
+      published everywhere else.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (VALUES (2000, '13047'), (2000, '13049'), (2000,
+      '13083'), (2000, '13147'), (2000, '13239'), (2000, '13295'), (2001, '13047'), (2001, '13049'), (2001,
+      '13083'), (2001, '13147'), (2001, '13241'), (2001, '13295'), (2002, '13047'), (2002, '13049'), (2002,
+      '13083'), (2002, '13147'), (2002, '13295'), (2003, '13047'), (2003, '13049'), (2003, '13083'), (2003,
+      '13147'), (2003, '13295'), (2004, '13047'), (2004, '13083'), (2004, '13295'), (2005, '13047'), (2005,
+      '13083'), (2005, '13295'), (2006, '13001'), (2006, '13047'), (2006, '13049'), (2006, '13083'), (2006,
+      '13099'), (2006, '13295'), (2007, '13001'), (2007, '13017'), (2007, '13277'), (2007, '13287'), (2008,
+      '13017'), (2008, '13019'), (2008, '13047'), (2008, '13049'), (2008, '13075'), (2008, '13077'), (2008,
+      '13083'), (2008, '13149'), (2008, '13155'), (2008, '13277'), (2008, '13287'), (2008, '13295'), (2008,
+      '13315'), (2008, '13321'), (2009, '13017'), (2009, '13019'), (2009, '13047'), (2009, '13075'), (2009,
+      '13077'), (2009, '13083'), (2009, '13147'), (2009, '13155'), (2009, '13277'), (2009, '13287'), (2009,
+      '13295'), (2009, '13321'), (2010, '13017'), (2010, '13019'), (2010, '13047'), (2010, '13075'), (2010,
+      '13083'), (2010, '13155'), (2010, '13277'), (2010, '13287'), (2010, '13295'), (2010, '13321'), (2011,
+      '13017'), (2011, '13019'), (2011, '13047'), (2011, '13049'), (2011, '13075'), (2011, '13083'), (2011,
+      '13155'), (2011, '13277'), (2011, '13287'), (2011, '13295'), (2011, '13315'), (2011, '13321'), (2012,
+      '13017'), (2012, '13019'), (2012, '13047'), (2012, '13075'), (2012, '13083'), (2012, '13155'), (2012,
+      '13277'), (2012, '13287'), (2012, '13295'), (2012, '13315'), (2012, '13321')) m(y, c) ON f.year
+      = m.y AND f.county_fips IS NOT DISTINCT FROM m.c WHERE f.demographic IN ('hispanic', 'white', 'black',
+      'asian', 'native_american', 'pacific_islander', 'multiracial') AND ((f.num_births IS NULL) <> (m.y
+      IS NOT NULL))
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_together
+    description: Where the race mask NULLs a count (deaths or births), it NULLs it on every race group's
+      row of the place-year, every cause and age, none or all of them, and the rate is NULL wherever either
+      count is.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, COUNT(*) - COUNT(num_deaths) AS masked_d, COUNT(*)
+      - COUNT(num_births) AS masked_b, SUM(CASE WHEN (num_deaths IS NULL OR num_births IS NULL) AND death_rate_per_1k_births
+      IS NOT NULL THEN 1 ELSE 0 END) AS partial FROM {object} WHERE demographic IN ('hispanic', 'white',
+      'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') GROUP BY year, county_fips)
+      WHERE masked_d NOT IN (0, 665) OR masked_b NOT IN (0, 665) OR partial > 0
+    mustBe: 0
+  - type: sql
+    name: county_births_add_to_georgia
+    description: 'County births add up to Georgia''s for every group with births (where every county''s
+      is published: the race mask NULLs race groups'' in some county-years, skipped; race_group_county_births_bounded_by_georgia
+      bounds those), so there the pooled rate of all counties is Georgia''s.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, cause, age_at_death, SUM(CASE WHEN county_fips
+      IS NULL THEN num_births END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_births END)
+      AS counties, COUNT(CASE WHEN county_fips IS NOT NULL AND num_births IS NULL THEN 1 END) AS masked
+      FROM {object} WHERE demographic NOT IN ('male', 'female', 'race_unknown') GROUP BY year, demographic,
+      cause, age_at_death) WHERE masked = 0 AND (state IS NULL OR counties IS NULL OR state <> counties)
+    mustBe: 0
+  - type: sql
+    name: race_group_counties_bounded_by_georgia
+    description: 'For each race group, year, cause and age at death: Georgia''s deaths minus the counties''
+      published ones lie between 0 and the masked counties'' deaths of known race (all minus race_unknown),
+      so 0 where the race mask NULLs no county''s deaths: there the race groups'' counties add up to Georgia.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, f.cause, f.age_at_death, SUM(CASE WHEN
+      f.county_fips IS NULL THEN f.num_deaths END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT
+      NULL THEN f.num_deaths END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.num_deaths
+      IS NULL THEN k.cap END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_deaths
+      IS NULL AND k.cap IS NULL THEN 1 END) AS open, COUNT(CASE WHEN f.county_fips IS NOT NULL THEN 1
+      END) AS n FROM (SELECT * FROM {object} WHERE TRUE) f LEFT JOIN (SELECT year, county_fips, cause,
+      age_at_death, MAX(CASE WHEN demographic = 'all' THEN num_deaths END) - MAX(CASE WHEN demographic
+      = 'race_unknown' THEN num_deaths END) AS cap FROM (SELECT * FROM {object} WHERE TRUE) WHERE county_fips
+      IS NOT NULL GROUP BY year, county_fips, cause, age_at_death) k ON f.year = k.year AND f.county_fips
+      = k.county_fips AND f.cause = k.cause AND f.age_at_death = k.age_at_death WHERE f.demographic IN
+      ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') GROUP
+      BY f.year, f.demographic, f.cause, f.age_at_death) WHERE state IS NULL OR open > 0 OR n <> 159 OR
+      state - shown < 0 OR state - shown > hidden
+    mustBe: 0
+  - type: sql
+    name: race_group_county_births_bounded_by_georgia
+    description: 'For each race group and year: Georgia''s births minus the counties'' published ones
+      lie between 0 and the masked counties'' births (all groups), so 0 where the race mask NULLs no county''s
+      births: there the race groups'' county births add up to Georgia''s.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, SUM(CASE WHEN f.county_fips IS NULL THEN
+      f.num_births END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL THEN f.num_births END),
+      0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.num_births IS NULL THEN k.cap
+      END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_births IS NULL AND k.cap
+      IS NULL THEN 1 END) AS open, COUNT(CASE WHEN f.county_fips IS NOT NULL THEN 1 END) AS n FROM (SELECT
+      * FROM {object} WHERE cause = 'all' AND age_at_death = 'all') f LEFT JOIN (SELECT year, county_fips,
+      MAX(CASE WHEN demographic = 'all' THEN num_births END) AS cap FROM (SELECT * FROM {object} WHERE
+      cause = 'all' AND age_at_death = 'all') WHERE county_fips IS NOT NULL GROUP BY year, county_fips)
+      k ON f.year = k.year AND f.county_fips = k.county_fips WHERE f.demographic IN ('hispanic', 'white',
+      'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') GROUP BY f.year, f.demographic)
+      WHERE state IS NULL OR open > 0 OR n <> 159 OR state - shown < 0 OR state - shown > hidden
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: Every year has 160 places x 11 groups x 19 causes x 5 ages = 167,200 rows.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n FROM {object} GROUP BY year) WHERE n <> 167200
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2000
+    description: No health topic goes back before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+customProperties:
+- property: title
+  value: Infant Deaths and Infant Mortality Rates
+- property: summary
+  value: Infant deaths and death rates per 1,000 live births by age at death (neonatal, postneonatal),
+    cause, race and ethnicity, and sex, Georgia and its counties, 2000-2025 (DPH OASIS).
+- property: source
+  value: 'Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS
+    Data Table Tool, Infant Mortality (by year of death); births: OASIS Births module'
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/infantmortality
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: df64e86b0267b6c14d2e0319f9bc7197741af613c01b81b551d4c9fb6cc13803
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

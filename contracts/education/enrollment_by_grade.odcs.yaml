@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.enrollment_by_grade
 name: enrollment_by_grade
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -11,9 +11,9 @@ description:
     public school students broken out by grade level (pre-kindergarten, kindergarten, grades 1-12, plus
     an ''all'' total row) for every school, district, and the state. GaDOE counts enrollment twice per
     school year: the October Cycle 1 (fall) snapshot and the March Cycle 3 (spring) snapshot; both are
-    preserved as distinct rows via the enrollment_period column. The fall half spans fiscal years 2010-2026
-    and the spring half 2010-2025. Grade is the row axis and lives in grade_level — there are no demographic
-    breakouts in this topic.'
+    preserved as distinct rows via the enrollment_period column. The fall counts span fiscal years 2010-2027
+    and the spring counts 2010-2026, so 2027 has fall rows only until GaDOE publishes the March 2027 count.
+    Grade is the row axis and lives in grade_level — there are no demographic breakouts in this topic.'
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code. Read directly with DuckDB over Parquet.
   limitations: This source has no suppression; a 0 is a real reported value. State rows have NULL district_code
@@ -88,21 +88,47 @@ schema:
       scope: domain
   - property: example_queries
     value:
-    - description: Latest year (2026), schools detail
-      query: SELECT * FROM enrollment_by_grade WHERE year = 2026 LIMIT 100
-    - description: District 601 in 2026
-      query: SELECT * FROM enrollment_by_grade WHERE district_code = '601' AND year = 2026 LIMIT 100
+    - description: Latest year (2027), schools detail
+      query: SELECT * FROM enrollment_by_grade WHERE year = 2027 LIMIT 100
+    - description: District 601 in 2027
+      query: SELECT * FROM enrollment_by_grade WHERE district_code = '601' AND year = 2027 LIMIT 100
     - description: Filter by enrollment_period = fall
-      query: SELECT * FROM enrollment_by_grade WHERE enrollment_period = 'fall' AND year = 2026 LIMIT
+      query: SELECT * FROM enrollment_by_grade WHERE enrollment_period = 'fall' AND year = 2027 LIMIT
         100
+  - property: non_additive
+    value:
+    - column: enrollment_period
+      reason: Fall (October) and spring (March) are two snapshots of largely the same students, so adding
+        them counts most students twice.
+  - property: search_aliases
+    value:
+      en:
+      - student headcount
+      - students per grade
+      - kindergarten enrollment
+      - pre-K enrollment
+      - FTE count
+      - october count
+      - number of students
+      - school size
+      es:
+      - matrícula por grado
+      - número de estudiantes
+      - estudiantes por grado
+      - matrícula de kínder
+      - matrícula de pre-kínder
+      - inscripción escolar
+      - conteo de octubre
+      - conteo de estudiantes
   properties:
   - name: year
     logicalType: integer
     physicalType: int
     required: true
     description: Fiscal year of the FTE count (school year ending in this year; e.g. 2026 = the 2025-2026
-      school year). Sourced from the bronze filename, cross-checked against each file's preamble. The
-      spring (March) snapshot is present through 2025; the fall (October) snapshot through 2026.
+      school year). Sourced from the bronze filename, cross-checked against each file's preamble. Both
+      the fall (October) and spring (March) snapshots are present for every year 2010-2026; 2027 has the
+      fall snapshot only.
     examples:
     - 2026
     customProperties:
@@ -116,10 +142,13 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: 3-digit GOSA district code (zero-padded) for standard districts; 7-digit code for state
-      charters and specialty schools, including the pseudo-districts 7991893/7991894/7991895 for the three
-      state schools (reported under district 799 in other years). NULL for state-level rows. FK to districts
-      dimension.
+    description: 3-digit GOSA district code (zero-padded) for standard districts; 7-digit code for single-school
+      charters (782xxxx state charters, 783xxxx State Charter Schools Commission charters) and the 799xxxx
+      state schools, including the pseudo-districts 7991893/7991894/7991895 for the three state schools
+      (Atlanta Area School for the Deaf, Georgia Academy for the Blind, Georgia School for the Deaf) in
+      spring 2011-2019 and fall 2012-2019, and together under district 799 in other years, so a trend
+      for the state schools must add the three pseudo-districts together in 2011-2019. NULL for state-level
+      rows. FK to districts dimension.
     examples:
     - '601'
     relationships:
@@ -154,14 +183,15 @@ schema:
     physicalType: string
     required: true
     description: 'Enrollment-count snapshot within the school year: ''fall'' (GaDOE October Cycle 1 count,
-      first Tuesday of October) or ''spring'' (March Cycle 3 count, third Tuesday of March). Both snapshots
-      exist for nearly every entity — queries wanting one headline count per year must filter to a single
-      period, never sum across them.'
+      first Tuesday of October) or ''spring'' (March Cycle 3 count, taken in the first week of March -
+      the first Thursday in most years, per the bronze preamble captions). Both snapshots exist for nearly
+      every entity — queries wanting one headline count per year must filter to a single period, never
+      sum across them.'
     examples:
     - 'fall'
     enum:
-    - 'fall'
-    - 'spring'
+    - value: 'fall'
+    - value: 'spring'
     customProperties:
     - property: column_role
       value: categorical
@@ -174,6 +204,16 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'fall'
+        first_year: 2010
+        last_year: 2027
+        rows: 677775
+      - value: 'spring'
+        first_year: 2010
+        last_year: 2026
+        rows: 639255
     primaryKey: true
     primaryKeyPosition: 4
   - name: grade_level
@@ -182,25 +222,26 @@ schema:
     required: true
     description: 'Canonical grade code per data-cleaning-standards section 16: ''pk'' (pre-kindergarten),
       ''k'' (kindergarten), zero-padded ''01''..''12'', and ''all'' for the entity''s pre-aggregated total
-      row (the bronze `Total` column, which equals the sum of the 14 grade rows bit-exact).'
+      row (the bronze `Total` column, which equals the sum of the 14 grade rows bit-exact), so leave ''all''
+      out when adding grades together.'
     examples:
     - '01'
     enum:
-    - '01'
-    - '02'
-    - '03'
-    - '04'
-    - '05'
-    - '06'
-    - '07'
-    - '08'
-    - '09'
-    - '10'
-    - '11'
-    - '12'
-    - 'all'
-    - 'k'
-    - 'pk'
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    - value: 'all'
+    - value: 'k'
+    - value: 'pk'
     customProperties:
     - property: column_role
       value: categorical
@@ -214,6 +255,88 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: '01'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: '02'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: '03'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: '04'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: '05'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: '06'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: '07'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: '08'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: '09'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: '10'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: '11'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: '12'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: 'all'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: 'k'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+      - value: 'pk'
+        first_year: 2010
+        last_year: 2027
+        rows: 87802
+    - property: total_row_years
+      value:
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+      - 2027
     primaryKey: true
     primaryKeyPosition: 5
   - name: num_students
@@ -287,12 +410,11 @@ schema:
       GROUP BY year, district_code, school_code, enrollment_period HAVING COUNT(*) <> 15) t
     mustBe: 0
   - type: sql
-    name: enrollment_period_in_allowed_values
-    description: enrollment_period is exactly one of the two canonical snapshot codes (fall, spring) —
-      any other value means a cycle-suffix parse or mapping regression.
-    dimension: conformity
-    query: SELECT COUNT(*) FROM {object} WHERE enrollment_period IS NULL OR enrollment_period NOT IN ('fall',
-      'spring')
+    name: enrollment_period_never_null
+    description: 'enrollment_period is never NULL: every row carries a snapshot code (a NULL means a cycle-suffix
+      parse regression).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE enrollment_period IS NULL
     mustBe: 0
   - type: sql
     name: both_periods_present
@@ -306,7 +428,7 @@ schema:
   - type: sql
     name: num_students_never_null
     description: 'num_students is never NULL: this source has no suppression — every count cell in every
-      bronze file parses as a non-negative integer (verified cell-by-cell across all 66 files).'
+      bronze file parses as a non-negative integer (verified cell-by-cell across all 70 files).'
     dimension: completeness
     query: SELECT COUNT(*) FROM {object} WHERE num_students IS NULL
     mustBe: 0
@@ -337,8 +459,8 @@ customProperties:
 - property: title
   value: Enrollment by Grade Level (Fall and Spring)
 - property: summary
-  value: Public school student headcounts by grade level (PK-12) from the October (fall) and March (spring)
-    FTE counts, per school, district, and state, 2010-2026.
+  value: 'Public school student headcounts by grade level (PK-12) from the October (fall) and March (spring)
+    FTE counts, per school, district, and state: fall 2010-2027, spring 2010-2026.'
 - property: source
   value: Georgia Insights (GaDOE)
 - property: source_url
@@ -346,7 +468,7 @@ customProperties:
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2010-2026
+  value: 2010-2027
 - property: schema_hash
   value: 78fcbea4c8f1e76a69318a2e5fa50e3cfbecd810b2122e50c025fe4a36f267fe
 - property: available_years
@@ -368,5 +490,6 @@ customProperties:
   - 2024
   - 2025
   - 2026
+  - 2027
 - property: year_gaps
   value: []

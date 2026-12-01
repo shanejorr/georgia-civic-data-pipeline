@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.enrollment_october_disability
 name: enrollment_october_disability
-version: 1.0.0
+version: 3.0.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -15,7 +15,19 @@ description:
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code; the demographics dimension on demographic. Read directly with DuckDB
     over Parquet.
-  limitations: Suppressed cells are NULL (not zero). District rows have NULL school_code.
+  limitations: 'Suppressed cells are NULL, never 0: the source''s small-cell rule withholds every count
+    below 10, so a NULL means ''fewer than 10, possibly zero'' — GaDOE publishes no literal 0 in any year
+    (''*'' is the only marker), so zero_is_real stays true (a 0, if one were ever published, would be
+    a real count) and every published value is >= 10. District rows have NULL school_code. District-only
+    topic: the source publishes no state-aggregate row and no school-level file, so summing district rows
+    is the only way to approximate a state figure — and that sum undercounts, because every suppressed
+    cell (below 10) contributes nothing. deaf_blind is 100% suppressed in every year (no Georgia district
+    ever reports 10+ deaf-blind FTE students), so its num_students is always NULL — the rows are kept
+    to preserve the complete 17-category block. Despite ''by Grade Disability'' in the source filenames,
+    the files contain no per-grade breakdown — only district x disability category. The three state schools
+    (district codes 7991893, 7991894, 7991895; blank names in bronze, named in the districts dimension)
+    appear only in 2014-2019 and drop out of the report from 2020, so a district-sum series that includes
+    them shifts at 2020.'
 tags:
 - education
 - georgia insights
@@ -96,6 +108,29 @@ schema:
     - description: District 601 in 2026
       query: SELECT * FROM enrollment_october_disability WHERE district_code = '601' AND year = 2026 LIMIT
         100
+  - property: search_aliases
+    value:
+      en:
+      - special needs students
+      - special needs enrollment
+      - SPED
+      - IEP students
+      - IDEA categories
+      - autism
+      - learning disabilities
+      - speech impairment
+      - intellectual disability
+      - emotional disorders
+      es:
+      - educación especial
+      - estudiantes con necesidades especiales
+      - discapacidades de aprendizaje
+      - autismo
+      - discapacidad intelectual
+      - trastornos del habla
+      - categorías IDEA
+      - estudiantes con IEP
+      - matrícula de educación especial
   properties:
   - name: year
     logicalType: integer
@@ -116,10 +151,11 @@ schema:
     logicalType: string
     physicalType: string
     required: true
-    description: 3-digit GOSA district code (zero-padded) for standard districts; 7-digit code for state
-      charters and specialty schools, including the 2014-2019 pseudo-districts 7991893/7991894/7991895
-      for the three state schools (published with blank names by the source; named in the districts dimension).
-      Never NULL — this topic has no state-level rows. FK to districts dimension.
+    description: 3-digit GOSA district code (zero-padded) for standard districts; 7-digit code for single-school
+      charters (782xxxx state charters, 783xxxx State Charter Schools Commission charters) and the 799xxxx
+      state schools, including the 2014-2019 pseudo-districts 7991893/7991894/7991895 for the three state
+      schools (published with blank names by the source; named in the districts dimension). Never NULL
+      — this topic has no state-level rows. FK to districts dimension.
     examples:
     - '601'
     relationships:
@@ -153,32 +189,36 @@ schema:
     required: true
     description: Primary exceptionality — the GaDOE/IDEA disability category (FK to the global demographics
       dimension's 'disability' demographic_category). One of 17 snake_case values mapped 1:1 from the
-      bronze code columns (AUT -> autism, SLD -> specific_learning_disability, ...). Every row's population
-      is students receiving special-education services, split by their single primary disability. This
-      topic publishes only the 17 disability categories at the district level — there is no 'all' total
-      row (the source publishes none).
+      bronze code columns (AUT -> autism, SLD -> specific_learning_disability, HH -> hard_of_hearing,
+      ...). HH is Hard of Hearing / Hearing Impairment (GaDOE FTE program code W), the sibling of D ->
+      deaf (code X) — not Hospital/Homebound, which is a placement, not a disability category. BL -> blind
+      is GaDOE's Blind primary area (FTE code 1; the report legend reads 'BL = Blind'); students with
+      low vision / visual impairment are the separate visual_impairment bucket (VI, code Z), so blind
+      excludes them. Every row's population is students receiving special-education services, split by
+      their single primary disability. This topic publishes only the 17 disability categories at the district
+      level — there is no 'all' total row (the source publishes none).
     examples:
     - 'specific_learning_disability'
     relationships:
     - to: demographics.demographic
     enum:
-    - 'autism'
-    - 'blind_low_vision'
-    - 'deaf'
-    - 'deaf_blind'
-    - 'emotional_behavioral_disorder'
-    - 'hospital_homebound'
-    - 'mild_intellectual_disability'
-    - 'moderate_intellectual_disability'
-    - 'orthopedic_impairment'
-    - 'other_health_impairment'
-    - 'profound_intellectual_disability'
-    - 'severe_intellectual_disability'
-    - 'significant_developmental_delay'
-    - 'specific_learning_disability'
-    - 'speech_language_impairment'
-    - 'traumatic_brain_injury'
-    - 'visual_impairment'
+    - value: 'autism'
+    - value: 'blind'
+    - value: 'deaf'
+    - value: 'deaf_blind'
+    - value: 'emotional_behavioral_disorder'
+    - value: 'hard_of_hearing'
+    - value: 'mild_intellectual_disability'
+    - value: 'moderate_intellectual_disability'
+    - value: 'orthopedic_impairment'
+    - value: 'other_health_impairment'
+    - value: 'profound_intellectual_disability'
+    - value: 'severe_intellectual_disability'
+    - value: 'significant_developmental_delay'
+    - value: 'specific_learning_disability'
+    - value: 'speech_language_impairment'
+    - value: 'traumatic_brain_injury'
+    - value: 'visual_impairment'
     customProperties:
     - property: column_role
       value: fk_demographic
@@ -198,8 +238,9 @@ schema:
     physicalType: bigint
     required: false
     description: 'FTE headcount of students served in the disability category for the (year, district)
-      cell. Raw count, not scaled. NULL means the source suppressed the cell (''*'': true count 1-9);
-      every published value is >= 10 (verified in every column of every year).'
+      cell. Raw count, not scaled. NULL means the source suppressed the cell (''*''): the true count is
+      below 10 and may be zero — GaDOE publishes no literal 0 in any year, so ''*'' covers both zero and
+      1-9. Every published value is >= 10 (verified in every column of every year).'
     examples:
     - 247
     customProperties:
@@ -208,12 +249,13 @@ schema:
     - property: label
       value: Number Students
     - property: short_description
-      value: Count of special-education students in the disability category; NULL means suppressed (count
-        1-9), not zero.
+      value: Count of special-education students in the disability category; NULL means suppressed by
+        the source's small-cell rule (true count below 10, possibly zero) — the source never publishes
+        a 0.
     - property: unit
       value: count
     - property: null_meaning
-      value: 'Suppressed by the source''s small-cell rule: the true count is non-zero but below 10.'
+      value: 'Suppressed by the source''s small-cell rule: the true count is below 10 (it may be zero).'
     - property: key_metric
       value: true
   quality:
@@ -228,10 +270,10 @@ schema:
     description: demographic is one of the 17 canonical codes.
     dimension: conformity
     query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('autism',
-      'blind_low_vision', 'deaf', 'deaf_blind', 'emotional_behavioral_disorder', 'hospital_homebound',
-      'mild_intellectual_disability', 'moderate_intellectual_disability', 'orthopedic_impairment', 'other_health_impairment',
-      'profound_intellectual_disability', 'severe_intellectual_disability', 'significant_developmental_delay',
-      'specific_learning_disability', 'speech_language_impairment', 'traumatic_brain_injury', 'visual_impairment')
+      'blind', 'deaf', 'deaf_blind', 'emotional_behavioral_disorder', 'hard_of_hearing', 'mild_intellectual_disability',
+      'moderate_intellectual_disability', 'orthopedic_impairment', 'other_health_impairment', 'profound_intellectual_disability',
+      'severe_intellectual_disability', 'significant_developmental_delay', 'specific_learning_disability',
+      'speech_language_impairment', 'traumatic_brain_injury', 'visual_impairment')
     mustBe: 0
   - type: sql
     name: num_students_non_negative
@@ -278,7 +320,7 @@ customProperties:
 - property: year_range
   value: 2014-2026
 - property: schema_hash
-  value: f18a070951364f075ff0a83cea6d7e796bd28e87c0de70a697671fa9ae891a49
+  value: 12b4db534db42ba58a3efa248df57ac8c049ab7af5270b4fbc9691a4d1460195
 - property: available_years
   value:
   - 2014

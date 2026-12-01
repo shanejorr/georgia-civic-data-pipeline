@@ -1,14 +1,17 @@
 """Transform bronze postsecondary_c12 files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — Postsecondary C12
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — Postsecondary C12
 Report. For every Georgia public high school, plus official district and
 state rollups, reports three raw student counts per demographic subgroup
 along the HS-graduate-to-postsecondary pipeline: ``num_graduates`` (HS
 graduates in the cohort year), ``num_enrolled_in_college`` (graduates who
-enrolled in a postsecondary institution), and ``num_earned_24_credits``
-(graduates who accumulated >= 24 postsecondary credit hours within 2 years
-of initial enrollment). 13 bronze files, publication years 2012-2024,
-covering HS graduating cohorts 2008-2020 (filename year = cohort year + 4).
+enrolled in a postsecondary institution within 16 months of graduation, per
+the GOEWS download page's C12 definition, read 2026-10-25), and
+``num_earned_24_credits`` (graduates who accumulated >= 24 postsecondary
+credit hours within 2 years of initial enrollment). 14 bronze files,
+publication years 2012-2025, covering HS graduating cohorts 2008-2021
+(filename year = cohort year + 4).
 
 Design decisions (from bronze-data-structure.md and data-cleaning-standards):
 
@@ -21,7 +24,7 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   boundaries within XLSX are detected from the stitched column set via
   ``detect_era_by_columns`` — Era 1 (the 2012 file, cohort 2008) lacks the
   Pacific Islander group (13 demographics x 3 metrics); Era 2 (2013-2022,
-  cohorts 2009-2018) carries 14. Era 3 (2023-2024 CSVs, cohorts 2019-2020)
+  cohorts 2009-2018) carries 14. Era 3 (2023-2025 CSVs, cohorts 2019-2021)
   is flat snake-case-ish columns (``{PREFIX}_{METRIC}``) read through
   ``read_bronze_file(..., infer_schema_length=0)``; the lone column-name
   outlier is ``TOTAL_ENROLLED_IN_COLLEGE`` (every other prefix uses
@@ -35,14 +38,14 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   ``School Year`` / ``SCHOOL_YEAR`` value inside each file (Era 3 stores it
   as a float string, ``"2019.00000"``), never the filename. The transform
   hard-fails unless filename year == cohort year + 4 (the offset is
-  consistent across all 13 files), so a misnamed file cannot mislabel a
+  consistent across all 14 files), so a misnamed file cannot mislabel a
   cohort.
 - **Asian / Pacific Islander uses the SPLIT convention (§5a/§5b).** From
   cohort 2009 onward the source publishes a separate Pacific Islander group
   alongside Asian, and the §5b math test confirms the scheme is complete and
   non-overlapping: at the state level the seven race buckets (hispanic,
   multiracial, native_american, asian, black, white, pacific_islander) sum
-  EXACTLY to the Total All graduate count in 2010-2016 and 2019-2020 (gaps
+  EXACTLY to the Total All graduate count in 2010-2016 and 2019-2021 (gaps
   of <= 8 students in 2017-2018, unclassified-race residue). Bare "Asian"
   therefore maps to ``asian`` (Asian-only), never the combined bucket. No
   rollup rows are synthesized.
@@ -63,14 +66,14 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   graduate counts agree (103,947 vs 103,950). C11 counts enrollment
   anywhere in the nation; C12 only counts institutions where credit-hour
   data is available (Georgia), so C11 and C12 enrollment figures are NOT
-  comparable. The bronze-data-structure.md overview line saying "in-state
-  or out-of-state" appears to be copied from the C11 doc and contradicts
-  this 19%% same-cohort gap; the empirical evidence wins.
+  comparable. (An earlier bronze-data-structure.md overview said "in-state
+  or out-of-state", copied from the C11 doc; the current doc states the
+  Georgia-only scope this 19%% same-cohort gap shows.)
 - **Suppression**: every metric cell below 10 is published as the literal
   ``TFS`` (confirmed by the Oracle generator in the 2020 file's SQL sheet:
   ``CASE WHEN {metric} < 10 THEN 'TFS' ...``). TFS arrives as NULL from
   both read paths (``SUPPRESSION_VALUES``); every published value is >= 10
-  (verified across all 13 files; pinned as a quality check). NULL means
+  (verified across all 14 files; pinned as a quality check). NULL means
   suppressed, never zero.
 - **Metric ordering invariant** (verified empirically, zero violations
   across all files and demographics): ``num_earned_24_credits <=
@@ -80,7 +83,7 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
   suppressed).
 - **State gender partition is exact**: at the state level male + female
   equals the Total All value for ALL THREE metrics in every cohort year
-  (verified, diff 0 in 13/13 years), and the state-level all/male/female
+  (verified, diff 0 in 14/14 years), and the state-level all/male/female
   rows are never suppressed. Both facts are pinned as quality checks. The
   race-bucket sums are NOT exact in every year (see above), so the race
   check is directional only: published race-bucket sums never exceed the
@@ -98,19 +101,45 @@ Design decisions (from bronze-data-structure.md and data-cleaning-standards):
 - **ID formatting.** 2015-2019 files strip leading zeros from school codes
   ("103" for the "0103" published in adjacent years — verified to be the
   same school, Appling County High School); ``zfill(4)`` restores them.
-  District codes are 3-digit standard or 7-digit state-charter strings;
-  ``zfill(3)`` pads without truncating.
+  District codes are 3-digit standard or 7-digit state-charter /
+  commission-charter / state-school strings; ``zfill(3)`` pads without
+  truncating.
 - **Dedup tie-break.** Each bronze file covers exactly one cohort year,
   years never overlap across files, and the per-file entity grain is unique
   (verified: zero duplicate (district, school) keys in any file), so no
   duplicates are expected. ``sort_col="num_graduates"`` remains as the
   documented safety net: prefer the row with a reported (non-null, larger)
   cohort over a suppressed placeholder.
-- **No §4b masks.** A full scan of all 13 files found no impossible values:
+- **No §4b masks.** A full scan of all 14 files found no impossible values:
   every published metric is an integer in [10, 113,189] (the state-total
   graduate count), no negatives, no out-of-scale values, and the ordering
   invariant holds everywhere — so no ``_null_*`` helper exists and the
   manifest carries no ``masked_values`` section.
+- **Cohort 2021 coverage gap (publisher-side, not repaired).** The 2025
+  file omits four charters that reported through 2020: Mountain Education
+  (7820108), Pataula Charter Academy (7830210), Statesboro STEAM Academy
+  (7830103) and Fulton Leadership Academy (7830310) — 375 + 40 + 21 + 11 =
+  447 graduates in 2020-21 per the GOEWS high-school-completers file. The
+  C12 state row (110,347) is 471 below the completers statewide total
+  (110,818), so it excludes them too. Gold simply has no rows for them in
+  year=2021; the contract limitations say so, so the absence is not read
+  as zero. (The sibling C11 2025 file omits the same four.)
+- **economically_disadvantaged break from cohort 2020 (documented, not
+  masked).** The FRL subgroup's statewide share of graduates is 49-50% in
+  2015-2019, then 35% (2020) and 38% (2021). Through 2019 it tracks the ED
+  share of the same class's four-year graduates in the
+  graduation_rate_4_year_cohort file within about 3 points; in 2020-2021
+  it is 17 and 15 points lower. District coding diverges: Cobb reports
+  ED = all graduates in 2021 (7,868; ~2,700 in 2019-2020) while Bibb,
+  Muscogee, Clarke and Richmond report 1-6% (the graduation-rate file
+  counts 63-100% of theirs). Gold matches bronze; a 100% share is not
+  impossible under §4b, so nothing is masked. The contract limitations warn
+  against cross-district or pre/post-2020 comparisons.
+- **Furlow Charter School changes key.** It reports as 729/0396 (a school of
+  Sumter County, whose 2020 district total includes its 29 graduates) for
+  cohort 2020 and as its own commission-charter district 7830626 / school
+  0626 for 2021. Both keys are kept as published; the contract limitations
+  tell users to join both for a Furlow trend.
 - **No demographic collisions**: the 13/14 bronze labels map 1:1 onto
   distinct canonical keys (no two labels share a canonical value), so
   ``aggregate_demographic_collisions`` is unnecessary; the collision guard
@@ -123,6 +152,7 @@ from pathlib import Path
 import pandas as pd
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.utils.demographics import (
     DEMOGRAPHIC_ALIASES,
     normalize_demographic_column,
@@ -164,7 +194,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "postsecondary_c12"
 BRONZE_DIR = Path("data/bronze/education/gosa/postsecondary_c12")
 GOLD_DIR = Path("data/gold/education/postsecondary_c12")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Filename (publication) year = HS graduating cohort year + this offset:
 # C12 tracks enrollment plus 24-credit completion within 2 years of
@@ -213,7 +242,7 @@ XLSX_METRIC_LABEL_TO_KEY: dict[str, str] = {
     ),
 }
 
-# --- Era 3 (2023-2024 CSV) constants ----------------------------------------
+# --- Era 3 (2023-2025 CSV) constants ----------------------------------------
 
 # Demographic column prefixes in the Era 3 CSV header. Every prefix has a
 # direct entry in the shared DEMOGRAPHIC_ALIASES (TOTAL -> all, FRL ->
@@ -312,7 +341,7 @@ DEMOGRAPHIC_VALUES: list[str] = sorted(
 
 # The seven mutually exclusive split-convention race buckets (§5a/§5b). At
 # the state level their published sums never exceed the 'all' total (exact
-# equality 2010-2016 and 2019-2020) — enforced directionally by a quality
+# equality 2010-2016 and 2019-2021) — enforced directionally by a quality
 # check.
 RACE_BUCKET_KEYS: list[str] = [
     "asian",
@@ -717,7 +746,7 @@ def main() -> None:
         combined, natural_keys=NATURAL_KEYS, metric_cols=METRIC_COLUMNS
     )
     # Tie-break: each bronze file is a distinct cohort year with no overlap,
-    # and the per-file entity grain is unique (verified across all 13
+    # and the per-file entity grain is unique (verified across all 14
     # files), so no duplicates are expected; prefer the row with a reported
     # (non-null, larger) num_graduates over a suppressed placeholder as
     # the documented safety net.
@@ -787,8 +816,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "postsecondary pipeline, for every Georgia public high school "
             "with official district and state rollups — high school "
             "graduates in the cohort year (num_graduates), graduates who "
-            "enrolled in a Georgia postsecondary institution "
-            "(num_enrolled_in_college), and graduates who earned at least "
+            "enrolled in a Georgia postsecondary institution within 16 "
+            "months of graduation (num_enrolled_in_college), and graduates "
+            "who earned at least "
             "24 postsecondary credit hours (roughly one year of college) "
             "within two years of initial enrollment "
             "(num_earned_24_credits). IMPORTANT: unlike the sibling C11 "
@@ -797,7 +827,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "for the same 2016 cohort C11 reports 71,095 enrolled statewide "
             "vs C12's 57,468, while graduate counts agree), so C11 and C12 "
             "enrollment figures are NOT directly comparable. Covers HS "
-            "graduating cohorts 2008-2020; no rates are published — derive "
+            "graduating cohorts 2008-2021; no rates are published — derive "
             "college-going rate as num_enrolled_in_college / num_graduates "
             "and credit-earning rate as num_earned_24_credits / "
             "num_graduates at query time."
@@ -806,7 +836,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         summary=(
             "How many Georgia public high school graduates enrolled in a "
             "Georgia college and earned a year of credit, by school, "
-            "district, and demographic subgroup, 2008-2020 cohorts."
+            "district, and demographic subgroup, 2008-2021 cohorts."
         ),
         columns=[
             {
@@ -828,8 +858,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": "601",
                 "description": (
                     "GOSA district code (FK to districts dimension): 3-digit "
-                    "zero-padded county/city codes or 7-digit state-charter "
-                    "codes. NULL on state-level rows."
+                    "zero-padded county/city codes, or 7-digit codes for "
+                    "state-charter, commission-charter and state-school "
+                    "(799-prefix) districts. NULL on state-level rows."
                 ),
             },
             {
@@ -863,7 +894,13 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "cohort 2009 onward, and at the state level the seven "
                     "race buckets sum exactly to the all-students total in "
                     "most years), never the combined "
-                    "asian_pacific_islander rollup. pacific_islander rows "
+                    "asian_pacific_islander rollup. In 2008 and 2009 the "
+                    "state race buckets fall short of the 'all' graduate "
+                    "count by 1,433 and 1,779 (graduates with no race "
+                    "group), and in 2017 and 2018 by 8 and 1, so use the "
+                    "'all' rows for "
+                    "totals rather than summing race rows. "
+                    "pacific_islander rows "
                     "are absent (not NULL) in year=2008 — the 2012 source "
                     "file does not carry the group. 'all' is the "
                     "unfiltered total and overlaps every other value; "
@@ -907,7 +944,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Number of those graduates who enrolled in a "
                     "postsecondary institution located in Georgia (public "
-                    "or private, 2-year or 4-year). Georgia institutions "
+                    "or private, 2-year or 4-year) within 16 months of "
+                    "graduation, as GOEWS defines the C12 report. Georgia "
+                    "institutions "
                     "ONLY — the sibling C11 report counts enrollment "
                     "anywhere in the nation, so C11 and C12 enrollment "
                     "figures are not comparable. Never exceeds "
@@ -935,7 +974,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
             },
         ],
-        source="GOSA",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
@@ -950,72 +989,42 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "published school rows). num_enrolled_in_college counts "
             "enrollment in GEORGIA institutions only; it is not comparable "
             "to the C11 report's nationwide enrollment count. "
-            "pacific_islander rows are absent in year=2008. State rows have "
-            "NULL district_code and school_code; district rows have NULL "
-            "school_code."
+            "pacific_islander rows are absent in year=2008. "
+            "economically_disadvantaged (free/reduced lunch) counts break "
+            "from the class of 2020: the statewide share of graduates falls "
+            "from 49-50% (2015-2019) to 35% (2020) and 38% (2021). Through "
+            "2019 that share is within about 3 points of the group's share "
+            "of the same class's four-year graduates in GOEWS's "
+            "graduation-rate file; in 2020 and 2021 it is 17 and 15 points "
+            "lower (2020: 35% vs 53%). Districts also code it "
+            "inconsistently. In 2021 Cobb County reports all 7,868 "
+            "graduates as economically disadvantaged (33-34% in 2015-2020; "
+            "under 1% in 2011, 2012 and 2014), while Bibb, Muscogee, Clarke "
+            "and Richmond report 1-6% of graduates (the graduation-rate "
+            "file counts 63-100% of theirs); in 2020 and 2021, 34 and 23 "
+            "districts with 100+ graduates publish a share of 10% or less "
+            "or suppress it (at most 5 a year in 2015-2019, 13 in 2014). "
+            "GOEWS does not document the change. An "
+            "economically_disadvantaged trend (count or rate) across the "
+            "class of 2020 is not like-for-like: do not compare the group "
+            "across districts in 2020-2021, and check a district's share in "
+            "each cohort before comparing it across earlier years. Furlow "
+            "Charter School changes key: it is school 0396 of district 729 "
+            "(Sumter County, whose district total includes it) for the "
+            "class of 2020 and its own charter district 7830626 (school "
+            "0626) in 2021, so a Furlow trend must join both keys. "
+            "Year 2021 omits four charters that reported through 2020: "
+            "7820108 Mountain Education (375 graduates in 2020-21 per "
+            "GOEWS's high school completers file), 7830210 Pataula Charter "
+            "Academy (40), 7830103 Statesboro STEAM Academy (21) and "
+            "7830310 Fulton Leadership Academy (11). The source file has no "
+            "district or school rows for them, and the 2021 state row "
+            "(110,347) is 471 below the completers file's statewide "
+            "110,818, so it leaves their graduates out too — a coverage "
+            "gap, not zero graduates. State rows have NULL district_code "
+            "and school_code; district rows have NULL school_code."
         ),
-        notes=[
-            (
-                "Gold year is the HS graduating cohort year (2008-2020), "
-                "not the publication year in the filename (cohort + 4: C12 "
-                "measures enrollment plus 24-credit completion within 2 "
-                "years of enrollment, published 4 years after graduation)."
-            ),
-            (
-                "Suppression: every metric cell below 10 students is "
-                "published as the literal TFS — confirmed by the Oracle "
-                "generator query shipped in the 2020 file's SQL sheet "
-                "(CASE WHEN {metric} < 10 THEN 'TFS' ...). All published "
-                "values are >= 10 (enforced by a quality check); TFS "
-                "becomes NULL in gold and never zero."
-            ),
-            (
-                "Georgia-only enrollment scope, verified empirically: for "
-                "the same 2016 cohort the C11 report (nationwide) publishes "
-                "71,095 enrolled statewide vs C12's 57,468, while the "
-                "graduate counts agree (103,947 vs 103,950). C12's "
-                "enrollment and credit measures cover institutions where "
-                "Georgia credit-hour data exists."
-            ),
-            (
-                "Race uses the split convention (data-cleaning-standards "
-                "§5b): a separate Pacific Islander group exists from cohort "
-                "2009 onward, and the seven state-level race-bucket "
-                "graduate counts sum EXACTLY to the all-students total in "
-                "2010-2016 and 2019-2020 (within 8 in 2017-2018), so bare "
-                "'Asian' is Asian-only (asian), never the combined bucket. "
-                "In cohorts 2008-2009 the race buckets fall short of the "
-                "total by 1,433 / 1,779 students (unclassified-race residue "
-                "in the early scheme; male+female still sums exactly)."
-            ),
-            (
-                "Cohort 2008 (the 2012 file) lacks the Pacific Islander "
-                "group entirely — gold has no pacific_islander rows for "
-                "year=2008 (absent, not NULL), so consumers can distinguish "
-                "not-collected from suppressed."
-            ),
-            (
-                "At the state level male + female equals the all-students "
-                "value for all three metrics in every year (verified, "
-                "enforced by a quality check), and state all/male/female "
-                "rows are never suppressed. 'Total All' is NOT always the "
-                "race-bucket sum (see above) — always use the published "
-                "'all' rows rather than summing subgroups."
-            ),
-            (
-                "The 2015-2019 files store school codes without leading "
-                "zeros ('103' vs '0103' in adjacent years — verified to be "
-                "the same school); the transform zero-pads to 4 characters. "
-                "District codes are 3-digit standard or 7-digit "
-                "state-charter strings."
-            ),
-            (
-                "No rates are published in bronze. Derive college-going "
-                "rate as num_enrolled_in_college / num_graduates and "
-                "credit-earning rate as num_earned_24_credits / "
-                "num_graduates; NULLs propagate."
-            ),
-        ],
+        tags=SOURCE_TAGS,
         quality_checks=[
             {
                 "name": "num_enrolled_in_college_within_num_graduates",
@@ -1113,7 +1122,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "At the state level male + female sums exactly to the "
                     "'all' value for ALL THREE metrics in every cohort year "
-                    "(verified, diff 0 in 13/13 years). Pivoted via "
+                    "(verified, diff 0 in 14/14 years). Pivoted via "
                     "conditional aggregation per data-cleaning-standards "
                     "§15b (never a self-join); the companion completeness "
                     "check guarantees the compared cells are non-NULL."
@@ -1149,7 +1158,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "The seven split-convention race buckets are mutually "
                     "exclusive (§5a), so their published state-level sums "
                     "never exceed the 'all' total for any metric in any "
-                    "year (exact equality 2010-2016 and 2019-2020; short "
+                    "year (exact equality 2010-2016 and 2019-2021; short "
                     "by unclassified-race residue in 2008-2009 and by <= 8 "
                     "in 2017-2018). An overshoot would mean a synthesized "
                     "rollup row or double-counted bucket. NULL race cells "
@@ -1197,6 +1206,26 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "in-state college enrollment",
+                "college credits earned",
+                "24 credit hours",
+                "first-year college credit",
+                "college persistence",
+                "college success",
+                "staying in-state for college",
+            ],
+            "es": [
+                "créditos universitarios",
+                "24 créditos",
+                "universidad en el estado",
+                "matrícula universitaria",
+                "persistencia universitaria",
+                "éxito universitario",
+                "primer año de universidad",
+            ],
+        },
     )
 
 

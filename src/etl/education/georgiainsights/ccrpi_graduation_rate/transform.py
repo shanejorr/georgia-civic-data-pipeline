@@ -10,7 +10,9 @@ spanning 2012-2025; one 125-page PDF is superseded — see below):
        Type`, plus a CCRPI improvement `Target` and color `Flag` (absent in
        the 2022 file; all-NA in 2020 per the COVID CCRPI suspension). The
        2022-2025 workbooks carry TWO `School Year` values each (prior year's
-       5-year cohort + current year's 4-year cohort); 2018-2020 carry one.
+       5-year cohort + current year's 4-year cohort); 2018-2020 carry ONE —
+       the CCRPI report year on both rate types, so their 5-year rows are
+       re-keyed to the cohort year (year - 1; see "5-year cohort year").
     B. Legacy Graduation Rate (2012-2014) — pre-CCRPI 4-year rate only.
        2012-2013 publish school+district rows only (no state aggregate);
        2014 introduces the state row. Column naming drifts per year.
@@ -18,8 +20,9 @@ spanning 2012-2025; one 125-page PDF is superseded — see below):
        sheets per file: an `All Students` sheet with `Graduation Class Size`
        + `Total Graduated` counts (ALL Students demographic only) and a
        `Subgroup` sheet with rates for all 10 demographics (no counts).
-    D. Standalone 5-Year Graduation Rate (2021 only) — fills the 5-year gap
-       left by the missing 2021 CCRPI release. Rate only, no counts.
+    D. Standalone 5-Year Graduation Rate (one file, published December
+       2021) — the 2020 cohort's 5-year rate, the only source for it (the
+       2021 CCRPI release never happened). Rate only, no counts.
     E. On-Time Graduation Rate (2021-2024) — the SB 431 (2020) statutory
        measure (students continuously enrolled from Oct 1 of 9th grade who
        graduate by the regular date). School-level rows ONLY. Carries
@@ -55,11 +58,35 @@ authoring — see bronze-data-structure.md, incl. its Corrections section):
   (used per row; cross-checked against the filename year — A workbooks may
   carry {year-1, year}). Family C/D have NO year column: the data year
   comes from the filename, with `FILENAME_DATA_YEARS` pinning the files
-  whose names carry no parseable year and the one offset file
+  whose names carry no parseable year and the two offset files
   (`...02.19.18.xlsx` is a February 2018 release of the 2017 cohort —
   verified in the structure doc by cross-referencing state ALL-Students
-  values against the matching CCRPI releases). Family F's
-  `LONG_SCHOOL_YEAR` (`2022-23` -> 2023) is cross-checked in code.
+  values against the matching CCRPI releases; `5-Year ... 12.08.21.xlsx`
+  is a December 2021 release of the 2020 cohort — see "5-year cohort
+  year"). Family F's `LONG_SCHOOL_YEAR` (`2022-23` -> 2023) is
+  cross-checked in code.
+
+- **5-year cohort year.** Gold `year` on a `5_year` row is the COHORT year
+  (the year the same cohort was due to graduate on the 4-year schedule),
+  never the year the 5-year rate was published. The 2022+ CCRPI workbooks
+  already label their 5-year slice that way (`School Year` = file year -
+  1), but the 2018-2020 workbooks carry a single `School Year` equal to
+  the CCRPI report year on BOTH rate types even though a 5th-year outcome
+  for that year's cohort cannot exist yet (the 2018 workbook was published
+  11/1/2018), so `_transform_family_a` re-keys their `5_year` rows to
+  year - 1; and Family D (published 12/2021) is the 2020 cohort — a
+  fall-2017 entrant's 5th year ends summer 2022, after the release. The
+  evidence is a cohort-alignment test on school-level `all` rows: a 5-year
+  rate cannot fall more than 0.5pp BELOW its own cohort's 4-year rate, yet
+  27-37% of the 2018-2020 workbooks' 5-year rows (and 25% of Family D's)
+  do so against the same-labelled 4-year rate versus 0.2-1.6% against the
+  prior year's — the 2022+ workbooks score 0.2-1.5% against their own
+  label. `_check_five_year_cohort_alignment` re-runs that test on the
+  merged frame after every run and raises above a 5% violation share, so
+  a future republish that changes the labelling convention fails loudly.
+  With D at 2020 and the 2022 workbook's slice at 2021 no two sources
+  publish the same 5-year key, so nothing is dropped; `5_year` coverage is
+  2017-2024 continuous.
 
 - **Detail level from "ALL" sentinels** (state = ALL/ALL, district =
   code/ALL, school = code/code), cross-checked against the `Reporting
@@ -88,9 +115,10 @@ authoring — see bronze-data-structure.md, incl. its Corrections section):
   `Subgroup` sheet (669/671 keys, rates identical) and is skipped.
 
 - **Cross-family merge (the dedup decision).** Families A/C/F all publish
-  the 4-year rate for overlapping years; A and D overlap for the 2021
-  5-year measure. Overlaps are resolved by an explicit source-precedence
-  merge — sort by family rank a(0) < d(1) < b(2) < c(3) < e(4) < f(5), then
+  the 4-year rate for overlapping years (no two sources publish the same
+  5-year key once D is keyed to its 2020 cohort). Overlaps are resolved by
+  an explicit source-precedence merge — sort by family rank a(0) < d(1) <
+  b(2) < c(3) < e(4) < f(5), then
   take the first non-null value per metric within each natural key — so
   CCRPI's rate/indicator_target/flag and the standalone release's counts land on one
   gold row. CCRPI (A) is the accountability-grade release and wins wherever
@@ -103,16 +131,6 @@ authoring — see bronze-data-structure.md, incl. its Corrections section):
   is the documented cross-family resolution. `deduplicate_by_detail_level`
   is not used: the merge's group_by guarantees per-key uniqueness, which
   the validator's grain check re-verifies.
-
-- **2021 5-year A/D overlap.** The 2022 CCRPI workbook's prior-year (2021)
-  5-year slice disagrees with Family D's standalone December 2021 release
-  (the primary publication for that measure). SCHOOL-level Family A 2021
-  5-year rows that Family D republishes are dropped (recorded via
-  ``manifest.record_filtered``), making D authoritative at school level;
-  Family-A-only school keys are retained. At district/state level Family A
-  wins under the a<d precedence (v1-parity behavior: its key-matched drop
-  never matched aggregate rows whose school_code is NULL). The asymmetry is
-  preserved deliberately for baseline parity and documented in the contract.
 
 - **Rate vs count cutoff caveat.** `graduation_rate` is sourced from the
   CCRPI snapshot (A) where available while `num_cohort`/`num_graduates`
@@ -209,19 +227,24 @@ SKIP_SHEETS: set[str] = {"FAQs", "Details", "Read Me", "ReadMe", "Notes"}
 AGGREGATE_SENTINEL = "ALL"
 
 # Data years for files whose names carry no parseable data year (dotted /
-# underscored publication dates), plus the one offset file. Years are the
-# structure doc's inferences, cross-referenced there against state
-# ALL-Students values in the matching CCRPI releases.
+# underscored publication dates), plus the two offset files. The 4-year
+# entries are the structure doc's inferences, cross-referenced there against
+# state ALL-Students values in the matching CCRPI releases; the 5-year entry
+# is the cohort year established by the cohort-alignment test (module
+# docstring, "5-year cohort year").
 FILENAME_DATA_YEARS: dict[str, int] = {
     # February 2018 publication of the 2017 cohort (filename year = data
-    # year + 1) — the only offset file in the directory.
+    # year + 1).
     "4-Year Cohort Graduation Rate State District School by Subgroup 02.19.18.xlsx": 2017,  # noqa: E501
     "4-Year Cohort Graduation Rate State District School by Subgroups_09_19_18.xlsx": 2018,  # noqa: E501
     "4-Year Cohort Graduation Rate State District School by Subgroups_11_26_19.xlsx": 2019,  # noqa: E501
     "4-Year Cohort Graduation Rate State District School by Subgroups 11_20_20.xlsx": 2020,  # noqa: E501
     "4-Year Cohort Graduation Rate State District School by Subgroup 12.08.21.xlsx": 2021,  # noqa: E501
     "4-Year Cohort Graduation Rate State District School by Subgroup 10_06_22.xlsx": 2022,  # noqa: E501
-    "5-Year Graduation Rate by Subgroup 12.08.21.xlsx": 2021,
+    # December 2021 publication of the 2020 cohort's 5-year rate (filename
+    # year = cohort year + 1): its school-level rates align with the 2020
+    # 4-year cohort (0.2% alignment violations) and not with 2021 (24.6%).
+    "5-Year Graduation Rate by Subgroup 12.08.21.xlsx": 2020,
 }
 
 # Family A `Graduation Rate Type` -> gold rate_type (snake_case per §10).
@@ -269,14 +292,23 @@ FAMILY_C_ALL_SHEETS: set[str] = {"All Students", "All Student", "ALL Student"}
 FAMILY_C_SUBGROUP_SHEETS: set[str] = {"Subgroups", "Subgroup", "Student Group"}
 
 # Cross-family merge precedence (lower rank wins per metric). Family A
-# (CCRPI) is the accountability-grade release; D is the primary 2021 5-year
-# publication; B/C/E never overlap a higher source on a published metric;
-# F (GOSA CSV) is lowest so its 2023 rate survives only where A has no row.
+# (CCRPI) is the accountability-grade release; D (the 2020 cohort's 5-year
+# rate) overlaps no other source; B/C/E never overlap a higher source on a
+# published metric; F (GOSA CSV) is lowest so its 2023 rate survives only
+# where A has no row.
 MERGE_PRECEDENCE: dict[str, int] = {"a": 0, "d": 1, "b": 2, "c": 3, "e": 4, "f": 5}
 
 # Tolerance for the informational cross-source rate-disagreement log
 # (absolute difference on the 0-1 scale = 0.5 percentage points).
 RATE_DISAGREEMENT_TOLERANCE = 0.005
+
+# 5-year cohort-alignment self-check (module docstring, "5-year cohort
+# year"): on a school-level `all` row a 5-year rate can never fall more than
+# 0.5pp below its own cohort's 4-year rate. A year whose share of such
+# violations reaches 5% has its 5-year rows keyed to the wrong cohort
+# (mis-keyed years score 25-37%; correctly keyed ones 0.2-1.6%).
+COHORT_ALIGNMENT_TOLERANCE = 0.005
+COHORT_ALIGNMENT_MAX_VIOLATION_SHARE = 0.05
 
 # Gold fact column order. `detail_level` is carried through merge /
 # geography-nulling / export-splitting, then dropped by export_to_parquet().
@@ -619,11 +651,17 @@ def _transform_family_a(
 ) -> pl.DataFrame:
     """CCRPI release — long format with a Graduation Rate Type column.
 
-    Each row's year comes from the bronze `School Year` column (2022-2025
-    workbooks carry the prior year's 5-year slice alongside the current
-    4-year slice), cross-checked against the filename year. The 2022 file
-    omits Target/Flag entirely; 2020 ships them as all-`NA` (COVID CCRPI
-    suspension), which SUPPRESSION_VALUES turns into NULL at read.
+    Each row's year comes from the bronze `School Year` column, cross-checked
+    against the filename year. The 2022-2025 workbooks carry the prior
+    year's 5-year slice (labelled with its cohort year) alongside the
+    current 4-year slice; the 2018-2020 workbooks carry a single `School
+    Year` — the CCRPI report year — on both rate types, so their `5_year`
+    rows are re-keyed to the cohort year (year - 1; module docstring,
+    "5-year cohort year"). Either way every `4_year` row leaves keyed to
+    the file year and every `5_year` row to the file year - 1 (asserted).
+    The 2022 file omits Target/Flag entirely; 2020 ships them as all-`NA`
+    (COVID CCRPI suspension), which SUPPRESSION_VALUES turns into NULL at
+    read.
     """
     sheet = _single_data_sheet(path)
     df = _read_sheet(path, sheet)
@@ -657,16 +695,51 @@ def _transform_family_a(
             f"{path.name}: sheet School Year values {sorted(years)} "
             f"inconsistent with filename year {file_year}"
         )
-    # Book bronze counts under each row's actual School Year so per-year
-    # bronze counts reconcile against gold's year distribution.
-    for row in df.group_by("year").len().sort("year").iter_rows(named=True):
-        manifest.record_bronze(int(row["year"]), int(row["len"]))
+    single_year_workbook = years == {file_year}
 
     df = _derive_detail_level(df, f"family A {file_year}")
     df = _normalize_demographic(df, manifest)
     df = _apply_categorical_map(
         df, "rate_type_raw", "rate_type", GRAD_RATE_TYPE_MAP, manifest
     )
+
+    # 5-year cohort year (module docstring): a single-`School Year` workbook
+    # (2018-2020) labels its 5-year rows with the CCRPI report year, one
+    # year after the cohort they measure — re-key them to the cohort year.
+    # Dual-year workbooks (2022+) already label the 5-year slice that way.
+    if single_year_workbook:
+        df = df.with_columns(
+            pl.when(pl.col("rate_type") == "5_year")
+            .then(pl.col("year") - 1)
+            .otherwise(pl.col("year"))
+            .cast(pl.Int32)
+            .alias("year")
+        )
+        logger.info(
+            "  %s: single School Year %d — 5-year rows re-keyed to cohort year %d",
+            path.name,
+            file_year,
+            file_year - 1,
+        )
+    # Invariant after the re-key, for every workbook: 4-year rows carry the
+    # file year, 5-year rows the file year - 1.
+    expected_year = (
+        pl.when(pl.col("rate_type") == "5_year")
+        .then(pl.lit(file_year - 1))
+        .otherwise(pl.lit(file_year))
+    )
+    off_cohort = df.filter(pl.col("year") != expected_year).height
+    if off_cohort:
+        raise ValueError(
+            f"{path.name}: {off_cohort} row(s) whose year does not match "
+            f"the rate_type cohort convention (4_year -> {file_year}, "
+            f"5_year -> {file_year - 1})"
+        )
+    # Book bronze counts under each row's gold year (post re-key) so
+    # per-year bronze counts reconcile against gold's year distribution.
+    for row in df.group_by("year").len().sort("year").iter_rows(named=True):
+        manifest.record_bronze(int(row["year"]), int(row["len"]))
+
     df = df.with_columns(_rate_0_1("graduation_rate"))
     if has_target_flag:
         # The indicator_target is an improvement target on the same 0-100
@@ -872,7 +945,7 @@ def _transform_family_c(
 
 
 # =============================================================================
-# Family D: Standalone 5-Year Graduation Rate (2021 only)
+# Family D: Standalone 5-Year Graduation Rate (2020 cohort, published 12/2021)
 # =============================================================================
 
 
@@ -881,9 +954,12 @@ def _transform_family_d(
 ) -> pl.DataFrame:
     """One-off standalone 5-year release — Subgroup sheet only, rate only.
 
-    The `ALL Student` sheet is a strict subset of the `Subgroup` sheet
-    (re-verified: 669 of 671 ALL-row keys, rates byte-identical, zero
-    ALL-sheet-only keys) and is skipped to avoid within-file duplication.
+    ``year`` is the cohort year pinned in FILENAME_DATA_YEARS (2020 — the
+    December 2021 file measures the 2020 cohort's fifth year; module
+    docstring, "5-year cohort year"). The `ALL Student` sheet is a strict
+    subset of the `Subgroup` sheet (re-verified: 669 of 671 ALL-row keys,
+    rates byte-identical, zero ALL-sheet-only keys) and is skipped to avoid
+    within-file duplication.
     """
     base_cols = ["Reporting Level", "System ID", "School ID", "Reporting Label"]
     df = _read_sheet_required(
@@ -1125,54 +1201,6 @@ def transform_file(
 # =============================================================================
 
 
-def _drop_superseded_a_2021_5yr(
-    combined: pl.DataFrame, manifest: TransformManifest
-) -> pl.DataFrame:
-    """Drop Family A's 2021 5-year SCHOOL rows that Family D republishes.
-
-    The 2022 CCRPI workbook's prior-year (2021) 5-year slice disagrees
-    materially with Family D's standalone December 2021 release — the
-    primary publication for that measure. School-level A rows whose exact
-    natural key D republishes are dropped so D's rate wins there;
-    Family-A-only school keys (entities D never published) are retained.
-    District/state 2021 5-year keys keep Family A's value under the a<d
-    merge precedence (their NULL geography keys never match this equi-join)
-    — a deliberate v1-parity asymmetry documented in the contract.
-    """
-    a_mask = (
-        (pl.col("_source_family") == "a")
-        & (pl.col("year") == 2021)
-        & (pl.col("rate_type") == "5_year")
-    )
-    d_keys = (
-        combined.filter(
-            (pl.col("_source_family") == "d")
-            & (pl.col("year") == 2021)
-            & (pl.col("rate_type") == "5_year")
-        )
-        .select(NATURAL_KEYS)
-        .unique()
-        .with_columns(pl.lit(True).alias("_d_has_key"))
-    )
-    before = combined.height
-    # NULL keys intentionally do not match (no nulls_equal): only
-    # school-level rows (fully populated keys) can be superseded.
-    combined = (
-        combined.join(d_keys, on=NATURAL_KEYS, how="left")
-        .filter(~(a_mask & pl.col("_d_has_key").fill_null(False)))
-        .drop("_d_has_key")
-    )
-    dropped = before - combined.height
-    if dropped:
-        manifest.record_filtered(
-            2021,
-            dropped,
-            "family A 2021 5-year school rows superseded by the family D "
-            "standalone release (primary publication for that measure)",
-        )
-    return combined
-
-
 def _merge_cross_family(combined: pl.DataFrame) -> pl.DataFrame:
     """Collapse cross-family overlap via source precedence.
 
@@ -1245,6 +1273,67 @@ def _merge_cross_family(combined: pl.DataFrame) -> pl.DataFrame:
     return merged
 
 
+def _check_five_year_cohort_alignment(merged: pl.DataFrame) -> None:
+    """Raise if any year's 5-year rows are keyed to the wrong cohort.
+
+    Encodes the cohort-alignment test from the module docstring ("5-year
+    cohort year"): on a school-level `all` row the 5-year rate can never
+    fall more than COHORT_ALIGNMENT_TOLERANCE below the same cohort's
+    4-year rate (the 5-year cohort is the 4-year cohort plus one more year
+    to graduate). For every year carrying both rate types the share of
+    such violations must stay below COHORT_ALIGNMENT_MAX_VIOLATION_SHARE —
+    a mis-keyed year (5-year rows paired with the NEXT cohort's 4-year
+    rows) scores 25-37%, a correctly keyed one 0.2-1.6%. Runs on the
+    merged frame so a future republish that changes the `School Year`
+    labelling convention, or a wrong FILENAME_DATA_YEARS pin, fails loudly
+    instead of silently mixing cohorts.
+    """
+    keys = ["year", "district_code", "school_code"]
+    school_all = merged.filter(
+        (pl.col("detail_level") == "school")
+        & (pl.col("demographic") == "all")
+        & pl.col("graduation_rate").is_not_null()
+    )
+    four = school_all.filter(pl.col("rate_type") == "4_year").select(
+        keys + [pl.col("graduation_rate").alias("_rate_4yr")]
+    )
+    five = school_all.filter(pl.col("rate_type") == "5_year").select(
+        keys + [pl.col("graduation_rate").alias("_rate_5yr")]
+    )
+    stats = (
+        four.join(five, on=keys, how="inner")
+        .group_by("year")
+        .agg(
+            pl.len().alias("_pairs"),
+            (pl.col("_rate_5yr") < pl.col("_rate_4yr") - COHORT_ALIGNMENT_TOLERANCE)
+            .sum()
+            .alias("_violations"),
+        )
+        .with_columns((pl.col("_violations") / pl.col("_pairs")).alias("_share"))
+        .sort("year")
+    )
+    logger.info(
+        "5-year cohort alignment (school-level `all` rows with 5yr < 4yr - %.3f): %s",
+        COHORT_ALIGNMENT_TOLERANCE,
+        ", ".join(
+            f"{r['year']}: {r['_violations']}/{r['_pairs']} ({r['_share']:.1%})"
+            for r in stats.iter_rows(named=True)
+        ),
+    )
+    bad = stats.filter(pl.col("_share") >= COHORT_ALIGNMENT_MAX_VIOLATION_SHARE)
+    if bad.height:
+        raise ValueError(
+            "5-year rows keyed to the wrong cohort year — share of school-level "
+            "`all` rows with 5yr < 4yr - "
+            f"{COHORT_ALIGNMENT_TOLERANCE} reaches "
+            f"{COHORT_ALIGNMENT_MAX_VIOLATION_SHARE:.0%} in: "
+            + ", ".join(
+                f"{r['year']} ({r['_violations']}/{r['_pairs']} = {r['_share']:.1%})"
+                for r in bad.iter_rows(named=True)
+            )
+        )
+
+
 # =============================================================================
 # Main pipeline
 # =============================================================================
@@ -1288,8 +1377,10 @@ def main() -> None:
         natural_keys=NATURAL_KEYS + ["_source_family"],
         metric_cols=METRIC_COLUMNS + ["ccrpi_flag"],
     )
-    combined = _drop_superseded_a_2021_5yr(combined, manifest)
     combined = _merge_cross_family(combined)
+    # Self-check that every year's 5-year rows sit on their own cohort
+    # (module docstring, "5-year cohort year") — raises otherwise.
+    _check_five_year_cohort_alignment(combined)
 
     # 4. Geography nulling (shared domain rules — transform and validator
     # read the same dict). No §4b masks: every observed value is within its
@@ -1302,9 +1393,8 @@ def main() -> None:
 
     # Expected NULL-rate spikes (documented bronze gaps): counts are 100%
     # NULL for 2012-2014 and for every 5-year row; indicator_target/ccrpi_flag
-    # are
-    # NULL outside CCRPI flag-bearing years (2018-2019, 2022 5-yr,
-    # 2023-2025).
+    # are NULL outside the CCRPI flag-bearing (year, rate_type) slices
+    # (4_year: 2018, 2019, 2023-2025; 5_year: 2017, 2018, 2022-2024).
     spikes = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spikes.status == "warning":
         logger.warning("NULL-rate spikes (expected bronze gaps): %s", spikes.details)
@@ -1345,6 +1435,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     check) follow it.
     """
     write_data_dictionary(
+        # 1.2.0 (2026-09): 5-year rows re-keyed from the CCRPI report year to
+        # the cohort year (2018-2020 workbooks -> year - 1; the standalone
+        # December 2021 release -> 2020). Existing 5-year keys change meaning.
+        version="1.2.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -1353,7 +1447,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "`graduation_rate` column (0-1 scale) carries three distinct "
             "methodologies discriminated by `rate_type`: the federal "
             "adjusted 4-year cohort rate (2012-2025), the 5-year cohort "
-            "variant (2018-2024), and the Senate Bill 431 on-time rate "
+            "variant (2017-2024, keyed to the cohort year so a year's 4-year "
+            "and 5-year rows describe the same cohort), and the Senate Bill "
+            "431 on-time rate "
             "(2021-2024, school-level only). `num_cohort` and "
             "`num_graduates` carry the published denominator/numerator "
             "where a source ships them; CCRPI accountability years add an "
@@ -1383,16 +1479,26 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 2024,
                 "description": (
                     "Graduation (cohort end) calendar year. For `4_year` "
-                    "rows, the spring the cohort was due to graduate; for "
-                    "`5_year` rows, the cohort's 4-year year + 1 had already "
-                    "passed (the rate is published one year later but keyed "
-                    "to the cohort year measured); for `on_time` rows, the "
-                    "SB 431 graduation year. Sourced from the bronze year "
-                    "column where one exists (CCRPI/legacy/on-time files; "
-                    "cross-checked against the filename) and from the "
-                    "filename for the standalone cohort releases. The "
-                    "February 2018 standalone release carries 2017-cohort "
-                    "data and lands in 2017."
+                    "rows, the spring the cohort was due to graduate. For "
+                    "`5_year` rows, the COHORT year — the year that same "
+                    "cohort was due to graduate on the 4-year schedule — "
+                    "never the year the 5-year rate was published (one "
+                    "year later), so a year's `4_year` and `5_year` rows "
+                    "describe the same cohort. The 2022+ CCRPI workbooks "
+                    "label their 5-year slice with the cohort year already; "
+                    "the 2018-2020 workbooks label it with the CCRPI report "
+                    "year and are re-keyed to year - 1 (their 5-year rows "
+                    "land in 2017-2019), and the standalone December 2021 "
+                    "5-year release is the 2020 cohort. The re-key rests on "
+                    "a cohort-alignment test the transform re-runs every "
+                    "time: a 5-year rate cannot fall below its own cohort's "
+                    "4-year rate. For `on_time` rows, the SB 431 graduation "
+                    "year. Sourced from the bronze year column where one "
+                    "exists (CCRPI/legacy/on-time files; cross-checked "
+                    "against the filename) and from the filename for the "
+                    "standalone cohort releases. The February 2018 "
+                    "standalone 4-year release carries 2017-cohort data and "
+                    "lands in 2017."
                 ),
             },
             {
@@ -1461,11 +1567,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Graduation-rate methodology: `4_year` (federal "
                     "adjusted 4-year cohort rate, 2012-2025), `5_year` "
-                    "(5-year cohort variant, 2018-2024), or `on_time` "
-                    "(SB 431 statutory measure — continuous enrollment from "
-                    "Oct 1 of 9th grade — 2021-2024, school-level rows "
-                    "only). Denominator semantics differ per type (see "
-                    "num_cohort)."
+                    "(5-year cohort variant — the same cohort given one "
+                    "more year to graduate — 2017-2024, keyed to the cohort "
+                    "year; see year), or `on_time` (SB 431 statutory "
+                    "measure — continuous enrollment from Oct 1 of 9th "
+                    "grade — 2021-2024, school-level rows only). Denominator "
+                    "semantics differ per type (see num_cohort)."
                 ),
             },
             {
@@ -1549,22 +1656,25 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "proportion",
                 "example": 0.8454,
                 "null_meaning": (
-                    "Row outside CCRPI flag-bearing coverage (see "
-                    "description), suppressed (`TFS`), or the 2020 COVID "
-                    "suspension (all `NA` at source)."
+                    "Row outside the CCRPI flag-bearing (year, rate_type) "
+                    "slices (see description), suppressed (`TFS`), or the "
+                    "2020 COVID suspension (all `NA` at source)."
                 ),
                 "description": (
                     "CCRPI improvement target on the same 0-1 scale as "
                     "graduation_rate (observed range [0.022, 0.9]). "
-                    "Published for 4-year and 5-year rows in 2018-2019 and "
-                    "2023-2025 releases: years 2018, 2019, 2023, 2024 carry "
-                    "both rate types, 2022 carries 5-year only (the 2023 "
-                    "workbook's prior-year slice; the 2022 release itself "
-                    "omitted the column), 2025 carries 4-year only (its "
-                    "5-year slice lands in 2024). 2020 is all NULL (COVID "
-                    "CCRPI suspension). NOT cross-topic comparable: each "
-                    "CCRPI topic's target inherits its companion metric's "
-                    "scale (§16)."
+                    "Published by the 2018, 2019, 2023, 2024 and 2025 CCRPI "
+                    "workbooks; because a workbook's 5-year rows are keyed "
+                    "to their cohort year (one year before the workbook), "
+                    "coverage by (year, rate_type) is: `4_year` in 2018, "
+                    "2019, 2023, 2024, 2025 and `5_year` in 2017, 2018, "
+                    "2022, 2023, 2024. NULL for the 2020 workbook's rows "
+                    "(2020 4-year, 2019 5-year — all `NA` at source, COVID "
+                    "CCRPI suspension), for the 2022 workbook's rows (2022 "
+                    "4-year, 2021 5-year — the release omitted the column), "
+                    "and for every non-CCRPI source and rate_type. NOT "
+                    "cross-topic comparable: each CCRPI topic's target "
+                    "inherits its companion metric's scale (§16)."
                 ),
             },
             {
@@ -1578,9 +1688,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "validValues": sorted(set(CCRPI_FLAG_MAP.values())),
                 "null_meaning": (
-                    "Row outside CCRPI flag-bearing coverage (same years as "
-                    "indicator_target), bronze `NA` (no indicator_target to "
-                    "compare), or a non-CCRPI rate_type (`on_time`)."
+                    "Row outside the CCRPI flag-bearing (year, rate_type) "
+                    "slices (same coverage as indicator_target), bronze `NA` "
+                    "(no indicator_target to compare), or a non-CCRPI "
+                    "rate_type (`on_time`)."
                 ),
                 "description": (
                     "CCRPI performance color flag: `green` (met the "
@@ -1595,92 +1706,62 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
             },
         ],
-        source="Georgia Insights (GaDOE) / GOSA",
+        source="Georgia Insights (GaDOE) / GOEWS (formerly GOSA)",
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Six bronze release families merge into one fact table: "
-                "CCRPI workbooks (rate/indicator_target/flag), legacy 2012-2014 "
-                "releases, standalone 4-year cohort releases (counts for "
-                "the ALL Students demographic), a one-off standalone "
-                "5-year release (2021), SB 431 on-time releases "
-                "(2021-2024), and a GOSA-portal CSV that fills the 2023 "
-                "4-year count gap with an 18-demographic breakdown. "
-                "Overlapping keys resolve by source precedence (CCRPI "
-                "wins); each metric takes the highest-precedence non-null "
-                "value, so a single row can mix the CCRPI rate with "
-                "standalone-release counts published at a different "
-                "cutoff."
-            ),
-            (
-                "There is no 2021 CCRPI release (COVID suspension): 2021 "
-                "4-year data comes from the standalone release and 2021 "
-                "5-year data from the one-off standalone 5-year release. "
-                "2021 5-year SCHOOL rows republished by that standalone "
-                "release supersede the 2022 CCRPI workbook's prior-year "
-                "slice (which disagrees materially); district/state 2021 "
-                "5-year rows retain the CCRPI-workbook value under the "
-                "merge precedence — an asymmetry preserved from the "
-                "approved v1 baseline."
-            ),
-            (
-                "The 125-page PDF `4-Year Cohort Graduation Rate State "
-                "District School by Subgroups_12.14.23.pdf` is not "
-                "ingested: the 2023 CCRPI workbook supplies the 2023 "
-                "rate/indicator_target/flag and the GOSA CSV "
-                "`GOSA_4-Year_Cohort_Graduation_Rate_2022-23_12.15.23.csv` "
-                "supplies the counts (plus rates for ~200 small-cell keys "
-                "the CCRPI workbook suppressed)."
-            ),
-            (
-                "Counts coverage: num_cohort/num_graduates exist only "
-                "where a source published them — ALL-Students rows in "
-                "standalone 4-year years (2015-2022, 2024-2025), all "
-                "demographics in 2023 (GOSA CSV), and every on_time row. "
-                "They are never published for 5-year rows or 2012-2014."
-            ),
-            (
-                "Do NOT assume num_graduates / num_cohort equals "
-                "graduation_rate for `4_year` rows: the rate (CCRPI "
-                "snapshot) and counts (standalone cohort releases) are "
-                "published at different cutoffs, and even within one "
-                "release reconcile only to ~0.4pp. The identity holds to "
-                "published rounding for `on_time` rows and is enforced as "
-                "a quality check there."
-            ),
-            (
-                "The `RTC` (Residential Treatment Center) pseudo-district "
-                "aggregates state RTC facilities in the standalone 4-year "
-                "releases for data years 2015-2018 and is an allowlisted "
-                "district_code in the districts dimension (district_type "
-                "`state_special`)."
-            ),
-            (
-                "2012-2013 publish school+district rows only (state "
-                "aggregates begin in 2014); on_time rows are school-level "
-                "only. The 2025 partition is thinner than 2024 because "
-                "the 2025 CCRPI workbook's 5-year slice lands in 2024 and "
-                "no on-time release exists yet for 2025."
-            ),
-            (
-                "Race uses the combined `asian_pacific_islander` bucket: "
-                "every file publishes the explicit `Asian/Pacific "
-                "Islander` label and never separate Asian or Pacific "
-                "Islander rows; the split keys are never emitted (§5b)."
-            ),
-            (
-                "Suppression markers (`TFS`, `Too Few Students`, `No "
-                "Data`, `No Data Found`, `NA`) become NULL. The 2018 "
-                "standalone release's All-Students sheet lists 30 "
-                "entities absent from its Subgroup sheet — all fully "
-                "suppressed, so no data is lost by the subgroup-as-base "
-                "two-sheet combine."
-            ),
-        ],
+        limitations_extra=(
+            "State-level rows begin in 2014: the 2012-2013 releases publish "
+            "school and district rows only."
+        ),
         quality_checks=[
+            {
+                "name": "ccrpi_flag_requires_target_and_rate",
+                "description": (
+                    "ccrpi_flag is derived by comparing graduation_rate against "
+                    "indicator_target, and the source publishes Flag = NA whenever "
+                    "either operand is suppressed - so a flag never exists without "
+                    "both. The converse (target present, flag NULL) is legitimate."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE ccrpi_flag IS NOT NULL AND "
+                    "(indicator_target IS NULL OR graduation_rate IS NULL)"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "counts_co_null_4_year",
+                "description": (
+                    "num_cohort and num_graduates are perfectly co-null on 4_year "
+                    "rows: the counts gate and Family F's lockstep TFS suppression "
+                    "make a split structurally impossible (0 split rows source-wide)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE rate_type = '4_year' AND "
+                    "((num_cohort IS NULL) <> (num_graduates IS NULL))"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "counts_publication_coverage",
+                "description": (
+                    "Counts are published only inside their documented slices: 4_year "
+                    "rows for demographic = 'all' from 2015 on (all demographics in "
+                    "2023 via the GOSA CSV) and every on_time row - never on 5_year "
+                    "rows, 2012-2014, or non-'all' demographics outside 2023."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE (num_cohort IS NOT NULL OR "
+                    "num_graduates IS NOT NULL) AND NOT ((rate_type = '4_year' AND "
+                    "year >= 2015 AND (demographic = 'all' OR year = 2023)) OR "
+                    "rate_type = 'on_time')"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "num_graduates_not_exceeding_num_cohort",
                 "description": (
@@ -1771,25 +1852,49 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "indicator_target_flag_publication_coverage",
                 "description": (
                     "indicator_target and ccrpi_flag are non-NULL only in "
-                    "the CCRPI "
-                    "flag-bearing (year, rate_type) slices: 2018/2019/2023/"
-                    "2024 both cohort types, 2022 5-year only (the 2022 "
-                    "release omitted the columns; its 5-year slice arrives "
-                    "via the 2023 workbook), 2025 4-year only. This also "
-                    "pins the 2020 COVID suppression (all NA at source) "
-                    "and that on_time rows never carry CCRPI constructs."
+                    "the CCRPI flag-bearing (year, rate_type) slices. The "
+                    "2018, 2019, 2023, 2024 and 2025 workbooks publish them; "
+                    "each workbook's 4-year rows sit in its own year and its "
+                    "5-year rows one year earlier (cohort year), giving "
+                    "4_year in 2018/2019/2023/2024/2025 and 5_year in "
+                    "2017/2018/2022/2023/2024. This also pins the 2020 "
+                    "workbook's COVID suppression (all NA at source: 2020 "
+                    "4-year, 2019 5-year), the 2022 workbook's omitted "
+                    "columns (2022 4-year, 2021 5-year), and that on_time "
+                    "rows never carry CCRPI constructs."
                 ),
                 "dimension": "consistency",
                 "query": (
                     "SELECT COUNT(*) FROM {object} WHERE (indicator_target "
                     "IS NOT NULL OR ccrpi_flag IS NOT NULL) AND NOT ((year IN "
-                    "(2018, 2019, 2023, 2024) AND rate_type IN ('4_year', "
-                    "'5_year')) OR (year = 2022 AND rate_type = '5_year') "
-                    "OR (year = 2025 AND rate_type = '4_year'))"
+                    "(2018, 2019, 2023, 2024, 2025) AND rate_type = '4_year') "
+                    "OR (year IN (2017, 2018, 2022, 2023, 2024) AND rate_type "
+                    "= '5_year'))"
                 ),
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "4-year cohort",
+                "5-year cohort",
+                "adjusted cohort rate",
+                "on-time graduation",
+                "Senate Bill 431",
+                "diploma within four years",
+                "ACGR",
+                "students in poverty",
+            ],
+            "es": [
+                "graduación en cuatro años",
+                "graduación en cinco años",
+                "graduación a tiempo",
+                "cohorte ajustada",
+                "cohorte de cinco años",
+                "diploma de secundaria",
+                "estudiantes en pobreza",
+            ],
+        },
     )
 
 

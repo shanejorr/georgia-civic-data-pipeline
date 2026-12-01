@@ -1,7 +1,8 @@
 """Transform the shared enrollment_by_subgroup_programs bronze into tidy
 program-participation gold (``enrollment_program_participation``).
 
-Source: Governor's Office of Student Achievement (GOSA) — "Enrollment by
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — "Enrollment by
 Subgroup Programs". This DERIVED topic exposes the program-participation
 side of that publication: for every Georgia public school, district, and
 the state, the count and share of students enrolled in each of 9 state
@@ -50,7 +51,8 @@ every bronze claim re-verified 2026-06-11):
   the entity's TOTAL enrollment, not the alt-program subset, while the
   companion percentage stayed correct. Re-verified: the state row carries
   1,533,435 (2011) / 1,602,163 (2019) vs 10k-33k in every other year, and
-  61 district rows exceed 5,000 in each error year vs exactly 1 elsewhere.
+  61 district rows exceed 5,000 in each error year vs at most 1 elsewhere
+  (1 in 2012-2018, 0 in 2020-2025).
   The corruption reaches school level (each school's own enrollment), so
   no absolute threshold works; the companion rate separates the cases
   cleanly — bogus rows top out at rate 0.937/0.939 while genuine
@@ -64,14 +66,15 @@ every bronze claim re-verified 2026-06-11):
   pre-2013 special_ed_pk values ever exceeded 1.0; every other program's
   maximum is exactly 1.0). The bounded check is enforced by the contract,
   not weakened — the impossible values are NULLed, not exempted.
-- **Count/rate co-null structure.** Re-verified across all 14 years: the
+- **Count/rate co-null structure.** Re-verified across all 15 years
+  (2011-2025): the
   bronze publishes count and rate as an all-or-nothing pair except in
   2021-2022, where TFS suppresses ONLY the count columns (rates stay
   numeric). The two §4b masks add the only other asymmetries. This is
   pinned by the ``count_rate_co_null_outside_known_asymmetries`` quality
   check.
 - **Dedup tie-break.** Re-verified: zero duplicate (year, detail_level,
-  district_code, school_code) keys anywhere in 2011-2024 (the bronze
+  district_code, school_code) keys anywhere in 2011-2025 (the bronze
   repeats live in 2004/2009, outside this topic's coverage), so
   ``assert_no_natural_key_collisions`` + ``deduplicate_by_detail_level``
   are pure safety nets; ``sort_col="num_students"`` is the documented
@@ -80,6 +83,39 @@ every bronze claim re-verified 2026-06-11):
   2022 single-school charter aggregates mislabeled School/'ALL' are
   reclassified to district upstream (recorded via ``record_reclassified``
   into this manifest).
+- **2025 refresh (2026-10-24).** The 2024-25 file has the 2023-24 header
+  byte for byte, so it routes through the shared ``era_c`` reader with no
+  new logic; the revised 2023-24 file differs only in GRADES_SERVED_DESC
+  (a dimension attribute), and 2011-2024 gold is byte-identical after the
+  refresh. 2025 traits, all kept as published: (1) 19 Department of
+  Juvenile Justice (891) Regional Youth Detention Center schools publish
+  every program cell blank (never TFS), so each yields 9 program rows with
+  both metrics NULL (171 rows) meaning "not published". They are kept like
+  every other entity-year with no published program value (16 in 2023, 19
+  in 2024, 31 in 2025 including the 19), because every entity-year carries
+  all nine program rows (``nine_program_rows_per_entity_year``). (2) Both
+  §4b masks fire 0 times in 2025: no special_ed_pk rate exceeds 1.0, and
+  the alt_programs count error does not recur (state 18,037; no district
+  above 5,000), while that mask stays pinned to 2011/2019. (3) As in
+  2023-24, no literal 0 in either metric (counts carry none from 2021,
+  rates none from 2023), pinned by ``no_published_zero_counts_2021_2025``
+  and ``no_published_zero_rates_2023_2025``. The source file has 26
+  district codes with School rows but no District row in 2025 (16 in 2023
+  and in 2024).
+- **Single-school charter district rows copied (D-9).** Of the codes
+  without a District row, 24 in 2025 and 14 in 2023 and 2024 are
+  single-school state charters (7-digit 782/783 codes; also 6 in 2018, 2
+  in 2019 and 1 in 2011); the rest are 799 and 891. After the copy below,
+  gold lacks a district row only for 799 and 891 (2023-2025) and charter
+  7820210 (2011). Where a single-school charter does publish its
+  District row it equals its School row on every program and metric
+  (2011-2025; re-checked on every run by
+  ``single_school_charter_district_rows_equal_school_rows``), so
+  ``_charter_district_rows.add_single_school_charter_district_rows`` copies
+  the School rows to the district level from 2018 on (manifest
+  ``derived``). 2011 and 799 / 891 are left as published. Copied here, on
+  this topic's long rows, not in the shared module, so the manifest counts
+  gold rows.
 """
 
 import logging
@@ -87,6 +123,11 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
+from src.etl.education.gosa._charter_district_rows import (
+    add_single_school_charter_district_rows,
+    charter_district_quality_check,
+)
 from src.etl.education.gosa._enrollment_subgroup_programs_shared import (
     BRONZE_DIR,
     PROGRAM_COUNT_COLUMNS,
@@ -124,7 +165,6 @@ logger = logging.getLogger(__name__)
 
 TOPIC = "enrollment_program_participation"
 GOLD_DIR = Path("data/gold/education/enrollment_program_participation")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Pre-2011 bronze publishes no program columns; skip those files entirely.
 MIN_YEAR = 2011
@@ -296,7 +336,7 @@ def _null_alt_programs_count_publishing_error(
 
     In exactly 2011 and 2019 GOSA published the alt-programs count as the
     entity's TOTAL enrollment (state row 1.53M/1.60M vs 10k-33k every other
-    year; 61 district rows > 5,000 vs exactly 1 elsewhere) while the
+    year; 61 district rows > 5,000 vs at most 1 elsewhere) while the
     companion rate stayed correct. The corruption reaches school level, so
     the rate is the only reliable separator: bogus rows top out at rate
     0.937/0.939; genuine all-alternative entities (rate >= 0.95) keep their
@@ -350,7 +390,7 @@ def main() -> None:
     """Run the full bronze-to-gold pipeline for enrollment_program_participation."""
     manifest = TransformManifest(topic=TOPIC, bronze_dir=BRONZE_DIR, gold_dir=GOLD_DIR)
 
-    # 1. Shared bronze layer: reads the 2011-2024 files (min_year skips the
+    # 1. Shared bronze layer: reads the 2011-2025 files (min_year skips the
     # programless Era A bronze entirely), records read-loss / files / bronze
     # counts / the 2022 charter reclassification into THIS topic's manifest,
     # and returns the wide frame with final metric values (counts Int64,
@@ -371,8 +411,13 @@ def main() -> None:
     # 3. Harmonize to the declared schema (defensive: types already match).
     long_df = harmonize_columns([long_df], STANDARD_COLUMNS, TARGET_TYPES)[0]
 
+    # 3b. Single-school charters whose district row the source omits
+    # (2018 on): copy the one school's rows to the district level (D-9; see
+    # the module docstring). Before the collision guard so it sees them.
+    long_df = add_single_school_charter_district_rows(long_df, manifest=manifest)
+
     # 4. Collision guard BEFORE dedup. Re-verified: zero duplicate keys exist
-    # in 2011-2024 (the known bronze repeats are 2004/2009, outside this
+    # in 2011-2025 (the known bronze repeats are 2004/2009, outside this
     # topic's coverage), so guard + dedup are pure safety nets here.
     assert_no_natural_key_collisions(
         long_df,
@@ -452,25 +497,27 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     check follow it.
     """
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
-            "Georgia Office of Student Achievement (GOSA) enrollment program "
+            "Governor's Office of Education and Workforce Strategy (GOEWS, "
+            "formerly GOSA) enrollment program "
             "participation. For every Georgia public school, school district, "
             "and the state as a whole, the count and share of students "
             "enrolled in each of nine state instructional programs: Remedial "
             "grades 6-8, Early Intervention Program (EIP) K-5, Remedial "
             "grades 9-12, Special Education K-12, ESOL, Special Education "
             "Pre-K, Vocational grades 9-12, Alternative Programs, and "
-            "Gifted. This topic is COMPUTED from the shared GOSA 'Enrollment "
-            "by Subgroup Programs' bronze (FTE enrollment disaggregated by "
+            "Gifted. This topic is COMPUTED from the shared 'Enrollment "
+            "by Subgroup Programs' files (FTE enrollment disaggregated by "
             "subgroup); the companion enrollment_demographic_shares topic "
             "exposes the demographic-share side of the same files. "
-            "participation_rate is the share GOSA publishes for each "
+            "participation_rate is the share GOEWS publishes for each "
             "program: students in the program over the entity's total FTE "
             "enrollment in the grades the program serves (the denominator "
             "GOSA standardized on at the May 2013 CCRPI launch). Coverage "
-            "spans school years 2010-11 through 2023-24 — the 2004-2010 "
+            "spans school years 2010-11 through 2024-25 — the 2004-2010 "
             "bronze files predate the program-column schema expansion and "
             "publish no program data, so those years are excluded (the "
             "companion topic covers their demographic-share columns)."
@@ -479,7 +526,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         summary=(
             "Share of students enrolled in nine state instructional programs "
             "(gifted, special ed, ESOL, etc.) by Georgia school, district, "
-            "and statewide, 2011-2024."
+            "and statewide, 2011-2025."
         ),
         columns=[
             {
@@ -563,8 +610,27 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "coerced to 0; (b) TFS small-cell suppression in the "
                     "program count columns (2021 onward); (c) for "
                     "alt_programs in 2011/2019, the publisher-error mask "
-                    "(bronze count equalled total enrollment). NULL is NOT "
-                    "a real zero."
+                    "(bronze count equalled total enrollment); (d) not "
+                    "published: the 2025 file lists 19 Department of "
+                    "Juvenile Justice (district 891) Regional Youth "
+                    "Detention Center schools with every program cell blank "
+                    "(not TFS, not zero), so all nine of their program rows "
+                    "carry NULL in both metrics. Through 2020 "
+                    "a real zero is published as 0 and NULL never means "
+                    "zero. From 2021 GOEWS (formerly GOSA) suppresses the "
+                    "program count "
+                    "columns with TFS and no longer publishes 0 in them "
+                    "(none in 2021-2025), so "
+                    "from 2021 a NULL means 'program not applicable, "
+                    "suppressed small cell, or a genuine zero' — the three "
+                    "are indistinguishable (7,815 rows in 2021-2022 carry "
+                    "participation_rate = 0 with a NULL count). Counting "
+                    "entities with zero participation is therefore not "
+                    "comparable across the 2020/2021 boundary. A "
+                    "participation_rate of 0 does not prove a zero count "
+                    "either: the source rounds rates to one decimal place of "
+                    "a percent, and 38 rows in 2011-2020 publish a 0 rate "
+                    "over a count of 1 to 3 students."
                 ),
             },
             {
@@ -597,68 +663,52 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "null_meaning": (
                     "Multiple causes share the same NULL: the program does "
                     "not apply to the entity; TFS small-cell suppression "
-                    "(percentage columns 2023 onward); or the pre-2013 "
-                    "special_ed_pk denominator-drift mask (2011-2012). NULL "
-                    "is NOT a real zero participation rate."
+                    "(percentage columns 2023 onward); the pre-2013 "
+                    "special_ed_pk denominator-drift mask (2011-2012); or "
+                    "not published (the 19 Department of Juvenile Justice "
+                    "Regional Youth Detention Center schools of 2025, "
+                    "district 891, whose program cells are all blank — not "
+                    "TFS, not zero). "
+                    "Through 2022 a real zero rate is published as 0 and "
+                    "NULL never means zero; from 2023 GOEWS (formerly GOSA) "
+                    "suppresses the "
+                    "percentage columns with TFS and publishes no 0 (none "
+                    "in 2023-2025), so a "
+                    "2023+ NULL may be a genuine zero, a suppressed small "
+                    "cell, or an inapplicable program — not comparable "
+                    "across the 2022/2023 boundary."
                 ),
             },
         ],
-        source="Governor's Office of Student Achievement (GOSA)",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Derived topic: the bronze publishes 9 (count, percent) "
-                "program column pairs alongside 12 demographic-share "
-                "columns; this topic unpivots the program pairs into one "
-                "row per (year, district_code, school_code, program), the "
-                "sibling enrollment_demographic_shares topic unpivots the "
-                "demographic columns."
-            ),
-            (
-                "Coverage starts at 2011. The 2004-2010 bronze predates the "
-                "program-column schema expansion; emitting NULL-only rows "
-                "for those years would fabricate observations the bronze "
-                "never made."
-            ),
-            (
-                "Program-not-applicable NULL semantics: a NULL metric means "
-                "the entity does not offer the program (e.g., grade 6-8 "
-                "remediation at an elementary school), not zero "
-                "participants. NULLs are preserved, never coerced to 0."
-            ),
-            (
-                "Pre-2013 special_ed_pk participation_rate is NULL "
-                "(2011-2012): pre-2013 GOSA used a different, undocumented "
-                "denominator (means ~1% with maxima 644-759% vs 2013+ means "
-                "~19% capped at 100%, companion count steady). The shift "
-                "coincides with the May 2013 CCRPI launch. num_students is "
-                "preserved for all years."
-            ),
-            (
-                "alt_programs count publishing error: in 2011 and 2019 GOSA "
-                "published the count as the entity's TOTAL enrollment (state "
-                "1.53M/1.60M vs 10k-33k every other year) while the rate "
-                "stayed correct. The count is NULLed in those two years "
-                "wherever the rate is < 0.95 or NULL; genuine "
-                "all-alternative entities (rate >= 0.95) keep their count. "
-                "The rate is always preserved."
-            ),
-            (
-                "Suppression regimes: no TFS through 2020; 2021-2022 TFS "
-                "hits the 9 program count columns only (rates stay "
-                "numeric); 2023-2024 TFS extends to the program percentage "
-                "columns as well."
-            ),
-            (
-                "Every covered year produces exactly one state row per "
-                "program, and every entity-year carries exactly nine "
-                "program rows."
-            ),
-        ],
         quality_checks=[
+            {
+                "name": "aggregate_count_never_below_child_count",
+                "description": (
+                    "An aggregate row's num_students is never below that of any single "
+                    "school row for the same year and program: each district row "
+                    "against each of its own schools (182,844 pairs with both counts "
+                    "published) and the state row against every school (182,874 "
+                    "pairs), 0 violations, 2011-2025. Levels are told apart only by "
+                    "the NULL geography keys; district rows are not compared with the "
+                    "state row here. Only the max-child form is asserted: a "
+                    "district's school counts may sum to more than its district "
+                    "count for unduplicated counts (783 gifted district-years)."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} p JOIN {object} c ON p.year = "
+                    "c.year AND p.program = c.program AND (p.district_code IS NULL OR "
+                    "p.district_code = c.district_code) WHERE p.school_code IS NULL "
+                    "AND c.school_code IS NOT NULL AND p.num_students IS NOT NULL AND "
+                    "c.num_students IS NOT NULL AND p.num_students < c.num_students"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "nine_program_rows_per_entity_year",
                 "description": (
@@ -729,7 +779,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "the pre-2013 special_ed_pk rate mask, and the 2011/2019 "
                     "alt_programs count mask — num_students and "
                     "participation_rate must be NULL or non-NULL together. "
-                    "Verified to hold on every other (year, program) slice."
+                    "Verified to hold on every other (year, program) slice "
+                    "2011-2025 (in 2023-2025 each program's count and rate "
+                    "are TFS or blank on exactly the same rows)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -743,7 +795,100 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "mustBe": 0,
             },
+            {
+                "name": "no_published_zero_counts_2021_2025",
+                "description": (
+                    "Structural fact behind the num_students null_meaning: "
+                    "from 2021 the publisher suppresses small program counts "
+                    "(TFS or blank) instead of printing 0, and the 2021-2025 "
+                    "files contain no literal 0 in any program count column, "
+                    "so no row in those years may carry num_students = 0. "
+                    "Pinned to the verified years: a later file that prints "
+                    "zeros again should be checked and this range extended "
+                    "or not."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} "
+                    "WHERE year BETWEEN 2021 AND 2025 "
+                    "AND num_students = 0"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "no_published_zero_rates_2023_2025",
+                "description": (
+                    "Structural fact behind the participation_rate "
+                    "null_meaning: from 2023 the publisher suppresses small "
+                    "program percentages (TFS or blank) instead of printing "
+                    "0, and the 2023-2025 files contain no literal 0 in any "
+                    "program percentage column, so no row in those years may "
+                    "carry participation_rate = 0. Pinned to the verified "
+                    "years: a later file that prints zeros again should be "
+                    "checked and this range extended or not."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} "
+                    "WHERE year BETWEEN 2023 AND 2025 "
+                    "AND participation_rate = 0"
+                ),
+                "mustBe": 0,
+            },
+            charter_district_quality_check(
+                keys=["program"],
+                metrics=["num_students", "participation_rate"],
+                float_metrics=["participation_rate"],
+                description=(
+                    "A single-school state charter (7-digit district code "
+                    "starting 782 or 783 whose rows carry one school code "
+                    "that year) has a district row for every school row, "
+                    "on the same program, with the same num_students and "
+                    "participation_rate (to 1e-9 times the larger of 1 and "
+                    "the value), and no other district row; checked in "
+                    "every year 2011-2025. It covers the district rows the "
+                    "source publishes (the evidence that copying is exact) "
+                    "and the ones copied from the school row where the "
+                    "source omits them (2018 on)."
+                ),
+            ),
         ],
+        limitations_extra=(
+            "Some district codes have school rows but no district row in "
+            "the source file. For a single-school state charter (7-digit "
+            "district code) the district row is then a copy of its one "
+            "school row, from 2018 on (6 charters in 2018, 2 in 2019, 14 "
+            "in 2023 and 2024, 24 in 2025); where the source publishes "
+            "such a charter's district row it equals the school row. Still "
+            "missing: charter 7820210 in 2011 and, in 2023-2025, districts "
+            "799 (state schools) and 891 (Department of Juvenile Justice), "
+            "which have several schools, so a district-level query returns "
+            "nothing for them in those years and a sum over district rows "
+            "leaves their students out."
+        ),
+        tags=SOURCE_TAGS,
+        search_aliases={
+            "en": [
+                "gifted students",
+                "gifted programs",
+                "ESOL students",
+                "early intervention program",
+                "remedial classes",
+                "vocational programs",
+                "alternative education",
+                "special education share",
+            ],
+            "es": [
+                "estudiantes dotados",
+                "programas para dotados",
+                "estudiantes de ESOL",
+                "intervención temprana",
+                "clases de recuperación",
+                "educación vocacional",
+                "educación especial",
+                "inscripción en programas",
+            ],
+        },
     )
 
 

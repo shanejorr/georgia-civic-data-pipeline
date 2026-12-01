@@ -21,25 +21,29 @@ aggregate report, never asked. The user works the judgment items afterwards.
 
 ## Step 1: Discover eligible topics
 
-Eligible = has `bronze-data-structure.md`, has **no** `transform.py`, and is
-not approved in `topic-status.yaml`. Topics with a transform but no approval
+Eligible = every bronze directory it reads has `bronze-data-structure.md`
+(its own, or the shared ones its `bronze:` field lists), has **no**
+`transform.py`, and is neither approved nor `retired: true` (a shared-bronze
+tombstone) in `topic-status.yaml`. Topics with a transform but no approval
 are "awaiting review" — list them separately, do not re-run them.
 
 ```bash
 uv run python -c "
 from pathlib import Path
 import yaml
+from src.utils.bronze_dirs import bronze_dirs
 status = yaml.safe_load(Path('topic-status.yaml').read_text())['topics']
 eligible, awaiting, no_doc = [], [], []
 for key in sorted(status):
-    if status[key].get('approved'):
+    if status[key].get('approved') or status[key].get('retired'):
         continue
     main, sub, topic = key.split('/')
     if main != '$0' or sub != '$1':
         continue
-    doc = Path(f'data/bronze/{main}/{sub}/{topic}/bronze-data-structure.md')
+    # Own bronze dir, or the shared dirs its `bronze:` field lists.
+    dirs = bronze_dirs(main, sub, topic, status=status)
     tf = Path(f'src/etl/{main}/{sub}/{topic}/transform.py')
-    if not doc.exists():
+    if not all((d / 'bronze-data-structure.md').exists() for d in dirs):
         no_doc.append(topic)
     elif tf.exists():
         awaiting.append(topic)
@@ -58,7 +62,7 @@ If nothing is eligible, stop and report.
 Group eligible topics into batches of `--batch-size` (default 2),
 **pairing sibling topics in the same batch** so shared naming and helper
 decisions are made once: district/school variants, recent/highest variants,
-c11/c12 reports, EOC/EOG pairs, march/october enrollment pairs, topics
+EOC/EOG pairs, march/october enrollment pairs, and other related source pairs
 sharing a bronze directory or a `_shared` helper module. Within a sibling
 group larger than the batch size, schedule the group in consecutive batches
 — the first topic authors any shared helper module; later siblings reuse it.

@@ -1,0 +1,920 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.medicare_spending_per_capita
+name: medicare_spending_per_capita
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How much Original Medicare (fee-for-service) pays for the care of beneficiaries living in
+    Georgia and each of its 159 counties, per beneficiary and in total, for all care and by type of service
+    (hospital inpatient and outpatient, skilled nursing, home health, hospice, physician visits, procedures,
+    tests, imaging, equipment, dialysis and more), from CMS''s Medicare Geographic Variation data. The
+    headline is standardized spending per beneficiary, with geographic price differences removed so places
+    compare on the care used: statewide $9,281 in 2014 and $12,393 in 2024 (actual $12,789), and $9,393-$29,853
+    across counties in 2024. Per Original Medicare beneficiary, not per Medicare enrollee: Medicare Advantage
+    enrollees are not covered. Calendar years 2014-2024; Georgia also by age (under 65, 65 and over).'
+  usage: 'Star-schema fact table at state and county grain: state rows have county_fips NULL, county rows
+    join the counties dimension on county_fips; tract_geoid is always NULL. Pin service = ''all'' for
+    total spending and age_bracket = ''all'' to compare places. Compare places with standardized_payment_per_capita
+    (prices evened out); use actual_payment_per_capita for what Medicare actually paid. Per-capita figures
+    are per Original Medicare (fee-for-service) beneficiary with Parts A and B, counted for each month
+    entitled (num_om_beneficiaries), not per Medicare enrollee or resident: never multiply them by total
+    Medicare enrollment or population. For several counties, pool per capita as SUM(standardized_payment_amount)
+    / SUM(num_om_beneficiaries) (or the actual pair) within one service, year and age bracket, never an
+    average of county figures. num_om_beneficiaries repeats on every service row of a place: never add
+    it across services. The 18 services other than ''all'' add up to ''all'' (amounts and per capita),
+    but a suppressed service is never filled in as ''all'' minus the other services: CMS withholds it
+    because fewer than 11 beneficiaries used it. A service''s share for several places is SUM(its amount)
+    / SUM(the ''all'' amount). Per-user payment pools as SUM(amount) / SUM(users of the service); users
+    are not in this table, so never average per-user figures. Never add standardized and actual figures
+    to each other. Read directly with DuckDB over Parquet.'
+  limitations: 'Original Medicare (fee-for-service) only: beneficiaries in Original Medicare Parts A and
+    B, counted for each month entitled, not all enrollees. In 2024 those beneficiaries were 35% of Georgia''s
+    Medicare beneficiaries and 20-49% of each county''s (Medicare Advantage up to 76%, Clayton County),
+    so county figures can describe a fee-for-service minority. Standardized figures remove geographic
+    price differences; actual is what Medicare paid. Figures on under 11 users are suppressed (NULL).
+    Per-capita figures divide by those beneficiaries (num_om_beneficiaries), not by all Medicare enrollees
+    or residents. Who is covered: CMS counts beneficiaries with Part A, Part B and Original Medicare for
+    every month they were entitled (num_om_beneficiaries), new enrollees and people who died during the
+    year included; anyone in Medicare Advantage at any point in the year, or with Part A or Part B alone,
+    is left out. CMS suppresses figures built on fewer than 11 beneficiaries or service users (''*'');
+    they are NULL here and never filled in from other figures. Per-user payment is NULL where no beneficiary
+    used the service (CMS shows 0 over zero users), and on the ''all'' and ''other_part_b_services'' rows,
+    which CMS publishes no per-user figure for. For ''other_part_b_services'' CMS publishes only the amounts:
+    its per capita and share are our calculation (amount / num_om_beneficiaries; amount / the all-services
+    amount), CMS''s own formulas for the other services; the ''all'' row''s share is 1 by definition.
+    Standardized figures adjust for prices only (CMS''s dictionary: adjusted for geographic differences
+    in payment rates; the file has no risk-adjusted figure), so places with sicker or older beneficiaries
+    still spend more per capita. Georgia''s row is CMS''s own figure, not a sum of the county rows: it
+    also counts the handful of beneficiaries CMS places in no county (GA-UNKNOWN), so the 159 counties
+    need not add up to it exactly. CMS''s GA-UNKNOWN row (13000), beneficiaries placed in no county, is
+    fully suppressed and left out. One source inconsistency is served as published: in 2024 the standardized
+    service amounts of Washington County (13303) add to $42,494 less than CMS''s standardized total, so
+    its shares add to slightly under 1. Payments CMS routed to accountable care organizations instead
+    of providers (its Population-Based Payment reduction, from 2017) are already inside actual payment
+    and are not shown separately. age_bracket ''under_65'' (beneficiaries entitled by disability or end-stage
+    renal disease) and ''65_plus'' exist for Georgia only; county rows are ''all''. From CMS''s 2014-2024
+    release (file updated 2026-04-29); each release restates earlier years, so the figures here are replaced
+    when the data is refreshed. tract_geoid is always NULL.'
+tags:
+- health
+- centers for medicare & medicaid services
+- medicare_spending_per_capita
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/medicare_spending_per_capita/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/medicare_spending_per_capita/**/*.parquet
+  format: parquet
+schema:
+- name: medicare_spending_per_capita
+  logicalType: object
+  physicalType: parquet
+  physicalName: medicare_spending_per_capita
+  description: medicare_spending_per_capita fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, age_bracket, service (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: cms
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - age_bracket
+    - service
+  - property: key_metric
+    value: standardized_payment_per_capita
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/medicare_spending_per_capita/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM medicare_spending_per_capita WHERE year = 2024 LIMIT 100
+    - description: Filter by age_bracket = all
+      query: SELECT * FROM medicare_spending_per_capita WHERE age_bracket = 'all' AND year = 2024 LIMIT
+        100
+  - property: non_additive
+    value:
+    - column: service
+      reason: 'num_om_beneficiaries is the place''s count of Original Medicare beneficiaries, repeated
+        on every service row: the same people, so it never adds across services. (The payment amounts
+        do add: the services other than ''all'' sum to ''all''.)'
+      metrics:
+      - num_om_beneficiaries
+    - column: standardized_payment_amount
+      reason: 'The standardized and actual amounts are the same payments measured two ways: never add
+        them.'
+      with:
+      - actual_payment_amount
+    - column: standardized_payment_per_capita
+      reason: 'Standardized and actual spending per beneficiary are the same payments measured two ways:
+        never add them.'
+      with:
+      - actual_payment_per_capita
+  - property: pooled_rates
+    value:
+    - column: standardized_payment_per_capita
+      numerator: standardized_payment_amount
+      denominator: num_om_beneficiaries
+    - column: actual_payment_per_capita
+      numerator: actual_payment_amount
+      denominator: num_om_beneficiaries
+  - property: search_aliases
+    value:
+      en:
+      - medicare costs
+      - medicare payments
+      - how much medicare pays
+      - medicare spending per person
+      - health care costs
+      - medical spending
+      - price-adjusted spending
+      - cost per patient
+      - hospital costs
+      - medicare expenditures
+      es:
+      - costos de medicare
+      - pagos de medicare
+      - gasto de medicare
+      - gasto por persona
+      - cuánto paga medicare
+      - gasto médico
+      - costos de salud
+      - costo por paciente
+      - costos hospitalarios
+      - gasto ajustado
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of service (claims by date of service, January to December), 2014-2024
+      (CMS's 2014-2024 release).
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code of the beneficiaries' residence (CMS BENE_GEO_CD); NULL on the
+      Georgia state row. CMS's GA-UNKNOWN (13000) is left out.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: CMS publishes state and county figures only. Kept for the health domain''s
+      standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: age_bracket
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Beneficiary age group (CMS BENE_AGE_LVL): ''all'' (every age), ''under_65'' (entitled
+      by disability or end-stage renal disease) and ''65_plus''. CMS publishes the two brackets for Georgia
+      only; county rows are ''all''. The brackets partition ''all'' (beneficiary counts exactly, dollar
+      amounts within CMS''s rounding). Pin ''all'' to compare places.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'under_65'
+    - value: '65_plus'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Age Bracket
+    - property: short_description
+      value: '''all'' = every beneficiary; ''under_65'' / ''65_plus'' (Georgia only).'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2014
+        last_year: 2024
+        rows: 31415
+      - value: 'under_65'
+        first_year: 2014
+        last_year: 2024
+        rows: 209
+      - value: '65_plus'
+        first_year: 2014
+        last_year: 2024
+        rows: 209
+    - property: total_row_years
+      value:
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: service
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Type of service Medicare paid for: ''all'' (every service, CMS''s TOT_MDCR_* totals),
+      ''inpatient'' (hospital inpatient stays: acute care hospitals paid under the IPPS, critical access
+      hospitals, inpatient psychiatric facilities and other inpatient Part A services); ''outpatient''
+      (hospital outpatient department services (OPPS hospitals and critical access hospital outpatient
+      departments); outpatient dialysis facilities are their own category); ''ambulatory_surgery_center''
+      (ambulatory surgery center services); ''skilled_nursing_facility'' (post-acute skilled nursing facility
+      stays); ''inpatient_rehabilitation_facility'' (inpatient rehabilitation facility stays); ''long_term_care_hospital''
+      (long-term care hospital stays); ''home_health'' (home health agency services); ''hospice'' (hospice
+      care); ''evaluation_and_management'' (evaluation and management visits by physicians and other practitioners
+      (office, hospital, nursing facility, emergency department and other E&M services; RBCS)); ''procedures''
+      (procedures billed by physicians and other practitioners, anesthesia included (RBCS)); ''tests''
+      (laboratory and other tests (RBCS)); ''imaging'' (imaging: CT, MRI, nuclear medicine, ultrasound,
+      X-ray (RBCS)); ''durable_medical_equipment'' (durable medical equipment, supplies, oxygen, orthotics
+      and drugs given through DME (RBCS)); ''outpatient_dialysis_facility'' (outpatient dialysis facility
+      services); ''fqhc_and_rural_health_clinic'' (federally qualified health center and rural health
+      clinic visits); ''ambulance'' (ambulance services); ''treatments'' (Part B treatments: chemotherapy,
+      other injections and infusions, radiation oncology, physician dialysis services, and physical, occupational
+      and speech therapy (RBCS)); and ''other_part_b_services'' (other Part B services that fit no category
+      above (RBCS ''Other'': spinal manipulation, vision, hearing and speech services); CMS publishes
+      only its amounts). The 18 services other than ''all'' do not overlap and add up to ''all''; a suppressed
+      service is never filled in as ''all'' minus the others.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'inpatient'
+    - value: 'outpatient'
+    - value: 'ambulatory_surgery_center'
+    - value: 'skilled_nursing_facility'
+    - value: 'inpatient_rehabilitation_facility'
+    - value: 'long_term_care_hospital'
+    - value: 'home_health'
+    - value: 'hospice'
+    - value: 'evaluation_and_management'
+    - value: 'procedures'
+    - value: 'tests'
+    - value: 'imaging'
+    - value: 'durable_medical_equipment'
+    - value: 'outpatient_dialysis_facility'
+    - value: 'fqhc_and_rural_health_clinic'
+    - value: 'ambulance'
+    - value: 'treatments'
+    - value: 'other_part_b_services'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Service
+    - property: short_description
+      value: Type of service ('all' = total Medicare spending).
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'inpatient'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'outpatient'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'ambulatory_surgery_center'
+        first_year: 2014
+        last_year: 2024
+        rows: 1779
+      - value: 'skilled_nursing_facility'
+        first_year: 2014
+        last_year: 2024
+        rows: 1729
+      - value: 'inpatient_rehabilitation_facility'
+        first_year: 2014
+        last_year: 2024
+        rows: 1258
+      - value: 'long_term_care_hospital'
+        first_year: 2014
+        last_year: 2024
+        rows: 615
+      - value: 'home_health'
+        first_year: 2014
+        last_year: 2024
+        rows: 1773
+      - value: 'hospice'
+        first_year: 2014
+        last_year: 2024
+        rows: 1730
+      - value: 'evaluation_and_management'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'procedures'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'tests'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'imaging'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'durable_medical_equipment'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'outpatient_dialysis_facility'
+        first_year: 2014
+        last_year: 2024
+        rows: 1580
+      - value: 'fqhc_and_rural_health_clinic'
+        first_year: 2014
+        last_year: 2024
+        rows: 1768
+      - value: 'ambulance'
+        first_year: 2014
+        last_year: 2024
+        rows: 1781
+      - value: 'treatments'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'other_part_b_services'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+    - property: total_row_years
+      value:
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: standardized_payment_per_capita
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Medicare payment per beneficiary for the service in the year, in dollars, standardized:
+      CMS removes geographic differences in Medicare''s payment rates (local wages and other input prices)
+      and the extra payments teaching and safety-net hospitals receive, so places compare on the care
+      used, not on prices; per Original Medicare beneficiary with Parts A and B, counted for each month
+      entitled (num_om_beneficiaries), not per Medicare enrollee or resident (CMS <SERVICE>_MDCR_STDZD_PYMT_PC;
+      TOT_MDCR_STDZD_PYMT_PC on ''all'' rows). Equals standardized_payment_amount / num_om_beneficiaries.
+      For several places pool as SUM(standardized_payment_amount) / SUM(num_om_beneficiaries), never an
+      average. On ''other_part_b_services'' rows it is our calculation, CMS''s formula applied to the
+      published amount.'
+    examples:
+    - 12393.08
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Standardized Medicare Spending per Beneficiary
+    - property: short_description
+      value: Original Medicare spending per fee-for-service beneficiary, with geographic price differences
+        removed (dollars).
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: 'Suppressed by CMS (''*''): fewer than 11 Original Medicare beneficiaries in the place used
+        the service that year, so CMS withholds all of the service''s figures for that place and year.
+        Never filled in from the total or other services: a suppressed service is never computed as ''all''
+        minus the other services.'
+    - property: key_metric
+      value: true
+  - name: actual_payment_per_capita
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Medicare payment per beneficiary, in dollars, actual: what Medicare paid, at the place''s
+      own payment rates; per Original Medicare beneficiary with Parts A and B, counted for each month
+      entitled (num_om_beneficiaries), not per Medicare enrollee or resident (CMS <SERVICE>_MDCR_PYMT_PC).
+      Equals actual_payment_amount / num_om_beneficiaries; pool as SUM(actual_payment_amount) / SUM(num_om_beneficiaries).
+      On ''other_part_b_services'' rows it is our calculation, CMS''s formula applied to the published
+      amount.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Actual Medicare Spending per Beneficiary
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: 'Suppressed by CMS (''*''): fewer than 11 Original Medicare beneficiaries in the place used
+        the service that year, so CMS withholds all of the service''s figures for that place and year.
+        Never filled in from the total or other services: a suppressed service is never computed as ''all''
+        minus the other services.'
+  - name: standardized_payment_amount
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Total Medicare payment for the place''s Original Medicare beneficiaries'' care of this
+      type in the year, in dollars, standardized: CMS removes geographic differences in Medicare''s payment
+      rates (local wages and other input prices) and the extra payments teaching and safety-net hospitals
+      receive, so places compare on the care used, not on prices (CMS <SERVICE>_MDCR_STDZD_PYMT_AMT).
+      The services add up to ''all''. Never add it to the actual amount.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Standardized Medicare Spending (Total)
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: 'Suppressed by CMS (''*''): fewer than 11 Original Medicare beneficiaries in the place used
+        the service that year, so CMS withholds all of the service''s figures for that place and year.
+        Never filled in from the total or other services: a suppressed service is never computed as ''all''
+        minus the other services.'
+  - name: actual_payment_amount
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Total Medicare payment for the place''s Original Medicare beneficiaries'' care of this
+      type in the year, in dollars, actual: what Medicare paid, at the place''s own payment rates (CMS
+      <SERVICE>_MDCR_PYMT_AMT). Includes payments CMS routed to accountable care organizations instead
+      of providers (from 2017). The services add up to ''all''.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Actual Medicare Spending (Total)
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: 'Suppressed by CMS (''*''): fewer than 11 Original Medicare beneficiaries in the place used
+        the service that year, so CMS withholds all of the service''s figures for that place and year.
+        Never filled in from the total or other services: a suppressed service is never computed as ''all''
+        minus the other services.'
+  - name: pct_of_total_standardized_payment
+    logicalType: number
+    physicalType: double
+    required: false
+    description: The service's share of the place's total standardized Original Medicare payment, 0-1
+      (0.30 = 30%; CMS <SERVICE>_MDCR_STDZD_PYMT_PCT, amount / the all-services amount). 1 on 'all' rows.
+      On 'other_part_b_services' rows it is our calculation, CMS's formula applied to the published amount.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Standardized Spending
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Suppressed by CMS (''*''): fewer than 11 Original Medicare beneficiaries in the place used
+        the service that year, so CMS withholds all of the service''s figures for that place and year.
+        Never filled in from the total or other services: a suppressed service is never computed as ''all''
+        minus the other services.'
+  - name: pct_of_total_actual_payment
+    logicalType: number
+    physicalType: double
+    required: false
+    description: The service's share of the place's total actual Original Medicare payment, 0-1 (CMS <SERVICE>_MDCR_PYMT_PCT).
+      1 on 'all' rows. On 'other_part_b_services' rows it is our calculation, CMS's formula applied to
+      the published amount.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Actual Spending
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Suppressed by CMS (''*''): fewer than 11 Original Medicare beneficiaries in the place used
+        the service that year, so CMS withholds all of the service''s figures for that place and year.
+        Never filled in from the total or other services: a suppressed service is never computed as ''all''
+        minus the other services.'
+  - name: standardized_payment_per_user
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Medicare payment per Original Medicare (fee-for-service) beneficiary who used the service
+      (not Medicare Advantage enrollees), in dollars, standardized: CMS removes geographic differences
+      in Medicare''s payment rates (local wages and other input prices) and the extra payments teaching
+      and safety-net hospitals receive, so places compare on the care used, not on prices (CMS <SERVICE>_MDCR_STDZD_PYMT_PER_USER;
+      FQHC_RHC_MDCR_STDZD_PYMT_PU). The amount divided by the service''s users, not by all beneficiaries,
+      so it is always at least the per-capita figure. Users are not in this table: pool as SUM(amount)
+      / SUM(users), never an average. Where no beneficiary used the service CMS publishes 0 per user;
+      those cells are NULL here, since an average over nobody is undefined (the amount and per-capita
+      zeros there are kept).'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Standardized Medicare Spending per User
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: NULL on 'all' and 'other_part_b_services' rows (CMS publishes no per-user figure for them);
+        where CMS suppresses the service (fewer than 11 users; never filled in from other figures); and
+        where no beneficiary used the service (CMS shows 0 per user over zero users, an undefined average).
+  - name: actual_payment_per_user
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Medicare payment per Original Medicare (fee-for-service) beneficiary who used the service
+      (not Medicare Advantage enrollees), in dollars, actual: what Medicare paid, at the place''s own
+      payment rates (CMS <SERVICE>_MDCR_PYMT_PER_USER). Where no beneficiary used the service CMS publishes
+      0 per user; those cells are NULL here, since an average over nobody is undefined (the amount and
+      per-capita zeros there are kept).'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Actual Medicare Spending per User
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: NULL on 'all' and 'other_part_b_services' rows (CMS publishes no per-user figure for them);
+        where CMS suppresses the service (fewer than 11 users; never filled in from other figures); and
+        where no beneficiary used the service (CMS shows 0 per user over zero users, an undefined average).
+  - name: num_om_beneficiaries
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Original Medicare (fee-for-service) beneficiaries living in the place: Part A, Part
+      B and Original Medicare for every month they were entitled, new enrollees and people who died during
+      the year included (CMS BENES_OM_CNT). Not every Medicare beneficiary: Medicare Advantage enrollees
+      and people with Part A or B alone are left out. The denominator of every per-capita figure here.
+      The same count repeats on every service row of a place and year: never add it across services.'
+    examples:
+    - 716088
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Original Medicare Beneficiaries
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Suppressed by CMS (fewer than 11 beneficiaries). Not seen on any state or county row in the
+        current release.
+    - property: metric_component
+      value: denominator
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: age_bracket_in_allowed_values
+    description: age_bracket is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE age_bracket IS NOT NULL AND age_bracket NOT IN ('all',
+      'under_65', '65_plus')
+    mustBe: 0
+  - type: sql
+    name: service_in_allowed_values
+    description: service is one of the 19 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE service IS NOT NULL AND service NOT IN ('all', 'inpatient',
+      'outpatient', 'ambulatory_surgery_center', 'skilled_nursing_facility', 'inpatient_rehabilitation_facility',
+      'long_term_care_hospital', 'home_health', 'hospice', 'evaluation_and_management', 'procedures',
+      'tests', 'imaging', 'durable_medical_equipment', 'outpatient_dialysis_facility', 'fqhc_and_rural_health_clinic',
+      'ambulance', 'treatments', 'other_part_b_services')
+    mustBe: 0
+  - type: sql
+    name: pct_of_total_standardized_payment_within_unit_interval
+    description: pct_of_total_standardized_payment is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_total_standardized_payment IS NOT NULL AND (pct_of_total_standardized_payment
+      < 0 OR pct_of_total_standardized_payment > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_of_total_actual_payment_within_unit_interval
+    description: pct_of_total_actual_payment is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_total_actual_payment IS NOT NULL AND (pct_of_total_actual_payment
+      < 0 OR pct_of_total_actual_payment > 1)
+    mustBe: 0
+  - type: sql
+    name: num_om_beneficiaries_non_negative
+    description: num_om_beneficiaries is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_om_beneficiaries IS NOT NULL AND num_om_beneficiaries
+      < 0
+    mustBe: 0
+  - type: sql
+    name: services_add_to_all_standardized
+    description: The 18 services other than 'all' add up to the 'all' standardized_payment_amount within
+      $18 (CMS rounds each amount to whole dollars), wherever all are published (Washington County 2024
+      is a pinned source exception).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, age_bracket, MAX(CASE WHEN service = 'all'
+      THEN standardized_payment_amount END) AS total, SUM(CASE WHEN service <> 'all' THEN standardized_payment_amount
+      END) AS parts, COUNT(CASE WHEN service <> 'all' THEN standardized_payment_amount END) AS n FROM
+      {object} GROUP BY year, county_fips, age_bracket) WHERE n = 18 AND ABS(total - parts) > 18 AND NOT
+      (year = 2024 AND county_fips IS NOT DISTINCT FROM '13303')
+    mustBe: 0
+  - type: sql
+    name: service_shares_add_to_one_standardized
+    description: The 18 services' pct_of_total_standardized_payment add to 1 within 0.001 wherever all
+      are published (Washington County 2024 is a pinned source exception).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, age_bracket, SUM(CASE WHEN service <> 'all'
+      THEN pct_of_total_standardized_payment END) AS s, COUNT(CASE WHEN service <> 'all' THEN pct_of_total_standardized_payment
+      END) AS n FROM {object} GROUP BY year, county_fips, age_bracket) WHERE n = 18 AND ABS(s - 1) > 0.001
+      AND NOT (year = 2024 AND county_fips IS NOT DISTINCT FROM '13303')
+    mustBe: 0
+  - type: sql
+    name: share_is_amount_over_all_standardized
+    description: pct_of_total_standardized_payment = standardized_payment_amount / the place's 'all' standardized_payment_amount
+      (within 0.0001; CMS rounds shares to 4 decimals).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT pct_of_total_standardized_payment, standardized_payment_amount,
+      MAX(CASE WHEN service = 'all' THEN standardized_payment_amount END) OVER (PARTITION BY year, county_fips,
+      age_bracket) AS total FROM {object}) WHERE pct_of_total_standardized_payment IS NOT NULL AND total
+      > 0 AND ABS(pct_of_total_standardized_payment - standardized_payment_amount / total) > 0.0001
+    mustBe: 0
+  - type: sql
+    name: services_add_to_all_actual
+    description: The 18 services other than 'all' add up to the 'all' actual_payment_amount within $18
+      (CMS rounds each amount to whole dollars), wherever all are published.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, age_bracket, MAX(CASE WHEN service = 'all'
+      THEN actual_payment_amount END) AS total, SUM(CASE WHEN service <> 'all' THEN actual_payment_amount
+      END) AS parts, COUNT(CASE WHEN service <> 'all' THEN actual_payment_amount END) AS n FROM {object}
+      GROUP BY year, county_fips, age_bracket) WHERE n = 18 AND ABS(total - parts) > 18
+    mustBe: 0
+  - type: sql
+    name: service_shares_add_to_one_actual
+    description: The 18 services' pct_of_total_actual_payment add to 1 within 0.001 wherever all are published.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, age_bracket, SUM(CASE WHEN service <> 'all'
+      THEN pct_of_total_actual_payment END) AS s, COUNT(CASE WHEN service <> 'all' THEN pct_of_total_actual_payment
+      END) AS n FROM {object} GROUP BY year, county_fips, age_bracket) WHERE n = 18 AND ABS(s - 1) > 0.001
+    mustBe: 0
+  - type: sql
+    name: share_is_amount_over_all_actual
+    description: pct_of_total_actual_payment = actual_payment_amount / the place's 'all' actual_payment_amount
+      (within 0.0001; CMS rounds shares to 4 decimals).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT pct_of_total_actual_payment, actual_payment_amount, MAX(CASE WHEN
+      service = 'all' THEN actual_payment_amount END) OVER (PARTITION BY year, county_fips, age_bracket)
+      AS total FROM {object}) WHERE pct_of_total_actual_payment IS NOT NULL AND total > 0 AND ABS(pct_of_total_actual_payment
+      - actual_payment_amount / total) > 0.0001
+    mustBe: 0
+  - type: sql
+    name: standardized_payment_per_capita_is_amount_over_beneficiaries
+    description: standardized_payment_per_capita = standardized_payment_amount / num_om_beneficiaries
+      within a cent plus $1 / num_om_beneficiaries (CMS rounds the rate to the cent and the amount to
+      the dollar).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE standardized_payment_per_capita IS NOT NULL AND (num_om_beneficiaries
+      IS NULL OR num_om_beneficiaries <= 0 OR ABS(standardized_payment_per_capita - standardized_payment_amount
+      / num_om_beneficiaries) > 0.01 + 1.0 / num_om_beneficiaries)
+    mustBe: 0
+  - type: sql
+    name: actual_payment_per_capita_is_amount_over_beneficiaries
+    description: actual_payment_per_capita = actual_payment_amount / num_om_beneficiaries within a cent
+      plus $1 / num_om_beneficiaries (CMS rounds the rate to the cent and the amount to the dollar).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE actual_payment_per_capita IS NOT NULL AND (num_om_beneficiaries
+      IS NULL OR num_om_beneficiaries <= 0 OR ABS(actual_payment_per_capita - actual_payment_amount /
+      num_om_beneficiaries) > 0.01 + 1.0 / num_om_beneficiaries)
+    mustBe: 0
+  - type: sql
+    name: standardized_payment_per_user_at_least_per_capita
+    description: 'standardized_payment_per_user >= standardized_payment_per_capita (less a cent): users
+      are some of the beneficiaries, so payment per user is never below payment per beneficiary.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE standardized_payment_per_user < standardized_payment_per_capita
+      - 0.01
+    mustBe: 0
+  - type: sql
+    name: actual_payment_per_user_at_least_per_capita
+    description: 'actual_payment_per_user >= actual_payment_per_capita (less a cent): users are some of
+      the beneficiaries, so payment per user is never below payment per beneficiary.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE actual_payment_per_user < actual_payment_per_capita - 0.01
+    mustBe: 0
+  - type: sql
+    name: all_row_share_is_one
+    description: The 'all' row's shares are 1 by definition.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE service = 'all' AND (pct_of_total_standardized_payment
+      IS DISTINCT FROM 1 OR pct_of_total_actual_payment IS DISTINCT FROM 1)
+    mustBe: 0
+  - type: sql
+    name: per_user_not_on_all_or_other_rows
+    description: CMS publishes no per-user figure for 'all' or 'other_part_b_services'.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE service IN ('all', 'other_part_b_services') AND (standardized_payment_per_user
+      IS NOT NULL OR actual_payment_per_user IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: service_figures_suppressed_together
+    description: 'CMS suppresses a service''s figures together: per capita, amount and share (standardized
+      and actual) are all NULL or all published, and per-user payment is NULL wherever they are.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (standardized_payment_per_capita IS NULL)::INT + (actual_payment_per_capita
+      IS NULL)::INT + (standardized_payment_amount IS NULL)::INT + (actual_payment_amount IS NULL)::INT
+      + (pct_of_total_standardized_payment IS NULL)::INT + (pct_of_total_actual_payment IS NULL)::INT
+      NOT IN (0, 6) OR (standardized_payment_amount IS NULL AND (standardized_payment_per_user IS NOT
+      NULL OR actual_payment_per_user IS NOT NULL))
+    mustBe: 0
+  - type: sql
+    name: total_never_null
+    description: CMS publishes the all-services figures for Georgia and every county (only GA-UNKNOWN,
+      left out, is suppressed).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE service = 'all' AND (standardized_payment_per_capita IS
+      NULL OR actual_payment_per_capita IS NULL OR standardized_payment_amount IS NULL OR actual_payment_amount
+      IS NULL)
+    mustBe: 0
+  - type: sql
+    name: payments_non_negative
+    description: Medicare payments and their per-capita and per-user figures are never negative.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE standardized_payment_per_capita < 0 OR actual_payment_per_capita
+      < 0 OR standardized_payment_amount < 0 OR actual_payment_amount < 0 OR standardized_payment_per_user
+      < 0 OR actual_payment_per_user < 0
+    mustBe: 0
+  - type: sql
+    name: per_user_positive_where_published
+    description: 'A published per-user payment is above 0: CMS''s placeholder 0 over zero users is NULLed
+      (§4b mask), so a 0 here means the mask was undone.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE standardized_payment_per_user <= 0 OR actual_payment_per_user
+      <= 0
+    mustBe: 0
+  - type: sql
+    name: beneficiaries_same_on_every_service_row
+    description: num_om_beneficiaries is the place's count, repeated on all 19 service rows, never NULL
+      and at least 11.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, age_bracket, COUNT(*) AS rows_, COUNT(DISTINCT
+      num_om_beneficiaries) AS d, COUNT(num_om_beneficiaries) AS n, MIN(num_om_beneficiaries) AS lo FROM
+      {object} GROUP BY year, county_fips, age_bracket) WHERE rows_ <> 19 OR d <> 1 OR n <> 19 OR lo <
+      11
+    mustBe: 0
+  - type: sql
+    name: age_brackets_add_to_all
+    description: 'On Georgia''s rows under_65 + 65_plus = all: num_om_beneficiaries exactly, the amounts
+      within $1 (CMS rounds each row), wherever all three are published.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, service, MAX(CASE WHEN age_bracket = 'all' THEN num_om_beneficiaries
+      END) AS b_all, SUM(CASE WHEN age_bracket <> 'all' THEN num_om_beneficiaries END) AS b_parts, COUNT(CASE
+      WHEN age_bracket <> 'all' THEN num_om_beneficiaries END) AS b_n, MAX(CASE WHEN age_bracket = 'all'
+      THEN standardized_payment_amount END) AS s_all, SUM(CASE WHEN age_bracket <> 'all' THEN standardized_payment_amount
+      END) AS s_parts, COUNT(CASE WHEN age_bracket <> 'all' THEN standardized_payment_amount END) AS s_n,
+      MAX(CASE WHEN age_bracket = 'all' THEN actual_payment_amount END) AS a_all, SUM(CASE WHEN age_bracket
+      <> 'all' THEN actual_payment_amount END) AS a_parts, COUNT(CASE WHEN age_bracket <> 'all' THEN actual_payment_amount
+      END) AS a_n FROM {object} WHERE county_fips IS NULL GROUP BY year, service) WHERE b_all <> b_parts
+      OR (s_n = 2 AND s_all IS NOT NULL AND ABS(s_all - s_parts) > 1.0) OR (a_n = 2 AND a_all IS NOT NULL
+      AND ABS(a_all - a_parts) > 1.0)
+    mustBe: 0
+  - type: sql
+    name: years_within_release
+    description: Years run 2014-2024, the 2014-2024 release (after the health domain's 2000 floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2014 OR year > 2024
+    mustBe: 0
+  - type: sql
+    name: state_and_county_rows_only
+    description: 'Structural fact: CMS publishes Georgia and its counties, so tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: every_year_has_all_counties
+    description: Each year has rows for all 159 counties (CMS's GA-UNKNOWN row is left out).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT county_fips) AS n FROM {object} GROUP BY
+      year) WHERE n <> 159
+    mustBe: 0
+  - type: sql
+    name: every_year_has_state_rows_for_each_age_bracket
+    description: Each year has Georgia rows for 'all', 'under_65' and '65_plus'.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT age_bracket) FILTER (WHERE county_fips IS
+      NULL) AS n FROM {object} GROUP BY year) WHERE n <> 3
+    mustBe: 0
+  - type: sql
+    name: age_brackets_state_only
+    description: 'CMS publishes the under-65 and 65-and-over rows for Georgia only: county rows are age_bracket
+      ''all''.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND age_bracket <> 'all'
+    mustBe: 0
+customProperties:
+- property: title
+  value: Medicare Spending per Beneficiary (CMS)
+- property: summary
+  value: Original Medicare spending per fee-for-service beneficiary in Georgia and its counties, standardized
+    and actual, by type of service.
+- property: source
+  value: Centers for Medicare & Medicaid Services (CMS), Medicare Geographic Variation - by National,
+    State & County, data.cms.gov dataset 6219697b-8f6c-4164-bed4-cd9317c58ebc, 2014-2024 release (2014-2024
+    Original Medicare Geographic Variation Public Use File.csv)
+- property: source_url
+  value: https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-geographic-comparisons/medicare-geographic-variation-by-national-state-county
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2014-2024
+- property: schema_hash
+  value: d89ae00c201b95ca0773106b219f78a4030bae90920219cb74b825b38dea69d6
+- property: available_years
+  value:
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

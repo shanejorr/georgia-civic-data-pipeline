@@ -1,0 +1,568 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.school_zone_income
+name: school_zone_income
+version: 1.1.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'Household income of all households living in each Georgia public school''s attendance zone:
+    estimated households, median household income (the key metric) and mean household income, each with
+    a 90 percent margin of error, from the American Community Survey 2020-2024 5-year estimates (2024
+    dollars). A zone that is its whole school district carries the Census''s own figures for that district
+    (tables B19001, B19013 and B19025), and one that is its whole county the county''s (estimate_source).
+    Every other zone is built from block-group estimates (tables B19001 and B19025), placed in the zone
+    by the school_attendance_zone_block_groups crosswalk''s 2020 household shares: the zone''s income
+    distribution is the weighted sum of its block groups'' 16 income brackets, the median is interpolated
+    in it, and the mean is aggregate income over households. One row per school and zone level. year is
+    the school year the zones are in effect for (2027 = 2026-27).'
+  usage: 'One row per school zone: a school with zones at two levels (a K-8 school''s elementary and middle
+    zones) has a row for each, so pin zone_level. A zone that is its whole school district carries the
+    district''s published figures, the same on every such row of the district (estimate_source school_district);
+    one that is its whole county but not its district (a zone adding an area outside the district''s unified
+    outline, as a military base''s high school area) carries the county''s (county). Compare two zones''
+    medians only when their margins of error do not overlap. Medians and means never add or average across
+    rows. num_households never adds across zone_level (each level''s zones cover the same homes again),
+    or across the zones of a level whose pct_level_households_overcounted is above 0: schools that split
+    the level''s grades (a K-2 primary and a 3-5 elementary, a 9th-grade campus and a 10-12 high school)
+    hold the same homes, and the share says how much of the summed households is counted more than once.
+    Where it is 0, the district''s zones at that level share no homes.'
+  limitations: 'Describes the households living in each zone, not the students enrolled at its school:
+    a zone is the default assignment, and students can attend elsewhere by transfer or at charter, magnet
+    and other choice schools. A zone that is its whole school district, or its whole county, carries the
+    Census''s own published figures for it (estimate_source); the district figures are for the district''s
+    boundary in the ACS release. Every other zone''s estimates are built from census block groups (the
+    smallest areas the American Community Survey publishes income for), not surveyed in the zone: each
+    block group''s households and their income distribution are placed in the zone in proportion to the
+    share of its 2020 census households living there, so a zone that holds part of a block group gets
+    that block group''s income mix. All households only: no breakdown by race or other group (the Census
+    publishes none by block group). Income is the ACS 2020-2024 5-year estimate in 2024 dollars, while
+    the zones are those in effect for the 2026-27 school year and the household weights are the 2020 census;
+    a later school year will pair its zones with the newest ACS release, and consecutive releases share
+    most of their sample, so a difference between years is not annual change. A block-group median is
+    interpolated from 16 income brackets (applied to block groups it lands within 3% of the Census''s
+    published median for half of them; applied to the whole-district and whole-county zones, within 1.0%
+    of the published median for half of them and 4.1% for nine in ten); a median in the open-ended top
+    bracket is top-coded 200001 (''$200,000 or more''). The mean is NULL where the Census withheld the
+    aggregate income of block groups holding more than 1% of the zone''s households. Margins of error
+    (90%) of block-group estimates use the Census approximation formulas and do not include the error
+    of placing block group households in zones. A median or mean whose margin of error exceeds the estimate
+    is withheld (NULL: 1 median and no means). Others remain very uncertain (8 medians with a margin over
+    half the median, 3 means over half the mean): read every figure with its margin. Coverage is the crosswalk''s:
+    districts whose zones were collected; a zone''s gaps and stale boundaries carry through (see the school_attendance_zones
+    topic). A row averages the zone over its grades where the zone differs by grade (zone_differs_by_grade).
+    Zones are not enrollment: the households are the zone''s residents, not the school''s students'' families.'
+tags:
+- education
+- u.s. census bureau, american community survey tables b19001, b19013 and b19025 for school districts,
+  counties and block groups
+- school_zone_income
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/school_zone_income/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/school_zone_income/**/*.parquet
+  format: parquet
+schema:
+- name: school_zone_income
+  logicalType: object
+  physicalType: parquet
+  physicalName: school_zone_income
+  description: school_zone_income fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, district_code, school_code, zone_level.
+  customProperties:
+  - property: sub_topic
+    value: school_zones
+  - property: detail_levels
+    value:
+    - schools
+  - property: default_detail
+    value: schools
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - zone_level
+  - property: key_metric
+    value: median_household_income
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/school_zone_income/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+  - property: example_queries
+    value:
+    - description: Latest year (2027), schools detail
+      query: SELECT * FROM school_zone_income WHERE year = 2027 LIMIT 100
+    - description: District 667 in 2027
+      query: SELECT * FROM school_zone_income WHERE district_code = '667' AND year = 2027 LIMIT 100
+    - description: Filter by zone_level = elementary
+      query: SELECT * FROM school_zone_income WHERE zone_level = 'elementary' AND year = 2027 LIMIT 100
+  - property: non_additive
+    value:
+    - column: zone_level
+      reason: Each level's zones cover the same homes again (a home is in an elementary, a middle and
+        a high school zone), so households summed across zone_level are counted up to three times. Pin
+        one level.
+      metrics:
+      - num_households
+      - num_households_moe
+    - column: school_code
+      reason: Where a level's grades are split between schools (a K primary, a 1-2 and a 3-4 school; a
+        9th-grade campus and a 10-12 high school), each school's zone holds the same homes, so households
+        summed across schools can count them two to four times.
+      metrics:
+      - num_households
+      - num_households_moe
+      overlap_share: pct_level_households_overcounted
+  - property: year_meaning
+    value: 'Year 2027 is the 2026-27 school year these attendance zones are in effect for, not when the
+      income was measured: the income figures are the American Community Survey 2020-2024 5-year estimates,
+      in 2024 dollars.'
+  - property: search_aliases
+    value:
+      en:
+      - neighborhood income
+      - median income
+      - household earnings
+      - family income
+      - income by zone
+      - mean household income
+      - ACS income
+      - census income
+      es:
+      - ingresos del hogar
+      - ingreso mediano
+      - ingresos familiares
+      - ingreso por zona
+      - ingresos del vecindario
+      - ingreso promedio
+      - ingresos del censo
+      - ingreso del hogar
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: School year the zones are in effect for, as its ending calendar year (2027 = 2026-27).
+      The income is the ACS 2020-2024 5-year estimate, in 2024 dollars.
+    examples:
+    - 2027
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: GOSA district code (FK to the districts dimension).
+    examples:
+    - '667'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '4-digit GOSA school code (composite FK to the schools dimension with district_code):
+      the zone''s school.'
+    examples:
+    - '0177'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: zone_level
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The level of the school''s zone: elementary, middle or high, as the crosswalk gives
+      it. Most schools have one; a school with zones at two or three levels (a K-8, a 6-12, a K-12 school)
+      has a row for each, and its zones can differ in area. A school drawing a single grade at two levels
+      is counted at the lower one, as on the crosswalk.'
+    examples:
+    - 'elementary'
+    enum:
+    - value: 'elementary'
+    - value: 'middle'
+    - value: 'high'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Zone Level
+    - property: short_description
+      value: Elementary, middle or high zone.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'elementary'
+        first_year: 2027
+        last_year: 2027
+        rows: 1110
+      - value: 'middle'
+        first_year: 2027
+        last_year: 2027
+        rows: 466
+      - value: 'high'
+        first_year: 2027
+        last_year: 2027
+        rows: 368
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: num_households
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: 'Estimated households in the zone (ACS B19001): for a whole-district or whole-county
+      zone, the Census''s estimate for the district or county; otherwise each block group''s households
+      times the share of its 2020 households living in the zone, added over the zone''s block groups,
+      rounded to whole households. Income figures are shown only where this is at least 50.'
+    examples:
+    - 2961
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Households
+    - property: unit
+      value: count
+  - name: num_households_moe
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: '90 percent margin of error of num_households: the published margin for a whole district
+      or county; otherwise the root sum of squares of the block groups'' weighted margins (Census zero-cell
+      rule). Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Households Moe
+    - property: unit
+      value: count
+  - name: median_household_income
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Median household income in the past 12 months, 2024 dollars. For a whole-district or
+      whole-county zone, the Census''s published median for it (B19013). Otherwise interpolated linearly
+      in the zone''s income distribution (the weighted sum of its block groups'' 16 B19001 brackets, under
+      $10,000 to $200,000 or more), where 200001 means $200,000 or more: not a Census median, applied
+      to single block groups it lands within about 3% of the published median for half of them.'
+    examples:
+    - 61250
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Median Household Income
+    - property: short_description
+      value: Median household income of the zone's households, 2024 dollars.
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: 'Withheld by this topic: the zone has fewer than 50 estimated households, or the median''s
+        90 percent margin of error exceeds the median.'
+    - property: jam_values
+      value:
+      - value: 200001
+        meaning: '$200,000 or more (top-coded: a block-group median falls in the open-ended top income
+          bracket)'
+    - property: key_metric
+      value: true
+  - name: median_household_income_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: '90 percent margin of error of the median, dollars: the published B19013 margin for a
+      whole district or county. For a block-group median, the Census confidence-interval method for a
+      median from a distribution, with the 50th percentile''s standard error derived from the brackets''
+      published margins in place of the Census design factor, and the addition form used when the proportion
+      form''s radicand is under a quarter of it (this widens about 1% of margins). Applied to single block
+      groups it runs about 1.06 times the published margin.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Median Household Income Moe
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: NULL when the median is NULL, top-coded (200001), or so uncertain that the upper end of its
+        interval falls in the open-ended $200,000-or-more bracket (block-group medians only).
+  - name: mean_household_income
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Mean household income, 2024 dollars: aggregate household income (B19025) over households.
+      For a whole district or county, its published aggregate and households; otherwise both weighted
+      sums over the zone''s block groups with a published aggregate (those hold at least 99% of the zone''s
+      households wherever a mean is shown).'
+    examples:
+    - 74310
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Mean Household Income
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: NULL when the zone has fewer than 50 estimated households, when block groups whose aggregate
+        income the Census withheld hold more than 1% of the zone's households, or when the mean's 90 percent
+        margin of error exceeds the mean.
+  - name: mean_household_income_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 90 percent margin of error of the mean, dollars (Census ratio formula; conservative,
+      as it omits the positive covariance of aggregate income and households).
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Mean Household Income Moe
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: NULL exactly when the mean is NULL.
+  - name: pct_level_households_overcounted
+    logicalType: number
+    physicalType: double
+    required: true
+    description: 'Share of the summed households of all the district''s zones at this zone_level that
+      the sum counts more than once, to 0.0001: 0 where the level''s zones do not share homes (most levels,
+      and every level with one zone). Where a level''s grades are split between schools (a K-2 primary
+      and a 3-5 elementary drawing the same homes), each school''s zone counts those homes again: two
+      such zones over the same area give 0.5. From the 2020 household weights the roll-up uses: in each
+      block group, the households the level''s zones hold together (grade-averaged) beyond the most they
+      hold at any one grade, summed over block groups by their 2020 households; a home in one school''s
+      zone for some grades and another''s for the rest (a phased rezoning) is held once and adds nothing.
+      One value per district and zone_level, on every zone row of it, whatever the row''s estimate_source.
+      SUM(num_households) over the level''s zones double-counts where it is above 0; medians and means
+      never add or average across zones in any case.'
+    examples:
+    - 0.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of the Level's Households Counted Twice
+    - property: short_description
+      value: Share of the district's zones at this level's summed households counted more than once.
+    - property: unit
+      value: proportion
+  - name: estimate_source
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'school_district: the zone is its whole school district (the district''s only zone at
+      every grade the school serves at this level), so the row carries the Census''s own figures for the
+      district; county: the zone is its whole county but not a whole district (a zone adding an area outside
+      the district''s unified outline, as a military base''s high school area), so the county''s own figures;
+      block_groups: built from the zone''s block groups (every other zone).'
+    examples:
+    - 'block_groups'
+    enum:
+    - value: 'school_district'
+    - value: 'county'
+    - value: 'block_groups'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Estimate Source
+    - property: short_description
+      value: Where the row's figures come from.
+    - property: has_total
+      value: false
+  - name: zone_differs_by_grade
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+    description: 'True when the school''s zone at this level is not the same area at every grade it serves
+      (a phased-in rezoning, or a neighbouring school serving only some grades): the row then describes
+      the zone averaged over those grades. False for most zones.'
+    examples:
+    - false
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Zone Differs by Grade
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: zone_level_in_allowed_values
+    description: zone_level is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE zone_level IS NOT NULL AND zone_level NOT IN ('elementary',
+      'middle', 'high')
+    mustBe: 0
+  - type: sql
+    name: num_households_non_negative
+    description: num_households is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_households IS NOT NULL AND num_households < 0
+    mustBe: 0
+  - type: sql
+    name: num_households_moe_non_negative
+    description: num_households_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_households_moe IS NOT NULL AND num_households_moe <
+      0
+    mustBe: 0
+  - type: sql
+    name: pct_level_households_overcounted_within_unit_interval
+    description: pct_level_households_overcounted is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_level_households_overcounted IS NOT NULL AND (pct_level_households_overcounted
+      < 0 OR pct_level_households_overcounted > 1)
+    mustBe: 0
+  - type: sql
+    name: estimate_source_in_allowed_values
+    description: estimate_source is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE estimate_source IS NOT NULL AND estimate_source NOT IN
+      ('school_district', 'county', 'block_groups')
+    mustBe: 0
+  - type: sql
+    name: median_in_published_range
+    description: A block-group median lies in [0, 200000] or is the top-code 200001 ('$200,000 or more');
+      a published district or county median lies strictly between the Census's codes 2499 and 250001 (unit
+      currency has no automatic range check).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE median_household_income IS NOT NULL AND ((estimate_source
+      = 'block_groups' AND NOT (median_household_income BETWEEN 0 AND 200000 OR median_household_income
+      = 200001)) OR (estimate_source <> 'block_groups' AND NOT median_household_income BETWEEN 2500 AND
+      250000))
+    mustBe: 0
+  - type: sql
+    name: published_figures_whole
+    description: 'Published figures are served whole: every zone of a district taking them (estimate_source
+      school_district or county) carries the same households, median and mean, and its median always has
+      a margin.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT district_code FROM {object} WHERE estimate_source <> 'block_groups'
+      GROUP BY estimate_source, district_code HAVING COUNT(DISTINCT num_households) > 1 OR COUNT(DISTINCT
+      median_household_income) > 1 OR COUNT(DISTINCT mean_household_income) > 1 OR COUNT(*) > COUNT(median_household_income_moe))
+    mustBe: 0
+  - type: sql
+    name: income_null_below_floor
+    description: Median and mean are NULL wherever the zone's estimated households are fewer than 50 (the
+      reliability floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_households IS NULL OR (num_households < 50 AND (median_household_income
+      IS NOT NULL OR mean_household_income IS NOT NULL))
+    mustBe: 0
+  - type: sql
+    name: overcount_is_the_levels
+    description: pct_level_households_overcounted is one value per district and zone_level (every zone
+      row of the level carries it), and 0 where the level has one zone.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, zone_level FROM {object} GROUP BY year, district_code,
+      zone_level HAVING COUNT(DISTINCT pct_level_households_overcounted) > 1 OR (COUNT(DISTINCT school_code)
+      = 1 AND MAX(pct_level_households_overcounted) > 0))
+    mustBe: 0
+  - type: sql
+    name: served_estimates_exceed_margins
+    description: No served median or mean has a margin of error larger than itself (those are withheld
+      as too uncertain).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE median_household_income_moe > median_household_income OR
+      mean_household_income_moe > mean_household_income
+    mustBe: 0
+  - type: sql
+    name: margins_follow_estimates
+    description: num_households_moe is always present; a NULL median or mean never carries a margin; a
+      mean always carries one; a top-coded median (200001) never does.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_households_moe IS NULL OR (median_household_income
+      IS NULL AND median_household_income_moe IS NOT NULL) OR ((mean_household_income IS NULL) <> (mean_household_income_moe
+      IS NULL)) OR (median_household_income = 200001 AND median_household_income_moe IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: income_figures_non_negative
+    description: Means and every margin are >= 0 (currency has no automatic range check).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE mean_household_income < 0 OR median_household_income_moe
+      < 0 OR mean_household_income_moe < 0
+    mustBe: 0
+customProperties:
+- property: title
+  value: School Zone Household Income
+- property: summary
+  value: 'What households living in each Georgia public school''s attendance zone earn: median and mean
+    household income, all households.'
+- property: source
+  value: U.S. Census Bureau, American Community Survey tables B19001, B19013 and B19025 for school districts,
+    counties and block groups (the 2020-2024 five-year release); school attendance zones and their 2020
+    census block group crosswalk (this platform's school_attendance_zones and school_attendance_zone_block_groups
+    topics, weighted by 2020 Census P.L. 94-171 households).
+- property: source_url
+  value: https://data.census.gov/table/ACSDT5Y2024.B19001?g=040XX00US13$1500000
+- property: update_frequency
+  value: as zones change and each December (new ACS 5-year release)
+- property: year_range
+  value: 2027-2027
+- property: schema_hash
+  value: 6a87db2c30a762570f017a998c11ef7497801782e0f39f397cff65709784e37a
+- property: available_years
+  value:
+  - 2027
+- property: year_gaps
+  value: []

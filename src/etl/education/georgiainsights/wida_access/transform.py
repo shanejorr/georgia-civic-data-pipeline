@@ -1,7 +1,7 @@
 """Transform bronze wida_access files into gold fact tables.
 
 Source: Georgia Insights (GaDOE) WIDA ACCESS for ELLs state-level results —
-one ``.xlsx`` per spring testing year, 2017-2024 (no file for 2016 or
+one ``.xlsx`` per spring testing year, 2017-2025 (no file for 2016 or
 earlier). Each file's single ``State`` sheet is a wide pivot-style report:
 for every grade (K-12), the count and share of Georgia English Learners
 scoring at each of the six WIDA proficiency levels (Level 1 Entering ...
@@ -9,8 +9,8 @@ Level 6 Reaching) in each of eight domains — four language domains
 (Listening, Speaking, Reading, Writing) and four composites (Oral Language,
 Literacy, Comprehension, Overall Score).
 
-Design decisions (every invariant re-verified against THIS topic's 8 bronze
-files during authoring — see bronze-data-structure.md):
+Design decisions (every invariant re-verified against THIS topic's 9 bronze
+files — the 2025 file at its 2026-10 refresh — see bronze-data-structure.md):
 
 - **Multi-row pivot headers require openpyxl.** ``pl.read_excel`` reads only
   row 1 (the title) as the header and returns ``__UNNAMED__N`` columns. The
@@ -27,8 +27,14 @@ files during authoring — see bronze-data-structure.md):
   disrupted that year), and its sheet carries 8 trailing footnote/blank rows
   that are filtered out (kept rows must have a literal grade token ``K`` /
   ``1``..``12`` in column 0; the filter is ledgered via
-  ``manifest.record_filtered``). Era 1 (the other 7 files) publishes neither
-  the denominators nor the participation rates.
+  ``manifest.record_filtered``). Era 1 (the other 8 files; the 2025 file
+  has exactly the 2024 layout, the same 98 flattened headers) publishes
+  neither the denominators nor the participation rates. The 2021-only
+  enrollment-participation rate columns are NOT carried to gold (education
+  §2a restructure, 2026-07): a single-year participation measure is a
+  different measure family from the proficiency distribution, so the bronze
+  columns are left unread. The 2021 rows keep their full proficiency panel —
+  no rows are dropped.
 
 - **Era-2 composite labels carry footnote letters.** 2021's composite
   domain headers are ``Oral Language CompositeA`` / ``Literacy CompositeB``
@@ -46,7 +52,12 @@ files during authoring — see bronze-data-structure.md):
   denominator explicitly (``Total Tested in Domain``, which equals the
   level-count sum exactly — 0 mismatches in bronze); for Era 1 the transform
   reconstructs ``num_tested_in_domain`` as the sum of the six level counts
-  so the denominator is populated in every year.
+  so the denominator is populated in every year. A composite's count should
+  not exceed any domain it combines; the one exception in all 9 files is
+  2021 grade 5, where the published ``Literacy CompositeB | Total Tested in
+  Domain`` (10,262) is one above ``Writing Domain`` (10,261). It is a
+  publisher artifact, kept as published and stated in the column
+  description.
 
 - **Grade is the row axis** (no race/gender/economic breakouts), so it lives
   in ``grade_level`` (canonical codes ``k``, ``01``..``12`` via the shared
@@ -60,7 +71,7 @@ files during authoring — see bronze-data-structure.md):
 - **Percent columns are 0-100 in bronze** (verified: level shares sum to
   100 per domain; enrollment-participation max is 95.45) and are divided by
   100 to the canonical 0-1 scale. All are bounded proportions (max single
-  level share observed is 80.8) — ``unit: proportion``.
+  level share observed is 84.7, 2025) — ``unit: proportion``.
 
 - **No suppression.** Zero suppression markers in any file (state-level
   aggregates exceed any small-cell threshold); zero NULLs in bronze. A ``0``
@@ -130,7 +141,7 @@ METRIC_ROW_IDX = 3
 DATA_START_ROW_IDX = 4
 
 # Three filename patterns exist (underscores 2017-2020/2022-2023, spaces
-# 2021, hyphens 2024); each contains exactly one 4-digit 20YY year token.
+# 2021, hyphens 2024-2025); each contains exactly one 4-digit 20YY year token.
 FILENAME_YEAR_PATTERN = re.compile(r"(20\d{2})")
 
 # Valid grade tokens in column 0 of a data row. Everything else in the data
@@ -180,12 +191,6 @@ TOTAL_TESTED_HEADER: dict[str, str] = {
     ),
 }
 
-# Era-2-only flat headers (overall and per-domain participation metrics).
-OVERALL_PCT_ENROLLED_HEADER = (
-    "Percentage of Enrolled Students Tested in At Least One Domain"
-)
-PCT_ENROLLED_IN_DOMAIN_PREFIX = "Percentage of Enrolled Students Tested in "
-
 # Gold fact column order. `detail_level` is carried through dedup /
 # geography-nulling / export-splitting, then dropped by export_to_parquet().
 STANDARD_COLUMNS: list[str] = [
@@ -199,8 +204,6 @@ STANDARD_COLUMNS: list[str] = [
     "pct_at_proficiency_level",
     "num_tested_in_domain",
     "num_tested",
-    "enrolled_tested_rate",
-    "enrolled_tested_in_domain_rate",
     "detail_level",
 ]
 
@@ -215,8 +218,6 @@ TARGET_TYPES: dict[str, pl.DataType] = {
     "pct_at_proficiency_level": pl.Float64,
     "num_tested_in_domain": pl.Int64,
     "num_tested": pl.Int64,
-    "enrolled_tested_rate": pl.Float64,
-    "enrolled_tested_in_domain_rate": pl.Float64,
     "detail_level": pl.Utf8,
 }
 
@@ -225,8 +226,6 @@ METRIC_COLUMNS: list[str] = [
     "pct_at_proficiency_level",
     "num_tested_in_domain",
     "num_tested",
-    "enrolled_tested_rate",
-    "enrolled_tested_in_domain_rate",
 ]
 
 NATURAL_KEYS: list[str] = [
@@ -431,7 +430,7 @@ def _transform_era(
 
     Both eras share the (domain x level x metric) pivot core, so one loop
     handles either; Era 2 additionally contributes the published per-domain
-    denominators and the enrollment-participation rates (NULL in Era 1).
+    denominators (its enrollment-participation rates are left unread).
     Output: one row per (grade, domain, proficiency_level) — 13 x 8 x 6 =
     624 rows per year.
     """
@@ -474,21 +473,6 @@ def _transform_era(
         bronze_series=df[grade_col],
         gold_series=base["grade_level"],
     )
-
-    # Era 2 publishes the overall participation rate; Era 1 never does —
-    # synthesize NULL so every year carries the same column set. 0-100 ->
-    # 0-1 per data-cleaning-standards §4.
-    if is_era_2:
-        _require_column(df, OVERALL_PCT_ENROLLED_HEADER, label)
-        base = base.with_columns(
-            (
-                df[OVERALL_PCT_ENROLLED_HEADER].cast(pl.Float64, strict=False) / 100.0
-            ).alias("enrolled_tested_rate")
-        )
-    else:
-        base = base.with_columns(
-            pl.lit(None).cast(pl.Float64).alias("enrolled_tested_rate")
-        )
 
     # --- Unpivot the 8 domains x 6 levels x 2 metrics core ---------------
     domain_labels = _resolve_domain_labels(df, label)
@@ -536,31 +520,6 @@ def _transform_era(
             pl.col(grade_col).str.strip_chars().alias("_grade_raw"),
             denom_expr.alias("num_tested_in_domain"),
         )
-
-        # Per-domain participation rate (Era 2 only). The header tail names
-        # the domain count the composite spans: `in Domain` (the 4 language
-        # domains), `in Both Domains` (2-domain composites), `in All Four
-        # Domains` (Overall Score) — matched by shared prefix.
-        if is_era_2:
-            pct_enrolled_cols = [
-                c
-                for c in df.columns
-                if c.startswith(f"{bronze_label} | {PCT_ENROLLED_IN_DOMAIN_PREFIX}")
-            ]
-            if len(pct_enrolled_cols) != 1:
-                raise ValueError(
-                    f"{label}: expected exactly one enrolled-participation "
-                    f"column for {bronze_label!r}, found {pct_enrolled_cols}"
-                )
-            per_grade = per_grade.with_columns(
-                (df[pct_enrolled_cols[0]].cast(pl.Float64, strict=False) / 100.0).alias(
-                    "enrolled_tested_in_domain_rate"
-                )
-            )
-        else:
-            per_grade = per_grade.with_columns(
-                pl.lit(None).cast(pl.Float64).alias("enrolled_tested_in_domain_rate")
-            )
 
         domain_frames.append(domain_long.join(per_grade, on="_grade_raw", how="left"))
 
@@ -706,9 +665,9 @@ def main() -> None:
         geography_rules=EDUCATION_DOMAIN_CONFIG["detail_level_geography_rules"],
     )
 
-    # Pre-export sanity. The two participation-rate columns are published
-    # only in 2021, so the spike check flags their 100%%-NULL Era-1 years —
-    # a true, documented signal (not suppressed).
+    # Pre-export sanity. No structural NULL patterns remain in the metric
+    # set (the 2021-only participation-rate columns were dropped in the §2a
+    # restructure), so any spike is a real signal.
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike_result.status == "warning":
         logger.warning("NULL-rate spikes: %s", spike_result.details)
@@ -769,17 +728,35 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "through Level 6 Reaching). This is a proficiency-level "
             "DISTRIBUTION: it carries headcounts and shares per level, not "
             "the underlying 1.0-6.0 scale scores, so it cannot answer an "
-            "'average WIDA score' question. The 2021 COVID file "
-            "additionally publishes enrollment-based testing-participation "
-            "rates (testing was voluntary/disrupted that year). Coverage: "
-            "spring 2017 through spring 2024, state level only — bronze "
-            "publishes no district or school breakdown and no demographic "
-            "breakouts beyond grade."
+            "'average WIDA score' question. Coverage: spring 2017 through "
+            "spring 2025 with no gap years (2020 and 2021 included), state "
+            "level only — bronze publishes no district or school breakdown "
+            "and no demographic breakouts beyond grade."
+        ),
+        limitations=(
+            "2021 ACCESS testing was voluntary/disrupted by COVID-19 — "
+            "per the source's 2021-only participation reporting, about 90 "
+            "percent of enrolled ELLs statewide tested in at least one "
+            "domain, ranging from 95.45 percent in kindergarten down to "
+            "66.65 percent in grade 12 — so the 2021 proficiency "
+            "distribution may carry selection bias relative to other years "
+            "and should be trended with caution. Those 2021 participation "
+            "rates measure testing, not proficiency, and are not in this "
+            "table. "
+            "All years (2017-2025) come from the pre-revision WIDA ACCESS "
+            "tests (Kindergarten ACCESS for kindergarten, ACCESS for ELLs "
+            "2.0 for grades 1-12), with no documented change to the "
+            "proficiency-level cut scores across these years. WIDA's revised "
+            "ACCESS, first given in 2025-26 on a new score scale, is not in "
+            "this table. "
+            "Counts and shares reflect students who tested; suppression is "
+            "not used by this source, so NULL values are structural "
+            "(state-level geography keys), never masked data."
         ),
         title="WIDA ACCESS English-Learner Proficiency Results",
         summary=(
             "Statewide WIDA ACCESS English-language-proficiency results for "
-            "Georgia English Learners by grade and test domain, 2017-2024."
+            "Georgia English Learners by grade and test domain, 2017-2025."
         ),
         columns=[
             {
@@ -834,9 +811,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "because the source has no race/gender/economic "
                     "breakouts."
                 ),
-                "short_description": (
-                    "Grade tested, k (kindergarten) through 12."
-                ),
+                "short_description": ("Grade tested, k (kindergarten) through 12."),
             },
             {
                 "name": "domain",
@@ -927,7 +902,13 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "(verified: the six published shares sum to 100.0 "
                     "against exactly this total in every file, and the "
                     "2021 published value equals the level-count sum in "
-                    "every cell). Always <= `num_tested`."
+                    "every cell). Always <= `num_tested`. A composite "
+                    "needs every domain it combines, so its count is "
+                    "normally no higher than each of those domains'; one "
+                    "published exception: 2021 grade 5 "
+                    "`literacy_composite` counts 10,262 students against "
+                    "10,261 for `writing`, a source artifact kept as "
+                    "published."
                 ),
             },
             {
@@ -944,41 +925,6 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "`num_tested_in_domain` is <= this value."
                 ),
             },
-            {
-                "name": "enrolled_tested_rate",
-                "type": "float64",
-                "unit": "proportion",
-                "example": 0.9545,
-                "null_meaning": (
-                    "NULL = metric not published that year (only the 2021 "
-                    "COVID file reports it), NOT suppression."
-                ),
-                "description": (
-                    "Share of enrolled ELLs in this grade who tested in at "
-                    "least one domain (0-1 scale). Published only for 2021, "
-                    "when ACCESS participation was voluntary/disrupted; "
-                    "NULL for 2017-2020 and 2022-2024 (the enrolled-ELL "
-                    "denominator was never published outside 2021)."
-                ),
-            },
-            {
-                "name": "enrolled_tested_in_domain_rate",
-                "type": "float64",
-                "unit": "proportion",
-                "example": 0.9541,
-                "null_meaning": (
-                    "NULL = metric not published that year (only the 2021 "
-                    "COVID file reports it), NOT suppression."
-                ),
-                "description": (
-                    "Share of enrolled ELLs in this grade who tested in "
-                    "this domain (0-1 scale) — for composites, in every "
-                    "component domain (the source labels these `Tested in "
-                    "Both Domains` for the two-domain composites and "
-                    "`Tested in All Four Domains` for the overall score). "
-                    "Published only for 2021; NULL for all other years."
-                ),
-            },
         ],
         source="Georgia Insights (GaDOE)",
         source_url=SOURCE_URL,
@@ -986,49 +932,64 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         year_range=year_range,
         partitioned_by=["year"],
         suppressed_to_null=False,
-        # 2.0.0: breaking rename of the two participation-rate columns to the
-        # canonical vocabulary (enrollment_tested_rate -> enrolled_tested_rate,
-        # enrollment_tested_in_domain_rate -> enrolled_tested_in_domain_rate).
-        version="2.0.0",
-        notes=[
-            (
-                "State detail level only: `district_code` and `school_code` "
-                "are NULL on every row; only states.parquet is emitted per "
-                "year. Bronze publishes no district/school breakdown."
-            ),
-            (
-                "No suppression anywhere in the source — a 0 count is a "
-                "real zero. NULLs are structural: geography keys (state "
-                "level) and the two participation rates outside 2021."
-            ),
-            (
-                "`pct_at_proficiency_level` uses the per-domain denominator "
-                "(`num_tested_in_domain`), not `num_tested` — the six level "
-                "shares sum to 1.0 per (year, grade_level, domain)."
-            ),
-            (
-                "Era 1 (2017-2020, 2022-2024) leaves the per-domain "
-                "denominator implicit; the transform reconstructs it as the "
-                "sum of the six level counts. Era 2 (2021) publishes it "
-                "explicitly, and the published value equals the level-count "
-                "sum in every cell."
-            ),
-            (
-                "2021 composite domain headers carry trailing footnote "
-                "letters (`Oral Language CompositeA` .. `Overall Score "
-                "CompositeD`) referencing the composite-weighting footnote "
-                "rows; both spellings normalize to the same gold domain "
-                "codes."
-            ),
-            (
-                "No file exists for 2016 or earlier — Georgia Insights "
-                "publishes these state-results workbooks starting with "
-                "spring 2017. Unlike GOSA assessment topics, there is no "
-                "2020/2021 gap: WIDA ACCESS testing continued through the "
-                "pandemic."
-            ),
-        ],
+        # 3.0.0: breaking drop of the 2021-only participation-rate columns
+        # (enrolled_tested_rate, enrolled_tested_in_domain_rate) — a different
+        # measure family removed in the education §2a restructure. 2.0.0 was
+        # the breaking rename of those columns to the canonical vocabulary.
+        version="3.0.0",
         quality_checks=[
+            {
+                "name": "share_equals_count_over_domain_denominator",
+                "description": (
+                    "Key-metric identity per row: pct_at_proficiency_level = "
+                    "num_at_proficiency_level / num_tested_in_domain (1e-6 "
+                    "tolerance on the 0-1 scale; current max deviation 5e-9). "
+                    "Catches a level-to-level count/share misalignment that "
+                    "the partition-sum checks cannot see."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE "
+                    "num_at_proficiency_level IS NOT NULL AND "
+                    "num_tested_in_domain IS NOT NULL AND "
+                    "pct_at_proficiency_level IS NOT NULL AND "
+                    "num_tested_in_domain > 0 AND "
+                    "ABS(num_at_proficiency_level / num_tested_in_domain "
+                    "- pct_at_proficiency_level) > 0.000001"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "num_tested_constant_within_grade",
+                "description": (
+                    "num_tested is a grade-level headcount repeated on every "
+                    "row of a (year, grade_level) group, so it never takes two "
+                    "distinct values within one group."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, grade_level FROM "
+                    "{object} GROUP BY year, grade_level "
+                    "HAVING COUNT(DISTINCT num_tested) > 1)"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "num_tested_in_domain_constant_within_grade_domain",
+                "description": (
+                    "num_tested_in_domain is a (year, grade_level, domain) "
+                    "headcount repeated on every proficiency-level row of the "
+                    "group, so it never takes two distinct values within one "
+                    "group."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, grade_level, domain "
+                    "FROM {object} GROUP BY year, grade_level, domain "
+                    "HAVING COUNT(DISTINCT num_tested_in_domain) > 1)"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "level_counts_sum_to_domain_denominator",
                 "description": (
@@ -1057,7 +1018,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "The six per-level `pct_at_proficiency_level` shares "
                     "sum to 1.0 within 0.001 for every (year, grade_level, "
                     "domain) group. Verified in bronze: max deviation from "
-                    "100.0 across all 8 files is 2e-06 (2e-08 after "
+                    "100.0 across all 9 files is 2e-06 (2e-08 after "
                     "scaling)."
                 ),
                 "dimension": "consistency",
@@ -1078,7 +1039,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "num_tested on every row: a level count cannot exceed "
                     "its domain's tested total, and a domain's tested "
                     "total cannot exceed the students tested in at least "
-                    "one domain. Verified on all 8 bronze files: 0 "
+                    "one domain. Verified on all 9 bronze files: 0 "
                     "violations."
                 ),
                 "dimension": "consistency",
@@ -1090,24 +1051,6 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "(num_tested_in_domain IS NOT NULL AND "
                     "num_tested IS NOT NULL AND "
                     "num_tested_in_domain > num_tested)"
-                ),
-                "mustBe": 0,
-            },
-            {
-                "name": "participation_rates_2021_only",
-                "description": (
-                    "`enrolled_tested_rate` and "
-                    "`enrolled_tested_in_domain_rate` are populated on "
-                    "every 2021 row and NULL on every other year's rows — "
-                    "the enrollment-participation metrics exist only in "
-                    "the 2021 COVID file."
-                ),
-                "dimension": "completeness",
-                "query": (
-                    "SELECT COUNT(*) FROM {object} WHERE "
-                    "((year = 2021) <> (enrolled_tested_rate IS NOT NULL)) "
-                    "OR ((year = 2021) <> "
-                    "(enrolled_tested_in_domain_rate IS NOT NULL))"
                 ),
                 "mustBe": 0,
             },
@@ -1126,6 +1069,30 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "ACCESS test",
+                "ACCESS for ELLs",
+                "ELL test scores",
+                "english proficiency test",
+                "english language proficiency",
+                "ELL proficiency levels",
+                "listening and speaking",
+                "english learner testing",
+                "ELP",
+            ],
+            "es": [
+                "examen ACCESS",
+                "examen de inglés",
+                "pruebas para aprendices",
+                "niveles de dominio",
+                "escuchar hablar leer escribir",
+                "aprendices de inglés",
+                "calificaciones ACCESS",
+                "evaluación de inglés",
+                "estudiantes ELL",
+            ],
+        },
     )
 
 

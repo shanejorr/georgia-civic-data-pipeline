@@ -1,164 +1,398 @@
 # Data Review: retained_students
 
-**Date**: 2026-06-11
+**Date**: 2026-10-25
 **Reviewer**: Claude (automated data review)
-**Status**: PASS
+**Status**: NEEDS FIXES
 
 ## Summary
 
-PASS. v1 parity: **MATCH — byte-identical with v1 gold** (`compute_gold_sha256` vs `docs/rebuild/v1-baseline.yaml`). Every transform-agent claim was independently re-verified against bronze: the CENTRAL structure-doc correction (2004-2010 totals are TOTAL RETAINED, not enrollment) is proven by exact race-sum = gender-sum = total identities at the state row in all 21 years (ratio 1.0000 every year); the §5b combined Asian/Pacific Islander convention is proven by the same math test; the 2012 enrollment mask, the 2009 derived shares, the 2010 drops (1 malformed + 53 dups), and the 2022 reclassification all replay exactly from bronze. 458,559 gold rows = (51,005 bronze − 54 dropped) × 9, validation 21/21 with zero warnings, zero read loss. No required fixes; no judgment items.
+Values are accurate. This is the 2026-10 refresh review (2025 file added, 2024 file
+re-issued). An independent re-implementation of the tidy-era transform over
+`retained_students_2025.csv` reproduces all 22,572 gold 2025 rows with **0** cell
+mismatches in `num_retained`, `num_students` and `pct_of_retained_cohort`. The
+regression check against the pre-refresh snapshot finds all 63 pre-existing parquet files
+(2004-2024 × 3 detail levels) **byte-identical**, so the re-issued 2024 bronze changed
+nothing in gold, as expected. **v1 parity: DIFFERS, fully explained**: the 2026-07 column
+rename already moved gold off the v1 hash to the approved baseline `752dc382…`. The
+pre-refresh snapshot hashes to exactly that baseline, and the only change since is the
+three added `year=2025` files. All four known 2025 issues check out: the
+missing-district-row limitation is accurate in every year it names, no rows are keyed
+under 782/783, there are no School-labeled `ALL` rows, and the three 72-78% alternative
+charter high schools match bronze. The two Required Fixes are LOW. Both ask for contract
+quality checks that would make known-issue (b) and the parent-vs-child feasibility screen
+enforceable at the next refresh. Neither is a value error.
 
 ## Manifest Verification
 
-### Categorical maps
+### Categorical map table
 
 | Column | Entries | Bronze values seen | Unmapped | Status |
 |---|---|---|---|---|
-| `demographic` | 9 | 10 (incl. `MultiRacial`/`Multiracial` case variants) | 0 | PASS |
-| `detail_level` | 3 | 3 | 0 | PASS |
+| `demographic` | 9 | 10 (`American Indian`, `Asian/Pacific Islander`, `Black`, `Female`, `Hispanic`, `Male`, `MultiRacial`, `Multiracial`, `White`, `all`) | 0 | PASS |
+| `detail_level` | 3 | 3 (`District`, `School`, `State`) | 0 | PASS (not a gold column; drives the export split) |
 
-**`demographic` — full map review (every entry):**
+`gold_values_produced` for `demographic` is exactly the contract `enum` (9 values:
+`all, asian_pacific_islander, black, female, hispanic, male, multiracial,
+native_american, white`) (2c PASS). `unmapped_count = 0` for both (2d PASS).
+Completeness (2a): every demographic label in the structure doc (tidy `Asians`,
+`American Indian`, `Black`, `Hispanic`, `MultiRacial`, `White`, `Male`, `Female`; wide
+`Asian`/`Multiracial` spellings; wide_v1 letter codes via `WIDE_V1_DEMO_LABELS`) is
+represented. `bronze_values_seen` records post-remap labels, so `Asians`/`Asian` show as
+`Asian/Pacific Islander`. The 2025 file has the same 26 columns as 2023/2024 (manifest
+`files_processed`, era `tidy_era1_2023_2025`), so no new label could appear.
 
-| Bronze (post-remap, uppercased) → gold | Correct? |
+### 2b: every map entry verified semantically
+
+`demographic`:
+
+| Bronze key → gold value | Correct? |
 |---|---|
-| `ALL` → `all` | YES — synthetic total-row literal emitted by `_melt_to_long`; carries the overall retained count, not a demographic |
-| `ASIAN/PACIFIC ISLANDER` → `asian_pacific_islander` | YES — raw bronze label is bare `Asian`/`Asians`; the topic-local `_raw_demographic_label` remap to the combined bucket is proven by the §5b math test (race-sum/total ratio = 1.0000 at the state row in **all 21 years**; see Spot Checks) and by the structure doc: no era ever publishes a separate Pacific Islander row |
-| `BLACK` → `black` | YES |
-| `HISPANIC` → `hispanic` | YES |
-| `WHITE` → `white` | YES |
-| `MULTIRACIAL` → `multiracial` | YES — covers both tidy-era `MultiRacial` and wide-era `Multiracial` spellings; wide_v1 letter code `U` verified as Multiracial via state-row continuity (TU 1,325 in 2007 → 1,543 in 2008 → explicit `Retained Total Multiracial` 1,584 in 2009) |
-| `AMERICAN INDIAN` → `native_american` | YES — the dimension's canonical key (no `american_indian_alaskan` key exists); wide_v1 code `N` verified by continuity (TN 67 in 2007 → 77 in 2009 explicit American Indian) |
-| `MALE` → `male` | YES |
-| `FEMALE` → `female` | YES |
+| `ALL` → `all` | YES. A synthetic row carrying `Total_Retained` and `Total_Enrolled`. 2025 state: bronze `Total_Retained=40740`, `Total_Enrolled=1695288.00` → gold `all` 40740 / 1695288. |
+| `ASIAN/PACIFIC ISLANDER` → `asian_pacific_islander` | YES. `_raw_demographic_label()` rewrites bare `Asians`/`Asian` before normalization. The math test (2e) proves the bucket is the combined one. 2025 state: `Number_of_Asians=810`, `Percentage_of_Asians=2` → 810 / 0.02. |
+| `BLACK` → `black` | YES. 2025 state `Number_of_Black=17264`, `Percentage_of_Black=42` → 17264 / 0.42. |
+| `HISPANIC` → `hispanic` | YES. 2025 state `9842` / `24` → 9842 / 0.24. |
+| `WHITE` → `white` | YES. 2025 state `10989` / `27` → 10989 / 0.27. |
+| `MULTIRACIAL` → `multiracial` | YES. Both the `MultiRacial` (tidy) and `Multiracial` (wide) spellings land here. 2025 state `1724` / `4` → 1724 / 0.04. |
+| `AMERICAN INDIAN` → `native_american` | YES. This is the global dimension's key. 2025 state `Number_of_American_Indian=111`, `Percentage_of_American_Indian=TFS` → 111 / NULL. |
+| `MALE` → `male` | YES. 2025 state `23884` / `59` → 23884 / 0.59. |
+| `FEMALE` → `female` | YES. 2025 state `16856` / `41` → 16856 / 0.41. |
 
-**`detail_level`:** `State` → `state`, `District` → `district`, `School` → `school` — all correct. Wide eras derive detail level from `SysSchoolid` (`ALL:ALL`/`{d}:ALL`/`{d}:{s}`), verified in traces below.
+`detail_level`: `State`→`state`, `District`→`district`, `School`→`school`. YES. 2025
+bronze: `District` 208, `School` 2,299, `State` 1 → gold `districts.parquet` 1,872 rows
+(208×9), `schools.parquet` 20,691 (2,299×9), `states.parquet` 9.
 
-- **2a Completeness**: all 8 demographic labels documented in the structure doc (per era) appear; the synthetic `all` is by design. No documented value missing. Note: `bronze_values_seen` records the **post-remap** label `Asian/Pacific Islander` (the `_raw_demographic_label` remap runs before normalization), so the raw `Asian`/`Asians` labels do not appear in the manifest — the remap itself was verified directly against bronze (math test + structure doc).
-- **2c Contract cross-check**: `gold_values_produced` (9 values) == contract `enum` exactly. PASS.
-- **2d Unmapped**: 0 for both columns. PASS.
-- **2e Asian/PI conflation**: PASS (positive case) — gold emits `asian_pacific_islander` from an explicit combined remap; math test output: `retained_count: year=2024 total=44495 race_sum=44495 ratio=1.0000` and the per-year sweep shows ratio exactly 1.0 with n=6/6 race buckets published at the state row for every year 2004-2024.
-- **2f Mutual exclusivity**: PASS — single convention; `asian` / `pacific_islander` split keys are never emitted alongside the rollup.
+### 2e: Asian / Pacific Islander (Risk 1)
+
+`grep` for a Pacific Islander / NHPI label in the structure doc matches only the
+documentation of the combined convention ("NO era contains `Pacific Islander` as a
+separate category"). Executed math test (latest year):
+
+```
+Race buckets present: ['asian_pacific_islander', 'black', 'hispanic', 'multiracial', 'native_american', 'white']
+num_retained: year=2025 total=40740 race_sum=40740 ratio=1.0000 -> CONFLATED
+```
+
+Gold already emits `asian_pacific_islander` from the explicit remap, so this
+"CONFLATED" ratio is the *positive* evidence for the combined-bucket convention. **PASS.**
+(2025 bronze state row: 810 + 111 + 17,264 + 9,842 + 1,724 + 10,989 = 40,740.)
+
+### 2f: Mutual exclusivity (Risk 6)
+
+`asian` and `pacific_islander` are never produced. Only the combined key is emitted.
+**PASS: single convention.**
 
 ### Row-count reconciliation
 
-| Year | Bronze | Dropped | Gold | Factor | | Year | Bronze | Dropped | Gold | Factor |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 2004 | 1,996 | 0 | 17,964 | 9.0 | | 2015 | 2,463 | 0 | 22,167 | 9.0 |
-| 2005 | 2,254 | 0 | 20,286 | 9.0 | | 2016 | 2,474 | 0 | 22,266 | 9.0 |
-| 2006 | 2,285 | 0 | 20,565 | 9.0 | | 2017 | 2,479 | 0 | 22,311 | 9.0 |
-| 2007 | 2,346 | 0 | 21,114 | 9.0 | | 2018 | 2,486 | 0 | 22,374 | 9.0 |
-| 2008 | 2,392 | 0 | 21,528 | 9.0 | | 2019 | 2,491 | 0 | 22,419 | 9.0 |
-| 2009 | 2,415 | 0 | 21,735 | 9.0 | | 2020 | 2,493 | 0 | 22,437 | 9.0 |
-| 2010 | 2,506 | **54** | 22,068 | 8.81 | | 2021 | 2,505 | 0 | 22,545 | 9.0 |
-| 2011 | 2,475 | 0 | 22,275 | 9.0 | | 2022 | 2,512 | 0 | 22,608 | 9.0 |
-| 2012 | 2,485 | 0 | 22,365 | 9.0 | | 2023 | 2,502 | 0 | 22,518 | 9.0 |
-| 2013 | 2,469 | 0 | 22,221 | 9.0 | | 2024 | 2,518 | 0 | 22,662 | 9.0 |
-| 2014 | 2,459 | 0 | 22,131 | 9.0 | | | | | | |
+| Year | Bronze | Filtered (explicit) | Gold | Expansion |
+|---|---|---|---|---|
+| 2004-2009 | 1,996 / 2,254 / 2,285 / 2,346 / 2,392 / 2,415 | 0 | ×9 each | 9.0 |
+| 2010 | 2,506 | 54 (1 malformed + 53 duplicate `SysSchoolid`) | 22,068 = 2,452×9 | 8.81 |
+| 2011-2024 | 2,475 … 2,518 | 0 | ×9 each | 9.0 |
+| **2025** | **2,508** | **0** | **22,572 = 2,508×9** | **9.0** |
 
-Expansion factor exactly 9.0 (1 `all` + 8 demographics per bronze entity) in 20/21 years. 2010: 2,506 − 54 = 2,452 × 9 = 22,068 ✓; the 54 explicit drops (1 `malformed_sysschoolid` + 53 `duplicate_sysschoolid`) are manifest-recorded and verified in bronze (Spot Checks). Actual parquet rows **458,559** == manifest `total_gold` ✓ == (51,005 − 54) × 9 ✓. All 21 expected years present; no gaps (`year_gaps: []`). Read loss: zero events across 21 files.
+Manifest `total_gold` = 481,131. That equals the summed parquet rows (481,131) (3b PASS).
+The 2025 bronze count (2,508 = 2,299 School + 208 District + 1 State) matches the
+structure doc exactly. 2025 gold by detail level: districts 1,872, schools 20,691, states 9.
+`read_loss` is absent from the manifest (zero events).
 
 ## Column Coverage
 
-| Bronze column(s) (era) | Gold column | Status |
-|---|---|---|
-| `School Year`/`School_Year` (tidy) | `year` | MAPPED (cross-checked vs filename; raises on disagreement) |
-| filename year (wide eras — no year column) | `year` | MAPPED |
-| `Data Reporting Level`/`Data_Reporting_Level` (tidy) | drives `detail_level` → file split | CORRECTLY EXCLUDED (implicit in filename) |
-| `School District Code`/`School_District_Code` (tidy) | `district_code` | MAPPED (zfill(3); `ALL` → NULL) |
-| `School Code`/`School_Code` (tidy) | `school_code` | MAPPED (zfill(4); `ALL` → NULL) |
-| `SysSchoolid` (wide) | `district_code` + `school_code` + `detail_level` | MAPPED (split on `:`; `ALL` → NULL; zfill 3/4) |
-| `School District Name`, `School Name`/`SchoolNme`, `School_*_Name` | — | CORRECTLY EXCLUDED (dimension attributes) |
-| `Grades Served`/`Grades_Served` (tidy) | — | CORRECTLY EXCLUDED (institution metadata, not a fact) |
-| `#RPT_NAME` (era 1) | — | CORRECTLY EXCLUDED (constant `Retained K-12`, guarded — raises on foreign values) |
-| `Total Enrolled`/`Total_Enrolled` (tidy only) | `student_count` (`all` rows) | MAPPED (2012 §4b-masked) |
-| `Total Retained`/`Total_Retained` (tidy), `Retained_NN` (wide_v1), `Retained Total Students` (wide_v2) | `retained_count` (`all` rows) | MAPPED — wide totals confirmed as TOTAL RETAINED (see Spot Checks), structure-doc correction verified |
-| `Number of {d}`/`Number_of_{d}` (tidy), `Retained_T{x}` (wide_v1), `Retained Total {d}` (wide_v2) | `retained_count` (demo rows) | MAPPED (8 demographics × all eras; `_require_columns` guard fails loudly on absence) |
-| `Percentage of {d}`/`Percentage_of_{d}` (tidy), `Retained_P{x}` (wide_v1), `Retained Percent {d}` (wide_v2) | `pct_of_retained_cohort` (÷100) | MAPPED (2009 White/Multiracial derived from counts — verified corrupt) |
-| `Retained_N{A,B,F,H,M,U,W}` (wide_v1) | — | CORRECTLY EXCLUDED — re-verified: 0 mismatches vs `Retained_NN` in 2007 AND 2008 |
-| `Retained {Demo}` ×7 (2004-2006, 2009) | — | CORRECTLY EXCLUDED — re-verified: 0 mismatches vs `Retained Total Students` in all 4 years |
-| `Unnamed: 26`/`Unnamed: 27` (2009) | — | CORRECTLY EXCLUDED (Excel artifacts, never selected) |
+The 2025 file's 26 columns are identical, in name and order, to the 2023/2024 era-1 files
+(verified against manifest `files_processed`). Coverage is unchanged from the approved
+review.
 
-No gold column lacks a bronze source (no fabrication): `year`, 2 geography keys, `demographic` (melt axis + synthetic `all`), 3 metrics — all traced.
+| Bronze column (era 1) | Gold column | Status |
+|---|---|---|
+| `School_Year` | `year` (cross-checked vs filename) | MAPPED |
+| `Data_Reporting_Level` | drives `schools/districts/states.parquet` | CORRECTLY EXCLUDED (detail level) |
+| `School_District_Code` | `district_code` (`ALL`→NULL, zfill(3)) | MAPPED |
+| `School_Code` | `school_code` (`ALL`→NULL, zfill(4)) | MAPPED |
+| `School_District_Name`, `School_Name` | dimension attributes | CORRECTLY EXCLUDED |
+| `Grades_Served` | none | CORRECTLY EXCLUDED (not a metric; the only column that changed in the re-issued 2024 file) |
+| `#RPT_NAME` | none | CORRECTLY EXCLUDED (constant `Retained K-12`, guarded: 2025 values `['Retained K-12']`) |
+| `Total_Enrolled` | `num_students` on `all` | MAPPED |
+| `Total_Retained` | `num_retained` on `all` | MAPPED |
+| `Number_of_{8 demos}` | `num_retained` per demographic | MAPPED |
+| `Percentage_of_{8 demos}` | `pct_of_retained_cohort` per demographic (÷100) | MAPPED |
+
+No gold column lacks a bronze source. Rename-map check: the era-1 path renames
+`_`→` ` and hits every `required` column. The guard `_require_columns` would raise on a
+miss, and the 2025 run passed it. **Contract prose fidelity (2025-specific claims):** the
+claims checked against bronze or gold were "2003-04 … through 2024-25 … 22 files",
+"`TFS` (2021-2025)", "whole-percent precision in 2011-2025", "`num_students` … 2011 and
+2013-2025", "1-10 schools a year [above 50%]; up to 87% in 2024, and 72-78% at three
+alternative state-charter high schools in 2025", and the missing-district-row limitation
+(see known issue (a) below). No contradictions.
 
 ## Value-Level Spot Checks
 
-**Extreme rows first** (per-metric global max/min from manifest stats):
+### Full 2025 reconciliation (independent re-implementation)
 
-1. **`retained_count` global max** — 2007 state row. Bronze `retained_students_2007.xls` `ALL:ALL`: `Retained_NN='68423'`, `TM='42426'`, `TF='25997'`, `TW='22679'`, `PW='33.1'`. Gold (year=2007, both geo NULL): `all`=68423, `male`=42426, `female`=25997, `white`=22679 @ 0.331. **MATCH** — and 68,423 ≈ 3.5% of GA's ~1.6M K-12 enrollment, confirming the total-retained (not enrollment) reading; 42,426+25,997 = 68,423 exactly.
-2. **`retained_count` global min** — 0 (wide eras only; tidy-era min is 10 because cells <10 are suppressed). Bronze 2004 `601:ALL` (Appling County): `Retained Total Asian='0'`, `Retained Percent Asian='0'` → gold `asian_pacific_islander` 0 @ 0.0. **MATCH** (zero_is_real).
-3. **`student_count` global max** — 2018 state. Bronze 2018 State row: `Total Enrolled='1720916'`, `Total Retained='46156'` → gold 1,720,916 / 46,156. **MATCH**.
-4. **`student_count` global min** — 2. Bronze 2018 `604`/`0183` Baker County Learning Center: `Total Enrolled='2'`, `Total Retained=None` (suppressed) → gold student_count=2, retained_count NULL. **MATCH** — extreme-but-conceivable (tiny alternative facility), preserved per §4b.
-5. **`pct_of_retained_cohort` max** — 1.0 (3,862 rows). Bronze 2004 `604:ALL` Baker County: total='1', `Retained Total Black='1'`, `Retained Percent Black='100'`, Female='1'/'100' → gold black 1 @ 1.0, female 1 @ 1.0. **MATCH** (100 ÷ 100 = 1.0; a 1-student retained cohort is legitimately 100% one race/gender).
-6. **`pct_of_retained_cohort` min** — 0.0 (published 0-of-N and 0-of-0 rows; see trace 12).
+`trace_2025.py` (read with plain `pl.read_csv(infer_schema_length=0)`, no project code)
+rebuilds the expected gold from bronze and joins on (detail, district_code, school_code,
+demographic). Output:
 
-**§4b masked-cell trace (2012):**
+```
+anti exp-gold: 0 anti gold-exp: 0
+cell mismatches num_retained: 0
+cell mismatches num_students: 0
+cell mismatches pct_of_retained_cohort: 0
+gold states with non-null geo: 0
+gold districts with non-null school_code: 0
+gold schools with null keys: 0
+```
 
-7. Bronze `retained_students_2012.xlsx` State row: `Total Enrolled='27,864,309'` vs `Total Retained='56406'` — enrollment ~17x the real ~1.65M (2011: 1,633,596; 2013: 1,657,506) and >3x Georgia's population: impossible. District 601: `Total Enrolled='56627'` vs real ~3.2k (school 601/0103 published 16,303 vs ~1,000 in adjacent years — the same ~17x inflation at every level). Gold 2012: `student_count` NULL in **all** 22,365 rows (0 non-null); state/district `retained_count` 56,406 / 58 preserved. **MATCH** — manifest `masked_values` records column=student_count, count=2,485 (every `all` row in 2012), reason + years. Replayed and confirmed.
+Bronze facts from the same run: 0 null cells. The only non-numeric metric value is
+`TFS`, found in 17 of 18 metric columns (`Total_Enrolled` has none). There are no
+whitespace-padded keys and no duplicate (level, district, school) keys. District codes
+are 3-digit (2,428 rows) or 7-digit (80 rows). The 2025 per-column `TFS` counts match the
+structure doc exactly (e.g. `Total_Retained` 1,646; `Number_of_American_Indian` 2,506;
+`Percentage_of_American_Indian` 2,507).
 
-**2009 derived-share trace:**
+### 4a: extreme-row traces (2025)
 
-8. Bronze `retained_students_2009.xls` state row: `Retained Percent White='61.1'`, `Retained Percent Multiracial='61.1'`, `Retained Percent Male='61.1'` — both corrupt columns repeat the Male share. Counts are internally consistent: total='61642', White='20064', Multiracial='1584'. File-wide replay: published-vs-derived off by >1pp in **656** White and **57** Multiracial rows; **0** for all six other demographics. Gold state 2009: white 20064 @ 0.3254923591058045 (= 20064/61642), multiracial 1584 @ 0.02569676519256351 (= 1584/61642); every non-corrupt demographic carries the published share (black 0.508, male 0.611). **MATCH** — the exact claimed defect, the exact claimed repair.
+| Metric / extreme | Bronze (quoted) | Gold | Verdict |
+|---|---|---|---|
+| `num_retained` max | `State | ALL | ALL | … | Total_Retained=40740` | states `all` 40,740 | MATCH |
+| `num_retained` min | `District | 614 | ALL | … Number_of_Male=10` (threshold floor) | districts 614 `male` 10 | MATCH (via full reconciliation) |
+| `num_students` max | `State | … | Total_Enrolled=1695288.00` | 1,695,288 | MATCH (float string → Int64) |
+| `num_students` min | `School | 646 | 0205 | Dooly County Prep Academy | Total_Enrolled=1.00000000 | Total_Retained=TFS` | schools 646/0205 `all`: num_students 1, num_retained NULL | MATCH (tiny program, preserved) |
+| `pct_of_retained_cohort` max | `District | 670 | ALL | … Total_Retained=16 | Number_of_Black=16 | Percentage_of_Black=100` | 670 `black` 16 / 1.0 | MATCH |
+| `pct_of_retained_cohort` max | `School | 611 | 0104 | Burdell Elementary School | 408 | 17 | Number_of_Black=17 | Percentage_of_Black=100 | Number_of_Male=12 | Percentage_of_Male=71` | 611/0104 `black` 17 / 1.0, `male` 12 / 0.71 | MATCH |
+| `pct_of_retained_cohort` min | `District | 644 | ALL | 88686.0000 | 2621 | Number_of_American_Indian=13 | Percentage_of_American_Indian=1` | 644 `native_american` 13 / 0.01 | MATCH (the only published American Indian share in 2025) |
+| `pct_of_retained_cohort` min | `District | 625 | ALL | 34224.0000 | 1445 | Number_of_Asians=18 | Percentage_of_Asians=1` | 625 `asian_pacific_islander` 18 / 0.01 | MATCH |
 
-**Ordinary traces, one per era (all columns):**
+### 4b: ordinary traces
 
-9. **tidy_era1 (2024)** — district 601 Appling: bronze `Total_Enrolled='3237.00000'`, `Total_Retained='58'`, Black 13/22, Male 32/55 → gold all 58/3237, black 13 @ 0.22, male 32 @ 0.55 (float-string `3237.00000` → 3237 exact; 0 non-integer enrollment values exist anywhere in the tidy era, so the Float64→Int64 hop cannot truncate). **MATCH**.
-10. **tidy_era2 (2016)** — district 601: bronze 3382/64, Black 10/16, White 35/55, Male 40/63, Asians suppressed (None) → gold matches every cell incl. `asian_pacific_islander` NULL. **MATCH**.
-11. **wide_v1 (2007)** — school 601:103 Appling County High: bronze NN=42, TB 21/50, TW 19/45.2, TH 1/2.4, TU 1/2.4, TM 21/50, TF 21/50, TN 0/0, TA 0/0 → gold 601/0103 (zfill applied): all 42, black 21 @ 0.5, white 19 @ 0.452, hispanic 1 @ 0.024, multiracial 1 @ 0.024, male/female 21 @ 0.5, native_american 0 @ 0.0, asian_pacific_islander 0 @ 0.0. **MATCH** — all 17 metric cells.
-12. **wide_v2 (2004)** — school 601:1050 Altamaha Elementary: bronze total 12, Black 2/16.7, White 9/75 → gold all 12, black 2 @ 0.167, white 9 @ 0.75. **MATCH**. Also 0-retained convention: 2010 `601:109` Baxley (total 0, all components 0) → gold publishes retained 0 @ 0.0 — bronze's published 0-of-0 zeros pass through as published.
+| Entity | Bronze (quoted) | Gold | Verdict |
+|---|---|---|---|
+| 2025 district 601 (era 1) | `District | 601 | ALL | 3194.00000 | 55 | Asians TFS | AmInd TFS | Black 11/20 | Hispanic 13/24 | MultiRacial TFS | White 28/51 | Male 33/60 | Female 22/40` | `all` 55/3194; black 11/0.2; hispanic 13/0.24; white 28/0.51; male 33/0.6; female 22/0.4; API, multiracial, native_american NULL | MATCH |
+| 2025 district 667 | `District | 667 | ALL | 180694.000 | 4326 | Asians 244/6 | AmInd TFS | Black 1477/34 | Hispanic 2085/48 | MultiRacial 133/3 | White 379/9 | Male 2506/58 | Female 1820/42` | identical counts, shares ÷100, native_american NULL | MATCH |
+| 2025 school 607/3052 Winder-Barrow HS | `1869.00000 | 24 | … White 14/58 | Male 10/42 | Female 14/58`, rest TFS | `all` 24/1869; white 14/0.58; male 10/0.42; female 14/0.58; rest NULL | MATCH |
+| 2025 school 709/2050 Oglethorpe County HS | `690.000000 | 21 | … White 12/57 | Male 15/71 | Female TFS` | `all` 21/690; white 12/0.57; male 15/0.71; female NULL | MATCH |
+| 2016 district 601 (era 2) | `2015-16 | District | 601 | ALL | 3382 | 64 | Black 10/16 | Hispanic 16/25 | White 35/55 | Male 40/63 | Female 24/38`, rest `Too Few Students` | `all` (64, 3382); black (10, 0.16); … female (24, 0.38); rest NULL | MATCH |
+| 2004 school 601:1050 Altamaha ES (wide_v2) | `Retained Total Students=12 | Total Black 2 / 16.7 | Total Hispanic 1 / 8.3 | Total Male 10 / 83.3 | Total Female 2 / 16.7 | Total White 9 / 75`, AmInd/Asian/Multiracial 0/0 | `all` 12, NULL students; black (2, 0.167); hispanic (1, 0.083); male (10, 0.833); white (9, 0.75); API/multiracial/native_american (0, 0.0) | MATCH |
+| 2008 state ALL:ALL (wide_v1) | `Retained_NN=65776 | TN 86 / PN 0.1 | TA 952 / 1.4 | TB 33723 / 51.3 | TF 25404 / 38.6 | TH 7994 / 12.2 | TM 40372 / 61.4 | TU 1543 / 2.3 | TW 21478 / 32.7` | `all` 65,776; native_american (86, 0.001); API (952, 0.014); … multiracial (1543, 0.023); white (21478, 0.327) | MATCH |
 
-**Suppression traces (4f), one per marker type:**
+The older-era traces confirm the byte-identity result below. Those years were traced in
+full by the approved review.
 
-13. `TFS` (era 1): raw 2024 CSV 726/0201 Cowan Road Middle: `Total_Retained='TFS'`, `Number_of_Black='TFS'`, `Total_Enrolled='555.000000'` → gold retained_count NULL, black NULL, student_count 555. **MATCH**.
-14. `Too Few Students` (era 2a): raw 2016 CSV 601/0103: `Number of Black='Too Few Students'`, `Total Retained='31'` → gold black NULL/NULL, all 31. **MATCH**.
-15. Blank cells (2009): bronze `761:1008` Bakers Ferry-Residential Facility (all metrics blank) → gold: 9 rows, every metric NULL. **MATCH**. 2009 `Retained Total Students` has exactly **882** nulls — the structure doc's 882 suppressed rows confirmed.
-16. Literal `NULL` strings (2005-2007): at the pandas dtype=str read the affected cells already arrive as NaN — 5 (2005), 5 (2006), 8 (2007) null totals, matching the doc's claimed row counts exactly; gold 2005/2006/2007 retained_count nulls = 45/45/72 = rows × 9. **MATCH** (representation detail noted in Notes).
+### 4c: sentinel year attribution (Risk 3)
 
-**2010 drop/dedup traces:**
+The only year-bearing parse is the `School_Year` column. 2025 bronze
+`School_Year = ['2024-25']` is parsed as ending year 2025. That equals the filename year
+(the transform raises on disagreement) and the gold partition `year=2025`. **PASS.**
 
-17. Malformed row: exactly 1 bronze row with `SysSchoolid=' Few Students'` (no colon), **all 17 metric cells NULL** — quoted from bronze. Dropped + manifest-recorded (`malformed_sysschoolid: 1`). **VERIFIED**.
-18. Duplicates: exactly **53** duplicated `SysSchoolid` keys; **52** byte-identical pairs; the single divergent key is `746:4050` Chattanooga Valley Elementary — twin A: total 30, Male '19'/'63.3', Female '11'/'36.7'; twin B: same but Male NULL (extra suppressed cells). Gold kept twin A (male 19 @ 0.633 present; 9 rows exactly at that key). **MATCH — most-complete row won**. Counter-claim check: 2009 has **0** duplicated keys — v1's "2 duplicate pairs in 2009" claim is confirmed false.
+### 4d: aggregate feasibility screen (Risk 4; aggregates come from bronze)
 
-**2022 reclassification trace:**
+`feasibility.py`, 2025 (2024 alongside as a baseline):
 
-19. Bronze 2022: exactly 2 rows with `Data Reporting Level='School'` AND `School Code='ALL'` — districts 7830627 (Atlanta SMART Academy, enrolled 123) and 7830636 (Northwest Classical Academy, enrolled 505); **0** genuine District rows for those codes (no collision possible). Gold: both land in `year=2022/districts.parquet` with `school_code` NULL (student_count 123/505); their genuine school rows (0627/0636) remain in `schools.parquet`. **MATCH**.
+```
+===== 2025: district rows 208
+district rows with no school rows: 0 []
+district num_retained < max school (any demo): 0
+district num_retained < visible school sum (any demo): 0
+district rows whose every school is published: 23; != school sum: 0
+enrollment: district == school sum: 207 district > sum: 1 district < sum: 0 max |diff|: 4
+state all: num_retained=40740 | sum districts=37258 (+35 suppressed) + orphan-school published=3243
+state enrolled: 1695288 | sum district enrolled: 1672482 + orphan-school enrolled: 22407
+```
 
-**Aggregate feasibility screen (4d, aggregates come from bronze):** district `retained_count` < max school: **0** violations; district < visible school sum: **0**; same for `student_count` (0 and 0 at 2% tolerance). State vs sum-of-district `all` rows: ratio exactly 1.0 in 2004-2010 (no suppression of totals), drifting to 0.90-0.92 by 2023-24 — visible-sum ≤ total, the correct direction under growing TFS suppression. **PASS**.
+There are no impossibly-low parents. All 23 fully-published districts reconcile exactly.
+Enrollment, which is never suppressed, reconciles exactly in 207 of 208 districts. The
+exception is district 699 (2,112 vs 2,108 summed over 6 schools, +4). The state-level
+enrollment residual of 399 students is not in any district or school row. It has the same
+shape as 2024 (273), so it is a source property. Across **all** 22 years, the parent ≥
+max-child form holds with 0 violations: 323,606 (parent, school) pairs for
+`num_retained` and 63,724 for `num_students`, plus state ≥ district (0). **PASS.**
+
+### 4e: dedup tie-break (Risk 5)
+
+No year is covered by two files. The 2025 bronze has 0 duplicate keys, and the collision
+guard passed. **N/A.**
+
+### 4f: suppression semantics (2025 `TFS`)
+
+- `District | 604 | ALL | 268.000000 | Total_Retained=TFS | …` all TFS → gold 604 `all`:
+  num_retained NULL, num_students 268, and every demographic NULL. MATCH.
+- State `Number_of_American_Indian=111 | Percentage_of_American_Indian=TFS` → gold
+  `native_american` 111 / NULL. MATCH. This is the same count-published/share-suppressed
+  pattern as 2023/2024, and the contract `value_coverage` correctly shows
+  `native_american` `missing_years: [2024]`, because the 2024 share is `TFS` file-wide.
+- Every `TFS` cell in 2025 maps to NULL (0 mismatches in the full reconciliation). No
+  other marker occurs.
+
+### Known 2025 issues
+
+- **(a) Missing district rows. The documentation is accurate.** Gold, per year, lists
+  districts with school rows but no district row. 2007: `770` (Scholars Academy,
+  `state_charter`; its single school row 0502 is fully NULL). 2018: 6, 2019: 2, 2023: 14,
+  2024: 14, 2025: **24**, all 7-digit and all single-school. 2023-2025 add `799` and `891`.
+  Every other year has 0, including 2022, where the two mislabeled aggregates were
+  reclassified to district rows. That is why the contract correctly omits 2022, although
+  the structure doc's table counts it pre-reclassification. Bronze confirms 0 `District`
+  rows for the 26 codes in 2025. The contract limitation ("770 in 2007 … 6 in 2018, 2 in
+  2019, 14 in 2023 and 2024, 24 in 2025 … from 2023, districts `799` … and `891`") matches
+  exactly. The consequence it states ("a sum over district rows leaves their students
+  out") is real. In 2025 those schools hold 22,407 enrolled students and 3,243 published
+  retained students, about 8% of the state's 40,740, because the three alternative
+  charters are among them. Where a 7-digit single-school charter does publish a District
+  row, bronze shows it equal to its school row on all 18 metric strings in 28 of 28 cases.
+- **(b) No parent-code keying.** `rows keyed under 782/783: 0` in 2025 bronze. Gold over
+  all years has 0 rows with `district_code IN ('782','783')`. All 80 charter rows in 2025
+  carry their own 7-digit `782xxxx`/`783xxxx` code. **PASS.** It is unenforced, though:
+  see Fix 1.
+- **(c) No School-labeled `ALL` rows.** `School rows with School_Code=ALL: 0`;
+  `District rows with real school code: 0`. The manifest `reclassified` section has only
+  the 2009 and 2022 entries. **PASS.**
+- **(d) Extreme retention.** Bronze: Coastal Plains HS `7820618/0618` 1161/910 (78.4%),
+  Foothills Regional HS `7820613/0613` 1475/1152 (78.1%), Mountain Education HS
+  `7820108/0108` 1692/1216 (71.9%). All are `09,10,11,12` schools, and gold matches. The
+  same three schools ran 52-87% in 2019-2024 (e.g. Coastal Plains 0.52, 0.584, 0.649,
+  0.571, 0.597, 0.873), and Phoenix HS (667/0189) ran 57-68% in every year 2018-2025. The number of
+  schools above 50% per year with enrollment is 1-10 (2025: 6), with a maximum of 0.873
+  (2024). `retained > enrolled`: 0 rows. Extreme but conceivable. Preserving them is
+  correct, and the `num_students` description states it accurately.
 
 ## Validation Cross-Read
 
-- `_validation.json`: **passed=true**, 21/21 checks pass, 0 warnings — including `contract_parquet_schema`, `contract_quality_sql`, `grain_uniqueness`, `foreign_keys` (district 252 keys, school 2,896 keys, demographic 9 keys — all resolve), `geography_nulling` ×3.
-- Contract `schema_hash`: `f76fa41129994a745d50d5ed9e6535d2e92634cea9feab02b275ff33573de926`.
-- **§4b masking audit**: one `_null_*` helper (`_null_corrupt_2012_student_count`). Manifest `masked_values`: recorded (column, count=2,485, reason, years=[2012]) ✓; documented in the contract `student_count` description AND `limitations` AND a note ✓; enforceable guard: the authored quality check `student_count_only_on_all_rows_in_published_years` explicitly includes `year = 2012` in its must-be-NULL predicate, so the masked values cannot silently return ✓. Fully compliant.
-- **§15b coverage judgment**: 5 authored checks + 5 auto-derived (non_empty, enum, 2 count ≥0, proportion [0,1]). The two load-bearing invariants — race AND gender count partition-sums via NULL-guarded conditional aggregation — are authored and pass (and I independently confirmed 0 mismatches at the state level in all 21 years). `retained_count ≤ student_count`, pct-NULL-on-`all`, and the structural student_count rule cover the remaining cross-column facts. The deliberate omission of **percent** partition sums is justified by evidence: state race-share sums range 0.990-1.010 (whole-percent rounding) and 2023/2024 publish only 5/6 race shares (state American Indian share TFS-suppressed) — an exact-sum check would be unauthorable without tolerance hacks, and the count-based checks pin the same invariant exactly. No missing obvious invariant. **PASS**.
-- **v1 parity** (verbatim): `MATCH — byte-identical with v1 gold`.
+**5a.** `_validation.json`: `passed: true`, 24 pass / 0 fail / 0 warning, timestamp
+`2026-10-25T12:46:00Z` (after manifest `generated_at` `12:44:55Z`; the transform mtime
+is `04:19:09Z`, so FRESH). `contract_parquet_schema` (66 files), `contract_quality_sql`
+(11/11), `grain_uniqueness` (`year, district_code, school_code, demographic`) and
+`foreign_keys` (district_code 255, school_code 2,917, demographic 9, all resolving
+against the 2026-10-24 rebuilt dims) all pass, and `geography_nulling` passes at all
+three levels. There are no warnings to explain. Contract `schema_hash`:
+`9a026e84857d0d0136be180ff026b8048541bc83f9f39b8af94c71c926420296`. It is unchanged from
+the pre-refresh contract, and the version stays `1.1.0`, which is correct because only
+prose and data-derived properties changed.
+
+**5b: §4b masking audit.** There is one `_null_*` helper, `_null_corrupt_2012_num_students`.
+It is recorded in the manifest (`num_students`, count 2,485 = the 2012 bronze row count,
+`years: [2012]`), documented in the column description, `null_meaning` and
+`limitations`, and enforced by `num_students_only_on_all_rows_in_published_years`
+(`year = 2012 ⇒ NULL`). The 2009 percent repair is recorded (`reclassified`: 2009, 4,830 =
+2,415×2). **PASS.** Nothing is masked in 2025, which is correct.
+
+**5c: §15b coverage.** Eleven checks ship: the range checks, the
+`pct_matches_count_over_total` identity, retained ≤ enrolled, pct-NULL-on-`all`, the
+`num_students` structural rule, and the race and gender partition sums. In 2025 the
+identity's max deviation is 0.0055 over 2,300 rows, inside the 0.011 tolerance. Gender
+partition: 468 entities, 0 mismatches. Race partition: 2 entities, 0 mismatches. The
+defining invariants are covered. Two structural checks that sibling topics in this same
+refresh wave carry are absent, and nothing else enforces them here (Fixes 1-2).
+
+**5d: v1 parity.** Executed output:
+
+```
+DIFFERS from v1
+  v1:  a940200c125ed87d983252de02ce049e77fb0d599735eea94333df6ca5fc99c4
+  now: bb32057c3c71e8a6a07fd19e543e81ab70efdcd1518c069351012e827c49daec
+```
+
+**Explained.** The approved review established that the rebuild matched v1
+byte-for-byte until commit `38f21e24` renamed `retained_count`/`student_count` →
+`num_retained`/`num_students`. That rename produced the approved baseline
+`752dc382d8b1a2c6a14e1f8d391a30074a99799ab12c900edba3567e981c4fdb` in `topic-status.yaml`.
+Hashing the pre-refresh snapshot with the same `_hash_paths` function gives exactly
+`752dc382…`. The regression check finds all 63 of its files byte-identical in current gold.
+The move from `752dc382…` to `bb32057c…` is therefore entirely the three added
+`year=2025` files.
+
+**Regression vs pre-refresh gold (2004-2024):**
+
+```
+parquet files byte-identical: 63, differing: 0
+row-count mismatches by (year, detail): 0
+keys only in old: 0 keys only in new: 0
+matched keys: 458559
+value diffs num_retained: 0
+value diffs num_students: 0
+value diffs pct_of_retained_cohort: 0
+```
 
 ## Cross-Era Consistency
 
-- **Overlap years**: none — 21 files, 21 distinct years (manifest `files_processed`); era routing per file verified (2004-06/09/10 → wide_v2, 2007-08 → wide_v1, 2011-22 → tidy_era2, 2023-24 → tidy_era1). Dedup tie-break across files: N/A (no overlap); the within-2010 bronze dedup is traced above.
-- **Era-boundary continuity**: state retained_count 2004→2024: 58,302 … 68,423 (2007) … 59,999 (2010) | 59,444 (2011) … 47,406 (2020), 37,065 (2021 — COVID promotion policies), 55,213 (2022 rebound), 44,495 (2024). No discontinuity at either era boundary (2010→2011: 59,999→59,444); no >10x jump anywhere; state student_count 1.63M→1.72M smooth across 2011-2024. The per-row mean retained_count jump 2010→2011 (36.8→106.2) is the suppression-composition artifact (tidy era suppresses cells <10; wide eras publish 0s) — expected, not a scale issue.
-- **Cross-year NULL sweep**: one flag — `student_count` ~100% NULL only in [2004-2010, 2012]: exactly the documented structural gap (wide eras publish no enrollment) plus the §4b mask. Not a rename bug: the wide-era bronze genuinely has no enrollment column (verified — the "total" columns are retained counts). No column is 100% NULL in every year.
+- **Overlap years**: none. There are 22 files and 22 distinct years. The manifest eras are
+  `wide_v2` (2004-2006, 2009, 2010), `wide_v1` (2007-2008), `tidy_era2` (2011-2022) and
+  `tidy_era1_2023_2025` (2023-2025).
+- **Cross-year NULL sweep (3c)**: one expected flag,
+  `FLAG num_students: ~100% NULL only in [2004, 2005, 2006, 2007, 2008, 2009, 2010, 2012]`.
+  These are the wide eras, which publish no enrollment, plus the 2012 §4b mask, all
+  documented. In 2025, `num_students` is populated on all 2,508 `all` rows (0 NULL),
+  consistent with bronze `TFS Total_Enrolled: 0`.
+- **Continuity (3d), state `all`**: `num_retained` YoY 2024→2025 is 0.916 (44,495 →
+  40,740), and enrollment is 0.998 (1,699,254 → 1,695,288). The retention rate continues
+  its decline: 2.86% (2023) → 2.62% → 2.40%. State demographic shares in 2025 are within
+  ±1pp of 2024 (black 0.42 vs 0.43, hispanic 0.24 vs 0.23, white 0.27 vs 0.28). There is no
+  >10x jump anywhere. The only large swings remain the approved 2021 dip (0.782) and the
+  2022 rebound (1.490). The race-bucket and gender sums equal the total at the state row in
+  all 22 years.
+- **Era-1 boundary**: the era key was renamed from `tidy_era1_2023_2024` to
+  `tidy_era1_2023_2025` consistently in `ERA_SIGNATURES` and in `_transform_tidy`'s
+  `era ==` branch. A half-rename would skip the `_`→` ` rename and fail
+  `_require_columns`. The 2023-2025 files all route there per the manifest.
 
 ## Transform Logic Risks
 
 | Risk | Severity | Details |
 |---|---|---|
-| Silent column drops | PASS | `_require_columns` guard per era fails loudly; redundant copies verified equal before exclusion (0 mismatches, re-executed) |
-| Era routing | PASS | Signature-based, most-specific first; all 21 files routed correctly per manifest |
-| Filter logic | PASS | Only 2 filters (malformed + dup 2010), both manifest-recorded, both replayed from bronze |
-| Normalization map completeness | PASS | 100% of map entries semantically reviewed; §5b remap proven by math test |
-| `strict=False` casts | PASS | Float64→Int64 hop tolerates float-formatted counts; 0 non-integer enrollment values exist (no truncation possible); residual non-numerics are genuine suppression |
-| Dedup keys + tie-break | PASS | Natural-key collision guard runs BEFORE dedup; no cross-file overlap; 2010 most-complete-wins traced |
-| Year extraction | PASS | Tidy: School Year cross-checked against filename (raises on disagreement; verified `2015-16`→2016); wide: filename only, per GOSA convention (Risk 3 N/A — no other year-bearing strings) |
-| §4b mask (5b) | PASS | Recorded, documented, guard-enforced (see Validation Cross-Read) |
+| Risk 1: Asian/PI conflation | PASS | 2025 race sum = total (ratio 1.0000); combined key emitted via the explicit remap. |
+| Risk 2: column-rename typo | PASS | The only NULL-sweep flag is the documented structural `num_students` years; 2025 fully populated. |
+| Risk 3: sentinel year attribution | PASS | `2024-25` → 2025 = filename = partition, with a hard raise on mismatch. |
+| Risk 4: derived-aggregate error | PASS (no derived aggregates) | Feasibility screen: 0 impossible parents in 2025 and in all 22 years (max-child form). |
+| Risk 5: dedup tie-break inversion | N/A | No overlap years; 0 duplicate bronze keys in 2025. |
+| Risk 6: mutual-exclusivity violation | PASS | Only `asian_pacific_islander`. |
+| Risk 7: semantically wrong mapping | PASS | All 9 demographic + 3 detail-level entries verified against quoted 2025 bronze. |
+| Silent column drops | PASS | `_require_columns` passed on the 2025 file; the 26 columns are identical to era 1. |
+| Era routing correctness | PASS | 2025 → `tidy_era1_2023_2025`; the rename was applied in both places. |
+| Filter logic logged + justified | PASS | 0 rows filtered in 2025; the 2010 filters are unchanged (54, manifest-recorded). |
+| Normalization-map completeness | PASS | `unmapped_count = 0`. |
+| `strict=False` casts | PASS | In 2025 the only non-numeric metric value is `TFS`, so the lenient casts null nothing else. Float-formatted `Total_Enrolled` (`1.00000000` … `1695288.00`) casts exactly (0 mismatches). |
+| Dedup keys + tie-break | PASS | Collision guard runs first; nothing to dedup. |
+| Year extraction | PASS | See Risk 3. |
+| §4b masks (5b) | PASS | 2012 mask and 2009 repair are both manifest-recorded; nothing new is masked in 2025. |
 
-Risk hypotheses 1-7: 1 PASS (combined bucket handled correctly), 2 PASS (sweep clean), 3 N/A→PASS, 4 PASS (0 feasibility violations), 5 PASS (no overlap; bronze dedup traced), 6 PASS (single convention), 7 PASS (100% map review).
+## Required Fixes
+
+### Fix 1: no quality check pins the "never keyed under 782/783" structural fact
+- **Severity**: LOW
+- **Issue**: Known 2025 issue (b), charter rows keyed under the umbrella codes 782/783 in a sibling 2024-25 GOSA file, had to be checked by hand in this refresh. The validator cannot catch a regression: `782` (State Charter Schools, `state_charter`) and `783` (State Charter Schools II, `commission_charter`) are both valid rows in the districts dimension, so a mis-keyed row passes the FK check. A mis-keyed row would also collide with, or silently replace, the charter's own 7-digit district/school identity. The sibling refreshes `graduation_rate_4_year_cohort` and `hope_eligible_graduates` now carry exactly this guard.
+- **Evidence**: 2025 bronze `rows keyed under 782/783: 0`. Gold, all 22 years: `SELECT COUNT(*) … WHERE district_code IN ('782','783')` → `(0,)`. Districts dim: `782 | State Charter Schools | state_charter`, `783 | State Charter Schools II | commission_charter`. `grep no_rows_keyed_under_charter_parent_codes contracts/education/*.odcs.yaml` → only `graduation_rate_4_year_cohort` and `hope_eligible_graduates`.
+- **Location**: `quality_checks=[...]` in `_emit_contract_and_readme()`, `src/etl/education/gosa/retained_students/transform.py`.
+- **Suggested fix**: Author `no_rows_keyed_under_charter_parent_codes` (dimension `consistency`): `SELECT COUNT(*) FROM {object} WHERE district_code IN ('782', '783')`, `mustBe: 0`. In the description, say it was verified 0 in all 22 files (2004-2025) and that a hit means a future file changed the charter keying. The check is outside `schema_hash`, so no version bump.
+
+### Fix 2: no quality check enforces "an aggregate row is never below one of its children"
+- **Severity**: LOW
+- **Issue**: All district and state rows come from bronze, never computed, so the only defence against a garbled or swapped published aggregate is the hand-run feasibility screen (§4d). That screen found real shipped defects in other topics. The approved review rightly declined the composition-sensitive *sum* form (parent ≥ Σ children). The *max-child* form is not composition-sensitive: a district (state) total includes each of its schools (districts), so it can never be below any single one of them. This form is unenforced. `enrollment_program_participation` carries it as `aggregate_count_never_below_child_count`.
+- **Evidence**: The executed check over all 22 years has 0 violations: `num_retained` 323,606 (district/state parent, school child) pairs, `num_students` 63,724 pairs, and state ≥ district 0. The combined query below returns `(0,)` on current gold, so it would pass today.
+- **Location**: `quality_checks=[...]` in `_emit_contract_and_readme()`, `src/etl/education/gosa/retained_students/transform.py`.
+- **Suggested fix**: Author `aggregate_count_never_below_child_count` (dimension `consistency`), NULL-guarded, for both counts: `SELECT COUNT(*) FROM {object} p JOIN {object} c ON p.year = c.year AND p.demographic = c.demographic AND ((p.district_code IS NULL AND c.district_code IS NOT NULL) OR (p.school_code IS NULL AND c.school_code IS NOT NULL AND p.district_code = c.district_code)) WHERE p.school_code IS NULL AND ((p.num_retained IS NOT NULL AND c.num_retained IS NOT NULL AND p.num_retained < c.num_retained) OR (p.num_students IS NOT NULL AND c.num_students IS NOT NULL AND p.num_students < c.num_students))`, `mustBe: 0`. In the description, state that only the max-child form is asserted. The sum form is not a reliable equality: a district can exceed the sum of its schools (2008 district 715, +4 retained; 2025 district 699, +4 enrolled), and districts lacking a published row leave the state above the district sum.
 
 ## Notes
 
-- `schema_hash`: `f76fa41129994a745d50d5ed9e6535d2e92634cea9feab02b275ff33573de926`; validation 21/21 pass, 0 warnings; read_loss events: 0; masked: 1 event (2,485 cells); reclassified: 1 event (2 rows); filtered: 54 rows (2010).
-- **2009 repair footprint (quantified, correct as shipped)**: replacing the two corrupt percent columns wholesale means gold pct is NULL where the derivation has no denominator: White — 105 count-published rows with total=0 (bronze published '0' from the corrupt column) + 277 with total suppressed (bronze published a corrupt value); Multiracial — 105 + 742. All discarded values came from columns proven corrupt (both repeat the Male share at every verifiable row), so NULLing rather than trusting them is the right §4b call; the trustworthy counts on those rows are preserved. Side effect: on total=0 entities, 2009 White/Multiracial pct is NULL while sibling demographics carry the published 0.0 — acknowledged in the transform docstring ("a derived value must not fabricate one"), v1-identical (parity MATCH).
-- **Structure-doc sample tables (Era 2) are garbled — doc hygiene only**: the "Sample Data (2016)" district-601 row (3187/65/18/28) and school rows (946/23, 531/10) match no year of bronze (2016 actual: 3382/64/10/16; 983/31; 546/suppressed — and 946/23 appears in no year 2011-2024); the 2022 sample rows are likewise inexact. The wide-era samples (2004, 2007, 2010) match bronze exactly. Gold is unaffected — every value in this review was traced against actual bronze, and the doc's Gold Schema Classification, era schemas, and 2026-06-11 Corrections are all accurate. Worth fixing the sample tables on the doc's next touch.
-- **Suppression-marker representation nuance**: the structure doc describes 2005-2007's markers as literal `NULL` strings; at the pandas `dtype=str` read path the affected cells arrive as NaN (counts match the doc exactly: 5/5/8). Either way the same gold NULLs result; no action needed.
-- **Manifest remap visibility**: `bronze_values_seen` for `demographic` records post-`_raw_demographic_label` labels, so the raw `Asian`/`Asians` → `Asian/Pacific Islander` remap is invisible in the manifest itself; this review verified it directly (math test, all 21 years, ratio exactly 1.0).
-- Tidy-era `retained_count` minimum of 10 is the privacy-threshold floor (cells <10 suppressed), not a data defect; wide eras publish true 0s (56,103 zero rows, 2004-2010 only).
-- Co-null structure: 0 rows publish a pct with a NULL count; 6 rows (2023-24, incl. the state American Indian rows) publish a count with a suppressed pct — faithful to bronze's asymmetric suppression.
+- **Approval baseline**: current gold hashes to `bb32057c…`, not the `topic-status.yaml`
+  `approved_gold_sha256` (`752dc382…`). Drift detection will flag the topic until
+  `/approve-topic` re-captures the baseline. The diff is exactly the three new 2025 files.
+- **Structure-doc wording, not an error**: the 2025 refresh notes (and the transform
+  docstring) say "Where a single-school charter does have a District row, its metrics
+  equal its one school row exactly (2025: 30 of 30)". Bronze has 28 such 7-digit charters.
+  The 30 counts every single-school district with a District row, including Talbot `730`
+  and Taliaferro `731` (bronze: 30 of 30 identical; charters only: 28 of 28). The
+  conclusion holds either way. Only the "charter" label on the 30 is loose.
+- The structure doc's "missing district rows" table lists 2022 as 2 (counted before the
+  transform reclassifies the two mislabeled `School`/`ALL` aggregates). Gold has 0 for
+  2022, and the contract correctly omits it.
+- `num_retained.null_meaning` still reads "Suppressed by GOSA". The 2025 file was issued
+  under GOEWS. The repo's GOSA→GOEWS rule keeps statements about past GOSA files as
+  written, so this is not a contradiction, only a wording choice for the newest year.
+- Consumer-visible discontinuity (documented, no action): Mountain Education
+  (`7820108`) had a district row in 2024 (1,651 retained) but none in 2025 (school row
+  1,216). Georgia Cyber Academy (`7820120`) is the reverse. A district-level time series
+  for single-school charters will have holes exactly where the contract says.
+- Scratch scripts (all reads of bronze via `uv run python -I`):
+  `<scratchpad>/rs/review/`
+  (`regression.py`, `trace_2025.py`, `quote_2025.py`, `missing_district_rows.py`,
+  `charter_checks.py`, `feasibility.py`, `era_traces.py`).
+- Bronze checksums re-verified: `retained_students_2024.csv` `daf71a1f…`,
+  `retained_students_2025.csv` `6dfa5545…`, matching the structure doc.

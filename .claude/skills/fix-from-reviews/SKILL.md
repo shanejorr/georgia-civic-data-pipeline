@@ -13,6 +13,9 @@ re-runs the transform (which re-validates as its last step), and verifies
 each fix landed in the regenerated gold. Verification is part of this skill —
 there is no separate verify step.
 
+Kimi reviews were dropped on 2026-10-30: a `data-review-kimi.md` left in an
+older topic folder is historical and is never read for fixes.
+
 ## Arguments
 
 `$ARGUMENTS` format: `[main_topic] [sub_topic] [topic] [--no-prompt]`
@@ -38,11 +41,13 @@ there is no separate verify step.
 
 From each report's `## Required Fixes`, extract every `### Fix N:` with its
 five bold fields (Severity / Issue / Evidence / Location / Suggested fix) and
-its source. **Deduplicate across reports** on `(evidence + location)` — not
-title — merging sources and keeping the clearer evidence. Sort: severity
-(HIGH→LOW), then location (group related edits).
+its source. Both reviewers share this fix schema; the Claude report may
+also carry a `## NEEDS_JUDGMENT` section — parse only
+`## Required Fixes`. **Deduplicate across reports** on `(evidence +
+location)` — not title — merging sources and keeping the clearer evidence.
+Sort: severity (HIGH→LOW), then location (group related edits).
 
-If neither report has Required Fixes: skip to Step 5 (re-run validation only).
+If no report has Required Fixes: skip to Step 5 (re-run validation only).
 
 ## Step 3: Classify
 
@@ -126,4 +131,61 @@ Next: git diff src/etl/$0/$1/$2/transform.py to review the edits.
   are STILL FAILING, surface them and stop.
 - **`--no-prompt` never asks anything** — every uncertainty becomes a
   deferred judgment item with a recommendation.
-- Dedup across sources: one issue in both reports = one fix, two sources.
+- Dedup across sources: one issue in several reports = one fix, several
+  sources.
+
+---
+
+## Appendix: Geometry topics (`kind: geometry`)
+
+Applies when `topic-status.yaml` marks the topic `kind: geometry` (today only
+`education/school_zones/school_attendance_zones`; its companion crosswalk
+`school_attendance_zone_tracts` is a normal fact topic and gets the standard
+review). Full guide: `docs/school-attendance-zones.md`.
+
+**Paths.** Gold is `data/gold/education/school_attendance_zones/year=2027/`:
+review **only `zones.parquet`** (`_zones_display.parquet`, `_coverage.parquet` and
+the per-school `_school_status.parquet` are derived from it and the tracked
+registry). Bronze is one folder per district under
+`data/bronze/education/school_zones/school_attendance_zones/<district_code>/`. The
+transform's other inputs sit beside it and are part of what you review:
+`sources.yaml` (per district: terms, adapters, verbatim URLs, expected schools,
+causes), `aliases.yaml`, `exclusions.yaml`, `school_exceptions.yaml`, `params/`,
+`fetch_log.yaml`. The validator is `validate.py` beside the transform; it writes
+`_validation.json` plus `_validation_details.json` (per-zone test A/B/D/E/F and SABS
+results). Read geometry with `src.utils.geo.geoparquet.read_geoparquet`; measure
+areas with `src.utils.geo.crs.area_m2` (EPSG:5070). Avoid loading the 100 MB block
+layer unless a finding needs it.
+
+**Not applicable (write "N/A: geometry topic"):** demographic checks (Asian/PI
+conflation, mutual exclusivity), eras and cross-era consistency, derived aggregate
+rows, percentage scale, sentinel year attribution, per-column bronze coverage.
+
+**Replaces the categorical verification: the alias map.** The manifest's
+`categorical_mappings` carries every source zone name mapped to a school, keyed
+`"{district_code}|{source name}@{level}"`. Check a sample of at least 30 mappings across at
+least 10 districts, including every Tier C (digitized or street-list) district:
+the source name, grades and location must fit the school it maps to (normally the
+school's NCES point lies in its zone; test A lists the documented exceptions).
+Every `exclusions.yaml` entry must carry a reason, and the school must truly have
+no attendance zone (alternative, virtual, charter, program, closed).
+
+**Replaces the value traces: zone traces to bronze.** For about 10 districts
+spread across methods (`official_gis`, `vendor_api`, `geopdf_vector` /
+`raster_digitized` / `pdf_vector_georeferenced` / `tile_digitized`,
+`street_list_reconstructed`, `district_outline`), trace at least one zone back to
+its bronze file: find the source feature or label, compare the gold polygon (area
+within a few percent for vector sources; school point inside), and confirm the
+provenance columns (`method`, `accuracy_class`, `positional_rmse_m`,
+`boundary_vintage`, `currency_status`, `source_url`, `retrieved_on`) are true to the
+source.
+
+**Evidence to cross-read.** `_validation_details.json` and the coverage table:
+every warning (feeder patterns, enrollment ratio, second copies, SABS 2015-16) must
+carry a cause, and every partial or not-available district a reason. A flag with no
+cause is a Required Fix or a judgment call, not a pass.
+
+**Fixes** land in the registry files above, an adapter, or the digitizing code,
+never in gold. Re-running the zones transform takes about 8 minutes and
+self-validates; the crosswalk transform must be re-run after it (it refuses stale
+zones).

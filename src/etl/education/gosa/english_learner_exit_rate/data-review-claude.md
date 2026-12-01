@@ -1,12 +1,25 @@
-# Data Review: english_learners_el_exit_rate
+# Data Review: english_learner_exit_rate
 
-**Date**: 2026-06-11
+**Date**: 2026-10-25
 **Reviewer**: Claude (automated data review)
 **Status**: NEEDS FIXES
 
 ## Summary
 
-The gold data itself is accurate: **v1 parity MATCH (byte-identical with v1 gold)**, 1,336 bronze rows → 1,336 gold rows with zero filtering and zero read loss, all 11 value-level traces match, the FY2024 mask (130 cells) is correctly sized and recorded, and validation is 20/20. Two **documentation-accuracy** defects require fixing: (1) the contract/README/docstring State Schools provenance is wrong on both the codes (actual 7991893–7991895, not 7991891–7991893) and the years (FY2019 only — FY2020 bronze contains **zero** State Schools rows), which would send consumers querying nonexistent keys; (2) the FY2024-quirk prose misstates the masked-row composition ("65 with both counts TFS reading 0" — actually 65 of the 130 read 0 but only 46 of those have both counts TFS; and the published rates are not just "0 or 100" — 64 rows carry other numeric values). Neither defect touches the parquet, so the fix is prose-only and parity-safe.
+FY2025 refresh review. Gold for the new year matches bronze exactly. I rebuilt all 235
+FY2025 district rows and the FY2025 state row straight from bronze, without the transform
+(TFS→NULL, `zfill(3)`, `/100`), and joined them 1:1 to gold: **0 count mismatches, 0 rate
+mismatches, 0 unmatched codes**. The six earlier years are unchanged: all 12 FY2019-FY2024
+parquet files are **byte-identical** to the pre-refresh snapshot, and the snapshot's hash
+equals the approved baseline in `topic-status.yaml`
+(`911955b5…`). The contract stays at `version: 1.0.0` with an unchanged `schema_hash`, and
+its year and file-count prose now reads FY2019-FY2025 / seven / 14 correctly. v1 parity
+**DIFFERS**, and the cause is known. Before this refresh the approved gold already differed
+from v1 because of the 2026-06-24 rename (`english_learners_el_exit_rate` → this topic id;
+`el_exit_count`/`el_student_count` → `num_el_exits`/`num_el_students`). This refresh adds
+only the two FY2025 partitions. One LOW fix: the served `district_code` description lists
+the non-standard LEAs but leaves out 891 (Dept. of Juvenile Justice), which has a row in all
+seven years. This omission was there before the refresh.
 
 ## Manifest Verification
 
@@ -14,148 +27,361 @@ The gold data itself is accurate: **v1 parity MATCH (byte-identical with v1 gold
 
 | Column | Entries | Bronze seen | Unmapped | Status |
 |---|---|---|---|---|
-| _(none)_ | — | — | — | N/A — `categorical_mappings: {}` by design |
+| — | 0 | — | 0 | PASS — `categorical_mappings: {}` by design |
 
-The transform applies **no categorical recodings at all** (no demographic, subject, or grade column exists in any era — verified: gold columns are `year`, `district_code`, `school_code` + 3 metrics only). The empty manifest section is correct, matching the docstring claim and the structure doc ("No demographic breakdown"). Steps 2a–2d, 2e (Asian/PI), and 2f (mutual exclusivity) are all **N/A**: no `demographic` column, no `pct_asian` column, and `NO_NHPI_LABEL_IN_BRONZE` (grep executed). Every row is the all-EL-students total.
+The transform does no categorical recoding: no demographic, subject, grade or other
+categorical column exists in any era (transform docstring: "applies **no categorical
+recodings at all** … the manifest's categorical_mappings section is empty by design"). The
+only value changes are mechanical, and I verified each one on every FY2025 cell (see the
+spot checks):
 
-### Row-count reconciliation
+| Bronze → gold | Correct? |
+|---|---|
+| `TFS` → NULL (the only non-numeric token in all three FY2025 district metric columns: `EL_EXIT_COUNT` 137, `EL_STUDENT_COUNT` 57, `EL_EXIT_RATE` 137) | YES |
+| `SYSTEM_ID` → `str.zfill(3)` (FY2025: 183 three-digit codes, 52 seven-digit, 0 non-numeric) | YES — 7-digit codes preserved |
+| `EL_EXIT_RATE` 0-100 → `/100` (FY2025 published range 5.4-41) | YES — 0.054-0.41 in gold |
+| State `SYSTEM_ID`/`SYSTEM_NAME` = `"State of Georgia"` → dropped, `district_code` NULL | YES |
 
-| Year | Bronze (manifest) | Gold (manifest) | Gold (parquet, measured) | Filtered | Expansion | Composition |
+- **2a/2b/2c/2d**: N/A (no categoricals). `unmapped_count` is 0 because nothing is mapped.
+- **2e Asian/PI conflation (Risk 1)**: N/A. The gold has no `demographic` column
+  (`_validation.json`: "No demographic column (skipped)"), and the bronze doc says "Every row
+  is 'All EL students'".
+- **2f Mutual exclusivity (Risk 6)**: N/A (no demographic column).
+
+### Row-count reconciliation (3a / 3b)
+
+| Year | District era | State era | Bronze rows (dist + state) | Gold rows | Filtered | Expansion |
 |---|---|---|---|---|---|---|
-| 2019 | 214 | 214 | 214 | 0 | 1.0 | 213 district + 1 state |
-| 2020 | 211 | 211 | 211 | 0 | 1.0 | 210 district + 1 state |
-| 2021 | 223 | 223 | 223 | 0 | 1.0 | 222 district + 1 state |
-| 2022 | 224 | 224 | 224 | 0 | 1.0 | 223 district + 1 state |
-| 2023 | 228 | 228 | 228 | 0 | 1.0 | 227 district + 1 state |
-| 2024 | 236 | 236 | 236 | 0 | 1.0 | 235 district + 1 state |
-| **Total** | **1,336** | **1,336** | **1,336** | **0** | 1.0 | |
+| 2019 | district_era_1_no_rpt_name | state_era_1_state_prefix | 213 + 1 | 214 | 0 | 1.0 |
+| 2020 | district_era_1_no_rpt_name | state_era_1_state_prefix | 210 + 1 | 211 | 0 | 1.0 |
+| 2021 | district_era_1_no_rpt_name | state_era_1_state_prefix | 222 + 1 | 223 | 0 | 1.0 |
+| 2022 | district_era_1_no_rpt_name | state_era_2_no_prefix | 223 + 1 | 224 | 0 | 1.0 |
+| 2023 | district_era_2_rpt_name | state_era_3_rpt_name | 227 + 1 | 228 | 0 | 1.0 |
+| 2024 | district_era_1_no_rpt_name | state_era_2_no_prefix | 235 + 1 | 236 | 0 | 1.0 |
+| **2025** | **district_era_2_rpt_name** | **state_era_3_rpt_name** | **235 + 1** | **236** | 0 | 1.0 |
+| Total | | | 1,572 | 1,572 | 0 | |
 
-Parquet row counts measured directly and equal to manifest `total_gold`. Per-year district counts match the structure doc's district-file row counts exactly (213/210/222/223/227/235), each state file contributes exactly 1 row. All 6 expected years present. `read_loss`: zero events (12/12 files, raw == parsed). All 12 files routed to the expected era in `files_processed` (district: 5× era 1 + FY2023 era 2; state: 2019–2021 era 1, 2022/2024 era 2, 2023 era 3).
+The manifest's `files_processed` routes both FY2025 files to the existing FY2023 era
+signatures (`district_era_2_rpt_name`, `state_era_3_rpt_name`), as the bronze doc expects
+("The FY2025 files match the existing FY2023 signatures exactly; no new era"). I counted the
+parquet rows myself and got 1,572, which equals the manifest's `total_gold` of 1,572.
+Bronze freshness: `scripts/check_bronze_freshness.py` → "PASS: all 14 bronze file checksums
+match; no unanalyzed files".
 
-### Metric stats spot-verified against bronze
+**FY2025 header check (the plural `EL_EXIT_RATES_*` publisher file names).** Header line
+and line endings of every bronze file, read directly:
 
-- 2024 `el_exit_count` max 15,519 and `el_student_count` max 155,372 = the state_FY2024.csv row (traced below).
-- Non-null counts tie out with the structure doc's per-file non-null tallies + 1 state row in every year (e.g. 2023 rate non-null 106 = 105 district + 1 state; 2024 student non-null 179 = 178 + 1). No silent cast loss from `strict=False`.
+```
+district_FY2023.csv    crlf=False #RPT_NAME,FISCAL_YEAR,SYSTEM_ID,SYSTEM_NAME,EL_EXIT_COUNT,EL_STUDENT_COUNT,EL_EXIT_RATE
+district_FY2024.csv    crlf=True "FISCAL_YEAR","SYSTEM_ID","SYSTEM_NAME","EL_EXIT_COUNT","EL_STUDENT_COUNT","EL_EXIT_RATE"
+district_FY2025.csv    crlf=False #RPT_NAME,FISCAL_YEAR,SYSTEM_ID,SYSTEM_NAME,EL_EXIT_COUNT,EL_STUDENT_COUNT,EL_EXIT_RATE
+state_FY2023.csv       crlf=False #RPT_NAME,FISCAL_YEAR,SYSTEM_ID,SYSTEM_NAME,EL_EXIT_COUNT,EL_STUDENT_COUNT,EL_EXIT_RATE
+state_FY2024.csv       crlf=True "FISCAL_YEAR","EL_EXIT_COUNT","EL_STUDENT_COUNT","EL_EXIT_RATE"
+state_FY2025.csv       crlf=False #RPT_NAME,FISCAL_YEAR,SYSTEM_ID,SYSTEM_NAME,EL_EXIT_COUNT,EL_STUDENT_COUNT,EL_EXIT_RATE
+```
+
+Both FY2025 headers are byte-identical to FY2023 (LF line endings, `#RPT_NAME` first). The
+plural file-name stem does not appear inside the files except as the `#RPT_NAME` value
+(`EL_EXIT_RATES_DISTRICT_LEVEL` on 235/235 rows; `EL_EXIT_RATES_STATE_LEVEL`), and FY2023
+carries the same values. Once the files are renamed into bronze, the file-name change has no
+effect.
 
 ## Column Coverage
 
 | Bronze column | Gold column | Status |
 |---|---|---|
-| `FISCAL_YEAR` (both groups) | `year` | MAPPED (Int32; single value per file, cross-checked vs filename) |
-| `SYSTEM_ID` (district files) | `district_code` | MAPPED (Utf8 zfill(3); bronze lengths verified {3,7} in all 6 files — zfill is a no-op, no truncation) |
-| `SYSTEM_ID` (state 2023) | — | CORRECTLY EXCLUDED (constant `"State of Georgia"`; state role = NULL keys + filename) |
-| `SYSTEM_NAME` (district) | — | CORRECTLY EXCLUDED (dimension attribute, §2) |
-| `SYSTEM_NAME` (state 2023) | — | CORRECTLY EXCLUDED (constant sentinel) |
-| `#RPT_NAME` (district 2023, state 2023) | — | CORRECTLY EXCLUDED (constant report-name string) |
-| `EL_EXIT_COUNT` / `STATE_EL_EXIT_COUNT` | `el_exit_count` | MAPPED (Int64, TFS→NULL; STATE_ prefix renamed) |
-| `EL_STUDENT_COUNT` / `STATE_EL_STUDENT_COUNT` | `el_student_count` | MAPPED (Int64, TFS→NULL) |
-| `EL_EXIT_RATE` / `STATE_EL_EXIT_RATE` | `el_exit_rate` | MAPPED (Float64, /100 to 0–1; FY2024 mask applied) |
-| — (synthesized) | `school_code` | Always-NULL key per education CLAUDE.md; pinned by `school_code_always_null` |
-| — (synthesized, transient) | `detail_level` | Dropped by `export_to_parquet`; encoded in filename — matches the structure doc's amended classification ("transient pipeline column", not persisted) |
+| `#RPT_NAME` (district + state, FY2023/FY2025) | — | CORRECTLY EXCLUDED — constant `EL_EXIT_RATES_DISTRICT_LEVEL` / `EL_EXIT_RATES_STATE_LEVEL` |
+| `FISCAL_YEAR` | `year` | MAPPED — FY2025 files each carry the single value `2025` |
+| `SYSTEM_ID` (district) | `district_code` | MAPPED (`zfill(3)`) |
+| `SYSTEM_ID` / `SYSTEM_NAME` (state, FY2023/FY2025) | — | CORRECTLY EXCLUDED — constant `"State of Georgia"`; state role = NULL keys |
+| `SYSTEM_NAME` (district) | — | CORRECTLY EXCLUDED — dimension attribute |
+| `EL_EXIT_COUNT` / `STATE_EL_EXIT_COUNT` | `num_el_exits` | MAPPED |
+| `EL_STUDENT_COUNT` / `STATE_EL_STUDENT_COUNT` | `num_el_students` | MAPPED |
+| `EL_EXIT_RATE` / `STATE_EL_EXIT_RATE` | `el_exit_rate` | MAPPED (`/100`) |
+| — | `school_code` | Synthesized NULL (shared education key shape); 0 non-null in FY2025 |
 
-No fabricated columns; every gold column traces to bronze or a documented synthesis. `_to_gold` raises on missing required columns and warns loudly on unexpected extras — no silent-drop path.
+Every gold column traces to bronze; nothing is fabricated. The FY2025 files add no column.
+`_to_gold`'s known-column set (`EL_*` ×3, `SYSTEM_ID`, `FISCAL_YEAR`, `SYSTEM_NAME`) covers
+the FY2025 district frame after `#RPT_NAME` is dropped, and the state frame after
+`#RPT_NAME`/`SYSTEM_ID`/`SYSTEM_NAME` are dropped, so the "unexpected bronze columns" guard
+has nothing to warn about.
+
+**Contract prose fidelity (served text vs `bronze-data-structure.md`).** I checked every
+contract field that names a year or a count:
+
+| Contract text | Bronze evidence | Verdict |
+|---|---|---|
+| purpose: "Coverage is fiscal years 2019-2025 (FY2025 = the 2024-25 school year)" | "Files: 14 files spanning FY2019–FY2025" / "FY2025 = school year 2024-25" | OK |
+| summary: "fiscal years 2019-2025"; `year_range: 2019-2025`; `available_years` 2019…2025 | same | OK |
+| `el_exit_rate`: "in FY2019-2023 and FY2025 the bronze co-suppresses all three cells, while in FY2024 (the only such year) … 130 district rows" | "FY2025 returns to co-suppression: `EL_EXIT_RATE` is `TFS` on exactly the 137 rows whose `EL_EXIT_COUNT` is `TFS`" | OK (executed: 0 FY2025 rows with a numeric rate beside a TFS count) |
+| quality `published_counts_meet_suppression_floor`: "zero rows below 10 in all seven years; observed minima 10, except num_el_exits 11 in FY2021" | FY2025 minima 10 / 10 (executed) | OK |
+| `state_metrics_never_null`: "all seven state files"; `exit_count_within_student_count`, `student_count_null_implies_exit_count_null`: "all seven district files"; `el_exit_rate_present_when_counts_present`: "all 14 files" | 14 files, 7 per group | OK |
+| `el_exit_rate_reconciles_with_counts`: "Verified max observed deviation: 0.0005" | FY2025 max 0.000487 (executed) | OK |
+| limitations: State Schools "individual 7-digit rows (7991893-7991895) in FY2019 only, no State Schools rows at all in FY2020, one combined 799 row from FY2021" | 799 present 2021-2025, 7991893-5 in 2019 only (executed) | OK |
+| `source` / `source_url` / tag → GOEWS | `src/etl/education/gosa/__init__.py` `SOURCE_NAME`/`SOURCE_URL` | OK (intended) |
+| `district_code`: "Beyond the standard county/city districts the series includes 782xxxx/783xxxx charter LEAs, the combined State Schools row …, and the Dept. of Corrections (890)." | bronze doc: "FY2025 mix by dimension `district_type`: … 2 state_agency (`890`, `891`)"; 891 is in all seven district files | **Incomplete** → Fix 1 (LOW, predates the refresh) |
 
 ## Value-Level Spot Checks
 
-All bronze quotes are from the raw CSVs (read with `infer_schema_length=0`, before suppression nulling).
+### FY2025 re-derivation without the transform (all rows)
 
-### Extreme-row traces (per-metric global max/min)
+I built the expected gold straight from `district_FY2025.csv` (read all-Utf8; `TFS`→NULL;
+`SYSTEM_ID.str.zfill(3)`; rate `/100`) and full-joined it to
+`year=2025/districts.parquet` on `district_code`:
 
-| Trace | Bronze (file, row, values) | Expected | Gold | Verdict |
+```
+gold districts 2025: 235  Schema(year Int32, district_code String, school_code String,
+                              num_el_exits Int64, num_el_students Int64, el_exit_rate Float64)
+gold codes not in bronze: 0
+bronze codes not in gold: 0
+count mismatches: 0
+rate mismatches: 0
+school_code non-null: 0
+```
+
+Co-suppression patterns in FY2025 bronze (executed), which match the bronze doc exactly:
+
+```
+EL_EXIT_COUNT_tfs  EL_STUDENT_COUNT_tfs  EL_EXIT_RATE_tfs  rows
+false              false                 false             98
+true               false                 true              80
+true               true                  true              57
+```
+
+### 4a — Extreme-row traces
+
+| Extreme | Bronze (verbatim) | Expected | Gold | Verdict |
 |---|---|---|---|---|
-| `el_exit_count` global max | state_FY2024.csv: `2024,15519,155372,9.99` | 15519 | 2024 state row: `el_exit_count=15519` | MATCH |
-| `el_student_count` global max | same row | 155372, rate 0.0999 | `el_student_count=155372`, `el_exit_rate=0.0999` | MATCH |
-| `el_exit_count` global min (10) | district_FY2019.csv, SYSTEM_ID 606 Banks County: `"10","95","10.5"` (also 618/697/713) | 10 / 95 / 0.105 | 2019 d=606: `10, 95, 0.105` (618: `10,35,0.286`; 697: `10,45,0.222`; 713: `10,108,0.093`) | MATCH ×4 |
-| `el_student_count` global min (10) | district_FY2019.csv, SYSTEM_ID 674 Heard County: `"TFS","10","TFS"`; 7820618 Coastal Plains: `"TFS","10","TFS"` | exit NULL, student 10, rate NULL | 2019 d=674: `None, 10, None`; d=7820618: `None, 10, None` | MATCH ×2 (also the §4f suppression trace) |
-| `el_exit_rate` global max (0.467) | district_FY2023.csv, SYSTEM_ID 7830623 Academy For Classical Education: `"14","30","46.7"` | 0.467 (14/30 = 0.4667, dev 0.0003 < 0.0006) | 2023 d=7830623: `14, 30, 0.467` | MATCH |
-| `el_exit_rate` global min (0.015) | district_FY2021.csv, SYSTEM_ID 631 Clayton County: `"79","5328","1.5"` | 0.015 (79/5328 = 0.01483, dev 0.00017) | 2021 d=631: `79, 5328, 0.015` | MATCH |
+| Global max `num_el_exits` (FY2025 state) | `state_FY2025.csv`: `"EL_EXIT_RATES_STATE_LEVEL","2025","State of Georgia","State of Georgia","17027","154590","11.01"` | 2025 / NULL / NULL / 17027 / 154590 / 0.1101 | `{'year': 2025, 'district_code': None, 'school_code': None, 'num_el_exits': 17027, 'num_el_students': 154590, 'el_exit_rate': 0.1101}` | MATCH (17027/154590 = 0.110143, dev 4.3e-05 under two-decimal rounding) |
+| FY2025 max district counts | `"…","2025","667","Gwinnett County","3712","37136","10"` | 667 / 3712 / 37136 / 0.10 | 3712 / 37136 / 0.1 | MATCH (whole-number rate `10` without decimal handled) |
+| FY2025 max rate | `"…","2025","7820614","State Specialty Schools I- International Charter School of Atlanta","16","39","41"` | 7820614 / 16 / 39 / 0.41 | 16 / 39 / 0.41000000000000003 | MATCH (7-digit charter, published) |
+| FY2025 min rate | `"…","2025","766","Carrollton City","32","596","5.4"` | 766 / 32 / 596 / 0.054 | 32 / 596 / 0.054000000000000006 | MATCH |
+| FY2025 min `num_el_students` (partial suppression, 7-digit) | `"…","2025","7830616","State Charter Schools II- Genesis Innovation Academy for Girls- …","TFS","10","TFS"` | 7830616 / NULL / 10 / NULL | NULL / 10 / NULL | MATCH (at the suppression floor) |
+| Global max `el_exit_rate` (FY2023) | `"…","2023","7830623","State Charter Schools II- Academy For Classical Education","14","30","46.7"` | 0.467 | 14 / 30 / 0.467 | MATCH (unchanged year) |
+| Global min `el_exit_rate` (FY2021) | `2021,"631","Clayton County","79","5328","1.5"` | 0.015 | 79 / 5328 / 0.015 | MATCH (unchanged year) |
+| Global max `num_el_students` (FY2024 state) | 155372 (bronze doc state table) | 155372 | 155372 | MATCH (unchanged, byte-identical file) |
 
-### Ordinary traces (one per era)
+Global minimum counts are 10 (33 rows tie for exits, 12 for students), which is exactly the
+suppression floor. Per-year minima are 10/10/11/10/10/10/**10** for exits and 10 for students
+in every year, so FY2025 respects the floor.
 
-| Era | Bronze | Gold | Verdict |
+### 4b — Ordinary traces (the new year's eras)
+
+| Entity | Bronze (verbatim) | Gold | Verdict |
 |---|---|---|---|
-| District Era 1 | district_FY2019.csv: `2019,"601","Appling County","37","274","13.5"` | 2019 d=601: `37, 274, 0.135` | MATCH |
-| District Era 2 (#RPT_NAME) | district_FY2023.csv: `"EL_EXIT_RATES_DISTRICT_LEVEL","2023","601","Appling County","40","288","13.9"` | 2023 d=601: `40, 288, 0.139` | MATCH |
-| State Era 1 (STATE_ prefix) | state_FY2019.csv: `2019,12125,121921,9.94` | 2019 state: `12125, 121921, 0.0994` | MATCH |
-| State Era 2 (no prefix) | state_FY2022.csv: `2022,14348,136295,10.53` | 2022 state: `14348, 136295, 0.1053` | MATCH |
-| State Era 3 (#RPT_NAME + sentinels) | state_FY2023.csv: `"EL_EXIT_RATES_STATE_LEVEL","2023","State of Georgia","State of Georgia","14215","143070","9.94"` | 2023 state: `14215, 143070, 0.0994`, `district_code=NULL` | MATCH (sentinel correctly dropped, not emitted as a district code) |
+| 601 Appling (published, standard) | `"…","2025","601","Appling County","41","271","15.1"` | 41 / 271 / 0.151 | MATCH |
+| 710 Paulding | `"…","2025","710","Paulding County","154","1312","11.7"` | 154 / 1312 / 0.117 | MATCH |
+| 785 Rome City | `"…","2025","785","Rome City","133","992","13.4"` | 133 / 992 / 0.134 | MATCH |
+| 603 Bacon (exit + rate TFS, students published) | `"…","2025","603","Bacon County","TFS","161","TFS"` | NULL / 161 / NULL | MATCH (largest partially suppressed row) |
+| 7830103 (suppressed 7-digit charter) | `"…","2025","7830103","Commission Charter Schools-CCAT School","TFS","TFS","TFS"` | NULL / NULL / NULL | MATCH |
+| 7820620 (new in FY2025) | `"…","2025","7820620","State Specialty Schools I- Discovery Regional High School","TFS","TFS","TFS"` | NULL / NULL / NULL | MATCH |
+| 799 State Schools | `"…","2025","799","State Schools","TFS","TFS","TFS"` | NULL / NULL / NULL | MATCH |
+| 890 Dept. of Corrections | `"…","2025","890","Department of Corrections","TFS","TFS","TFS"` | NULL / NULL / NULL | MATCH (name now populated in bronze; dim already `Department of Corrections`, `state_agency`) |
+| 891 Dept. of Juvenile Justice | `"…","2025","891","Department of Juvenile Justice","TFS","TFS","TFS"` | NULL / NULL / NULL | MATCH |
+| State FY2025 | see 4a | see 4a | MATCH |
 
-### Mask-boundary traces (FY2024 quirk)
+Roster (executed): new vs FY2024 = `7820620`, `7830648`, `7830649`; gone = `7820121`,
+`7820212`, `7830310`, which matches the bronze doc. Bare 3-digit `782`/`783` parent rows:
+**0 in every year** (grep count 0 in all seven district files). All 235 FY2025 codes resolve
+in the rebuilt districts dimension, with mix commission_charter 39 / standard 180 /
+state_agency 2 / state_charter 13 / state_school 1, matching the bronze doc. The validator
+reports "district_code -> districts: all 244 keys resolve" (241 before the refresh, plus the
+3 new codes). There are 21 FY2025 `State Specialty Schools I-/II-` names. These are
+`SYSTEM_NAME` only, which is not in the fact table, so gold is unaffected.
 
-- **Masked**: district_FY2024.csv, SYSTEM_ID 7820612 `'State Charter Schools-Ivy Preparatory Academy, Inc'`: `EL_EXIT_COUNT='TFS', EL_STUDENT_COUNT='TFS', EL_EXIT_RATE='100'` → gold 2024 d=7820612: `None, None, None`. **MATCH** — the unverifiable bronze rate 100 is NULLed.
-- **Kept (same year)**: district_FY2024.csv, SYSTEM_ID 601: `"46","307",15` → gold `46, 307, 0.15` (46/307 = 0.14984, dev 0.00016). **MATCH** — published-count rows keep their rate.
-- **Kept (prior year, co-suppressed regime)**: district_FY2023.csv, SYSTEM_ID 602 Atkinson: `"16","185","8.6"` → gold `16, 185, 0.086`. **MATCH**; and 2019–2023 bronze has **zero** rows with a numeric rate next to a TFS count (measured `rate_wo_counts=0` in all five years), so the mask is verifiably a no-op outside 2024.
-- **Mask accounting**: FY2024 exit-TFS rows = 130 (manifest masked count = 130 ✓); gold 2024 rate non-null = 106 = 235 − 130 district + 1 state ✓; 73 rows retain `el_student_count` with rate NULL (exit-only-TFS) ✓.
+**7830103 naming.** This topic's bronze names the code `Commission Charter Schools-CCAT
+School` in all seven years. Other GOSA bronze publishes the same code as `State Charter
+Schools II- Statesboro STEAM Academy` (3,162 lines), and the rebuilt dim's latest-name rule
+picks that name. Joined output therefore shows "Statesboro STEAM Academy" for this topic's
+7830103 rows in every year. That is the dimension's documented design, the code is
+unchanged, and the topic's rows are all-TFS in FY2025. No fact-table impact.
 
-### Other Step-4 items
+### 4c — Sentinel year attribution (Risk 3)
 
-- **4c sentinel year-attribution**: N/A in the risky sense — the only year-bearing source is `FISCAL_YEAR`, required single-valued and cross-checked against the filename (raises on mismatch). State Era 3 trace above confirms 2023 attribution.
-- **4d aggregate feasibility screen** (state rows come from bronze; district-only variant, suppression-heavy → impossibly-low direction): for every year, state total ≥ visible district sum and ≥ max district, executed output:
-  `2019: state_exit=12125 dist_visible_sum=11920 (98.3%) … state_stud=121921 dist_visible_sum=121921 (100.0%) state>=sum: True state>=max: True` — and likewise True/True for 2020–2024 (visible exit sums 97.4–98.7% of state; student sums 99.9–100.0%). No impossible aggregate; the transform's decision to skip a state-vs-district-sum quality check is justified (54–62% of district exit counts suppressed), and the screen confirms the lenient direction holds anyway.
-- **4e dedup tie-break**: N/A — no year is covered by two eras within a routing group (one file per group-year), and measured `dupIDs=0` in every district file. The explicit `sort_col="el_exit_count"` is an inert, documented safety net.
-- **4f suppression semantics**: Heard County trace above (TFS → NULL, row + valid `el_student_count` preserved). The only marker is `TFS`; validator confirms no leftover markers.
+N/A. The only year-bearing literal in a bronze string is `FISCAL_YEAR` itself, which is the
+row's year. Both FY2025 files carry the single value `'2025'` (executed:
+`FISCAL_YEAR values: ['2025']`), and the filename cross-check is non-vacuous:
+`extract_year_from_filename` → `[2025, 2025, 2019]` for `district_FY2025.csv`,
+`state_FY2025.csv`, `district_FY2019.csv`.
+
+### 4d — Aggregate feasibility screen (Risk 4)
+
+The transform derives no aggregates (state rows come from their own files), so I ran the
+feasibility screen for FY2025:
+
+```
+2025 num_el_exits:    state=17027  dist_sum=16734  resid=293 n_supp=137 max_resid=1233 max_child=3712  -> OK
+2025 num_el_students: state=154590 dist_sum=154413 resid=177 n_supp=57  max_resid=513  max_child=37136 -> OK
+2025 state rate dev: 4.3e-05
+```
+
+Both residuals are non-negative and stay within 9 × suppressed cells, and the largest
+district is far below the state total. No impossibly low parent and no swap signature. For
+the earlier years, see the pre-refresh review's 4d table; their gold is byte-identical.
+
+### 4e — Dedup tie-break (Risk 5)
+
+N/A. There is one district file and one state file per year, FY2025 included, with 0
+duplicate `SYSTEM_ID`s (executed `dup SYSTEM_ID: 0`). The collision guard and
+`grain_uniqueness` pass, and bronze rows equal gold rows in every year (expansion 1.0), so
+dedup never ran.
+
+### 4f — Suppression semantics
+
+`TFS` is the only marker in FY2025 (non-numeric token scan: `[{'…': 'TFS', …}]` only, 0 empty
+cells). Traced cases: all-three-TFS (799, 890, 891, 7830103, 7820620) → all NULL;
+exit + rate TFS with students published (603 Bacon, 7830616) → NULL / count / NULL. **The
+FY2024 rate quirk did not recur**: 0 FY2025 rows publish a numeric rate beside a TFS count,
+and 0 publish a TFS rate beside a published exit count. The mask therefore leaves FY2025
+untouched, and the manifest still records exactly one mask event:
+`{'column': 'el_exit_rate', 'count': 130, … 'years': [2024]}`. A recount from bronze gives
+the same number: "FY2024 bronze rows with numeric rate beside a TFS count: 130".
 
 ## Validation Cross-Read
 
-- `_validation.json`: **passed=true, 20 pass / 0 fail / 0 warning** (2026-06-11T22:24:07Z, FRESH vs manifest and transform mtime). `contract_parquet_schema` (12/12 files), `contract_quality_sql` (12/12 checks), `grain_uniqueness` (year, district_code, school_code), and `foreign_keys` (all 241 district codes resolve; school_code has no populated keys) all pass.
-- **schema_hash**: `17460628cb5370c6bec17717e50e6af3dd0a8413ee6f9a5ccaf25b89cd2af10b`
-- **§4b masking audit**: `_null_unverifiable_rates` is the single `_null_*` helper. Manifest `masked_values`: `el_exit_rate`, count 130, years [2024], reason recorded — count independently re-derived from bronze (130 exit-TFS FY2024 rows, all with numeric rates). Documented in the contract `el_exit_rate` description. Range guard present (`unit: proportion` → `el_exit_rate_within_unit_interval`), and the mask is pinned bidirectionally by `el_exit_rate_requires_counts` + `el_exit_rate_present_when_counts_present`. The biconditional's bronze basis verified in all 12 files: `rate_wo_counts=0` and `counts_wo_rate=0` for 2019–2023 district files and all state files; 2024 `rate_wo_counts=130` (the masked set), `counts_wo_rate=0`. Mechanically sound — but the prose describing the masked set is inaccurate (Fix 2).
-- **§15b coverage judgment**: adequate. 8 authored checks + 4 derived = 12. Co-null in both directions, count-subset (`exit_count ≤ student_count` — bronze verified 0 violations in all 6 district files), suppression hierarchy (`student NULL ⇒ exit NULL` — bronze verified 0 violations), structural facts (`school_code_always_null`, `one_state_row_per_year`, `state_metrics_never_null`), and component reconciliation with a justified 0.0006 tolerance (district bronze rounds to 1 decimal on 0–100 → 0.0005 bound after /100; measured gold max deviation **0.0005000000000000004** over 576 published triples — the tolerance is tight but correct, float epsilon included). Partition-sums: N/A (no proportion family).
-- **v1 parity** (verbatim): `MATCH — byte-identical with v1 gold`
+`_validation.json`: `"passed": true`, summary `{pass: 22, fail: 0, warning: 0}`, timestamp
+`2026-10-25T14:18:17Z` (after manifest `generated_at` `14:17:49Z`; transform mtime
+`14:17:29Z`, so the artifacts are fresh). `contract_parquet_schema` ("All 14 parquet file(s)
+match the contract"), `contract_quality_sql` ("All 13 contract quality checks pass"),
+`grain_uniqueness`, and `foreign_keys` all pass. `null_rate_spikes` passes, so there are no
+warnings to explain.
+
+**Contract version / schema_hash policy.** `version: 1.0.0`, the same as before the refresh,
+and correct: adding a year is not a schema change. `schema_hash:
+09953e17f7ba66a2dc6e9ad65f7f151fbc12a1dadc687360baf4367d394d135c` is unchanged (the diff
+against the snapshot contract has no `schema_hash` hunk, and the value matches the
+2026-09-03 review). The snapshot→current contract diff contains only purpose/summary prose,
+the GOEWS source/source_url/tag, the 2025 example queries, the six→seven and 12→14 wording
+in the quality-check prose, `year_range`, and `available_years` + 2025. Columns, types,
+units, `key_metric`, `metric_component` and the quality SQL are unchanged.
+`git diff transform.py` is prose-only (docstrings, comments, the routing error message,
+contract strings). No logic line changed.
+
+**5b — §4b masking audit.** One helper, `_null_unverifiable_rates`. It is recorded in the
+manifest (130 cells, years [2024], reason stated). The `el_exit_rate` description and
+`limitations` both document it. Enforcement comes from `unit: proportion` →
+`el_exit_rate_within_unit_interval`, plus the co-null pair `el_exit_rate_requires_counts` /
+`el_exit_rate_present_when_counts_present`. PASS.
+
+**5c — §15b coverage.** The 13 checks cover the topic's real invariants: the suppression
+floor, the exit ≤ students subset, the suppression hierarchy, rate↔counts co-null in both
+directions, numerator/denominator reconciliation, one state row per year, state rows never
+NULL, and `school_code` always NULL. FY2025 adds no invariant. PASS.
+
+**5d — v1 parity (verbatim):**
+
+```
+baseline entry: {'approved_at': '2026-05-19', 'approved_gold_sha256': '70db9a3d017c0bf211a9652220e22b4941a1f986518702e95136baebf44ad769'}
+DIFFERS from v1
+  v1:  70db9a3d017c0bf211a9652220e22b4941a1f986518702e95136baebf44ad769
+  now: 7861b94eec4853043dc32a76c276cbaf5a27c7a765c32abe8ef4aa26241dfe14
+```
+
+The difference has a known cause, in two layers. (1) The pre-refresh snapshot hashes to
+`911955b58a7643af2d24ba2a061cd5c53f05fb8c450b7bf6e593c8a0735ce425`, which is exactly the
+current `approved_gold_sha256` in `topic-status.yaml`. That approved gold already differed
+from v1 because of the 2026-06-24 rename commit `38f21e24` (the v1 contract at tag
+`v1-pipeline` is `english_learners_el_exit_rate` with columns `el_exit_count` /
+`el_student_count`). The previous review recorded this, and v1's transform already had the
+same FY2024 rate mask. (2) This refresh adds the `year=2025/` partitions and leaves the 12
+existing files byte-identical. Re-approval will move the baseline from `911955b5…` to
+`7861b94e…`.
 
 ## Cross-Era Consistency
 
-- **Overlap years**: none — each (group, year) has exactly one file. Era-boundary continuity is clean: state rates 9.94 / 9.29 / 7.71 / 10.53 / 9.94 / 9.99 across the State Era 1→2→3→2 transitions (no scale break at any boundary; the 2021 dip is the COVID-era testing year, ~19% below trend, nowhere near a 10x or 2x anomaly). District Era 1→2→1 (2022→2023→2024) means are continuous (exit-rate means 0.1334 / 0.1304 / 0.1234).
-- **Cross-year NULL sweep** (executed): `OK el_exit_count`, `OK el_student_count`, `OK el_exit_rate` — no ~100%-NULL year for any column; the STATE_-prefix rename (Risk 2) demonstrably landed (2019–2021 state rows fully populated).
-- **Null rates track suppression**, not era: exit-count null pct 0.535–0.619 across years; the FY2024 mask brings `el_exit_rate` (0.5508) exactly in line with `el_exit_count` (0.5508) — uniform invariant achieved, no spike (validator: 0 warnings).
-- **Filename-prefix routing is genuinely mandatory** (claim verified): manifest `bronze_columns` for district_FY2023 and state_FY2023 are identical 7-column sets (`#RPT_NAME, FISCAL_YEAR, SYSTEM_ID, SYSTEM_NAME, EL_EXIT_COUNT, EL_STUDENT_COUNT, EL_EXIT_RATE`) — column-only routing would be ambiguous; the transform raises on any unprefixed filename.
-- **State Schools representation**: gold 2019 = `['7991893','7991894','7991895']`, 2020 = `[]`, 2021–2024 = `['799']` — faithfully preserves bronze (verified directly), but contradicts the documentation in three places (Fix 1).
+**Regression check vs the pre-refresh snapshot (FY2019-FY2024)** (executed):
+
+```
+year=2019..2024 districts.parquet / states.parquet: identical (12 of 12 files, sha256)
+joined: 1336  only-before: 0  only-after: 0
+school_code / num_el_exits / num_el_students / el_exit_rate value diffs (null-aware): 0 / 0 / 0 / 0
+rows per (year, detail): 2019 213+1, 2020 210+1, 2021 222+1, 2022 223+1, 2023 227+1, 2024 235+1 — before == after
+manifest by_year row counts equal for 2019-2024: True; metric_stats 2019-2024 equal; masked_values equal
+```
+
+No earlier year changed, so no cause needs explaining.
+
+**Era boundary FY2024 → FY2025** (district Era 1 → Era 2, state Era 2 → Era 3; the eras
+alternate by year): routing by column signature handled the switch back (manifest eras
+above). State-level continuity, year over year:
+
+```
+year  exits  students  rate     exits_yoy  students_yoy  rate_yoy
+2024  15519  155372    0.0999   1.092      1.086         1.005
+2025  17027  154590    0.1101   1.097      0.995         1.102
+```
+
+No >10x jump and no reverting level shift. The +1 point in the rate is real: the bronze doc
+says "FY2025 is the first year the statewide EL count falls … while the exit count rises",
+and the state row reconciles internally (dev 4.3e-05).
+
+**Cross-year NULL sweep (3c, Risk 2)**: no FLAG and no INVESTIGATE. FY2025 NULL shares are
+`num_el_exits` 0.581, `num_el_students` 0.242, `el_exit_rate` 0.581, inside the FY2019-24
+bands (0.535-0.619 / 0.204-0.242 / 0.535-0.619). Manifest `metric_stats` for 2025 reproduce
+from gold (all three metrics "manifest==gold").
 
 ## Transform Logic Risks
 
-| Risk | Severity | Verdict / details |
+| Risk | Severity | Details |
 |---|---|---|
-| Silent column drops | — | PASS — `_to_gold` raises on missing required columns, warns on unexpected extras; `_prepare_for_era` drops only documented constants |
-| Era routing correctness | — | PASS — prefix routing raises on unknown prefixes; `detect_era_by_columns` is first-match-wins and both signature dicts are ordered most-specific-first (superset signatures lead); all 12 manifest era assignments correct |
-| Filter logic | — | PASS — zero filters, zero filtered rows |
-| Normalization map completeness | — | PASS — `STATE_PREFIX_RENAMES` covers all 3 STATE_ columns; rename-coverage guard enforces post-rename presence |
-| `strict=False` casts | — | PASS — defensive only; non-null gold counts reconcile exactly with structure-doc bronze non-null tallies (no silent NULLing) |
-| Dedup keys + tie-break | — | PASS — collision guard before dedup; explicit documented `sort_col`; zero duplicates measured |
-| Year extraction | — | PASS — single-valued FISCAL_YEAR + filename cross-check, raises on mismatch |
-| §5b mask recording | LOW | Mask correctly sized/recorded/pinned; describing prose inaccurate (Fix 2) |
-| Risk 1 Asian/PI conflation | — | N/A — no demographic axis (grep: NO_NHPI_LABEL_IN_BRONZE) |
-| Risk 2 column-rename typo | — | PASS — NULL sweep clean in every year |
-| Risk 3 sentinel year-attribution | — | N/A — no year-bearing strings beyond FISCAL_YEAR |
-| Risk 4 derived-row aggregation | — | N/A (aggregates from bronze); feasibility screen PASS all 6 years |
-| Risk 5 dedup tie-break inversion | — | N/A — no overlap years |
-| Risk 6 mutual exclusivity | — | N/A — no demographic column |
-| Risk 7 semantically wrong mapping | — | N/A — no categorical recodings exist |
+| Silent column drops | PASS | Only the constant `#RPT_NAME` and the state-sentinel `SYSTEM_ID`/`SYSTEM_NAME` are dropped; the rename-coverage guard raises on a missing metric column |
+| Era routing correctness | PASS | FY2025 → `district_era_2_rpt_name` / `state_era_3_rpt_name` (manifest); signatures ordered most-specific first |
+| Filter logic | PASS | No filters (`total_filtered: 0`) |
+| Normalization map completeness | N/A | No categorical maps |
+| `strict=False` casts | PASS | The FY2025 token scan finds only `TFS` (NULLed upstream), so the casts mask nothing |
+| Dedup keys + tie-break | PASS / dormant | No duplicate keys in any file; the collision guard runs before dedup |
+| Year extraction | PASS | In-file `FISCAL_YEAR`, single-valued, cross-checked against the filename |
+| §4b mask (`_null_unverifiable_rates`) | PASS | Recorded (130, [2024]), documented, range-guarded; a no-op in FY2025 |
+| Transform diff since approval | PASS | Prose-only (docstrings, comments, error text, contract strings) |
 
 ## Required Fixes
 
-### Fix 1: State Schools provenance in contract/README/docstring cites wrong codes and wrong years
-- **Severity**: MEDIUM
-- **Issue**: The contract `district_code` description and `limitations`, the README notes, and the transform module docstring all state that individual State Schools rows are "7991891-7991893 in FY2019-2020". Both halves are wrong: the actual FY2019 codes are **7991893, 7991894, 7991895** (Atlanta Area School for the Deaf, Georgia Academy for the Blind, Georgia School for the Deaf), and they appear in **FY2019 only** — the FY2020 district file contains zero State Schools rows (no 799-prefix code, no "State Schools" name; 210 rows vs 213 in 2019, exactly the three missing rows). A consumer following the contract would query `district_code IN ('7991891','7991892')` (nonexistent keys, zero rows) and would expect FY2020 coverage that does not exist. The gold parquet itself is correct — this is metadata-only.
-- **Evidence**: Bronze district_FY2019.csv: `'7991893','State Schools-Atlanta Area School for the Deaf'`, `'7991894','State Schools-Georgia Academy for the Blind'`, `'7991895','State Schools- Georgia School for the Deaf'` (all metrics TFS). Bronze district_FY2020.csv: zero rows matching `(?i)state school` or 7-digit non-782/783 codes. Gold 799-prefix codes by year (measured): 2019 `['7991893','7991894','7991895']`, 2020 `[]`, 2021–2024 `['799']`. Contract lines: "individual State Schools rows 7991891-7991893 in FY2019-2020" (district_code description), "individual 7-digit rows (7991891-7991893) in FY2019-2020" (limitations), README note "FY2019-2020 publish individual 'State Schools-…' rows (7991891-7991893)".
-- **Location**: `_emit_contract_and_readme()` in transform.py — `district_code` column description, `limitations=`, and the "State Schools representation" entry in `notes=`; also the module docstring ("the individual ``State Schools-…`` rows (FY2019-2020)"). The same errors exist in `bronze-data-structure.md` (FY2019 row-count note "All five `STATE_`-style state schools" — actually three; FY2020 note "Same individual `State Schools-…` rows as 2019" — actually none) and should be amended there too.
-- **Suggested fix**: Replace with: individual State Schools rows **7991893–7991895 in FY2019 only**; **no State Schools representation at all in FY2020**; one combined `799` row from FY2021. Re-run the transform to re-emit contract + README (description-only change — schema_hash and parquet unchanged, v1 parity preserved).
+### Fix 1: The served `district_code` description's list of non-standard LEAs omits 891 (Dept. of Juvenile Justice)
 
-### Fix 2: FY2024-quirk prose misstates the masked-row composition ("65 with both counts TFS reading 0"; rates "(0 or 100)")
 - **Severity**: LOW
-- **Issue**: The transform docstring, `_null_unverifiable_rates` docstring, contract notes, and bronze-data-structure.md describe the FY2024 masked set as "130 rows where EL_EXIT_COUNT is TFS (65 of them with both counts TFS and the rate reading 0, plus Ivy Preparatory Academy … with both counts TFS and the rate reading 100)", and the contract `el_exit_rate` description says "GOSA published numeric rates (0 or 100) even for the 130 district rows with suppressed counts". The measured composition differs: both-counts-TFS rows total **57** (46 reading 0, 1 reading 100, 10 reading other values); **65** is the count of rate-0 rows across all 130 exit-TFS rows (46 both-TFS + 19 exit-only-TFS); and the 130 masked rates span many values (12.5, 16.7, 4.8, 0.9, 44.4, …), not just 0 or 100. The mask itself (130 cells) and its rationale are correct — only the descriptive prose is wrong.
-- **Evidence**: Executed against district_FY2024.csv: `exit-TFS rows: 130`; `rate==0 among exit-TFS rows: 65`; `rows with both TFS: 57`; both-TFS rate distribution `0→46, 100→1, 12.5→3, 16.7→1, 22.2→2, 25→1, 37.5→1, 40→1, 44.4→1`; exit-only-TFS rows = 73 with rates `['0','0.9','1.3','1.6','10','10.3','11.1','12.5','12.8','13.3', …]`.
-- **Location**: transform.py module docstring (lines ~46–49), `_null_unverifiable_rates()` docstring, the `el_exit_rate` column description ("(0 or 100)") and the FY2024-anomaly entry in `notes=` inside `_emit_contract_and_readme()`; same claim in `bronze-data-structure.md` ETL Considerations ("65 rows where both count columns are TFS and the rate reads 0").
-- **Suggested fix**: Restate as: "130 FY2024 district rows have TFS-suppressed EL_EXIT_COUNT yet a published numeric EL_EXIT_RATE (values 0–100; 65 read 0, including Ivy Preparatory Academy / 7820612 with both counts TFS and a rate of 100); 57 of the 130 also suppress EL_STUDENT_COUNT." Drop the "(0 or 100)" parenthetical from the el_exit_rate description (e.g. "published numeric rates" suffices). Re-run the transform to re-emit (prose-only; parquet unchanged).
-
-## NEEDS_JUDGMENT
-
-None — no unresolved suspicions. (The FY2020 absence of State Schools rows is a property of the published bronze, faithfully preserved; the decision to mask all 130 FY2024 unverifiable rates — including the 73 rows where the denominator is published — is documented, uniform, quality-check-pinned, and byte-identical with the approved v1 gold.)
+- **Issue**: The `district_code` description lists the non-standard LEAs as if the list
+  were complete ("Beyond the standard county/city districts the series includes …"), but it
+  names only one state agency, 890, and gives no years for it. Code 891 (Department of
+  Juvenile Justice) has a district row in all seven years. A grounded answer to "does this
+  dataset include the Dept. of Juvenile Justice?" would wrongly say no. 890 also appears only
+  from FY2021, which the description does not say. Impact is small: both agencies' rows are
+  fully suppressed (NULL) in every year. The omission predates this refresh; it is not a
+  regression.
+- **Evidence**: Contract `district_code` description: "Beyond the standard county/city
+  districts the series includes 782xxxx/783xxxx charter LEAs, the combined State Schools row
+  (799, FY2021+; individual State Schools rows 7991893-7991895 in FY2019 only — none in
+  FY2020), and the Dept. of Corrections (890)." Bronze doc: "FY2025 mix by dimension
+  `district_type`: 180 standard, 13 state_charter, 39 commission_charter, 1 state_school
+  (`799`), 2 state_agency (`890`, `891`)". Executed roster: `891 [(2019, 'Department of
+  Juvenile Justice'), … (2025, 'Department of Juvenile Justice')]` (all seven years);
+  `890 [(2021, ''), (2022, ''), (2023, None), (2024, ''), (2025, 'Department of
+  Corrections')]`. Bronze `2025,"891"` line:
+  `"EL_EXIT_RATES_DISTRICT_LEVEL","2025","891","Department of Juvenile Justice","TFS","TFS","TFS"`.
+- **Location**: `_emit_contract_and_readme()` → the `district_code` column `description` in
+  `src/etl/education/gosa/english_learner_exit_rate/transform.py`.
+- **Suggested fix**: End the sentence with "…, and the state agencies Dept. of Corrections
+  (890, FY2021+) and Dept. of Juvenile Justice (891, every year), whose rows are fully
+  suppressed." This is prose only: it stays outside `schema_hash` and needs no version bump.
+  Re-run the transform to re-emit the contract.
 
 ## Notes
 
-- schema_hash: `17460628cb5370c6bec17717e50e6af3dd0a8413ee6f9a5ccaf25b89cd2af10b`; validation 20 pass / 0 fail / 0 warning; contract quality SQL 12/12.
-- v1 parity: `MATCH — byte-identical with v1 gold` — both fixes are prose-only and must not change the parquet; re-verify parity after the fix run.
-- Bronze claim verifications (all 6 district files): zero duplicate SYSTEM_IDs; zero `exit > student` violations; zero suppression-hierarchy violations; rate↔counts biconditional exact in 2019–2023 (and in 2024 after the mask); min published exit count 10 (11 in 2021). SYSTEM_ID lengths are {3,7} everywhere, so `zfill(3)` is provably non-destructive.
-- The contract claim "published values are always 10 or more" for the counts is bronze-verified but not pinned by a quality check. Optional hardening (not required): a `published_counts_at_least_10` check would catch a future suppression-threshold regime change, in the same spirit as `state_metrics_never_null`.
-- Rate-reconciliation tolerance 0.0006 is tight and justified: measured gold max deviation 0.0005000000000000004 across 576 published triples (district bronze rounds to 1 decimal on the 0–100 scale).
-- District 890 FY2023 (NULL SYSTEM_NAME, all TFS in bronze) is correctly emitted with NULL metrics; the districts dimension resolves the name (FK check passes for all 241 codes).
+- **Contract**: `version: 1.0.0`, `schema_hash:
+  09953e17f7ba66a2dc6e9ad65f7f151fbc12a1dadc687360baf4367d394d135c` (unchanged).
+- **Validation**: 22 pass / 0 fail / 0 warning; 13 contract quality checks pass;
+  `foreign_keys` 244 district keys resolve.
+- **Gold hash after refresh**:
+  `7861b94eec4853043dc32a76c276cbaf5a27c7a765c32abe8ef4aa26241dfe14` (approved baseline
+  `911955b5…` covers FY2019-FY2024 only; re-approval needed to serve FY2025 under drift
+  detection).
+- **Earlier judgment calls not re-raised.** The 2026-09-03 review raised two LOW judgment
+  calls that were not adopted before the topic was approved: (1) `limitations` does not warn
+  that summing district rows undercounts the statewide total; (2) the "unverifiable"
+  wording for the FY2024 mask. FY2025 does not change either one. For the record, the
+  FY2025 sum-of-districts gap is 293 exits (1.7% of 17,027) and 177 EL students, both
+  feasible.
+- **Out of scope / environment**: `scripts/check_contracts.py` fails locally on every
+  contract because the installed datacontract-cli predates apiVersion v3.2.0. That is an
+  environment problem, not counted here.
+- Scratch scripts used for the executed checks are in
+  `<scratchpad>/elexit/`.

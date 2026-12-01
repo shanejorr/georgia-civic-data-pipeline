@@ -75,7 +75,7 @@ section):
   2021-2023 populate it ONLY on Accelerated Enrollment rows (0 numeric
   values on non-AE rows); 2024-2025 populate it on every row, where non-AE
   values are a cell-identical copy of ``Indicator Score`` (raw strings equal
-  on 100%% of non-AE rows, max |diff| = 0.0). Both columns pass through
+  on 100% of non-AE rows, max |diff| = 0.0). Both columns pass through
   verbatim (rate rescaled to 0-1) — the redundancy is bronze's, and dropping
   it would discard the AE-row signal where the two genuinely differ.
 
@@ -707,8 +707,8 @@ def main() -> None:
     )
 
     # Pre-export sanity. Expected null-rate spikes: unbenchmarked_rate is
-    # structurally 100%% NULL in Era 1 (2018-2019, no bronze column) and
-    # ~94%% NULL in 2021-2023 (populated only on Accelerated Enrollment
+    # structurally 100% NULL in Era 1 (2018-2019, no bronze column) and
+    # ~94% NULL in 2021-2023 (populated only on Accelerated Enrollment
     # rows) — era gaps per bronze-data-structure.md, not bugs.
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike_result.status == "warning":
@@ -747,6 +747,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     check) follow it.
     """
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -758,8 +759,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "Grade-Level Reading (E/M/H), Student Attendance / Attendance "
             "(E/M/H), Beyond the Core (E/M enrichment-course enrollment), "
             "Accelerated Enrollment (H college-level credit: AP, Dual "
-            "Enrollment, IB, Advanced Academic, Cambridge), Pathway "
-            "Completion (H), and College and Career Readiness (H). From 2021 "
+            "Enrollment, IB, Cambridge from 2023), Pathway Completion (H: "
+            "CTAE, Fine Arts, World Language, Advanced Academic, and IB in "
+            "2022-2023), and College and Career Readiness (H). From 2021 "
             "the source adds a sub-indicator axis breaking each indicator "
             "into its components, plus an unbenchmarked participation rate "
             "for Accelerated Enrollment. Coverage: 2018-2019 and 2021-2025 "
@@ -939,11 +941,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "description": (
                     "Benchmarked CCRPI Readiness score on the 0-100 CCRPI "
-                    "score scale (NOT a percentage — score columns are "
-                    "exempt from the 0-1 convention per education "
-                    "CLAUDE.md, matching ccrpi_content_mastery and "
-                    "ccrpi_progress). Observed range is exactly [0, 100] in "
-                    "every year; CCRPI caps component scores at 100."
+                    "score scale: a score, not a 0-1 proportion, kept on the "
+                    "same 0-100 scale as the scores in ccrpi_content_mastery "
+                    "and ccrpi_progress. Observed range is exactly [0, 100] "
+                    "in every year; CCRPI caps component scores at 100."
                 ),
             },
             {
@@ -977,53 +978,46 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Year coverage: 2018-2019 and 2021-2025. No 2020 partition "
-                "— Georgia did not calculate CCRPI that year under the "
-                "COVID federal accountability waiver. The gap is genuine, "
-                "not a pipeline bug."
-            ),
-            (
-                "Two schema eras. Era 1 (2018-2019) has no Sub-Indicator "
-                "and no Unbenchmarked Rate columns — those gold columns are "
-                "NULL for Era 1 rows. Era 2 (2021-2025) adds both. NULL "
-                "sub_indicator (Era 1, not collected) is distinct from "
-                "`all` (Era 2, explicit rolled-up score)."
-            ),
-            (
-                "2022 is a partial release per the DOE disclaimer embedded "
-                "in row 0 of that file's data sheet: no Student Attendance "
-                "and no College and Career Readiness indicators. The "
-                "transform reads the 2022 header from row 1."
-            ),
-            (
-                "`indicator_score` is a 0-100 CCRPI score (exempt from the "
-                "0-1 percentage convention). `unbenchmarked_rate` IS on the "
-                "0-1 decimal scale (bronze 0-100, divided by 100)."
-            ),
-            (
-                "`literacy` / `student_attendance` (2018-2022) and "
-                "`at_or_above_grade_level_reading` / `attendance` "
-                "(2023-2025) are deliberately separate indicator values — "
-                "GaDOE revised the methodology alongside the 2023 rename; "
-                "do not concatenate the series."
-            ),
-            (
-                "Bronze aggregate rows carry the literal `ALL` sentinel in "
-                "System ID / School ID in every year; these become NULL "
-                "(state rows: both NULL; district rows: school_code NULL). "
-                "Names live in the dimension tables, not in this fact "
-                "table."
-            ),
-            (
-                "Race uses the combined `asian_pacific_islander` bucket: "
-                "the source publishes the explicit `Asian/Pacific Islander` "
-                "label and never separate Asian or Pacific Islander rows. "
-                "The split keys are never emitted."
-            ),
-        ],
         quality_checks=[
+            {
+                "name": "sub_component_not_above_parent",
+                "description": (
+                    "The rolled-up 'all' sub-indicator row is the share of students in "
+                    "at least one program, so no single sub-component can exceed it on "
+                    "the same (year, geography, demographic, grade_cluster, indicator) "
+                    "group - on indicator_score (0.005 tolerance) and "
+                    "unbenchmarked_rate (0.00005). Holds in 100 percent of Era 2 "
+                    "groups."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} s JOIN {object} p ON p.year = "
+                    "s.year AND p.district_code IS NOT DISTINCT FROM s.district_code "
+                    "AND p.school_code IS NOT DISTINCT FROM s.school_code AND "
+                    "p.demographic = s.demographic AND p.grade_cluster = "
+                    "s.grade_cluster AND p.indicator = s.indicator AND p.sub_indicator "
+                    "= 'all' WHERE s.sub_indicator IS NOT NULL AND s.sub_indicator <> "
+                    "'all' AND ((s.indicator_score IS NOT NULL AND p.indicator_score "
+                    "IS NOT NULL AND s.indicator_score > p.indicator_score + 0.005) OR "
+                    "(s.unbenchmarked_rate IS NOT NULL AND p.unbenchmarked_rate IS NOT "
+                    "NULL AND s.unbenchmarked_rate > p.unbenchmarked_rate + 0.00005))"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "all_ten_demographics_every_year",
+                "description": (
+                    "Completeness: every published year reports all 10 demographic "
+                    "groups (all, six race/ethnicity buckets, and three special "
+                    "populations), as the demographic column's prose asserts."
+                ),
+                "dimension": "completeness",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year "
+                    "HAVING COUNT(DISTINCT demographic) <> 10)"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "era1_no_sub_indicator",
                 "description": (
@@ -1090,7 +1084,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "In 2024-2025 bronze publishes the unbenchmarked rate "
                     "on every row, where non-Accelerated-Enrollment values "
                     "are a cell-identical copy of Indicator Score (verified: "
-                    "raw strings equal on 100%% of non-AE rows, both files). "
+                    "raw strings equal on 100% of non-AE rows, both files). "
                     "Gold therefore has unbenchmarked_rate = "
                     "indicator_score / 100 on those rows, with matching "
                     "nullness."
@@ -1228,6 +1222,29 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "college and career readiness",
+                "career ready",
+                "grade-level reading",
+                "beyond the core",
+                "dual enrollment",
+                "attendance indicator",
+                "enrichment courses",
+                "pathway completion",
+                "students in poverty",
+            ],
+            "es": [
+                "preparación universitaria",
+                "preparación profesional",
+                "listos para la universidad",
+                "lectura según el grado",
+                "inscripción doble",
+                "cursos de crédito universitario",
+                "indicador de asistencia",
+                "cursos de enriquecimiento",
+            ],
+        },
     )
 
 

@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.georgia_student_growth_model_end_of_grade
 name: georgia_student_growth_model_end_of_grade
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -98,6 +98,27 @@ schema:
     - description: Filter by grade_level = 04
       query: SELECT * FROM georgia_student_growth_model_end_of_grade WHERE grade_level = '04' AND year
         = 2023 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - student growth percentile
+      - SGP
+      - academic growth
+      - learning gains
+      - median growth
+      - elementary and middle growth
+      - growth model
+      - SGM
+      - typical growth
+      es:
+      - percentil de crecimiento
+      - crecimiento académico
+      - crecimiento estudiantil
+      - ganancias de aprendizaje
+      - mediana de crecimiento
+      - crecimiento en primaria
+      - modelo de crecimiento
+      - crecimiento típico
   properties:
   - name: year
     logicalType: integer
@@ -118,10 +139,14 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: 3-digit GOSA district/system code (FK to districts dimension). 7-digit charter / state-school
+    description: '3-digit GOSA district/system code (FK to districts dimension). 7-digit charter / state-school
       codes are preserved in full; 2015-2017 school-level rows published under the bare charter SYSTEM
       codes 782/783 are promoted to the 7-digit campus code (system + school code) used by 2018+ files.
-      NULL for state-level rows.
+      State schools: 2015-2019 school-level rows are keyed on the 7-digit campus codes 7991893/7991894/7991895
+      (the 2015-2017 rows are promoted from the bare umbrella code 799, matching 2018-2019 and the Milestones
+      EOG, attendance and enrollment-by-grade topics; SGM EOC and Milestones EOC still key 2015-2017 on
+      799); 2023 school-level rows stay on the bare 799 per the repo-wide 2020+ convention; the 2015-2017
+      district-level 799 aggregate row is retained. NULL for state-level rows.'
     examples:
     - '601'
     relationships:
@@ -164,12 +189,12 @@ schema:
     examples:
     - '04'
     enum:
-    - 'all'
-    - '04'
-    - '05'
-    - '06'
-    - '07'
-    - '08'
+    - value: 'all'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
     customProperties:
     - property: column_role
       value: categorical
@@ -184,6 +209,39 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2015
+        last_year: 2019
+        rows: 27365
+      - value: '04'
+        first_year: 2015
+        last_year: 2023
+        rows: 22921
+      - value: '05'
+        first_year: 2015
+        last_year: 2023
+        rows: 22808
+      - value: '06'
+        first_year: 2015
+        last_year: 2023
+        rows: 12236
+      - value: '07'
+        first_year: 2015
+        last_year: 2023
+        rows: 11959
+      - value: '08'
+        first_year: 2015
+        last_year: 2023
+        rows: 11875
+    - property: total_row_years
+      value:
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
     primaryKey: true
     primaryKeyPosition: 4
   - name: subject
@@ -195,10 +253,10 @@ schema:
     examples:
     - 'english_language_arts'
     enum:
-    - 'english_language_arts'
-    - 'mathematics'
-    - 'science'
-    - 'social_studies'
+    - value: 'english_language_arts'
+    - value: 'mathematics'
+    - value: 'science'
+    - value: 'social_studies'
     customProperties:
     - property: column_role
       value: categorical
@@ -210,14 +268,32 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'english_language_arts'
+        first_year: 2015
+        last_year: 2023
+        rows: 40531
+      - value: 'mathematics'
+        first_year: 2015
+        last_year: 2023
+        rows: 40518
+      - value: 'science'
+        first_year: 2015
+        last_year: 2016
+        rows: 14046
+      - value: 'social_studies'
+        first_year: 2015
+        last_year: 2016
+        rows: 14069
     primaryKey: true
     primaryKeyPosition: 5
   - name: num_tested
     logicalType: integer
     physicalType: bigint
     required: false
-    description: Number of students who took the EOG assessment. NULL in 2023 (Era 6 does not report this
-      column — see bronze-data-structure.md §Era 6).
+    description: Number of students who took the EOG assessment. NULL in 2023 (the 2023 report does not
+      publish tested counts).
     examples:
     - 180
     customProperties:
@@ -266,10 +342,11 @@ schema:
     description: 'Median Student Growth Percentile on the 1-99 ordinal scale (the true SGP domain — there
       is no 0 or 100 SGP, so the range guard is tightened from the percentile default [0, 100] to [1,
       99]). NOT converted to 0-1 — it''s a percentile rank, preserved verbatim per data-cleaning-standards
-      §4. Statewide median is 50 by construction. Values can be `.5` halves (e.g., 44.5). NULL on empty-cohort
+      §4. 50 is the statewide reference (typical) percentile; published state grade/subject medians can
+      differ from it (e.g. 49 or 51 in 2015-2016). Values can be `.5` halves (e.g., 44.5). NULL on empty-cohort
       rows (num_sgp_received == 0): a median is undefined with no students, and bronze''s sentinel 0 there
       is outside the valid 1-99 scale, so it is nulled rather than carried (which is why the tightened
-      [1, 99] guard holds). The mask is recorded in the transform manifest (masked_values).'
+      [1, 99] guard holds).'
     examples:
     - 47.0
     customProperties:

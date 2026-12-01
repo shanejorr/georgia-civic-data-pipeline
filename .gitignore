@@ -63,12 +63,20 @@ htmlcov/
 # `data/bronze/` would prevent the `!*.md` / `!*.py` exceptions from matching.
 data/bronze/**
 data/gold/**
+# The API's local copy of served gold (GOLD_LOCAL_COPY, R2 deploys).
+data/gold-cache/
 
 # Re-include subdirectories so git traverses them, plus markdown and python files.
 !data/bronze/**/
 !data/gold/**/
 !data/bronze/**/*.md
 !data/bronze/**/*.py
+# ...and the ga_jails acquisition manifest. That topic's bronze is 269 opaque
+# scanned PDFs whose filenames say nothing; report_index.csv is what maps each
+# to a county and a quarter, so the bronze is unusable without it. It is small,
+# textual, reviewable, and — unlike the reports themselves — not regenerable
+# without re-running a multi-hour web sweep.
+!data/bronze/immigration/ga_jails/**/report_index.csv
 !data/gold/**/*.md
 !data/gold/**/*.py
 
@@ -88,6 +96,9 @@ Thumbs.db
 
 # Logs
 *.log
+# Durable usage events written by the LOCAL sink (dev runs). Production
+# writes them to R2 instead; these are throwaway working copies.
+logs/usage/
 
 # mypy
 .mypy_cache/
@@ -98,3 +109,19 @@ Thumbs.db
 # Playwright / browser-tool scratch dirs
 .playwright-cli/
 .playwright-mcp/
+
+# Data Talk eval harness: per-run artifacts + judge cache (promote baselines instead)
+evals/datatalk/runs/
+evals/datatalk/.cache/
+evals/search/runs/
+
+# Playwright browser-test screenshots + results (regenerable)
+browser-test-artifacts/
+.detainer-sweep/
+
+# Rendered pages + OCR text cache for the GA quarterly detainer report parser
+.detainer-extract-cache/
+
+# CI test reports and deployment smoke output
+/reports/
+/web/reports/

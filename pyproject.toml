@@ -25,6 +25,14 @@ dependencies = [
     "anthropic>=0.45",
     "xlsxwriter>=3.2",
     "pdfplumber>=0.11.10",
+    "statsmodels>=0.14",
+    "numpy>=1.26",
+    "python-dotenv>=1.0",
+    "shapely>=2.1",
+    "pyogrio>=0.13.0",
+    "pyproj>=3.7.2",
+    "httpx>=0.28.1",
+    "snowballstemmer>=2.2",
 ]
 
 [dependency-groups]
@@ -36,6 +44,11 @@ dev = [
     "pandera>=0.18.0",
     "pyyaml>=6.0",
     "httpx>=0.27.0",
+    "openai>=1.60",
+    "beautifulsoup4>=4.15.0",
+    "playwright>=1.62.0",
+    "pytest-socket>=0.8.1",
+    "pytest-xdist>=3.8.0",
 ]
 
 [tool.ruff]
@@ -45,13 +58,10 @@ line-length = 88
 [tool.ruff.lint]
 select = ["E", "F", "I", "W"]
 
-[tool.ruff.lint.per-file-ignores]
-# Bronze downloaders embed markdown provenance prose (_provenance.md bodies)
-# as string literals; hard-wrapping those lines would churn the emitted docs.
-"src/etl/criminal_justice/*/download.py" = ["E501"]
-"src/etl/criminal_justice/*/*/download.py" = ["E501"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
-addopts = "-v"
+addopts = "-ra --disable-socket --allow-unix-socket"
+markers = [
+    "data: checks against hydrated local bronze/gold; opt in with --run-data",
+]

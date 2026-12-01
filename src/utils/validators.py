@@ -22,8 +22,9 @@ two buckets, authored in the transform's ``unit`` key and emitted as a contract
   salary/expense fractions of a chosen base, etc.). Still flagged if median
   suggests un-scaled 0-100 values.
 
-Exempt columns (scores, ratings, percentile ranks, counts, currency) carry a
-non-percentage ``unit`` (or none) and stay listed in
+Exempt columns (scores, ratings, percentile ranks, counts, currency, signed
+counts and signed per-population rates, per-area rates and land areas) carry
+a non-percentage ``unit`` (or none) and stay listed in
 ``TOPIC_CONFIG['exempt_pct_columns']`` so they are excluded from the scale check.
 
 Usage:
@@ -60,9 +61,9 @@ import duckdb
 import polars as pl
 import yaml
 
-from src.utils import contract_reader
+from src.utils import contract_reader, dimension_contracts
 from src.utils._checks import CheckResult, check_demographics
-from src.utils.contract_emitter import contract_path_for
+from src.utils.contract_emitter import CONTRACTS_DIR, contract_path_for
 from src.utils.demographics import DEMOGRAPHIC_CATEGORIES
 from src.utils.readers import SUPPRESSION_VALUES
 from src.utils.vocabulary import vocabulary_violations
@@ -121,11 +122,133 @@ EDUCATION_DOMAIN_CONFIG: dict = {
     },
 }
 
-CRIMINAL_JUSTICE_DOMAIN_CONFIG: dict = {
-    "expected_column_prefix": ["year", "county_fips"],
+# Census facts carry geography FK columns (county_fips / district_code /
+# tract_geoid, and place_fips for the PEP city and town level) — at most one
+# non-NULL per row, selected by the detail level; state rows have all NULL
+# (census-merge.md [see git history] §5.2). A topic carries only the ones its
+# levels use (the PEP population topics have no district_code / tract_geoid);
+# check_column_order and check_geography_nulling skip absent columns.
+# district_code here is the GCD/GOSA code (the education districts dim PK),
+# mapped from the Census SDU code at transform time — standard districts only.
+CENSUS_DOMAIN_CONFIG: dict = {
+    "expected_column_prefix": [
+        "year",
+        "county_fips",
+        "district_code",
+        "tract_geoid",
+        "place_fips",
+    ],
     "forbidden_fact_columns": [
         "county_name",
+        "district_name",
+        "tract_name",
+        "place_name",
+        "district_census_id",
         "county",
+        "topic",
+        "detail_level",
+    ],
+    "id_rules": {
+        "county_fips": 5,
+        "district_code": 3,
+        "tract_geoid": 11,
+        "place_fips": 7,
+    },
+    "detail_level_geography_rules": {
+        "states": {
+            "county_fips": "null",
+            "district_code": "null",
+            "tract_geoid": "null",
+            "place_fips": "null",
+        },
+        "counties": {
+            "county_fips": "not_null",
+            "district_code": "null",
+            "tract_geoid": "null",
+            "place_fips": "null",
+        },
+        "districts": {
+            "county_fips": "null",
+            "district_code": "not_null",
+            "tract_geoid": "null",
+            "place_fips": "null",
+        },
+        "tracts": {
+            "county_fips": "null",
+            "district_code": "null",
+            "tract_geoid": "not_null",
+            "place_fips": "null",
+        },
+        # Incorporated cities and towns (PEP resident_population): place_fips
+        # (FK to the global places dimension) is the only geography key.
+        "places": {
+            "county_fips": "null",
+            "district_code": "null",
+            "tract_geoid": "null",
+            "place_fips": "not_null",
+        },
+    },
+}
+
+# Immigration facts carry ONE geography FK column (county_fips); state rows
+# have it NULL. There is no facility or agency FK — federal immigration data is
+# published at state/county resolution here, and the entities that appear in
+# the sources (ICE detention facilities, ICE field offices, jails receiving
+# detainers) are deliberately not modelled as geographies yet. Adding one later
+# means appending to this config: check_column_order and
+# check_geography_nulling both skip columns a given file does not carry.
+#
+# The `month` slot is this domain's one deviation from the "year, then
+# geography FKs" prefix shape. Immigration sources are event-dated to the day,
+# and the domain publishes a `month` time key so monthly trend lines are
+# possible; it sits immediately after `year` because it is a time key, not a
+# geography. Topics with no sub-annual grain (ACS-derived population estimates)
+# simply omit it and the prefix check collapses to ["year", "county_fips"].
+#
+# `forbidden_fact_columns` is broader here than in the other domains. The
+# bronze sources are individual-level person-event records, so the list guards
+# not only the usual name/label columns (which belong in dimensions) but also
+# the person identifiers and birth dates that must never reach gold at all.
+IMMIGRATION_DOMAIN_CONFIG: dict = {
+    # `quarter` sits beside `month` because it is the same kind of key - a
+    # sub-annual time slice - for a topic whose source is quarterly by statute
+    # and never reports a month (immigration/ga_jails/quarterly_detainer_reports,
+    # O.C.G.A. § 42-4-16). No topic carries both; check_column_order only
+    # constrains the columns a given file actually has.
+    "expected_column_prefix": ["year", "month", "quarter", "county_fips"],
+    "forbidden_fact_columns": [
+        # Geography labels — the county FK carries the geography; names live
+        # in the counties dimension.
+        "county_name",
+        "county",
+        "state",
+        "state_name",
+        "apprehension_state",
+        "apprehension_county",
+        "apprehension_city",
+        "facility_state",
+        "facility_city",
+        "city",
+        # Entity names with no dimension behind them.
+        "detention_facility",
+        "detention_facility_first",
+        "detention_facility_last",
+        "detention_facility_longest",
+        "court_first",
+        "court_last",
+        "judge_first",
+        "judge_last",
+        # Person-level identifiers and dates of birth. Bronze is one row per
+        # person-event; gold is aggregate only, so none of these may survive.
+        "unique_identifier",
+        "anonymized_identifier",
+        "alien_file_number",
+        "idncase",
+        "stay_id",
+        "stint_id",
+        "birth_date",
+        # Structural columns that never belong in a fact table.
+        "district_census_id",
         "topic",
         "detail_level",
     ],
@@ -133,11 +256,147 @@ CRIMINAL_JUSTICE_DOMAIN_CONFIG: dict = {
     "detail_level_geography_rules": {
         "states": {"county_fips": "null"},
         "counties": {"county_fips": "not_null"},
-        # Federal-district-grain topics (federal_justice/*): the district enum
-        # is the geography; there is no county_fips column (the check skips
-        # absent columns, so this documents intent and silences the
-        # unknown-level warning).
-        "federal_districts": {"county_fips": "null"},
+    },
+    # Disclosure control. Unique to this domain: every other domain INHERITS
+    # suppression from its publisher (GOSA ships TFS/* markers, the Census
+    # ships MOEs), so the platform only has to honor an upstream decision.
+    # ICE and EOIR publish raw person-level records with no suppression at
+    # all, which makes every published immigration cell the platform's own
+    # disclosure decision. See src/etl/immigration/CLAUDE.md for the rule and
+    # the measurements behind it.
+    "disclosure_control": {
+        # A county-grain count of 1-4 can identify a specific person in a
+        # small county. NULL those cells; see the domain doc for the
+        # complementary-suppression requirement the transform must also meet
+        # (this check cannot see whether a neighbour cell was blanked).
+        "min_cell_size": 5,
+        # Detail levels the rule applies to. State rows aggregate 159
+        # counties and are not disclosive.
+        "levels": ["counties"],
+        # Crossings that produce one-person cells even in populous counties,
+        # and are therefore not published at county grain at all. Measured on
+        # the bronze: county x year x month runs 23.0% single-case cells in
+        # EOIR, and county x year x month x citizenship 39.4% in ICE
+        # detention stints.
+        "forbidden_columns": ["month", "citizenship_country", "nationality"],
+        # Topics this rule does NOT apply to, and why. The rule exists because
+        # ICE and EOIR hand this platform raw person-level records with no
+        # suppression, so every published cell is the platform's own disclosure
+        # decision. A topic whose SOURCE is already a published government
+        # aggregate is the opposite case: there is no person-level bronze, and
+        # the small count was itself put on a public website by the agency
+        # holding the underlying records.
+        #
+        # `quarterly_detainer_reports` is that case. O.C.G.A. § 42-4-16 orders
+        # every Georgia jail to post these five counts on its jurisdiction's
+        # public website each quarter; this topic republishes the posted figure
+        # with a citation back to the filing it came from. Withholding a
+        # published "3 detainers" would blank the key metric for most rural
+        # counties, put gold at odds with the source it links to, and suppress
+        # precisely the disclosure the statute exists to compel.
+        #
+        # The remaining entries are the 2026-09-23 expansion topics, each an
+        # already-published aggregate or a table whose rows are not people:
+        #   ice_287g_agreements - rows are agreements between ICE and an
+        #     agency, not people.
+        #   deportation_detainers - the GDC's own published inmates-with-
+        #     detainer aggregate.
+        #   undocumented_population_estimates - modeled estimates (Pew, MPI,
+        #     CMS, DHS OHSS), not records of people.
+        #   daca_recipients - USCIS's published active-recipient counts.
+        #   new_permanent_residents, naturalizations - DHS OHSS Yearbook and
+        #     county tables, already rounded/withheld by DHS.
+        #   refugee_arrivals - State Department (RPC) published tables.
+        #   h2a_certifications, h2b_certifications, h1b_lca_positions - rows
+        #     are DOL applications / certified job slots, not people.
+        #   undocumented_population_characteristics - CMS's published
+        #     breakdowns of its modeled estimate (state only).
+        #   refugee_arrivals_monthly - the same RPC published tables, by month
+        #     (state only).
+        #   h2a_wage_offers, h2b_wage_offers, h1b_wage_offers - wage offers on
+        #     the same DOL applications (rows are job orders / LCAs, and DOL
+        #     publishes each wage with the employer's name).
+        #   h2a_worker_housing - housing sites listed on H-2A job orders
+        #     (rows are sites, not people).
+        #   h1b_lca_secondary_worksites - certified LCAs listing a Georgia
+        #     secondary worksite (rows are DOL applications, not people).
+        "exempt_topics": [
+            "quarterly_detainer_reports",
+            "ice_287g_agreements",
+            "deportation_detainers",
+            "undocumented_population_estimates",
+            "daca_recipients",
+            "new_permanent_residents",
+            "naturalizations",
+            "refugee_arrivals",
+            "h2a_certifications",
+            "h2b_certifications",
+            "h1b_lca_positions",
+            "undocumented_population_characteristics",
+            "refugee_arrivals_monthly",
+            "h2a_wage_offers",
+            "h2b_wage_offers",
+            "h1b_wage_offers",
+            "h2a_worker_housing",
+            "h1b_lca_secondary_worksites",
+        ],
+    },
+}
+
+# Health facts carry TWO geography FK columns (county_fips / tract_geoid) —
+# exactly one non-NULL per row, selected by the detail level; state rows have
+# both NULL. Same shape as CENSUS_DOMAIN_CONFIG minus the school-district
+# level: health sources (DPH OASIS, CDC, CMS, HRSA) publish by state, county
+# and census tract, never by school district, so `district_code` is not a
+# health geography and a `districts` file would get no geography rules.
+#
+# Facility grain (hospitals, nursing homes, dialysis centers) is deliberately
+# not modelled yet: it needs its own `health_facilities` dimension (CMS
+# Provider of Services spine). Adding it later means appending the FK here;
+# check_column_order and check_geography_nulling both skip columns a given
+# file does not carry, so existing topics are unaffected. DPH public health
+# districts are a counties-dimension attribute, not a fact geography.
+#
+# `year` is a calendar year. Pooled multi-year windows (cancer 5-year, heart
+# disease and stroke 3-year, OASIS tract 5-year) use the window's end year,
+# named in the contract's `year_meaning` and declared by `year_window`; no
+# extra time key in the prefix.
+#
+# No `disclosure_control` block: the small-cell rule is decided before the
+# first health transform, not at domain setup.
+HEALTH_DOMAIN_CONFIG: dict = {
+    "expected_column_prefix": ["year", "county_fips", "tract_geoid"],
+    "forbidden_fact_columns": [
+        # Geography labels — the FKs carry the geography; names live in the
+        # counties / tracts dimensions.
+        "county_name",
+        "county",
+        "tract_name",
+        "state",
+        "state_name",
+        "district_name",
+        "health_district_name",
+        # Entity names with no dimension behind them (facility grain is
+        # deferred to a later health_facilities dimension).
+        "facility_name",
+        "hospital_name",
+        "provider_name",
+        # Personal contact data some sources carry (DCH facility directory,
+        # UDS, HRSA, CMS clinicians); stripped at bronze, and never in gold.
+        "administrator",
+        "email",
+        "telephone",
+        "phone",
+        # Structural columns that never belong in a fact table.
+        "district_census_id",
+        "topic",
+        "detail_level",
+    ],
+    "id_rules": {"county_fips": 5, "tract_geoid": 11},
+    "detail_level_geography_rules": {
+        "states": {"county_fips": "null", "tract_geoid": "null"},
+        "counties": {"county_fips": "not_null", "tract_geoid": "null"},
+        "tracts": {"county_fips": "null", "tract_geoid": "not_null"},
     },
 }
 
@@ -146,7 +405,9 @@ CRIMINAL_JUSTICE_DOMAIN_CONFIG: dict = {
 # right domain rules from the gold path alone.
 DOMAIN_CONFIGS: dict[str, dict] = {
     "education": EDUCATION_DOMAIN_CONFIG,
-    "criminal_justice": CRIMINAL_JUSTICE_DOMAIN_CONFIG,
+    "census": CENSUS_DOMAIN_CONFIG,
+    "immigration": IMMIGRATION_DOMAIN_CONFIG,
+    "health": HEALTH_DOMAIN_CONFIG,
 }
 
 
@@ -621,6 +882,97 @@ def check_geography_nulling(
     )
 
 
+def check_disclosure_control(
+    df: pl.DataFrame,
+    detail_level: str,
+    count_cols: list[str],
+    rules: dict,
+) -> CheckResult:
+    """Verify a detail level honors the domain's disclosure-control rule.
+
+    Two things are checkable from the gold on disk:
+
+    1. No forbidden column is published at a covered detail level — the
+       crossings that produce one-person cells are simply absent. The column
+       itself may exist (every parquet shares the contract's column set) but
+       may hold only NULL or the ``all`` total there.
+    2. No count column holds a value in ``[1, min_cell_size)`` — small cells
+       were blanked rather than published.
+
+    What this check CANNOT see is whether **complementary** suppression was
+    applied: if a county-year total is published alongside twelve monthly
+    parts and only one part is blanked, the blanked value is recoverable by
+    subtraction. That remains the transform author's responsibility, and the
+    domain doc states it.
+
+    Args:
+        df: DataFrame for a single detail level.
+        detail_level: The detail level (e.g. ``"counties"``).
+        count_cols: Columns whose contract ``unit`` is ``count``.
+        rules: The domain config's ``disclosure_control`` block. An empty or
+            missing block skips the check (domains that inherit suppression
+            from their publisher need no rule of their own).
+    """
+    if not rules or detail_level not in rules.get("levels", []):
+        return CheckResult(
+            name="disclosure_control",
+            status="pass",
+            message=f"No disclosure-control rule for detail level '{detail_level}'",
+        )
+
+    violations: list[str] = []
+
+    # A forbidden column is a violation only when it carries BREAKDOWN values at
+    # this level. Every parquet in a topic shares the contract's column set
+    # (check_contract_parquet_schema), so a two-grain topic's counties file
+    # necessarily carries `month` and `citizenship_country`; what it must not
+    # do is hold anything other than NULL or the `all` total in them. County
+    # rows are annual (`month = 'all'`) and never split by nationality.
+    forbidden = [c for c in rules.get("forbidden_columns", []) if c in df.columns]
+    for col in forbidden:
+        published = df.filter(
+            pl.col(col).is_not_null() & (pl.col(col).cast(pl.Utf8) != "all")
+        )
+        if published.height:
+            observed = sorted(published[col].cast(pl.Utf8).unique().to_list())
+            violations.append(
+                f"{col}: must not be published at {detail_level} grain — crossing "
+                "it with county produces cells identifying single people "
+                f"({published.height} row(s) carry values {observed[:6]})"
+            )
+
+    minimum = rules.get("min_cell_size")
+    if minimum:
+        for col in count_cols:
+            if col not in df.columns:
+                continue
+            small = df.filter(
+                pl.col(col).is_not_null() & (pl.col(col) > 0) & (pl.col(col) < minimum)
+            )
+            if small.height:
+                observed = sorted(small[col].unique().to_list())
+                violations.append(
+                    f"{col}: {small.height} row(s) publish a count below "
+                    f"{minimum} (values {observed[:8]}) — suppress to NULL"
+                )
+
+    if violations:
+        return CheckResult(
+            name="disclosure_control",
+            status="fail",
+            message=f"Disclosure-control violations in {detail_level}",
+            details=violations,
+        )
+    return CheckResult(
+        name="disclosure_control",
+        status="pass",
+        message=(
+            f"Disclosure control satisfied for {detail_level} "
+            f"(min cell size {minimum}, {len(count_cols)} count column(s) checked)"
+        ),
+    )
+
+
 def check_id_formatting(
     df: pl.DataFrame,
     id_rules: dict[str, int],
@@ -869,8 +1221,10 @@ def check_categorical_normalization(
             continue
         # snake_case normalization targets string vocabularies. A boolean
         # categorical (e.g. an is_* flag) is normalized by construction —
-        # its Python repr (True/False) would false-positive the regex.
-        if df[col].dtype == pl.Boolean:
+        # its Python repr (True/False) would false-positive the regex — and
+        # so is a temporal one (a Date/Datetime such as an as-of date, whose
+        # ISO repr "2026-06-30" is not snake_case but is canonical).
+        if df[col].dtype == pl.Boolean or df[col].dtype.is_temporal():
             continue
         values = df[col].drop_nulls().unique().to_list()
         bad = [v for v in values if not _SNAKE_CASE_RE.match(str(v))]
@@ -1039,6 +1393,22 @@ def check_contract_quality_sql(gold_path: Path, contract: dict) -> CheckResult:
     )
 
 
+def _dimension_metas_by_name() -> dict[str, "dimension_contracts.DimensionMeta"]:
+    """Discover the committed dimension contracts, keyed by dimension name.
+
+    Uncached on purpose: validation runs are batch processes, the discovery
+    is a handful of small YAML reads, and a cache would go stale inside a
+    process that emits a dimension contract and then validates against it.
+    """
+    try:
+        return {
+            m.name: m
+            for m in dimension_contracts.iter_dimension_metadata(CONTRACTS_DIR)
+        }
+    except Exception:  # noqa: BLE001 — fall back to scope-based resolution
+        return {}
+
+
 def check_foreign_keys(
     df: pl.DataFrame,
     gold_dir: Path,
@@ -1048,9 +1418,14 @@ def check_foreign_keys(
 
     Driven by the contract's ``foreign_keys`` descriptors — composite-aware
     (the schools FK joins on ``(district_code, school_code)``) and
-    scope-aware (``domain`` -> ``data/gold/{main}/_dimensions/``, ``global``
-    -> ``data/gold/_dimensions/``). A missing dimension parquet is a hard
-    fail: the join spine must exist before facts ship.
+    scope-aware. The dimension parquet path is resolved from the DIMENSION
+    contract's own metadata (via ``src.utils.dimension_contracts``) — a
+    domain-scoped dimension lives under ITS OWN main_topic's gold tree
+    regardless of which fact joins it (a census fact carrying district_code
+    still joins education's districts parquet). Falls back to the fact's
+    main_topic only when no dimension contract is discoverable. A missing
+    dimension parquet is a hard fail: the join spine must exist before facts
+    ship.
     """
     if not foreign_keys:
         return CheckResult(
@@ -1062,6 +1437,7 @@ def check_foreign_keys(
     resolved = gold_dir.resolve()
     main_topic = resolved.parent.name
     gold_root = resolved.parent.parent
+    dimension_metas = _dimension_metas_by_name()
 
     failures: list[str] = []
     passes: list[str] = []
@@ -1071,12 +1447,16 @@ def check_foreign_keys(
         target_obj = fk.get("target_object")
         scope = fk.get("scope", "domain")
 
-        dim_dir = (
-            gold_root / "_dimensions"
-            if scope == "global"
-            else gold_root / main_topic / "_dimensions"
-        )
-        dim_path = dim_dir / f"{target_obj}.parquet"
+        meta = dimension_metas.get(target_obj)
+        if meta is not None:
+            dim_path = dimension_contracts.dimension_parquet_path(gold_root, meta)
+        else:
+            dim_dir = (
+                gold_root / "_dimensions"
+                if scope == "global"
+                else gold_root / main_topic / "_dimensions"
+            )
+            dim_path = dim_dir / f"{target_obj}.parquet"
 
         if col not in df.columns:
             # Absent column is the contract_parquet_schema check's finding.
@@ -1333,8 +1713,18 @@ class ValidationRunner:
                     )
                 )
 
-        # Run geography nulling checks per detail level
+        # Run geography nulling + disclosure-control checks per detail level
         geo_rules = self.domain_config.get("detail_level_geography_rules", {})
+        disclosure_rules = self.domain_config.get("disclosure_control", {})
+        # A topic may be exempted from its domain's disclosure rule when its
+        # source is an already-published government aggregate rather than
+        # microdata the platform aggregated itself. The exemption is by topic
+        # name (the gold directory), and the config block carries the reason.
+        if self.gold_dir.name in disclosure_rules.get("exempt_topics", []):
+            disclosure_rules = {}
+        count_cols = (
+            contract_reader.count_columns(self.contract) if self.contract else []
+        )
         for detail_level, dfs in detail_level_dfs.items():
             level_combined = pl.concat(dfs, how="diagonal")
             report.checks.append(
@@ -1342,6 +1732,14 @@ class ValidationRunner:
                     level_combined,
                     detail_level,
                     geo_rules,
+                )
+            )
+            report.checks.append(
+                check_disclosure_control(
+                    level_combined,
+                    detail_level,
+                    count_cols,
+                    disclosure_rules,
                 )
             )
 

@@ -1,0 +1,1148 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.ice_detention_stays
+name: ice_detention_stays
+version: 2.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: Stays in ICE detention that spent any time at a Georgia facility, October 2022 through 6 August
+    2026, from the ICE detention records released under FOIA (Hausman v. ICE) and processed to the stay
+    and stint level by the Deportation Data Project. A stay is one uninterrupted period in ICE custody,
+    possibly across several facilities and states; it counts here if at least one of its facility book-ins
+    was in Georgia, and its county is the Georgia county where it spent the most time. Counts of stays
+    begun and ended, the average length of the whole ended stay, the average days of it spent in Georgia,
+    and the average number of facilities per stay, by calendar month, ICE's gender determination, the
+    arresting agency (ICE or CBP), how the stay ended, and citizenship country at state level; annual
+    totals by the facility's county.
+  usage: Star-schema fact table. Join the counties dimension on county_fips; the demographics dimension
+    on demographic. Read directly with DuckDB over Parquet.
+  limitations: 'Calendar years, not federal fiscal years: `year` and `month` come from `stay_book_in_date_time`
+    (the date the STAY began - for a stay transferred into Georgia, the date it began at a facility elsewhere),
+    taken in Eastern time: ICE records each facility''s local wall-clock time (DDP labels it UTC), so
+    a stay that began at a facility in another time zone is converted to its Eastern date (963 stays moved
+    to the next day, 23 of them into another month), so figures here will NOT match ICE''s own or DDP''s
+    published FY totals (federal FY runs October 1 - September 30). Coverage is the release window 2022-10-01
+    through 2026-08-06: calendar 2022 is October-December only and 2026 stops on 6 August, so both end
+    years are partial and a year-over-year chart dips at both ends. Stays that began BEFORE the window
+    (1,961 with a Georgia stint, reaching back to 2004) are the left-censored residue of detentions still
+    open when the FOIA window opened, not a series, and are dropped. WHICH STAYS COUNT: a stay is one
+    uninterrupted period in ICE detention, possibly across several facilities (transfers do not end a
+    stay), and this topic counts every stay with AT LEAST ONE stint (facility book-in) at a Georgia facility,
+    however short, taken from the stint-level release of the same extract (DDP''s duplicate-flagged stints
+    dropped). Of the stays that began in the window, 78,248 touched Georgia; the stays file''s own single-facility
+    readings give 31,385 by first facility, 68,369 by the facility where the person spent the longest
+    and 44,679 by last facility, so a ''detentions in Georgia'' figure depends on the reading. Version
+    1.x of this dataset used the longest-facility reading; the 9,879 stays added in 2.0.0 passed through
+    Georgia but spent longer at a facility in another state (for 88% of them one in AZ, MS, TX or LA).
+    Among those that had ended, the median stay spent 7.6 days in Georgia (a median 26% of the stay),
+    and 72% ended at a Georgia facility. Georgia is both an entry point and a way station: 48% of the
+    window''s stays whose first facility was in Georgia ended in another state, chiefly Louisiana and
+    Texas, while people first booked in Fulton are largely moved on to Stewart and Folkston. 53 Georgia
+    stints in the stint file carry no stay_ID and cannot be linked to a stay; a stay whose only Georgia
+    time was one of them is missed. WHOLE-STAY MEASURES: `avg_stay_length_days`, `avg_facilities_per_stay`,
+    `release_reason`, `arresting_agency_group`, `citizenship_country`, `demographic` and the `year`/`month`
+    keys describe the WHOLE stay, including time held outside Georgia before it arrived or after it was
+    moved on; a stay moved to Louisiana and removed from there is `removed` here. Only `avg_days_in_georgia`
+    is Georgia-specific: the mean days the same ended stays spent at Georgia facilities (47.4 of 60.0
+    days on average across all ended stays in the window). COUNTY: each stay is placed in ONE Georgia
+    county - the one where it spent the most days, summing its Georgia stints by the facility''s county
+    (an open stint runs to the end of 2026-08-06); ties go to the county of the most recent Georgia book-in,
+    then the lower FIPS. 31,159 stays touched more than one Georgia location (most often the Atlanta hold
+    room and Stewart, or Folkston and Stewart); they count only in their most-time county, so a county
+    row is NOT every stay that passed through that county''s facilities (use ice_detention_stints for
+    book-ins by facility county), and county rows can never sum above the state total. Overlapping Georgia
+    stints of one stay (3 stays in this release, not flagged as duplicates by DDP) are counted once. Geography
+    is the DETENTION FACILITY''S county, never the person''s residence: Stewart, Charlton, Irwin, Fulton
+    and Clayton hold ICE facilities (Floyd and Cobb county jails also hold ICE detainees for short periods),
+    and nothing here says where the detained person lived. 99.98% of Georgia stays resolved to a county
+    (16 state-only, whose most-time Georgia location has no county in the source), so county rows sum
+    to slightly less than the state total. Disclosure control (the platform''s own rule; the source has
+    none): county rows are annual totals with every categorical pinned to `all` (`month` and `citizenship_country`
+    are published at state grain only), on a complete 159-county x 5-year grid; any county count below
+    5 - ZERO INCLUDED - is withheld as NULL, with complementary suppression so a withheld cell cannot
+    be recovered by subtraction, and every average is withheld wherever its N is below 5 (at every grain)
+    or withheld. A county NULL therefore means ''fewer than five, possibly none'', never a real zero;
+    state rows are complete and a state 0 is a real zero. At county grain num_stays - num_stays_ended
+    (the still-open count) is published by implication even when small; it is a count of a category at
+    a large facility, not an identity, and the state series publishes it directly. CENSORING: `avg_stay_length_days`
+    and `avg_days_in_georgia` average ENDED stays only (7.6% of Georgia stays in the window were still
+    open at extraction, 24% of those that began in 2026), so the most recent months are biased short -
+    the long stays still in progress are missing from their book-in month - and an apparent fall (or rise,
+    as they close) in average length near the end of the window can be a censoring artifact rather than
+    a change in practice. `num_stays - num_stays_ended` is the open count in each cell. `demographic`
+    is ICE''s own gender determination (`Male` / `Female`), not self-reported; ICE''s `Unknown` counts
+    toward `all` only, so male + female is at most `all`. `citizenship_country` names the 22 countries
+    most frequent in Georgia records; everything else is `other`. `arresting_agency_group` is the Deportation
+    Data Project''s program-group flag for the arrest that led to the stay (ICE vs CBP), not an ICE field;
+    a NULL flag is published as `unknown`. `release_reason` collapses ICE''s release labels to six outcome
+    groups plus `still_detained` (no book-out by 2026-08-06).'
+tags:
+- immigration
+- u.s. immigration and customs enforcement detention records released under foia
+- ice_detention_stays
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/ice_detention_stays/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/ice_detention_stays/**/*.parquet
+  format: parquet
+schema:
+- name: ice_detention_stays
+  logicalType: object
+  physicalType: parquet
+  physicalName: ice_detention_stays
+  description: ice_detention_stays fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, month, county_fips, demographic, arresting_agency_group,
+    release_reason, citizenship_country (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: deportation_data
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - month
+    - county_fips
+    - demographic
+    - arresting_agency_group
+    - release_reason
+    - citizenship_country
+  - property: key_metric
+    value: num_stays
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/ice_detention_stays/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM ice_detention_stays WHERE year = 2026 LIMIT 100
+    - description: Filter by month = all
+      query: SELECT * FROM ice_detention_stays WHERE month = 'all' AND year = 2026 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - immigration detention
+      - immigrant detention
+      - migrant detention
+      - undocumented detainees
+      - ICE custody
+      - CBP custody
+      - detention length
+      - detention before deportation
+      - detained then deported
+      - bond releases
+      es:
+      - detención de inmigrantes
+      - detención de migrantes
+      - indocumentados detenidos
+      - custodia de ICE
+      - custodia de CBP
+      - detenidos por la migra
+      - tiempo de detención
+      - detención y deportación
+      - detenciones de inmigración
+      - libertad bajo fianza
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year the STAY began (stay_book_in_date_time, as an Eastern-time date) - NOT
+      the federal fiscal year ICE reports by. For a stay transferred into Georgia this is when it began
+      elsewhere, not when it reached Georgia. 2022 covers October-December only; 2026 runs through 2026-08-06.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: month
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Calendar month the stay began (possibly outside Georgia), '01'-'12', or 'all' for the
+      calendar-year total. County rows carry 'all' only (monthly counts are published at state grain).
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Month
+    - property: short_description
+      value: Calendar month the stay began, or 'all' for the year.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 12024
+      - value: '01'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '02'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '03'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '04'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '05'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '06'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '07'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '08'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '09'
+        first_year: 2023
+        last_year: 2025
+        rows: 7200
+      - value: '10'
+        first_year: 2022
+        last_year: 2025
+        rows: 9600
+      - value: '11'
+        first_year: 2022
+        last_year: 2025
+        rows: 9600
+      - value: '12'
+        first_year: 2022
+        last_year: 2025
+        rows: 9600
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit FIPS of the Georgia county where the stay spent the MOST TIME in ICE detention:
+      the stay''s Georgia stints (facility book-ins) are summed by the facility''s county and the largest
+      wins; ties go to the county of the most recent Georgia book-in, then the lower FIPS. Each stay is
+      placed in ONE county only, so county rows never double-count a stay that moved between Georgia facilities.
+      It is the DETENTION FACILITY''S county, never the person''s residence. Georgia''s ICE facilities
+      sit in Stewart (Stewart Detention Center), Charlton (the Folkston processing centers), Irwin, Fulton
+      (the Atlanta hold room and the federal penitentiary), Clayton (Robert A. Deyton), plus county jails
+      that hold ICE detainees for short periods (Floyd, and Cobb, whose small counts are withheld). Short
+      book-ins at other Georgia jails (Hall, Chatham and a few more) never hold a stay''s most time in
+      Georgia, so those counties carry no stays. NULL on state rows; stays whose most-time Georgia location
+      has no county in the source (the Savannah hold room) appear in state rows only.'
+    examples:
+    - '13259'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'ICE''s own gender determination (agency-assigned, not self-reported): ''male'', ''female'',
+      or ''all''. ICE''s ''Unknown'' counts toward ''all'' only, so male + female is at most ''all''.
+      County rows carry ''all'' only.'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'female'
+    - value: 'male'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 41624
+      - value: 'female'
+        first_year: 2022
+        last_year: 2026
+        rows: 41600
+      - value: 'male'
+        first_year: 2022
+        last_year: 2026
+        rows: 41600
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: arresting_agency_group
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The Deportation Data Project''s program-group flag (apprehension_final_program_group)
+      for the arrest that led to the stay: ''ice'' (an ICE program) or ''cbp'' (a Border Patrol / port
+      of entry program - typically a border arrest whose stay later passed through Georgia); a NULL flag
+      in the source is published as ''unknown'' so the three parts sum exactly to ''all''. County rows
+      carry ''all'' only.'
+    examples:
+    - 'ice'
+    enum:
+    - value: 'all'
+    - value: 'cbp'
+    - value: 'ice'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Arresting Agency Group
+    - property: short_description
+      value: 'Which agency''s program produced the arrest: ICE or CBP.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 31224
+      - value: 'cbp'
+        first_year: 2022
+        last_year: 2026
+        rows: 31200
+      - value: 'ice'
+        first_year: 2022
+        last_year: 2026
+        rows: 31200
+      - value: 'unknown'
+        first_year: 2022
+        last_year: 2026
+        rows: 31200
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: release_reason
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'How the WHOLE stay ended (stay_release_reason) - possibly after the person was moved
+      out of Georgia (a stay transferred to Louisiana and removed from there is ''removed''). Collapsed
+      to the sub_topic''s shared vocabulary: ''removed'', ''transferred'' (ICE''s stay-closing code ''Transferred''
+      - rare at stay level, and in Georgia four in five such stays are followed by another ICE stay for
+      the same person, about half of them beginning within a week, so it marks a re-booking gap, not a
+      hand-off out of ICE custody), ''released_on_bond'', ''released_on_order'' (recognizance or supervision),
+      ''paroled'', ''other'' (a mixed bucket: transfer to the U.S. Marshals or another agency - the actual
+      hand-off out of ICE custody - voluntary departure/return, relief granted, proceedings terminated,
+      court ordered, administrative re-processing, death, escape); ''still_detained'' = no book-out at
+      extraction (a real category, not missingness - the person may be held outside Georgia by then);
+      ''all'' = total. County rows carry ''all'' only.'
+    examples:
+    - 'removed'
+    enum:
+    - value: 'all'
+    - value: 'other'
+    - value: 'paroled'
+    - value: 'released_on_bond'
+    - value: 'released_on_order'
+    - value: 'removed'
+    - value: 'still_detained'
+    - value: 'transferred'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Release Reason
+    - property: short_description
+      value: How the whole stay ended, or 'still_detained'.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 15624
+      - value: 'other'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'paroled'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'released_on_bond'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'released_on_order'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'removed'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'still_detained'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'transferred'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: citizenship_country
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Citizenship country as recorded by ICE, mapped to the sub_topic''s shared vocabulary:
+      the 22 countries most frequent among Georgia records across the ICE and EOIR sources, ''other''
+      for every other country, ''unknown'' for stateless / unknown labels; ''all'' = total. Published
+      at state grain only - county rows carry ''all''.'
+    examples:
+    - 'mexico'
+    enum:
+    - value: 'all'
+    - value: 'brazil'
+    - value: 'china'
+    - value: 'colombia'
+    - value: 'cuba'
+    - value: 'dominican_republic'
+    - value: 'ecuador'
+    - value: 'el_salvador'
+    - value: 'guatemala'
+    - value: 'haiti'
+    - value: 'honduras'
+    - value: 'india'
+    - value: 'jamaica'
+    - value: 'mauritania'
+    - value: 'mexico'
+    - value: 'nicaragua'
+    - value: 'nigeria'
+    - value: 'peru'
+    - value: 'russia'
+    - value: 'senegal'
+    - value: 'south_korea'
+    - value: 'venezuela'
+    - value: 'vietnam'
+    - value: 'other'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Citizenship Country
+    - property: short_description
+      value: Citizenship country (22 named, else 'other').
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 5016
+      - value: 'brazil'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'china'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'colombia'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'cuba'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'dominican_republic'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'ecuador'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'el_salvador'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'guatemala'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'haiti'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'honduras'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'india'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'jamaica'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'mauritania'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'mexico'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'nicaragua'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'nigeria'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'peru'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'russia'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'senegal'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'south_korea'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'venezuela'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'vietnam'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'other'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'unknown'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 7
+  - name: num_stays
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of stays - uninterrupted periods in ICE detention, possibly across several facilities
+      - that began in the cell''s month/year and included at least one stint (book-in) at a GEORGIA facility,
+      however short and wherever the rest of the stay was spent. County rows count each such stay once,
+      in the Georgia county where it spent the most time. A stay is not a person: someone detained twice
+      is two stays. Includes stays still open at extraction. State rows are complete (a 0 is a real zero);
+      county counts below 5, zero included, are withheld as NULL.'
+    examples:
+    - 2415
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Stays
+    - property: short_description
+      value: Stays in ICE detention with any time at a Georgia facility.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'withheld: fewer than 5, including zero - county rows only; state rows are complete'
+    - property: key_metric
+      value: true
+  - name: num_stays_ended
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Stays in the cell with a book-out date by the coverage end (2026-08-06) - the N that
+      avg_stay_length_days and avg_days_in_georgia average over; num_stays - num_stays_ended is the number
+      still detained at extraction (in Georgia or elsewhere). Recent months have many open stays, so this
+      lags num_stays there. County counts below 5, zero included, are withheld as NULL.
+    examples:
+    - 2298
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Stays Ended
+    - property: short_description
+      value: Stays in the cell that had ended by 6 August 2026.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'withheld: fewer than 5, including zero - county rows only; state rows are complete'
+  - name: avg_stay_length_days
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Mean stay_length_days (book-in to book-out of the WHOLE stay, fractional days - including
+      any time held outside Georgia before or after its Georgia stints) over the stays in the cell that
+      had ENDED by 2026-08-06, i.e. sum of lengths / num_stays_ended. Open stays are excluded, so the
+      most recent months are biased SHORT: the long stays that are still open are missing from their book-in
+      month, and a rising or falling series near the end of the window can be a censoring artifact. No
+      unit (days). §4b: a length below 0 or above the coverage window (1405 days) is NULLed before averaging;
+      none occur in the window.'
+    examples:
+    - 61.4
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Stay Length Days
+    - property: short_description
+      value: Average days in ICE detention for the whole stay, ended stays only.
+    - property: null_meaning
+      value: 'state rows: fewer than 5 stays in the cell have ended (num_stays_ended < 5; an average over
+        one to four people is withheld); county rows: withheld because num_stays_ended was withheld'
+  - name: avg_days_in_georgia
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Mean number of days the stay spent at GEORGIA detention facilities - the sum of its
+      Georgia stints (book-out minus book-in), with overlapping Georgia stints of one stay counted once
+      - over the same ended stays avg_stay_length_days averages (N = num_stays_ended). It therefore never
+      exceeds avg_stay_length_days; the difference is, roughly, the average time held outside Georgia
+      (before being moved in, or after being moved out). Censored exactly like avg_stay_length_days: open
+      stays are excluded, so recent months are biased short. No unit (days). §4b: a per-stay value below
+      0, above the coverage window (1405 days) or above the stay''s own length is NULLed before averaging;
+      none occur.'
+    examples:
+    - 48.2
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Days in Georgia
+    - property: short_description
+      value: Average days the stay spent at Georgia facilities, ended stays only.
+    - property: null_meaning
+      value: 'state rows: fewer than 5 stays in the cell have ended (num_stays_ended < 5; an average over
+        one to four people is withheld); county rows: withheld because num_stays_ended was withheld'
+  - name: avg_facilities_per_stay
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Mean n_stints - the number of facility stints making up the WHOLE stay, Georgia and
+      out-of-state facilities alike - over ALL stays in the cell (open ones included): a measure of transfer
+      intensity, 1.0 meaning nobody was moved. No unit. §4b: an n_stints below 1 is NULLed before averaging;
+      none occur.'
+    examples:
+    - 3.1
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Facilities per Stay
+    - property: short_description
+      value: Average number of facilities a stay passed through.
+    - property: null_meaning
+      value: 'state rows: fewer than 5 stays in the cell (num_stays < 5); county rows: withheld because
+        num_stays was withheld'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: month_in_allowed_values
+    description: month is one of the 13 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NOT NULL AND month NOT IN ('all', '01', '02',
+      '03', '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'female', 'male')
+    mustBe: 0
+  - type: sql
+    name: arresting_agency_group_in_allowed_values
+    description: arresting_agency_group is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE arresting_agency_group IS NOT NULL AND arresting_agency_group
+      NOT IN ('all', 'cbp', 'ice', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: release_reason_in_allowed_values
+    description: release_reason is one of the 8 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE release_reason IS NOT NULL AND release_reason NOT IN ('all',
+      'other', 'paroled', 'released_on_bond', 'released_on_order', 'removed', 'still_detained', 'transferred')
+    mustBe: 0
+  - type: sql
+    name: citizenship_country_in_allowed_values
+    description: citizenship_country is one of the 25 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE citizenship_country IS NOT NULL AND citizenship_country
+      NOT IN ('all', 'brazil', 'china', 'colombia', 'cuba', 'dominican_republic', 'ecuador', 'el_salvador',
+      'guatemala', 'haiti', 'honduras', 'india', 'jamaica', 'mauritania', 'mexico', 'nicaragua', 'nigeria',
+      'peru', 'russia', 'senegal', 'south_korea', 'venezuela', 'vietnam', 'other', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: num_stays_non_negative
+    description: num_stays is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_stays IS NOT NULL AND num_stays < 0
+    mustBe: 0
+  - type: sql
+    name: num_stays_ended_non_negative
+    description: num_stays_ended is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_stays_ended IS NOT NULL AND num_stays_ended < 0
+    mustBe: 0
+  - type: sql
+    name: state_grid_complete_for_coverage
+    description: 'Structural: every (year, month) slot of the coverage window (2022-10-01 to 2026-08-06,
+      plus one ''all'' slot per year; 52 slots) holds exactly 2400 rows - one per categorical combination
+      - and no slot outside the window exists. A missing zero cell or a stray month would otherwise pass
+      every partition-sum check.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.n FROM (VALUES (2022, '10'), (2022,
+      '11'), (2022, '12'), (2022, 'all'), (2023, '01'), (2023, '02'), (2023, '03'), (2023, '04'), (2023,
+      '05'), (2023, '06'), (2023, '07'), (2023, '08'), (2023, '09'), (2023, '10'), (2023, '11'), (2023,
+      '12'), (2023, 'all'), (2024, '01'), (2024, '02'), (2024, '03'), (2024, '04'), (2024, '05'), (2024,
+      '06'), (2024, '07'), (2024, '08'), (2024, '09'), (2024, '10'), (2024, '11'), (2024, '12'), (2024,
+      'all'), (2025, '01'), (2025, '02'), (2025, '03'), (2025, '04'), (2025, '05'), (2025, '06'), (2025,
+      '07'), (2025, '08'), (2025, '09'), (2025, '10'), (2025, '11'), (2025, '12'), (2025, 'all'), (2026,
+      '01'), (2026, '02'), (2026, '03'), (2026, '04'), (2026, '05'), (2026, '06'), (2026, '07'), (2026,
+      '08'), (2026, 'all')) AS e(year, month) FULL OUTER JOIN (SELECT year, month, COUNT(*) AS n FROM
+      {object} WHERE county_fips IS NULL GROUP BY year, month) AS g ON e.year = g.year AND e.month = g.month)
+      WHERE extra OR n IS NULL OR n <> 2400
+    mustBe: 0
+  - type: sql
+    name: month_vocabulary
+    description: month is 'all' or a zero-padded '01'-'12' token.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NULL OR month NOT IN ('all', '01', '02', '03',
+      '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: county_rows_are_annual_totals
+    description: 'Structural: county rows (county_fips IS NOT NULL) carry month = ''all'' and every categorical
+      = ''all'' - the disclosure-control rule publishes no county breakdowns.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND (month <> 'all' OR demographic
+      <> 'all' OR arresting_agency_group <> 'all' OR release_reason <> 'all' OR citizenship_country <>
+      'all')
+    mustBe: 0
+  - type: sql
+    name: state_rows_have_complete_counts
+    description: 'Structural: state rows are a zero-filled full cross product, so no count is NULL there
+      (suppression applies to county rows only).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND (num_stays IS NULL OR num_stays_ended
+      IS NULL)
+    mustBe: 0
+  - type: sql
+    name: state_gender_parts_within_total
+    description: 'At state grain, male + female <= all per (year, month, arresting_agency_group, release_reason,
+      citizenship_country): ICE''s `Unknown` gender counts toward `all` only. Conditional-aggregation
+      pivot, not a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, arresting_agency_group, release_reason, citizenship_country,
+      MAX(CASE WHEN demographic = 'all' THEN num_stays END) AS total, MAX(CASE WHEN demographic = 'male'
+      THEN num_stays END) AS male, MAX(CASE WHEN demographic = 'female' THEN num_stays END) AS female
+      FROM {object} WHERE county_fips IS NULL GROUP BY year, month, arresting_agency_group, release_reason,
+      citizenship_country) WHERE total IS NOT NULL AND male IS NOT NULL AND female IS NOT NULL AND male
+      + female > total
+    mustBe: 0
+  - type: sql
+    name: state_month_parts_sum_to_num_stays_total
+    description: At state grain month = 'all' equals the sum of its parts for num_stays (the month = 'all'
+      row is the calendar-year total of the monthly rows).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, arresting_agency_group, release_reason, citizenship_country,
+      MAX(CASE WHEN month = 'all' THEN num_stays END) AS total, SUM(CASE WHEN month <> 'all' THEN num_stays
+      END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, demographic, arresting_agency_group,
+      release_reason, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND total <>
+      parts
+    mustBe: 0
+  - type: sql
+    name: state_month_parts_sum_to_num_stays_ended_total
+    description: At state grain month = 'all' equals the sum of its parts for num_stays_ended (the month
+      = 'all' row is the calendar-year total of the monthly rows).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, arresting_agency_group, release_reason, citizenship_country,
+      MAX(CASE WHEN month = 'all' THEN num_stays_ended END) AS total, SUM(CASE WHEN month <> 'all' THEN
+      num_stays_ended END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, demographic,
+      arresting_agency_group, release_reason, citizenship_country) WHERE total IS NOT NULL AND parts IS
+      NOT NULL AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_arresting_agency_group_parts_sum_to_num_stays_total
+    description: At state grain arresting_agency_group = 'all' equals the sum of its parts for num_stays
+      (NULL program groups are published as 'unknown', so the partition is exhaustive).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, release_reason, citizenship_country,
+      MAX(CASE WHEN arresting_agency_group = 'all' THEN num_stays END) AS total, SUM(CASE WHEN arresting_agency_group
+      <> 'all' THEN num_stays END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month,
+      demographic, release_reason, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL
+      AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_arresting_agency_group_parts_sum_to_num_stays_ended_total
+    description: At state grain arresting_agency_group = 'all' equals the sum of its parts for num_stays_ended
+      (NULL program groups are published as 'unknown', so the partition is exhaustive).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, release_reason, citizenship_country,
+      MAX(CASE WHEN arresting_agency_group = 'all' THEN num_stays_ended END) AS total, SUM(CASE WHEN arresting_agency_group
+      <> 'all' THEN num_stays_ended END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year,
+      month, demographic, release_reason, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT
+      NULL AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_release_reason_parts_sum_to_num_stays_total
+    description: At state grain release_reason = 'all' equals the sum of its parts for num_stays (a NULL
+      book-out is published as 'still_detained', so the partition is exhaustive).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, arresting_agency_group, citizenship_country,
+      MAX(CASE WHEN release_reason = 'all' THEN num_stays END) AS total, SUM(CASE WHEN release_reason
+      <> 'all' THEN num_stays END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month,
+      demographic, arresting_agency_group, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT
+      NULL AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_release_reason_parts_sum_to_num_stays_ended_total
+    description: At state grain release_reason = 'all' equals the sum of its parts for num_stays_ended
+      (a NULL book-out is published as 'still_detained', so the partition is exhaustive).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, arresting_agency_group, citizenship_country,
+      MAX(CASE WHEN release_reason = 'all' THEN num_stays_ended END) AS total, SUM(CASE WHEN release_reason
+      <> 'all' THEN num_stays_ended END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year,
+      month, demographic, arresting_agency_group, citizenship_country) WHERE total IS NOT NULL AND parts
+      IS NOT NULL AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_citizenship_country_parts_sum_to_num_stays_total
+    description: At state grain citizenship_country = 'all' equals the sum of its parts for num_stays
+      (every raw label maps to a country, 'other' or 'unknown').
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, arresting_agency_group, release_reason,
+      MAX(CASE WHEN citizenship_country = 'all' THEN num_stays END) AS total, SUM(CASE WHEN citizenship_country
+      <> 'all' THEN num_stays END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month,
+      demographic, arresting_agency_group, release_reason) WHERE total IS NOT NULL AND parts IS NOT NULL
+      AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_citizenship_country_parts_sum_to_num_stays_ended_total
+    description: At state grain citizenship_country = 'all' equals the sum of its parts for num_stays_ended
+      (every raw label maps to a country, 'other' or 'unknown').
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, arresting_agency_group, release_reason,
+      MAX(CASE WHEN citizenship_country = 'all' THEN num_stays_ended END) AS total, SUM(CASE WHEN citizenship_country
+      <> 'all' THEN num_stays_ended END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year,
+      month, demographic, arresting_agency_group, release_reason) WHERE total IS NOT NULL AND parts IS
+      NOT NULL AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: county_grid_complete
+    description: 'Structural: the county file is a complete 159-county grid in every year, so a withheld
+      cell is indistinguishable from an absent county.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS c FROM {object} WHERE county_fips IS NOT NULL
+      GROUP BY year) WHERE c <> 159
+    mustBe: 0
+  - type: sql
+    name: county_counts_never_zero
+    description: The county rule withholds zero as well as 1-4, so no county count column ever publishes
+      a 0 (the generic validator only rejects 1-4).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND (num_stays = 0 OR num_stays_ended
+      = 0)
+    mustBe: 0
+  - type: sql
+    name: county_rollup_within_state_total
+    description: 'Published county stays never sum to more than the state annual total: each stay is placed
+      in ONE Georgia county (the one where it spent the most days), and stays whose most-time Georgia
+      location has no county (the Savannah hold room) or whose county cell is withheld make the rollup
+      strictly smaller.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN county_fips IS NOT NULL THEN num_stays END)
+      AS county_sum, MAX(CASE WHEN county_fips IS NULL AND month = 'all' AND demographic = 'all' AND arresting_agency_group
+      = 'all' AND release_reason = 'all' AND citizenship_country = 'all' THEN num_stays END) AS state_total
+      FROM {object} GROUP BY year) WHERE county_sum IS NOT NULL AND state_total IS NOT NULL AND county_sum
+      > state_total
+    mustBe: 0
+  - type: sql
+    name: ended_within_stays
+    description: num_stays_ended is the subset of num_stays with a book-out, so it never exceeds num_stays
+      (NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_stays_ended IS NOT NULL AND num_stays IS NOT NULL AND
+      num_stays_ended > num_stays
+    mustBe: 0
+  - type: sql
+    name: avg_stay_non_negative
+    description: avg_stay_length_days (no unit - days) is never negative; negative source lengths are
+      NULLed under §4b before aggregation.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_stay_length_days IS NOT NULL AND avg_stay_length_days
+      < 0
+    mustBe: 0
+  - type: sql
+    name: avg_stay_within_coverage_window
+    description: No stay inside the window can exceed its length (1405 days), so neither can an average
+      of them; the §4b guard NULLs longer source values before aggregation.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_stay_length_days IS NOT NULL AND avg_stay_length_days
+      > 1405
+    mustBe: 0
+  - type: sql
+    name: avg_days_in_georgia_non_negative
+    description: 'avg_days_in_georgia (no unit - days) is never negative; per-stay Georgia days below
+      0 are NULLed under §4b before aggregation. The bound is >= 0, not > 0: a stay whose only Georgia
+      stints are zero-length book-ins has 0 Georgia days.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_days_in_georgia IS NOT NULL AND avg_days_in_georgia
+      < 0
+    mustBe: 0
+  - type: sql
+    name: avg_days_in_georgia_within_avg_stay_length
+    description: 'avg_days_in_georgia never exceeds avg_stay_length_days in the same row: both average
+      the same ended stays, and a stay''s Georgia time (overlapping Georgia stints counted once) lies
+      inside the stay. Tolerance 1e-06 days for float arithmetic (stint timestamps vs DDP''s stay_length_days
+      differ by at most ~1e-13 days on identical intervals); §4b NULLs any per-stay value above the stay''s
+      own length before aggregation.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE avg_days_in_georgia IS NOT NULL AND avg_stay_length_days
+      IS NOT NULL AND avg_days_in_georgia > avg_stay_length_days + 1e-06
+    mustBe: 0
+  - type: sql
+    name: avg_facilities_at_least_one
+    description: Every stay passes through at least one facility, so avg_facilities_per_stay is >= 1 wherever
+      published (n_stints below 1 is NULLed under §4b before aggregation).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_facilities_per_stay IS NOT NULL AND avg_facilities_per_stay
+      < 1
+    mustBe: 0
+  - type: sql
+    name: avg_stay_null_iff_ended_below_5
+    description: 'Co-null rule on state rows (where counts are complete): avg_stay_length_days is NULL
+      exactly when num_stays_ended is below 5 - no ended stay to average, or an average over one to four
+      people (their own durations), which is withheld at every grain.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND ((avg_stay_length_days IS NULL
+      AND num_stays_ended >= 5) OR (avg_stay_length_days IS NOT NULL AND num_stays_ended < 5))
+    mustBe: 0
+  - type: sql
+    name: avg_days_in_georgia_null_iff_ended_below_5
+    description: 'Co-null rule on state rows (where counts are complete): avg_days_in_georgia is NULL
+      exactly when num_stays_ended is below 5 - the same N and the same every-grain threshold as avg_stay_length_days.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND ((avg_days_in_georgia IS NULL AND
+      num_stays_ended >= 5) OR (avg_days_in_georgia IS NOT NULL AND num_stays_ended < 5))
+    mustBe: 0
+  - type: sql
+    name: avg_days_in_georgia_co_null_with_avg_stay_length
+    description: 'Co-null rule at every grain: avg_days_in_georgia and avg_stay_length_days are NULL together
+      - they average the same ended stays, share the N >= 5 rule, and are withheld together on county
+      rows when num_stays_ended is.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (avg_days_in_georgia IS NULL) <> (avg_stay_length_days
+      IS NULL)
+    mustBe: 0
+  - type: sql
+    name: avg_facilities_null_iff_stays_below_5
+    description: 'Co-null rule on state rows: avg_facilities_per_stay is NULL exactly when num_stays is
+      below 5 (same every-grain threshold).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND ((avg_facilities_per_stay IS NULL
+      AND num_stays >= 5) OR (avg_facilities_per_stay IS NOT NULL AND num_stays < 5))
+    mustBe: 0
+  - type: sql
+    name: still_detained_has_no_ended
+    description: release_reason = 'still_detained' is defined as 'no book-out', so those rows carry num_stays_ended
+      = 0 and neither duration average (NULL-guarded for county rows, which are pinned to 'all').
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE release_reason = 'still_detained' AND ((num_stays_ended
+      IS NOT NULL AND num_stays_ended <> 0) OR avg_stay_length_days IS NOT NULL OR avg_days_in_georgia
+      IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: closed_release_parts_fully_ended
+    description: At state grain every release_reason part other than 'all' and 'still_detained' is a book-out,
+      so its stays have all ended (num_stays_ended = num_stays). Together with still_detained_has_no_ended
+      and the release_reason partition checks, this makes num_stays - num_stays_ended equal the still_detained
+      count - the open count the contract describes.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND release_reason NOT IN ('all', 'still_detained')
+      AND num_stays_ended <> num_stays
+    mustBe: 0
+  - type: sql
+    name: county_averages_null_when_counts_withheld
+    description: 'Dependents rule: on county rows an average is NULL whenever the count it is taken over
+      is withheld (avg_stay_length_days and avg_days_in_georgia <- num_stays_ended, avg_facilities_per_stay
+      <- num_stays).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND ((avg_stay_length_days IS NOT
+      NULL AND num_stays_ended IS NULL) OR (avg_days_in_georgia IS NOT NULL AND num_stays_ended IS NULL)
+      OR (avg_facilities_per_stay IS NOT NULL AND num_stays IS NULL))
+    mustBe: 0
+customProperties:
+- property: title
+  value: ICE Detention Stays at Georgia Facilities
+- property: summary
+  value: 'ICE detention stays with any time at a Georgia facility: stays begun each month, how long they
+    lasted, how much of that was in Georgia, and how they ended.'
+- property: source
+  value: U.S. Immigration and Customs Enforcement detention records released under FOIA (Hausman v. ICE),
+    processed to one row per detention stay and one row per facility stint by the Deportation Data Project
+- property: source_url
+  value: https://deportationdata.org/data/processed/ice.html
+- property: update_frequency
+  value: irregular
+- property: year_range
+  value: 2022-2026
+- property: schema_hash
+  value: dd125f43f0dbcac17999bcd3dfe15c5b2b2909aa8447dcb4e0290381a3ce7fd7
+- property: available_years
+  value:
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

@@ -1,0 +1,972 @@
+# Active schools that get no attendance zone, per district.
+# `rule:` entries are derived from the schools dimension and NCES directory by
+# seed_registry.py (charter, NCES school type, virtual, pre-K only) and are
+# re-checked by the transform; their published category and reason come from
+# the rule (_registry.RULE_CATEGORY, RULE_REASON). Entries without `rule:` are
+# reviewed judgment calls (alternative programs NCES files as regular schools,
+# choice/magnet schools, schools closed since the dimension's snapshot). One
+# may also stand in for a rule entry whose NCES flag is wrong for the school
+# (drop `rule:`; say so in `evidence:`; the seeder then leaves it alone). Each
+# carries a `category:` (_registry.NO_ZONE_CATEGORIES) and a `reason:` that is
+# published as written in the per-school status table: one plain sentence for
+# the public. Research notes go in `evidence:`, which is never published.
+'604':
+  '0183':
+    name: Baker County Learning Academy
+    category: alternative
+    reason: 'Alternative program: it has no attendance zone.'
+    evidence: NCES files it as a regular K-12 school; school-zones research n_basis (2026-09-27) — every
+      additional school sharing a grade is an alternative, virtual or charter program
+'605':
+  '0301':
+    name: Midway Hills Primary
+    category: closed_or_consolidated
+    reason: 'Closed as a zoned school at the end of the 2025-26 school year: it was consolidated into
+      Midway Hills Elementary (kindergarten to grade 5), and its building became the Baldwin Success Academy,
+      an alternative and support program.'
+    evidence: Still active in the SY 2024-25 NCES snapshot; Baldwin County BOE vote 2026-03-10 approving
+      all aspects of the Midway Hills reconfiguration (Union-Recorder 2026-03-14); district FAQ and town-hall
+      deck (Feb 2026); the district Registration page (2026-09) lists Midway Hills Elementary (K-5) and
+      Baldwin Success Academy and no Midway Hills Primary; the 2026 zone map has only the Lakeview and
+      Midway Hills zones
+'607':
+  '0300':
+    name: Barrow Arts And Sciences Academy
+    category: magnet_or_choice
+    reason: 'Choice school: students enroll by application, not by attendance zone.'
+    evidence: no zone in Barrow County School System attendance-area layers
+'610':
+  '0106':
+    name: Berrien Academy Performance Learnin
+    rule: charter
+    reason: 'rule-based: charter'
+'611':
+  '0203':
+    name: Vineville Academy
+    category: magnet_or_choice
+    reason: 'Magnet theme school: students enroll by application, not by attendance zone.'
+    evidence: no zone in the MGRC Macon-Bibb school-zone layers (CURRENT 2025-26 SY)
+  '0307':
+    name: Price Academy
+    category: alternative
+    reason: 'Alternative program: it has no attendance zone.'
+    evidence: no zone in the MGRC Macon-Bibb school-zone layers
+  '1050':
+    name: Alexander II Magnet School
+    category: magnet_or_choice
+    reason: 'Magnet school: students enroll by application, not by attendance zone.'
+    evidence: no zone in the MGRC Macon-Bibb school-zone layers
+  '1311':
+    name: Vip Academy (Virtual)
+    rule: virtual
+    reason: 'rule-based: virtual'
+'612':
+  '0115':
+    name: Bleckley County Success Academy
+    category: alternative
+    reason: 'Alternative program: it has no attendance zone.'
+    evidence: school-zones research n_basis (2026-09-27)
+'614':
+  '0394':
+    name: Delta Innovative School
+    category: alternative
+    reason: 'Alternative program for grades 7-12: it has no attendance zone.'
+    evidence: The district's school serving grades 7-12 outside the regular middle/high schools (brooks.k12.ga.us);
+      no attendance zone
+  '0395':
+    name: Brooks County Early Learning Center
+    rule: pre_k_only
+    reason: 'rule-based: pre_k_only'
+'621':
+  '0303':
+    name: Metter College And Career Academy
+    category: magnet_or_choice
+    reason: 'College and career academy: a choice program with no attendance zone.'
+    evidence: NCES files it as a regular grades 6-12 school; school-zones research n_basis (2026-09-27)
+'622':
+  '0112':
+    name: Kidspeace
+    category: residential_or_treatment
+    reason: 'School on the campus of a residential treatment program: it serves the program''s residents
+      and has no attendance zone.'
+    evidence: 'Private residential psychiatric treatment campus (KidsPeace, Bowdon); kidspeace.org/georgia:
+      80-bed residential treatment campus for youth 12-17 with its own accredited on-site school; KidsPeace
+      announced it will close the Bowdon program and cease Georgia operations by the end of 2026 (kidspeace.org/kidspeace-to-end-operations-in-georgia).
+      Not a zone on any of the district''s 2024-25 attendance-zone maps; NCES lists it as grades 4-12,
+      level ''other''.'
+'623':
+  '0207':
+    name: Barnhardt Academy
+    category: other
+    reason: 'A small grades 6-12 school that opened in 2025-26: the district''s school boundary report
+      assigns it no streets, so it has no attendance zone.'
+    evidence: New in the SY 2025-26 NCES directory (status New, filed as a regular school, grades 6-12,
+      2 Barnhardt Circle, Fort Oglethorpe); GaDOE enrollment 59 in fall 2025 and 102 in spring 2026; the
+      Catoosa Transportation School Boundary Report (bronze 623/street_list.pdf) names no Barnhardt code
+      in its elementary, middle or high columns; the school site (bac.catoosa.k12.ga.us) does not say
+      how students enroll; it shares its address with Communities In Schools of Catoosa County. Not
+      called an alternative program for want of a source saying so (reviewed 2026-10-26)
+'625':
+  '0107':
+    name: UHS Of Savannah Coastal Harbor Treatment Center
+    category: residential_or_treatment
+    reason: 'School within a residential treatment program: it serves the program''s residents and has
+      no attendance zone.'
+    evidence: Psychiatric residential treatment program; no boundary in the Savannah-Chatham Infofinder
+      sets
+  '0109':
+    name: Coastal Empire Montessori Charter S
+    rule: charter
+    reason: 'rule-based: charter'
+  '0115':
+    name: Woodville-Tompkins Technical And Career High School
+    category: magnet_or_choice
+    reason: 'Career and technical magnet school: students enroll by application, not by attendance zone.'
+    evidence: no boundary in the Savannah-Chatham Infofinder sets
+  '0118':
+    name: Oglethorpe Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0124':
+    name: The STEM Academy At Bartlett
+    category: magnet_or_choice
+    reason: 'Magnet school: students enroll by application, not by attendance zone.'
+    evidence: no boundary in the Savannah-Chatham Infofinder sets
+  '0125':
+    name: Tybee Island Maritime Academy Schoo
+    rule: charter
+    reason: 'rule-based: charter'
+  '0128':
+    name: Savannah Classical Academy Charter
+    rule: charter
+    reason: 'rule-based: charter'
+  '0192':
+    name: Esther F. Garrison School For The Arts
+    category: magnet_or_choice
+    reason: 'Arts magnet school: students enroll by application, not by attendance zone.'
+    evidence: no boundary in the Savannah-Chatham Infofinder sets
+  '0499':
+    name: Savannah Arts Academy
+    category: magnet_or_choice
+    reason: 'Arts magnet school: students enroll by application, not by attendance zone.'
+    evidence: no boundary in the Savannah-Chatham Infofinder sets
+  '0513':
+    name: Savannah Early College High School
+    category: magnet_or_choice
+    reason: 'Early college high school: students enroll by application, not by attendance zone.'
+    evidence: no boundary in the Savannah-Chatham Infofinder sets
+  '0515':
+    name: Susie King Taylor Community School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0516':
+    name: Savannah Classical Academy Charter
+    rule: charter
+    reason: 'rule-based: charter'
+  '0518':
+    name: Savannah-Chatham E-Learning Academy
+    rule: virtual
+    reason: 'rule-based: virtual'
+  '4054':
+    name: Ellis Elementary School
+    category: magnet_or_choice
+    reason: 'Montessori magnet school for kindergarten to grade 8: students enroll by application, not
+      by attendance zone.'
+    evidence: no boundary in the Savannah-Chatham Infofinder sets
+'628':
+  '0606':
+    name: Igrad Virtual Academy School
+    rule: virtual
+    reason: 'rule-based: virtual'
+'629':
+  '0104':
+    name: Classic City High School
+    category: alternative
+    reason: 'Alternative, nontraditional high school: it has no attendance zone.'
+    evidence: no zone in Athens-Clarke GIS school-district layers
+'631':
+  '0114':
+    name: Elite Scholars Academy
+    category: magnet_or_choice
+    reason: 'Choice school: students enroll by application, not by attendance zone.'
+    evidence: no boundary in Clayton's Infofinder sets (updated 2026-09-22)
+  '0215':
+    name: Martha Ellen Stilwell School For The Arts
+    category: magnet_or_choice
+    reason: 'Arts magnet school: students enroll by application, not by attendance zone.'
+    evidence: no boundary in Clayton's Infofinder sets
+  '0307':
+    name: Unidos Dual Language School
+    category: magnet_or_choice
+    reason: 'Dual-language choice school: students enroll by application, not by attendance zone.'
+    evidence: no boundary in Clayton's Infofinder sets
+  '0378':
+    name: Perry Career Academy
+    category: alternative
+    reason: 'Open campus high school, a non-traditional option students choose: it has no attendance zone.'
+    evidence: The school's About page (312.clayton.k12.ga.us/about) calls it an Open Campus high school,
+      'an optional educational opportunity for the students desiring to complete their high school requirements
+      in a non-traditional setting' (at least 16 years old, 7 or more credits); it also houses a dual-enrollment
+      career academy with Atlanta Technical College (reviewed 2026-10-11); no boundary in Clayton's Infofinder
+      sets
+  '0380':
+    name: Kay R Pace Elementary School Of The Arts
+    category: magnet_or_choice
+    reason: 'Arts magnet school: students enroll by application, not by attendance zone.'
+    evidence: no boundary in Clayton's Infofinder sets
+  '0382':
+    name: Utopian Academy For The Arts Elemen
+    rule: charter
+    reason: 'rule-based: charter'
+  '0383':
+    name: Utopian Academy For The Arts High S
+    rule: charter
+    reason: 'rule-based: charter'
+  '0384':
+    name: Utopian Academy For The Arts Middle
+    category: charter
+    reason: 'Charter school: students enroll by application, not by attendance zone.'
+    evidence: On the state's 2026-27 master charter school list as locally approved by Clayton County
+      (through 2025-26 it was a state charter, 782/0121, which is why the NCES charter flag is not set
+      here); on Clayton County Public Schools' charter school list; the NCES charter flag is not set (reviewed
+      2026-10-11); no boundary in Clayton's Infofinder sets
+'633':
+  '0175':
+    name: Walton High School
+    rule: charter
+    reason: conversion charter school with its own attendance zone
+    zoned: true
+    evidence: Walton has a high-school polygon in Cobb County GIS ccsdschoolzonemapwm layer 2
+  '0807':
+    name: Devereux Ackerman Academy
+    category: residential_or_treatment
+    reason: 'School on the campus of a residential treatment program: it serves the program''s residents
+      and has no attendance zone.'
+    evidence: The on-campus K-12 school of Devereux Georgia's psychiatric residential treatment facility
+      at 1291 Stanley Rd, Kennesaw (devereux.org); not a day program, as this entry once said (reviewed
+      2026-10-11); no area in Cobb County GIS ccsdschoolzonemapwm layers
+  '0808':
+    name: Cobb Horizon High School
+    rule: virtual
+    reason: 'rule-based: virtual'
+'634':
+  '0114':
+    name: Wiregrass Regional College And Career Academy
+    category: magnet_or_choice
+    reason: 'College and career academy: students enroll by application, not by attendance zone.'
+    evidence: NCES files it as a regular 9-12 school; The school's page on coffee.k12.ga.us/wrcca invites
+      students to 'Enroll in WRCCA!' through an enrollment application; housed on the Wiregrass Georgia
+      Technical College campus; no zone on the district's map
+'640':
+  '5050':
+    name: Crisp County Pre-K
+    rule: pre_k_only
+    reason: 'rule-based: pre_k_only'
+'643':
+  '0116':
+    name: New Beginning Learning Center
+    category: alternative
+    reason: 'Alternative program for grades 6-12: it has no attendance zone.'
+    evidence: 'GaDOE fall 2025 enrollment: 118 students across grades 6-12 beside the district''s regular
+      middle and high schools (Bainbridge MS 805, Bainbridge HS); the district''s alternative program,
+      with no attendance zone (Claude review 2026-09-29)'
+'644':
+  '0100':
+    name: Narvie Harris Elementary School
+    category: magnet_or_choice
+    reason: 'Traditional theme school: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 elementary layer
+  '0102':
+    name: Wynbrooke Elementary School
+    category: magnet_or_choice
+    reason: 'Traditional theme school: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 elementary layer
+  '0113':
+    name: DeKalb Preparatory Academy Charter
+    rule: charter
+    reason: 'rule-based: charter'
+  '0197':
+    name: Marbut Elementary School
+    category: magnet_or_choice
+    reason: 'Traditional theme school: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 elementary layer
+  '0215':
+    name: Museum School Avondale Estates
+    rule: charter
+    reason: 'rule-based: charter'
+  '0288':
+    name: Kittredge Magnet School
+    category: magnet_or_choice
+    reason: 'Magnet school: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 layers
+  '0297':
+    name: Edward L. Bouie, Sr. Elementary School
+    category: magnet_or_choice
+    reason: 'Traditional theme school: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 elementary layer
+  '0309':
+    name: Wadsworth Magnet School For High Achievers
+    category: magnet_or_choice
+    reason: 'Magnet school: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 layers
+  '0311':
+    name: Leadership Preparatory Academy
+    rule: charter
+    reason: 'rule-based: charter'
+  '0314':
+    name: Globe Academy Charter School I
+    rule: charter
+    reason: 'rule-based: charter'
+  '0315':
+    name: Tapestry Public Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0399':
+    name: Robert Shaw Theme School
+    category: magnet_or_choice
+    reason: 'Theme school: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 elementary layer
+  '0407':
+    name: DeKalb Early College Academy
+    category: magnet_or_choice
+    reason: 'Early college academy: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 high layer
+  '0410':
+    name: DeKalb School Of The Arts
+    category: magnet_or_choice
+    reason: 'Arts school: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 layers
+  '0507':
+    name: The Champion Middle Theme School
+    category: magnet_or_choice
+    reason: 'Theme school: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 middle layer
+  '0510':
+    name: Margaret Harris Comprehensive School
+    category: special_education
+    reason: 'Special education center: students attend by placement, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 layers
+  '0610':
+    name: Arabia Mountain High School
+    category: magnet_or_choice
+    reason: 'Magnet academy: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 high layer
+  '0705':
+    name: DeKalb Path Academy Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0707':
+    name: UHS Of Laurel Heights
+    category: residential_or_treatment
+    reason: 'School within a residential treatment program: it serves the program''s residents and has
+      no attendance zone.'
+    evidence: Psychiatric residential treatment program; no attendance area in DeKalb's SY 2026-27 layers
+  '0805':
+    name: International Community School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0810':
+    name: Elizabeth Andrews High School
+    category: alternative
+    reason: 'Alternative, nontraditional high school: it has no attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 high layer
+  '1010':
+    name: DeKalb Agriculture Technology And E
+    rule: charter
+    reason: 'rule-based: charter'
+  '1050':
+    name: DeKalb Arts Academy
+    category: magnet_or_choice
+    reason: 'Arts magnet school: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 layers
+  '4063':
+    name: Oakcliff Elementary School
+    category: magnet_or_choice
+    reason: 'Traditional theme school: students enroll by application, not by attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 elementary layer
+  '5016':
+    name: Coralwood Education Center
+    category: special_education
+    reason: 'Special education center for pre-K and kindergarten: students attend by placement, not by
+      attendance zone.'
+    evidence: no attendance area in DeKalb's SY 2026-27 elementary layer
+'645':
+  '0292':
+    name: Dac (Dodge County Achievement Center)
+    category: alternative
+    reason: 'Alternative program: it has no attendance zone.'
+    evidence: school-zones research n_basis (2026-09-27)
+'646':
+  '0205':
+    name: Dooly County Prep Academy
+    category: alternative
+    reason: 'Alternative program: it has no attendance zone.'
+    evidence: school-zones research n_basis (2026-09-27)
+'647':
+  '0103':
+    name: Robert A. Cross Middle Magnet
+    category: magnet_or_choice
+    reason: 'Magnet school: students enroll by application, not by attendance zone.'
+    evidence: 'District FAQ: students enroll by attendance zone ''unless they are attending a magnet school'';
+      no zone in the district''s attendance-zone map'
+  '0199':
+    name: Lamar Reese School Of The Arts
+    category: magnet_or_choice
+    reason: 'Magnet school: students enroll by application, not by attendance zone.'
+    evidence: District contact list names it Lamar Reese Magnet School of the Arts; no zone in the district's
+      attendance-zone map
+  '0205':
+    name: Lincoln Elementary Magnet School
+    category: magnet_or_choice
+    reason: 'Magnet school: students enroll by application, not by attendance zone.'
+    evidence: District FAQ (magnet schools enroll outside zones); no zone in the district's attendance-zone
+      map
+  '0400':
+    name: South Georgia Regional Achievement
+    category: alternative
+    reason: 'Alternative program: students attend by placement, not by attendance zone.'
+    evidence: The district's one alternative school (grades 6-12); no zone in the district's attendance-zone
+      map
+  '5056':
+    name: International Studies Elementary Ch
+    category: magnet_or_choice
+    reason: 'Choice school: students enroll by application, not by attendance zone.'
+    evidence: 'Not a charter school, though the district still names it one: it is on neither of the State
+      Charter Schools Commission''s master lists of state and locally approved charter schools for 2025-26
+      (updated 2026-04-13) and 2026-27 (scsc.georgia.gov/office-charter-school-compliance, read 2026-10-11),
+      which name no Dougherty County charter and only two conversion charters statewide (Centennial Academy
+      and Walton High); The NCES charter flag is not set; International Studies Elementary Charter School
+      (district school list); no zone in the district''s attendance-zone map'
+'648':
+  '0407':
+    name: Brighten Academy
+    rule: charter
+    reason: 'rule-based: charter'
+  '0507':
+    name: Youth Villages At Inner Harbour
+    category: residential_or_treatment
+    reason: 'School on the campus of a residential treatment program: it serves the campus''s residents
+      and has no attendance zone.'
+    evidence: Private psychiatric residential treatment campus (Youth Villages' Inner Harbour campus,
+      Douglasville); youthvillages.org describes the Inner Harbour Residential Campus as residential treatment
+      for children and youth with serious emotional and behavioral challenges; no zone on the district's
+      elementary (2025), middle or high (2019) maps; NCES files it as a regular PK-12 school of 46 students.
+'652':
+  '0113':
+    name: Paul J. Blackwell Learning Center
+    rule: pre_k_only
+    reason: 'rule-based: pre_k_only'
+'654':
+  '0197':
+    name: Second Chance
+    category: alternative
+    reason: 'Alternative program: it has no attendance zone.'
+    evidence: school-zones research n_basis (2026-09-27)
+'658':
+  '0701':
+    name: Alliance Academy For Innovation
+    category: magnet_or_choice
+    reason: 'Choice high school: students enroll by application, not by attendance zone.'
+    evidence: no zone in Forsyth's SchoolLocator v8 FY2023 layers
+'660':
+  '0116':
+    name: Main Street Charter Academy
+    rule: charter
+    reason: 'rule-based: charter'
+  '0118':
+    name: Hapeville Charter Career Academy
+    rule: charter
+    reason: 'rule-based: charter'
+  '0204':
+    name: Kipp South Fulton Academy School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0215':
+    name: Chattahoochee Hills Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0307':
+    name: Georgia Baptist Children's Home And Family Ministries
+    category: residential_or_treatment
+    reason: 'School within a residential program: it serves the program''s residents and has no attendance
+      zone.'
+    evidence: no zone in Fulton's 2025-26 zone layers
+  '0386':
+    name: Independence High School
+    rule: nces_alternative
+    reason: 'rule-based: nces_alternative'
+  '0406':
+    name: Amana Academy School
+    rule: charter
+    reason: 'rule-based: charter'
+  '1319':
+    name: Fulton Academy Of Science And Techn
+    rule: charter
+    reason: 'rule-based: charter'
+  '1320':
+    name: Skyview High School
+    rule: charter
+    reason: 'rule-based: charter'
+  '1322':
+    name: Innovation Academy
+    category: magnet_or_choice
+    reason: 'STEM school: students enroll by application, not by attendance zone.'
+    evidence: no zone in Fulton's 2025-26 zone layers
+  '1323':
+    name: Global Impact Academy
+    category: magnet_or_choice
+    reason: 'School of choice: students enroll by application, not by attendance zone.'
+    evidence: no zone in Fulton's 2025-26 zone layers
+  '1325':
+    name: Fulton Academy Of Virtual Excellenc
+    rule: virtual
+    reason: 'rule-based: virtual'
+  '1326':
+    name: Promise Career Institute School
+    category: magnet_or_choice
+    reason: 'Career school: students enroll by application, not by attendance zone.'
+    evidence: no zone in Fulton's 2025-26 zone layers
+'663':
+  '0107':
+    name: Morningstar Treatment Services, Inc
+    category: residential_or_treatment
+    reason: 'School within a residential treatment program: it serves the program''s residents and has
+      no attendance zone.'
+    evidence: no zone in Glynn County School Attendance Zones layers
+'666':
+  '0109':
+    name: Lake Oconee Charter
+    rule: charter
+    reason: 'rule-based: charter'
+  '0402':
+    name: Lake Oconee Charter High School
+    rule: charter
+    reason: 'rule-based: charter'
+'667':
+  '0189':
+    name: Phoenix High School
+    rule: nces_alternative
+    reason: 'rule-based: nces_alternative'
+  '0388':
+    name: Gwinnett Intervention Education (Gi
+    rule: nces_alternative
+    reason: 'rule-based: nces_alternative'
+  '0708':
+    name: Oakland Meadow School
+    category: special_education
+    reason: 'Special education center: students attend by placement under an individualized education
+      program (IEP), not by attendance zone.'
+    evidence: no area in the Gwinnett County GIS School Zones layer (2026-09-18)
+  '1019':
+    name: Gwinnett School Of Mathematics, Science and Technology
+    category: magnet_or_choice
+    reason: 'Special school of choice: students are admitted through a county-wide lottery, not by attendance
+      zone.'
+    evidence: Not on the State Charter Schools Commission's master lists of state and locally approved
+      charter schools for 2025-26 (updated 2026-04-13) and 2026-27 (scsc.georgia.gov/office-charter-school-compliance,
+      read 2026-10-11); dropped its charter status in 2016 and admits by county-wide lottery (Wikipedia;
+      publicschoolreview.com); the NCES charter flag is not set (reviewed 2026-10-11); no area in the
+      Gwinnett County GIS School Zones layer (2026-09-18)
+  '1020':
+    name: New Life Academy Of Excellence
+    rule: charter
+    reason: 'rule-based: charter'
+  '1114':
+    name: Gwinnett Intervention Education Center
+    category: alternative
+    reason: 'Alternative program (GIVE Center): it has no attendance zone.'
+    evidence: no area in the Gwinnett County GIS School Zones layer (2026-09-18)
+  '1214':
+    name: Gwinnett Online Campus
+    rule: virtual
+    reason: 'rule-based: virtual'
+  '1215':
+    name: North Metro Academy Of Performing Arts
+    category: magnet_or_choice
+    reason: 'Magnet elementary school: students enroll by application, not by attendance zone.'
+    evidence: no area in the Gwinnett County GIS School Zones layer (2026-09-18)
+  '1817':
+    name: International Transition Center
+    category: other
+    reason: 'Newcomer program for recently arrived English learners: it has no attendance zone.'
+    evidence: no area in the Gwinnett County GIS School Zones layer (2026-09-18); students new to the
+      district from another country register through its International Newcomer Center (gcpsk12.org; reviewed
+      2026-10-11)
+  '1818':
+    name: Paul Duke Stem High School
+    category: magnet_or_choice
+    reason: 'School of choice: students enroll by application, not by attendance zone.'
+    evidence: no area in the Gwinnett County GIS School Zones layer (2026-09-18)
+  '1819':
+    name: Mcclure Health Science High School
+    category: magnet_or_choice
+    reason: 'School of choice: students enroll by application, not by attendance zone.'
+    evidence: no area in the Gwinnett County GIS School Zones layer (2026-09-18)
+  '1821':
+    name: Devereux Ackerman Academy - Gwinnett
+    category: residential_or_treatment
+    reason: 'School run with a behavioral health treatment provider: students attend by placement, not
+      by attendance zone.'
+    evidence: Devereux lists it beside its Kennesaw school; whether the Lawrenceville site (650 Hi Hope
+      Lane) is a day or a residential program is not established (reviewed 2026-10-11); no area in the
+      Gwinnett County GIS School Zones layer (2026-09-18)
+'668':
+  '0114':
+    name: Habersham Success Academy
+    category: alternative
+    reason: 'Alternative program for grades 6-12: it has no attendance zone.'
+    evidence: 'GaDOE fall 2025 enrollment: 65 students across grades 6-12 beside the district''s regular
+      middle schools and Habersham Central High (1,527); the district''s alternative program, with no
+      attendance zone (Claude review 2026-09-29)'
+'669':
+  '0105':
+    name: Lanier College And Career Academy
+    category: magnet_or_choice
+    reason: 'Career academy: students enroll by application, not by attendance zone.'
+    evidence: no zone in Hall County GIS layer
+  '0112':
+    name: World Language Academy
+    category: magnet_or_choice
+    reason: 'Choice school: students enroll by application, not by attendance zone.'
+    evidence: no zone in Hall County GIS layer
+  '0392':
+    name: The Foundry
+    category: alternative
+    reason: 'Alternative, nontraditional program: it has no attendance zone.'
+    evidence: no zone in Hall County GIS layer
+  '0393':
+    name: World Language Academy Middle School
+    category: magnet_or_choice
+    reason: 'Choice school: students enroll by application, not by attendance zone.'
+    evidence: no zone in Hall County GIS layer
+'671':
+  '0198':
+    name: Haralson County Rebel Academy
+    rule: virtual
+    reason: 'rule-based: virtual'
+'675':
+  '0804':
+    name: Excel Academy
+    category: alternative
+    reason: 'Alternative program: it has no attendance zone.'
+    evidence: no zone in Henry County GIS SchoolZones layers
+  '0805':
+    name: Impact Academy High School
+    category: virtual
+    reason: 'Virtual program: students enroll by application, not by attendance zone.'
+    evidence: no zone in Henry County GIS SchoolZones layers
+  '0806':
+    name: Impact Academy Middle School
+    category: virtual
+    reason: 'Virtual program: students enroll by application, not by attendance zone.'
+    evidence: no zone in Henry County GIS SchoolZones layers
+'682':
+  '0202':
+    name: Virtual Preparatory Academy Of Ga A
+    rule: virtual
+    reason: 'rule-based: virtual'
+'705':
+  '0108':
+    name: Pleasant Valley Innovative School
+    category: alternative
+    reason: 'Alternative program (formerly Mountain Creek Academy) for grades 6-12: students attend by
+      referral or choice, not by attendance zone.'
+    evidence: About 64 students; absent from the district's North and South attendance-zone street indexes;
+      NCES CCD 130384003574 (grades 6-12, 64 students, 9.7 teachers); GreatSchools lists it under its
+      former name Mountain Creek Academy; neither 2024-25 street index names it.
+'706':
+  '0192':
+    name: Brewer Elementary School (Brewer Early Innovation Academy)
+    category: magnet_or_choice
+    reason: 'Early innovation academy for kindergarten to grade 2, a district initiative since 2024-25:
+      families enroll their children, and it is not an attendance-zone school.'
+    evidence: WRBL and MCSD announcements of Brewer Early Innovation Academy; no Brewer boundary in the
+      Infofinder elementary set
+  '0296':
+    name: Downtown Elementary Magnet Academy
+    category: magnet_or_choice
+    reason: 'Engineering magnet school since 2021: every student is admitted by application and academic
+      record, not by attendance zone.'
+    evidence: WTVM 2021-02-11 (board proposal to convert Downtown Elementary to a total magnet, students
+      may live anywhere in Columbus; first engineering class August 2021); MCSD magnet program page (apps.muscogee.k12.ga.us/Magnet/Programs/25);
+      Muscogee's Infofinder elementary set still draws its old zone, which the current Davis and Fox drawings
+      cover
+  '0502':
+    name: Rainey McCullers School Of The Arts
+    category: magnet_or_choice
+    reason: 'Arts magnet school: students enroll by application, not by attendance zone.'
+    evidence: no boundary in Muscogee's Infofinder sets
+  '3054':
+    name: Columbus High School
+    category: magnet_or_choice
+    reason: 'Magnet high school: students enroll by application, not by attendance zone.'
+    evidence: no boundary in Muscogee's Infofinder high-school set
+  '3056':
+    name: Britt David Elementary Computer Magnet Academy
+    category: magnet_or_choice
+    reason: 'Magnet school: every student enrolls by application, not by attendance zone.'
+    evidence: 'MCSD magnet program page (apps.muscogee.k12.ga.us/Magnet/Programs/18): "Britt David Magnet
+      Academy is a total magnet, elementary school"; NCES SABS 2015-16 has no zone for it; Muscogee''s
+      Infofinder elementary set draws one inside Allen Elementary''s zone'
+'711':
+  '0392':
+    name: Peach County Achievement Academy
+    category: alternative
+    reason: 'Alternative program for grades 6-12: students attend by placement, not by attendance zone.'
+    evidence: The district's alternative academy; no attendance zone on any district map
+'714':
+  '0111':
+    name: GA Baptist Children's Home - Meansville Campus
+    category: residential_or_treatment
+    reason: 'School within a residential program: it serves the program''s residents and has no attendance
+      zone.'
+    evidence: Georgia Baptist Children's Homes campus school in Meansville (the name in the SY 2025-26
+      NCES directory, which files it as a regular grades 6-12 school, status Open); GaDOE enrollment 5
+      students in spring 2025, 5 in fall 2025, 4 in spring 2026; Pike County's zones are the district
+      outline for its one middle and one high school. Same program as Good Shepherd Therapeutic Center
+      (699-0207), which closed (reviewed 2026-10-26)
+  '0296':
+    name: Zebulon High School
+    rule: virtual
+    reason: 'rule-based: virtual'
+'715':
+  '0207':
+    name: Harpst Academy
+    category: residential_or_treatment
+    reason: 'School on the campus of a residential treatment program: it has no attendance zone.'
+    evidence: Its address, 740 Fletcher St, Cedartown, is the Murphy-Harpst Children's Centers residential
+      treatment campus (murphyharpst.org); GaDOE fall enrollment 32-52 students in grades 7-12 (reviewed
+      2026-10-11); No zone in the district's vendor lookup (Find My School returns it without geometry);
+      serves PK-12 on one campus
+'721':
+  '0107':
+    name: Lighthouse Care Center Of Augusta
+    category: residential_or_treatment
+    reason: 'School within a residential treatment program: it serves the program''s residents and has
+      no attendance zone.'
+    evidence: Psychiatric residential treatment program; no zone set in the Richmond Infofinder tenant
+  '0213':
+    name: Richmond County Technical Career Magnet School
+    category: magnet_or_choice
+    reason: 'Magnet school: students from across the district enroll by application, not by attendance
+      zone.'
+    evidence: its Infofinder set is a magnet (district-wide) boundary, not an attendance zone
+  '0301':
+    name: Jenkins-White Elementary School
+    category: closed_or_consolidated
+    reason: 'Closed at the end of the 2025-26 school year: its students were rezoned to other schools.'
+    evidence: Richmond County Board of Education, 2026-02-23 master-plan vote; WRDW 2026-02-23; no Jenkins-White
+      set in the Infofinder tenant updated 2026-09-25
+  '1064':
+    name: C.T. Walker Traditional Magnet School
+    category: magnet_or_choice
+    reason: 'Magnet school: students from across the district enroll by application, not by attendance
+      zone.'
+    evidence: its Infofinder set is a magnet boundary, not an attendance zone
+  '2050':
+    name: Barton Chapel Elementary School
+    category: closed_or_consolidated
+    reason: 'Temporarily closed after the 2025-26 school year for rebuilding: its students are combined
+      with Glenn Hills Elementary.'
+    evidence: 2026-02-23 master-plan vote; WRDW 2026-02-23; no Barton Chapel set in the Infofinder tenant
+      updated 2026-09-25; a new school opens on its site in fall 2028 and Glenn Hills Elementary closes
+      then (revisit this entry for 2028-29)
+  '3556':
+    name: A.R. Johnson Health Science and Engineering Magnet
+    category: magnet_or_choice
+    reason: 'Magnet school: students from across the district enroll by application, not by attendance
+      zone.'
+    evidence: its Infofinder set is a magnet boundary, not an attendance zone
+  '4562':
+    name: Davidson Fine Arts Magnet
+    category: magnet_or_choice
+    reason: 'Magnet school: students from across the district enroll by application, not by attendance
+      zone.'
+    evidence: its Infofinder set is a magnet boundary, not an attendance zone
+  '5058':
+    name: Murphey Middle School
+    category: closed_or_consolidated
+    reason: 'Closed at the end of the 2025-26 school year: its students were rezoned to other schools.'
+    evidence: 2026-02-23 master-plan vote; WRDW 2026-02-23; no Murphey set in the Infofinder tenant
+  '5564':
+    name: Tutt Middle School
+    category: closed_or_consolidated
+    reason: 'Closed at the end of the 2025-26 school year: it was consolidated with Langford Middle into
+      Langford-Tutt Middle School.'
+    evidence: 2026-02-23 master-plan vote; WRDW 2026-02-23; Infofinder carries a Langford-Tutt zone instead
+'727':
+  '0296':
+    name: Stephens County Fifth Grade Academy
+    category: closed_or_consolidated
+    reason: 'Closed: from the 2026-27 school year, fifth grade is taught in the district''s four elementary
+      schools, which serve pre-K to grade 5.'
+    evidence: Closed since the SY 2024-25 NCES snapshot; The district's Schools page lists six schools
+      (four PK-5 elementary, one 6-8 middle, one 9-12 high) and no fifth-grade academy
+'734':
+  '0202':
+    name: Telfair Alternative Preparation Sch
+    rule: nces_alternative
+    reason: 'rule-based: nces_alternative'
+'736':
+  '0100':
+    name: Bishop Hall
+    rule: nces_alternative
+    reason: 'rule-based: nces_alternative'
+  '0115':
+    name: The Renaissance Center For Academic
+    category: alternative
+    reason: 'Alternative program: it has no attendance zone.'
+    evidence: school-zones research n_basis (2026-09-27)
+'741':
+  '0207':
+    name: Bradfield Center - Ault Academy
+    category: alternative
+    reason: 'Alternative program for grades 5-12: students attend by placement, not by attendance zone.'
+    evidence: One of the district's three secondary programs (troup.org), not a zoned school; absent from
+      the street listing's school codes
+'759':
+  '0197':
+    name: Worth County Achievement Center
+    category: alternative
+    reason: 'Alternative program: it has no attendance zone.'
+    evidence: school-zones research n_basis (2026-09-27)
+'761':
+  '0106':
+    name: Carver High School Early College
+    category: magnet_or_choice
+    reason: 'Early college high school: students enroll by application, not by attendance zone.'
+    evidence: no zone in APSBoundaries layers
+  '0115':
+    name: Kipp Strive Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0122':
+    name: Kipp Vision Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0123':
+    name: The Kindezi School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0199':
+    name: Centennial Place Academy Charter
+    rule: charter
+    reason: APS partner charter K-8 with its own attendance zone
+    zoned: true
+    evidence: Centennial Place has elementary and middle zones in the APSBoundaries layers
+  '0201':
+    name: Charles R. Drew Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0206':
+    name: Atlanta Neighborhood Charter - Midd
+    rule: charter
+    reason: 'rule-based: charter'
+  '0207':
+    name: Hillside Conant School
+    category: residential_or_treatment
+    reason: 'School on the campus of a residential treatment program: it serves the program''s clients
+      and has no attendance zone.'
+    evidence: 'The school at Hillside''s residential mental health facility, 690 Courtenay Dr NE (hside.org:
+      clients attend classes on campus; part of Atlanta Public Schools); Hillside also runs a day program
+      (reviewed 2026-10-11); no zone in APSBoundaries layers'
+  '0212':
+    name: Kipp Atlanta Collegiate Charter Sch
+    rule: charter
+    reason: 'rule-based: charter'
+  '0213':
+    name: Kipp Strive Primary Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0214':
+    name: Kipp Vision Primary Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0215':
+    name: Kipp Ways Primary Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0314':
+    name: Westside Atlanta Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '0403':
+    name: Hank Aaron New Beginnings Academy
+    rule: nces_alternative
+    reason: 'rule-based: nces_alternative'
+  '0415':
+    name: Atlanta Classical Academy
+    rule: charter
+    reason: 'rule-based: charter'
+  '0505':
+    name: Atlanta Neighborhood Charter - Elem
+    rule: charter
+    reason: 'rule-based: charter'
+  '0515':
+    name: Charles Drew Charter Ja Sr Academy
+    rule: charter
+    reason: 'rule-based: charter'
+  '0605':
+    name: Kipp Ways Academy Charter School
+    rule: charter
+    reason: 'rule-based: charter'
+  '1208':
+    name: Wesley International Academy Charte
+    rule: charter
+    reason: 'rule-based: charter'
+  '1410':
+    name: Coretta Scott King Young Women's Leadership Academy
+    category: magnet_or_choice
+    reason: 'Single-gender school: students enroll by application, not by attendance zone.'
+    evidence: no zone in APSBoundaries layers
+  '1411':
+    name: B.E.S.T Academy
+    category: magnet_or_choice
+    reason: 'Single-gender school: students enroll by application, not by attendance zone.'
+    evidence: no zone in APSBoundaries layers
+  '1417':
+    name: Kindezi Old 4Th Ward
+    rule: charter
+    reason: 'rule-based: charter'
+  '1419':
+    name: Kipp Soul Primary
+    category: closed_or_consolidated
+    reason: Closed at the end of the 2025-26 school year.
+    evidence: 'Replaces the rule entry (rule: charter): KIPP Atlanta closed KIPP Soul Primary on 2026-06-30
+      (kippatl.org/kippsoulupdate; WSB-TV and CBS Atlanta, February 2026). It is on the state''s 2025-26
+      master charter school list and not on the 2026-27 one; still active, and flagged charter, in the
+      SY 2024-25 NCES snapshot; GaDOE fall 2025 enrollment was its last'
+  '1422':
+    name: Kipp Soul Academy
+    category: closed_or_consolidated
+    reason: Closed at the end of the 2025-26 school year.
+    evidence: 'Replaces the rule entry (rule: charter): KIPP Atlanta closed KIPP Soul Academy on 2026-06-30
+      (kippatl.org/kippsoulupdate; WSB-TV and CBS Atlanta, February 2026). It is on the state''s 2025-26
+      master charter school list and not on the 2026-27 one; still active, and flagged charter, in the
+      SY 2024-25 NCES snapshot; GaDOE fall 2025 enrollment was its last'
+'774':
+  '0412':
+    name: Moore Street Facility
+    category: alternative
+    reason: 'Alternative program for grades 6-12: it has no attendance zone.'
+    evidence: 'GaDOE fall 2025 enrollment: 66 students across grades 6-12 beside the district''s regular
+      Dublin Middle and Dublin High (579); the district''s alternative program, with no attendance zone
+      (Claude review 2026-09-29)'
+'776':
+  '0212':
+    name: Horizon Academy School
+    category: alternative
+    reason: 'Alternative, nontraditional program: it has no attendance zone.'
+    evidence: no zone in the GSCC_Attendance_Zones layer
+'781':
+  '0106':
+    name: Marietta Center For Advanced Academ
+    category: magnet_or_choice
+    reason: 'Choice academy for grades 3-5: students enroll by application, not by attendance zone.'
+    evidence: Marietta Center for Advanced Academics admits by application; no SCHOOL code in the city
+      parcel layer's elementary assignment
+  '0207':
+    name: George W. Hartmann Center
+    category: alternative
+    reason: 'Alternative program: students attend by placement, not by attendance zone.'
+    evidence: The district's alternative school for grades 6-12; no attendance zone

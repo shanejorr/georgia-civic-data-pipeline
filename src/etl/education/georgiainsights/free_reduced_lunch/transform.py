@@ -38,9 +38,10 @@ bronze CSVs during authoring — see bronze-data-structure.md):
   Mapping: numeric → ``reported``; ``*`` → ``suppressed_privacy_band``
   (dual-ended privacy band: the true rate is >95%% or <5%%, so a suppressed
   entity cannot be inferred to sit at either end); ``#`` and ``NA`` →
-  ``not_participating`` (entity is not in the FRL program — during the CEP
-  era many high-poverty schools show this because meals are universal, so
-  it does NOT imply low poverty). ``NA`` genuinely occurs, in FY2016 only
+  ``not_participating`` (entity is not in the FRL program, so no rate
+  exists; carried mainly by state-charter systems, Department of Juvenile
+  Justice sites, and a set of low-poverty metro-Atlanta schools — not a
+  poverty signal in either direction). ``NA`` genuinely occurs, in FY2016 only
   (2 district + 4 school cells). An unknown future marker would surface as
   an unmapped categorical and fail the manifest write.
 
@@ -70,10 +71,25 @@ bronze CSVs during authoring — see bronze-data-structure.md):
   the column is omitted.
 
 - **Elevated FY2025-FY2026 suppression is real, not a transform artifact.**
-  School-level ``*`` counts jump from ~450/year to 896 (FY2025) and 966
-  (FY2026) — expanded Community Eligibility Provision coverage pushes more
-  entities above the 95%% threshold. The per-year NULL-rate spike check may
-  warn for these years; the cause is documented here and in the README.
+  School-level ``*`` counts run 415-550 a year in FY2014-FY2024 (194 in
+  FY2013, 453 in FY2024), then jump to 896 (FY2025) and 966 (FY2026);
+  district-level ``*`` counts go from 19 (FY2024) to 81 and 89. The schools
+  newly suppressed in FY2025 had high FY2024 rates (454 of 461 at 0.60 or
+  more), consistent with expanded Community Eligibility Provision coverage
+  pushing more entities above the 95%% threshold. The per-year NULL-rate
+  spike check may warn for these years; the measured change is served in
+  the contract's limitations.
+
+- **FY2022 dip is real too.** State rate 0.5618 / 0.4534 / 0.5931 in
+  FY2021-FY2023, median school rate 0.34 (0.55-0.67 in other years), and
+  144 not-participating school rows (10-64 otherwise). Served in the
+  limitations as coinciding with the SY2021-22 Seamless Summer Option
+  waiver; sources checked 2026-10-26: the USDA press release of
+  2021-04-20 ("USDA Issues Pandemic Flexibilities for Schools and Day Care
+  Facilities through June 2022 ...") and NCES Fast Facts id=898, which
+  names the option as a reason for state FRPL count shifts. Neither says
+  how the waiver changed meal applications, so the served text claims no
+  mechanism.
 """
 
 import logging
@@ -577,6 +593,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     check) follow it.
     """
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -654,11 +671,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "is greater than 95%% or less than 5%%, hidden by the "
                     "source; dual-ended, so a suppressed entity cannot be "
                     "inferred to sit at either end); `not_participating` — "
-                    "bronze `#` or `NA` (entity does not participate in "
-                    "the FRL program; under the Community Eligibility "
-                    "Provision many high-poverty schools fall here because "
-                    "meals are universal rather than means-tested, so it "
-                    "does NOT imply low poverty). Never NULL in FY2013-"
+                    "bronze `#` (or `NA`, FY2016 only): the entity does "
+                    "not participate in the FRL program, so no rate exists. "
+                    "In FY2013-FY2026 this marker is carried mainly by "
+                    "state-charter systems and Department of Juvenile "
+                    "Justice sites (which never publish a rate) and by a "
+                    "set of low-poverty metro-Atlanta schools that publish "
+                    "rates near the 5% floor in other years; it is not a "
+                    "poverty signal in either direction and must never be "
+                    "read as 0%. Never NULL in FY2013-"
                     "FY2026 bronze (every rate cell carries a value or a "
                     "marker — enforced by a quality check); a NULL would "
                     "mean a genuinely missing bronze cell."
@@ -701,43 +722,41 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "Consequently, every published (non-null) rate falls within "
             "the [0.05, 0.95] band. Bronze `#` (and the rare `NA`, FY2016 "
             "only) (reporting_status='not_participating') means the entity "
-            "does not participate in the FRL program at all — under the "
-            "Community Eligibility Provision (CEP), many high-poverty "
-            "schools show `#` because meals are universal rather than "
-            "means-tested, so a `#` does NOT imply low poverty. State rows "
+            "does not participate in the FRL program, so no rate exists. "
+            "In FY2013-FY2026 this marker is carried mainly by state-charter "
+            "systems and Department of Juvenile Justice sites (which never "
+            "publish a rate) and by a set of low-poverty metro-Atlanta "
+            "schools that publish rates near the 5% floor in other years; "
+            "it is not a poverty signal in either direction and must never "
+            "be read as 0%. State rows "
             "come exclusively from the District CSV's `State-Wide Total` "
-            "row; School files carry no state aggregate. FY2025-FY2026 "
-            "show substantially elevated `*` suppression (expanded CEP "
-            "coverage). This is the broad income-based FRL eligibility "
+            "row; School files carry no state aggregate. Suppression "
+            "roughly doubles in FY2025: 453 school rows (20%) are "
+            "suppressed_privacy_band in FY2024 and at most 550 (24%) in "
+            "any year FY2013-FY2024, against 896 (39%) in FY2025 and 966 "
+            "(42%) in FY2026; district rows rise from at most 42 a year "
+            "(19%) to 81 (35%) and 89 (38%). The schools newly suppressed "
+            "in FY2025 had high FY2024 rates (454 of 461 at 0.60 or more), "
+            "consistent with expanded Community Eligibility Provision (CEP) "
+            "coverage pushing them above 95%. So from FY2025 the published "
+            "school and district rates leave out many high-poverty "
+            "schools: the mean published school rate falls from 0.63 "
+            "(FY2024) to 0.58 (FY2025) while the state rate rises from "
+            "0.64 to 0.68. FY2022 rates dip: the state rate is 0.5618 in "
+            "FY2021, 0.4534 in FY2022 and 0.5931 in FY2023; the median "
+            "school rate is 0.34 in FY2022 against 0.55-0.67 in every other "
+            "year; and 144 school rows are not_participating in FY2022 "
+            "against 10-64 in other years. The dip coincides with the USDA "
+            "waiver that let schools serve meals through the Seamless Summer "
+            "Option in school year 2021-22, 'allowing schools to serve free "
+            "meals to all children' (USDA, April 20, 2021); NCES names that "
+            "option as one reason for large shifts in some states' free and "
+            "reduced-price lunch counts. Compare FY2022 with other years "
+            "with care. This is the broad income-based FRL eligibility "
             "measure (free <=130% FPL, reduced 130-185%); the automatic "
             "categorical subset is the companion direct_certification "
             "topic."
         ),
-        notes=[
-            (
-                "Single-metric topic: one overall K-12 FRL rate per "
-                "entity per year — no demographic breakdowns, so there is "
-                "no demographic column."
-            ),
-            (
-                "The `NA` non-participation marker occurs only in FY2016 "
-                "(2 district + 4 school cells); all other years use `#`. "
-                "Both map to reporting_status='not_participating'."
-            ),
-            (
-                "School-level `*` suppression jumps from ~450/year to 896 "
-                "(FY2025) and 966 (FY2026) as expanded Community "
-                "Eligibility Provision coverage pushes more entities above "
-                "the 95% publication threshold — expect elevated NULL "
-                "rates in those years."
-            ),
-            (
-                "Every footer-stripped bronze data row maps 1:1 to one "
-                "gold row: no drops, no masks, no dedup losses "
-                "(bronze carries no duplicate entity keys and no "
-                "state-row twins)."
-            ),
-        ],
         quality_checks=[
             {
                 "name": "reported_status_has_rate",
@@ -835,6 +854,29 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "FRL",
+                "school lunch eligibility",
+                "low-income students",
+                "poor students",
+                "student poverty",
+                "economically disadvantaged",
+                "income-based meals",
+                "school meal program",
+                "poverty proxy",
+            ],
+            "es": [
+                "almuerzo escolar",
+                "almuerzo gratis",
+                "comidas escolares",
+                "estudiantes de bajos ingresos",
+                "estudiante pobre",
+                "estudiantes pobres",
+                "pobreza estudiantil",
+                "elegibilidad de almuerzo",
+            ],
+        },
     )
 
 

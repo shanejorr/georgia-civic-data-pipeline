@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.ccrpi_readiness
 name: ccrpi_readiness
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -12,13 +12,14 @@ description:
     (elementary/middle/high) and demographic subgroup. Six indicators vary by grade cluster: Literacy
     / At or Above Grade-Level Reading (E/M/H), Student Attendance / Attendance (E/M/H), Beyond the Core
     (E/M enrichment-course enrollment), Accelerated Enrollment (H college-level credit: AP, Dual Enrollment,
-    IB, Advanced Academic, Cambridge), Pathway Completion (H), and College and Career Readiness (H). From
-    2021 the source adds a sub-indicator axis breaking each indicator into its components, plus an unbenchmarked
-    participation rate for Accelerated Enrollment. Coverage: 2018-2019 and 2021-2025 (no 2020 — CCRPI
-    was not calculated under the COVID federal waiver). This is the deep-dive into the CCRPI Readiness
-    component only (by demographic, indicator, and sub-indicator); the overall CCRPI score and the side-by-side
-    scorecard of all five rolled-up component scores — including the rolled-up Readiness component score
-    — live in the `ccrpi_scoring_by_component` topic (the CCRPI overview).'
+    IB, Cambridge from 2023), Pathway Completion (H: CTAE, Fine Arts, World Language, Advanced Academic,
+    and IB in 2022-2023), and College and Career Readiness (H). From 2021 the source adds a sub-indicator
+    axis breaking each indicator into its components, plus an unbenchmarked participation rate for Accelerated
+    Enrollment. Coverage: 2018-2019 and 2021-2025 (no 2020 — CCRPI was not calculated under the COVID
+    federal waiver). This is the deep-dive into the CCRPI Readiness component only (by demographic, indicator,
+    and sub-indicator); the overall CCRPI score and the side-by-side scorecard of all five rolled-up component
+    scores — including the rolled-up Readiness component score — live in the `ccrpi_scoring_by_component`
+    topic (the CCRPI overview).'
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code; the demographics dimension on demographic. Read directly with DuckDB
     over Parquet.
@@ -110,6 +111,27 @@ schema:
       query: SELECT * FROM ccrpi_readiness WHERE district_code = '601' AND year = 2025 LIMIT 100
     - description: Filter by grade_cluster = elementary
       query: SELECT * FROM ccrpi_readiness WHERE grade_cluster = 'elementary' AND year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - college and career readiness
+      - career ready
+      - grade-level reading
+      - beyond the core
+      - dual enrollment
+      - attendance indicator
+      - enrichment courses
+      - pathway completion
+      - students in poverty
+      es:
+      - preparación universitaria
+      - preparación profesional
+      - listos para la universidad
+      - lectura según el grado
+      - inscripción doble
+      - cursos de crédito universitario
+      - indicador de asistencia
+      - cursos de enriquecimiento
   properties:
   - name: year
     logicalType: integer
@@ -177,16 +199,16 @@ schema:
     relationships:
     - to: demographics.demographic
     enum:
-    - 'all'
-    - 'asian_pacific_islander'
-    - 'black'
-    - 'economically_disadvantaged'
-    - 'english_learners'
-    - 'hispanic'
-    - 'multiracial'
-    - 'native_american'
-    - 'students_with_disabilities'
-    - 'white'
+    - value: 'all'
+    - value: 'asian_pacific_islander'
+    - value: 'black'
+    - value: 'economically_disadvantaged'
+    - value: 'english_learners'
+    - value: 'hispanic'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'students_with_disabilities'
+    - value: 'white'
     customProperties:
     - property: column_role
       value: fk_demographic
@@ -201,6 +223,57 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2018
+        last_year: 2025
+        rows: 156265
+      - value: 'asian_pacific_islander'
+        first_year: 2018
+        last_year: 2025
+        rows: 41460
+      - value: 'black'
+        first_year: 2018
+        last_year: 2025
+        rows: 137740
+      - value: 'economically_disadvantaged'
+        first_year: 2018
+        last_year: 2025
+        rows: 151875
+      - value: 'english_learners'
+        first_year: 2018
+        last_year: 2025
+        rows: 80950
+      - value: 'hispanic'
+        first_year: 2018
+        last_year: 2025
+        rows: 116316
+      - value: 'multiracial'
+        first_year: 2018
+        last_year: 2025
+        rows: 82586
+      - value: 'native_american'
+        first_year: 2018
+        last_year: 2025
+        rows: 2147
+      - value: 'students_with_disabilities'
+        first_year: 2018
+        last_year: 2025
+        rows: 135892
+      - value: 'white'
+        first_year: 2018
+        last_year: 2025
+        rows: 128359
+    - property: total_row_years
+      value:
+      - 2018
+      - 2019
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
     primaryKey: true
     primaryKeyPosition: 4
   - name: grade_cluster
@@ -214,9 +287,9 @@ schema:
     examples:
     - 'elementary'
     enum:
-    - 'elementary'
-    - 'high'
-    - 'middle'
+    - value: 'elementary'
+    - value: 'high'
+    - value: 'middle'
     customProperties:
     - property: column_role
       value: categorical
@@ -229,6 +302,20 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'elementary'
+        first_year: 2018
+        last_year: 2025
+        rows: 429599
+      - value: 'high'
+        first_year: 2018
+        last_year: 2025
+        rows: 340905
+      - value: 'middle'
+        first_year: 2018
+        last_year: 2025
+        rows: 263086
     primaryKey: true
     primaryKeyPosition: 5
   - name: indicator
@@ -244,14 +331,14 @@ schema:
     examples:
     - 'beyond_the_core'
     enum:
-    - 'accelerated_enrollment'
-    - 'at_or_above_grade_level_reading'
-    - 'attendance'
-    - 'beyond_the_core'
-    - 'college_and_career_readiness'
-    - 'literacy'
-    - 'pathway_completion'
-    - 'student_attendance'
+    - value: 'accelerated_enrollment'
+    - value: 'at_or_above_grade_level_reading'
+    - value: 'attendance'
+    - value: 'beyond_the_core'
+    - value: 'college_and_career_readiness'
+    - value: 'literacy'
+    - value: 'pathway_completion'
+    - value: 'student_attendance'
     customProperties:
     - property: column_role
       value: categorical
@@ -264,6 +351,42 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'accelerated_enrollment'
+        first_year: 2018
+        last_year: 2025
+        rows: 91281
+      - value: 'at_or_above_grade_level_reading'
+        first_year: 2023
+        last_year: 2025
+        rows: 58917
+      - value: 'attendance'
+        first_year: 2023
+        last_year: 2025
+        rows: 69478
+      - value: 'beyond_the_core'
+        first_year: 2018
+        last_year: 2025
+        rows: 478451
+      - value: 'college_and_career_readiness'
+        first_year: 2018
+        last_year: 2025
+        rows: 89899
+        missing_years:
+        - 2022
+      - value: 'literacy'
+        first_year: 2018
+        last_year: 2022
+        rows: 74886
+      - value: 'pathway_completion'
+        first_year: 2018
+        last_year: 2025
+        rows: 103902
+      - value: 'student_attendance'
+        first_year: 2018
+        last_year: 2021
+        rows: 66776
     primaryKey: true
     primaryKeyPosition: 6
   - name: sub_indicator
@@ -285,23 +408,23 @@ schema:
     examples:
     - 'fine_arts'
     enum:
-    - 'act_sat_ap_ib_cambridge'
-    - 'advanced_academic'
-    - 'advanced_placement'
-    - 'all'
-    - 'asvab'
-    - 'cambridge'
-    - 'career_exploratory'
-    - 'computer_science'
-    - 'ctae'
-    - 'dual_enrollment'
-    - 'eopa'
-    - 'fine_arts'
-    - 'international_baccalaureate'
-    - 'physical_education_health'
-    - 'tcsg_usg'
-    - 'work_based_learning'
-    - 'world_language'
+    - value: 'act_sat_ap_ib_cambridge'
+    - value: 'advanced_academic'
+    - value: 'advanced_placement'
+    - value: 'all'
+    - value: 'asvab'
+    - value: 'cambridge'
+    - value: 'career_exploratory'
+    - value: 'computer_science'
+    - value: 'ctae'
+    - value: 'dual_enrollment'
+    - value: 'eopa'
+    - value: 'fine_arts'
+    - value: 'international_baccalaureate'
+    - value: 'physical_education_health'
+    - value: 'tcsg_usg'
+    - value: 'work_based_learning'
+    - value: 'world_language'
     customProperties:
     - property: column_role
       value: categorical
@@ -319,16 +442,100 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'act_sat_ap_ib_cambridge'
+        first_year: 2021
+        last_year: 2025
+        rows: 14445
+        missing_years:
+        - 2022
+      - value: 'advanced_academic'
+        first_year: 2021
+        last_year: 2025
+        rows: 17992
+      - value: 'advanced_placement'
+        first_year: 2021
+        last_year: 2025
+        rows: 18285
+      - value: 'all'
+        first_year: 2021
+        last_year: 2025
+        rows: 325366
+      - value: 'asvab'
+        first_year: 2023
+        last_year: 2025
+        rows: 10920
+      - value: 'cambridge'
+        first_year: 2023
+        last_year: 2025
+        rows: 11188
+      - value: 'career_exploratory'
+        first_year: 2021
+        last_year: 2025
+        rows: 64605
+      - value: 'computer_science'
+        first_year: 2021
+        last_year: 2025
+        rows: 87596
+      - value: 'ctae'
+        first_year: 2021
+        last_year: 2025
+        rows: 17992
+      - value: 'dual_enrollment'
+        first_year: 2021
+        last_year: 2025
+        rows: 18285
+      - value: 'eopa'
+        first_year: 2021
+        last_year: 2025
+        rows: 14445
+        missing_years:
+        - 2022
+      - value: 'fine_arts'
+        first_year: 2021
+        last_year: 2025
+        rows: 105588
+      - value: 'international_baccalaureate'
+        first_year: 2021
+        last_year: 2025
+        rows: 25376
+      - value: 'physical_education_health'
+        first_year: 2021
+        last_year: 2025
+        rows: 29494
+      - value: 'tcsg_usg'
+        first_year: 2021
+        last_year: 2025
+        rows: 14445
+        missing_years:
+        - 2022
+      - value: 'work_based_learning'
+        first_year: 2021
+        last_year: 2025
+        rows: 14445
+        missing_years:
+        - 2022
+      - value: 'world_language'
+        first_year: 2021
+        last_year: 2025
+        rows: 105588
+    - property: total_row_years
+      value:
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
     primaryKey: true
     primaryKeyPosition: 7
   - name: indicator_score
     logicalType: number
     physicalType: double
     required: false
-    description: Benchmarked CCRPI Readiness score on the 0-100 CCRPI score scale (NOT a percentage —
-      score columns are exempt from the 0-1 convention per education CLAUDE.md, matching ccrpi_content_mastery
-      and ccrpi_progress). Observed range is exactly [0, 100] in every year; CCRPI caps component scores
-      at 100.
+    description: 'Benchmarked CCRPI Readiness score on the 0-100 CCRPI score scale: a score, not a 0-1
+      proportion, kept on the same 0-100 scale as the scores in ccrpi_content_mastery and ccrpi_progress.
+      Observed range is exactly [0, 100] in every year; CCRPI caps component scores at 100.'
     examples:
     - 78.52
     customProperties:
@@ -426,6 +633,29 @@ schema:
       < 0 OR unbenchmarked_rate > 1)
     mustBe: 0
   - type: sql
+    name: sub_component_not_above_parent
+    description: The rolled-up 'all' sub-indicator row is the share of students in at least one program,
+      so no single sub-component can exceed it on the same (year, geography, demographic, grade_cluster,
+      indicator) group - on indicator_score (0.005 tolerance) and unbenchmarked_rate (0.00005). Holds
+      in 100 percent of Era 2 groups.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} s JOIN {object} p ON p.year = s.year AND p.district_code IS NOT
+      DISTINCT FROM s.district_code AND p.school_code IS NOT DISTINCT FROM s.school_code AND p.demographic
+      = s.demographic AND p.grade_cluster = s.grade_cluster AND p.indicator = s.indicator AND p.sub_indicator
+      = 'all' WHERE s.sub_indicator IS NOT NULL AND s.sub_indicator <> 'all' AND ((s.indicator_score IS
+      NOT NULL AND p.indicator_score IS NOT NULL AND s.indicator_score > p.indicator_score + 0.005) OR
+      (s.unbenchmarked_rate IS NOT NULL AND p.unbenchmarked_rate IS NOT NULL AND s.unbenchmarked_rate
+      > p.unbenchmarked_rate + 0.00005))
+    mustBe: 0
+  - type: sql
+    name: all_ten_demographics_every_year
+    description: 'Completeness: every published year reports all 10 demographic groups (all, six race/ethnicity
+      buckets, and three special populations), as the demographic column''s prose asserts.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING COUNT(DISTINCT demographic)
+      <> 10)
+    mustBe: 0
+  - type: sql
     name: era1_no_sub_indicator
     description: Era 1 (2018-2019) bronze has no Sub-Indicator column, so sub_indicator is structurally
       NULL in those years.
@@ -459,7 +689,7 @@ schema:
   - type: sql
     name: unbenchmarked_rate_mirrors_score_2024_2025
     description: 'In 2024-2025 bronze publishes the unbenchmarked rate on every row, where non-Accelerated-Enrollment
-      values are a cell-identical copy of Indicator Score (verified: raw strings equal on 100%% of non-AE
+      values are a cell-identical copy of Indicator Score (verified: raw strings equal on 100% of non-AE
       rows, both files). Gold therefore has unbenchmarked_rate = indicator_score / 100 on those rows,
       with matching nullness.'
     dimension: consistency

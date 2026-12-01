@@ -1,0 +1,912 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.ice_detainers
+name: ice_detainers
+version: 2.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: Immigration detainers ICE issued to jails and prisons in Georgia, October 2022 through 6 August
+    2026, from the ICE detainer records released under FOIA (Hausman v. ICE) and published by the Deportation
+    Data Project. Most are I-247A detainers asking a jail to hold someone up to 48 hours past release
+    so ICE can take custody; about a fifth are I-247G requests for advance notification of release, which
+    ask for notice rather than a hold. Counts of detainers issued, declined by the receiving agency, and
+    honored (the person booked into ICE detention), by calendar month, ICE's gender determination, criminal
+    history at issuance, the ICE program that issued the detainer, and citizenship country at state level;
+    annual totals by the receiving jail's county.
+  usage: Star-schema fact table. Join the counties dimension on county_fips; the demographics dimension
+    on demographic. Read directly with DuckDB over Parquet.
+  limitations: '''Detainer'' here is every form ICE''s detainer system issued: about 80% of counted Georgia
+    detainers are I-247A immigration detainers (a request to hold the person up to 48 hours past release)
+    and about 20% are I-247G requests for advance notification of release, which ask the jail to notify
+    ICE but not to hold anyone; the two are counted together and the form type is not broken out in this
+    pass. Calendar years, not federal fiscal years: `year` and `month` come from `Detainer Prepared Date`,
+    so figures here will NOT match ICE''s own or DDP''s published FY totals (federal FY runs October 1
+    - September 30). Coverage is the release window 2022-10-01 through 2026-08-06: calendar 2022 is October-December
+    only and 2026 stops on 6 August, so both end years are partial and a year-over-year chart dips at
+    both ends. The source workbooks hold 740,601 rows nationally against the ~610K the Deportation Data
+    Project page advertises; the observed count is treated as authoritative and no rows were dropped to
+    reconcile. Three dedup rules apply before counting: rows identical on all 44 source columns are collapsed;
+    detainers ICE itself marked `Duplicate` in the lift reason are excluded; and detainers marked `Superseding
+    - New Form Issued` (replaced by a new form, which carries the outcome) are excluded so one request
+    is not counted twice. Geography is the RECEIVING JAIL''S county, never the person''s residence: `county_fips`
+    is derived from the jail or sheriff''s office named in `Detention Facility` (and its city), so a county''s
+    rows measure detainers lodged at that county''s jails. Detainers sent to statewide or federal facilities
+    (the Georgia Department of Corrections, federal prisons, the U.S. Marshals, ICE''s own facilities,
+    ORR shelters) cannot be placed in a county and appear in state rows only; that includes the Irwin
+    County Detention Center, a private federal-contract facility rather than the county sheriff''s jail,
+    so Irwin County''s rows hold only detainers sent to its sheriff - 91.2% of Georgia detainers (2,918
+    state-only) resolved to a county, so county rows sum to slightly less than the state total. Disclosure
+    control (the platform''s own rule; the source has none): county rows are annual totals with every
+    categorical pinned to `all` (`month` and `citizenship_country` are published at state grain only),
+    on a complete 159-county x 5-year grid; any county count below 5 - ZERO INCLUDED - is withheld as
+    NULL, with complementary suppression so a withheld cell cannot be recovered by subtraction. A county
+    NULL therefore means ''fewer than five, possibly none'', never a real zero; state rows are complete
+    and a state 0 is a real zero. `demographic` is ICE''s own gender determination (`Male` / `Female`),
+    not self-reported; ICE''s `Unknown` counts toward `all` only, so male + female is at most `all`. Outstanding
+    detainers - NULL lift reason, 32% of Georgia detainers in the window (27 percent nationally) - remain
+    in num_detainers, so declined and honored counts are shares of ALL detainers issued in the cell, not
+    of resolved detainers; the two are disjoint outcomes and never sum to the total. Declines are rare
+    in Georgia (93 in the window), so at county grain the declined count is withheld almost everywhere;
+    the state series carries the signal.'
+tags:
+- immigration
+- u.s. immigration and customs enforcement, ero lesa statistical tracking unit - detainer records released
+  under foia
+- ice_detainers
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/ice_detainers/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/ice_detainers/**/*.parquet
+  format: parquet
+schema:
+- name: ice_detainers
+  logicalType: object
+  physicalType: parquet
+  physicalName: ice_detainers
+  description: ice_detainers fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, month, county_fips, demographic, criminality, ice_program,
+    citizenship_country (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: deportation_data
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - month
+    - county_fips
+    - demographic
+    - criminality
+    - ice_program
+    - citizenship_country
+  - property: key_metric
+    value: num_detainers
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/ice_detainers/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM ice_detainers WHERE year = 2026 LIMIT 100
+    - description: Filter by month = all
+      query: SELECT * FROM ice_detainers WHERE month = 'all' AND year = 2026 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - ICE holds
+      - immigration holds
+      - police holds
+      - migrant jail holds
+      - 48-hour holds
+      - deportation holds
+      - detainer requests
+      - I-247A
+      - immigrants held in jail
+      - crime and detainers
+      es:
+      - retenciones migratorias
+      - retenciones de ICE
+      - órdenes de detención
+      - policía y cárceles
+      - la migra y cárceles
+      - inmigración y cárceles
+      - inmigrantes en cárceles
+      - migrantes en cárceles
+      - retenciones para deportación
+      - crimen y delito
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year the detainer was prepared (from Detainer Prepared Date) - NOT the federal
+      fiscal year ICE reports by. 2022 covers October-December only; 2026 runs through 6 August.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: month
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Calendar month the detainer was prepared, '01'-'12', or 'all' for the calendar-year total.
+      County rows carry 'all' only (monthly counts are published at state grain).
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Month
+    - property: short_description
+      value: Calendar month, or 'all' for the annual total.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 13927
+      - value: '01'
+        first_year: 2023
+        last_year: 2026
+        rows: 10800
+      - value: '02'
+        first_year: 2023
+        last_year: 2026
+        rows: 10800
+      - value: '03'
+        first_year: 2023
+        last_year: 2026
+        rows: 10800
+      - value: '04'
+        first_year: 2023
+        last_year: 2026
+        rows: 10800
+      - value: '05'
+        first_year: 2023
+        last_year: 2026
+        rows: 10800
+      - value: '06'
+        first_year: 2023
+        last_year: 2026
+        rows: 10800
+      - value: '07'
+        first_year: 2023
+        last_year: 2026
+        rows: 10800
+      - value: '08'
+        first_year: 2023
+        last_year: 2026
+        rows: 10800
+      - value: '09'
+        first_year: 2023
+        last_year: 2025
+        rows: 8100
+      - value: '10'
+        first_year: 2022
+        last_year: 2025
+        rows: 10800
+      - value: '11'
+        first_year: 2022
+        last_year: 2025
+        rows: 10800
+      - value: '12'
+        first_year: 2022
+        last_year: 2025
+        rows: 10800
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the county whose jail or sheriff's office RECEIVED the detainer (from
+      the Detention Facility name and city) - the receiving agency's county, not the person's residence.
+      NULL on state rows. Detainers to statewide or federal facilities (state prisons, U.S. Marshals,
+      federal prisons, ICE facilities, ORR shelters) have no county and appear in state rows only.
+    examples:
+    - '13135'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'ICE''s own gender determination (agency-assigned, not self-reported): ''male'', ''female'',
+      or ''all''. ICE''s ''Unknown'' counts toward ''all'' only, so male + female is at most ''all''.
+      County rows carry ''all'' only.'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'female'
+    - value: 'male'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 47227
+      - value: 'female'
+        first_year: 2022
+        last_year: 2026
+        rows: 46800
+      - value: 'male'
+        first_year: 2022
+        last_year: 2026
+        rows: 46800
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: criminality
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'ICE''s criminality classification when the detainer was prepared: ''convicted_criminal''
+      (a criminal conviction on record), ''pending_criminal_charges'', or ''other_immigration_violator''
+      (neither); ''all'' = total. County rows carry ''all'' only.'
+    examples:
+    - 'convicted_criminal'
+    enum:
+    - value: 'all'
+    - value: 'convicted_criminal'
+    - value: 'other_immigration_violator'
+    - value: 'pending_criminal_charges'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Criminality
+    - property: short_description
+      value: Criminal history when the detainer was issued.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 35527
+      - value: 'convicted_criminal'
+        first_year: 2022
+        last_year: 2026
+        rows: 35100
+      - value: 'other_immigration_violator'
+        first_year: 2022
+        last_year: 2026
+        rows: 35100
+      - value: 'pending_criminal_charges'
+        first_year: 2022
+        last_year: 2026
+        rows: 35100
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: ice_program
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'ICE enforcement program responsible for the detainer (TOD Final Program), collapsed
+      to the shared vocabulary: ''criminal_alien_program'' (jail-based screening; most Georgia detainers),
+      ''287g_program'' (the 287(g) jail-enforcement model) and ''287g_task_force'' (the 287(g) task-force
+      model - different programs, kept distinct), ''fugitive_operations'', ''docket_control'', ''alternatives_to_detention'',
+      ''other''; ''all'' = total. ''border_patrol'' is in the vocabulary but has no Georgia detainers.
+      County rows carry ''all'' only.'
+    examples:
+    - 'criminal_alien_program'
+    enum:
+    - value: 'all'
+    - value: '287g_program'
+    - value: '287g_task_force'
+    - value: 'alternatives_to_detention'
+    - value: 'border_patrol'
+    - value: 'criminal_alien_program'
+    - value: 'docket_control'
+    - value: 'fugitive_operations'
+    - value: 'other'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: ICE Program
+    - property: short_description
+      value: ICE program that issued the detainer.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 16027
+      - value: '287g_program'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: '287g_task_force'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'alternatives_to_detention'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'border_patrol'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'criminal_alien_program'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'docket_control'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'fugitive_operations'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'other'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: citizenship_country
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Citizenship country as recorded by ICE, mapped to the sub_topic''s shared vocabulary:
+      the 22 countries most frequent among Georgia records across the ICE and EOIR sources, ''other''
+      for every other country, ''unknown'' for stateless / unknown labels; ''all'' = total. Published
+      at state grain only - county rows carry ''all''.'
+    examples:
+    - 'mexico'
+    enum:
+    - value: 'all'
+    - value: 'brazil'
+    - value: 'china'
+    - value: 'colombia'
+    - value: 'cuba'
+    - value: 'dominican_republic'
+    - value: 'ecuador'
+    - value: 'el_salvador'
+    - value: 'guatemala'
+    - value: 'haiti'
+    - value: 'honduras'
+    - value: 'india'
+    - value: 'jamaica'
+    - value: 'mauritania'
+    - value: 'mexico'
+    - value: 'nicaragua'
+    - value: 'nigeria'
+    - value: 'peru'
+    - value: 'russia'
+    - value: 'senegal'
+    - value: 'south_korea'
+    - value: 'venezuela'
+    - value: 'vietnam'
+    - value: 'other'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Citizenship Country
+    - property: short_description
+      value: Citizenship country (22 named, else 'other').
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 6043
+      - value: 'brazil'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'china'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'colombia'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'cuba'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'dominican_republic'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'ecuador'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'el_salvador'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'guatemala'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'haiti'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'honduras'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'india'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'jamaica'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'mauritania'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'mexico'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'nicaragua'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'nigeria'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'peru'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'russia'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'senegal'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'south_korea'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'venezuela'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'vietnam'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'other'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+      - value: 'unknown'
+        first_year: 2022
+        last_year: 2026
+        rows: 5616
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 7
+  - name: num_detainers
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of detainers ICE prepared for jails in the cell, after collapsing rows identical
+      on all source columns and excluding requests ICE itself flagged ''Duplicate'' or ''Superseding -
+      New Form Issued'' (a request replaced by a new form; the replacement carries the outcome). The headline
+      metric: where ICE asks Georgia jails to hold - or, for the I-247G notification forms that are about
+      a fifth of the count, to notify it about - people. Includes detainers still outstanding (no lift
+      reason). State rows are complete (a 0 is a real zero); county counts below 5, zero included, are
+      withheld as NULL.'
+    examples:
+    - 4723
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Detainers
+    - property: short_description
+      value: Detainers ICE issued to the jail(s) in the cell.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'withheld: fewer than 5, including zero - county rows only; state rows are complete'
+    - property: key_metric
+      value: true
+  - name: num_detainers_declined
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Detainers whose lift reason is 'Detainer Declined by LEA' - the receiving law-enforcement
+      agency did not hold the person for ICE. Rare in Georgia (93 statewide in the window), so at county
+      grain this is withheld (NULL) almost everywhere. County counts below 5, zero included, are withheld,
+      plus complementary suppression when the undeclined remainder would be below 5.
+    examples:
+    - 23
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Detainers Declined
+    - property: short_description
+      value: Detainers the receiving agency declined.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'withheld: fewer than 5, including zero - county rows only; state rows are complete'
+  - name: num_detainers_honored
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Detainers whose lift reason is 'Booked into Detention' - ICE took custody. A same-event
+      outcome alongside declined; the two do not sum to num_detainers because other outcomes (released
+      before ICE arrived, prosecutorial discretion, still outstanding) are not broken out. County counts
+      below 5, zero included, are withheld as NULL.
+    examples:
+    - 2604
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Detainers Honored
+    - property: short_description
+      value: Detainers that ended with the person in ICE custody.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'withheld: fewer than 5, including zero - county rows only; state rows are complete'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: month_in_allowed_values
+    description: month is one of the 13 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NOT NULL AND month NOT IN ('all', '01', '02',
+      '03', '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'female', 'male')
+    mustBe: 0
+  - type: sql
+    name: criminality_in_allowed_values
+    description: criminality is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE criminality IS NOT NULL AND criminality NOT IN ('all',
+      'convicted_criminal', 'other_immigration_violator', 'pending_criminal_charges')
+    mustBe: 0
+  - type: sql
+    name: ice_program_in_allowed_values
+    description: ice_program is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE ice_program IS NOT NULL AND ice_program NOT IN ('all',
+      '287g_program', '287g_task_force', 'alternatives_to_detention', 'border_patrol', 'criminal_alien_program',
+      'docket_control', 'fugitive_operations', 'other')
+    mustBe: 0
+  - type: sql
+    name: citizenship_country_in_allowed_values
+    description: citizenship_country is one of the 25 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE citizenship_country IS NOT NULL AND citizenship_country
+      NOT IN ('all', 'brazil', 'china', 'colombia', 'cuba', 'dominican_republic', 'ecuador', 'el_salvador',
+      'guatemala', 'haiti', 'honduras', 'india', 'jamaica', 'mauritania', 'mexico', 'nicaragua', 'nigeria',
+      'peru', 'russia', 'senegal', 'south_korea', 'venezuela', 'vietnam', 'other', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: num_detainers_non_negative
+    description: num_detainers is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_detainers IS NOT NULL AND num_detainers < 0
+    mustBe: 0
+  - type: sql
+    name: num_detainers_declined_non_negative
+    description: num_detainers_declined is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_detainers_declined IS NOT NULL AND num_detainers_declined
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_detainers_honored_non_negative
+    description: num_detainers_honored is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_detainers_honored IS NOT NULL AND num_detainers_honored
+      < 0
+    mustBe: 0
+  - type: sql
+    name: declined_within_detainers
+    description: num_detainers_declined never exceeds num_detainers (NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_detainers_declined IS NOT NULL AND num_detainers IS
+      NOT NULL AND num_detainers_declined > num_detainers
+    mustBe: 0
+  - type: sql
+    name: honored_within_detainers
+    description: num_detainers_honored never exceeds num_detainers (NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_detainers_honored IS NOT NULL AND num_detainers IS
+      NOT NULL AND num_detainers_honored > num_detainers
+    mustBe: 0
+  - type: sql
+    name: declined_plus_honored_within_detainers
+    description: Declined and honored are disjoint outcomes of the same detainers, so their sum never
+      exceeds num_detainers (NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_detainers_declined IS NOT NULL AND num_detainers_honored
+      IS NOT NULL AND num_detainers IS NOT NULL AND num_detainers_declined + num_detainers_honored > num_detainers
+    mustBe: 0
+  - type: sql
+    name: month_vocabulary
+    description: month is 'all' or a zero-padded '01'-'12' token.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NULL OR month NOT IN ('all', '01', '02', '03',
+      '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: county_rows_are_annual_totals
+    description: 'Structural: county rows (county_fips IS NOT NULL) carry month = ''all'' and every categorical
+      = ''all'' - the disclosure-control rule publishes no county breakdowns.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND (month <> 'all' OR demographic
+      <> 'all' OR criminality <> 'all' OR ice_program <> 'all' OR citizenship_country <> 'all')
+    mustBe: 0
+  - type: sql
+    name: state_rows_have_complete_counts
+    description: 'Structural: state rows are a zero-filled full cross product, so no count is NULL there
+      (suppression applies to county rows only).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND (num_detainers IS NULL OR num_detainers_declined
+      IS NULL OR num_detainers_honored IS NULL)
+    mustBe: 0
+  - type: sql
+    name: state_gender_parts_within_total
+    description: 'At state grain, male + female <= all per (year, month, criminality, ice_program, citizenship_country):
+      ICE''s `Unknown` gender counts toward `all` only. Conditional-aggregation pivot, not a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, criminality, ice_program, citizenship_country, MAX(CASE
+      WHEN demographic = 'all' THEN num_detainers END) AS total, MAX(CASE WHEN demographic = 'male' THEN
+      num_detainers END) AS male, MAX(CASE WHEN demographic = 'female' THEN num_detainers END) AS female
+      FROM {object} WHERE county_fips IS NULL GROUP BY year, month, criminality, ice_program, citizenship_country)
+      WHERE total IS NOT NULL AND male IS NOT NULL AND female IS NOT NULL AND male + female > total
+    mustBe: 0
+  - type: sql
+    name: state_months_sum_to_annual_total
+    description: At state grain the month = 'all' row equals the sum of the monthly rows per (year, demographic,
+      criminality, ice_program, citizenship_country).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, criminality, ice_program, citizenship_country,
+      MAX(CASE WHEN month = 'all' THEN num_detainers END) AS total, SUM(CASE WHEN month <> 'all' THEN
+      num_detainers END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, demographic,
+      criminality, ice_program, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND
+      total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_criminality_parts_sum_to_total
+    description: At state grain criminality = 'all' equals the sum of its three parts (the source column
+      has no nulls, so the partition is exhaustive).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, ice_program, citizenship_country, MAX(CASE
+      WHEN criminality = 'all' THEN num_detainers END) AS total, SUM(CASE WHEN criminality <> 'all' THEN
+      num_detainers END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month, demographic,
+      ice_program, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_ice_program_parts_sum_to_total
+    description: At state grain ice_program = 'all' equals the sum of its parts (the source column has
+      no nulls, so the partition is exhaustive).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, criminality, citizenship_country, MAX(CASE
+      WHEN ice_program = 'all' THEN num_detainers END) AS total, SUM(CASE WHEN ice_program <> 'all' THEN
+      num_detainers END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month, demographic,
+      criminality, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: state_citizenship_parts_sum_to_total
+    description: At state grain citizenship_country = 'all' equals the sum of its parts (every raw label
+      maps to a country, `other` or `unknown`).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, criminality, ice_program, MAX(CASE WHEN
+      citizenship_country = 'all' THEN num_detainers END) AS total, SUM(CASE WHEN citizenship_country
+      <> 'all' THEN num_detainers END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year,
+      month, demographic, criminality, ice_program) WHERE total IS NOT NULL AND parts IS NOT NULL AND
+      total <> parts
+    mustBe: 0
+  - type: sql
+    name: county_grid_complete
+    description: 'Structural: the county file is a complete 159-county grid in every year, so a withheld
+      cell is indistinguishable from an absent county.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS c FROM {object} WHERE county_fips IS NOT NULL
+      GROUP BY year) WHERE c <> 159
+    mustBe: 0
+  - type: sql
+    name: county_counts_never_zero
+    description: The county rule withholds zero as well as 1-4, so no county count column ever publishes
+      a 0 (the generic validator only rejects 1-4).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND (num_detainers = 0 OR num_detainers_declined
+      = 0 OR num_detainers_honored = 0)
+    mustBe: 0
+  - type: sql
+    name: county_rollup_within_state_total
+    description: Published county detainers never sum to more than the state annual total (state-only
+      facilities make the county rollup strictly smaller).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN county_fips IS NOT NULL THEN num_detainers
+      END) AS county_sum, MAX(CASE WHEN county_fips IS NULL AND month = 'all' AND demographic = 'all'
+      AND criminality = 'all' AND ice_program = 'all' AND citizenship_country = 'all' THEN num_detainers
+      END) AS state_total FROM {object} GROUP BY year) WHERE county_sum IS NOT NULL AND state_total IS
+      NOT NULL AND county_sum > state_total
+    mustBe: 0
+customProperties:
+- property: title
+  value: ICE Detainers Issued to Georgia Jails
+- property: summary
+  value: Detainers ICE sent to Georgia jails each month, how many were declined or honored, and annual
+    totals by the receiving jail's county.
+- property: source
+  value: U.S. Immigration and Customs Enforcement, ERO LESA Statistical Tracking Unit - detainer records
+    released under FOIA (Hausman v. ICE), published unprocessed by the Deportation Data Project
+- property: source_url
+  value: https://deportationdata.org/data/ice.html
+- property: update_frequency
+  value: irregular
+- property: year_range
+  value: 2022-2026
+- property: schema_hash
+  value: a704c4565d4c3b93b3387e7ea94fbd5b5e9aba48f737c92f9d566e7fc3bc1cbc
+- property: available_years
+  value:
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

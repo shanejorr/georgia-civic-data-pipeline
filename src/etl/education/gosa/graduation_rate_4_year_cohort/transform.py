@@ -1,14 +1,15 @@
 """Transform bronze graduation_rate_4_year_cohort files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — Four-Year Cohort
-Graduation Rate, 2004-2024 (21 bronze files, one school year each). For every
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — Four-Year Cohort
+Graduation Rate, 2004-2025 (22 bronze files, one school year each). For every
 Georgia public school, plus official district and state rollups, reports the
 federal four-year adjusted-cohort graduation rate (``graduation_rate``), the
 number of graduates (``num_graduates``), and the adjusted cohort size
 (``num_cohort``) by demographic subgroup.
 
 Design decisions (from bronze-data-structure.md and data-cleaning-standards;
-every invariant below was re-verified against this topic's 21 bronze files):
+every invariant below was re-verified against this topic's 22 bronze files):
 
 - **Six bronze eras collapse to three transform paths.**
     * wide_v1 (2004-2006): wide CSV/XLS with human-readable headers
@@ -23,10 +24,10 @@ every invariant below was re-verified against this topic's 21 bronze files):
     * wide_v2 (2007-2010): wide XLS with cryptic ``GradRate_{P|N|S}{code}``
       columns (15 demographic suffix codes x 3 metrics). The name column is
       misspelled ``SchoolNme`` in bronze.
-    * tidy (2011-2024): long format with explicit ``LABEL_LVL_1_DESC``.
-      2023-2024 add a leading constant ``#RPT_NAME`` column ("Graduation
+    * tidy (2011-2025): long format with explicit ``LABEL_LVL_1_DESC``.
+      2023-2025 add a leading constant ``#RPT_NAME`` column ("Graduation
       Rate"), guarded and dropped. ``TOTAL_COUNT`` (the cohort denominator)
-      exists in 2011 and 2017-2024 but is ABSENT in 2012-2016.
+      exists in 2011 and 2017-2025 but is ABSENT in 2012-2016.
 - **Asian / Pacific Islander is the combined bucket in every year (§5b).**
   The tidy era publishes the explicit label "Asian/Pacific Islander". The
   wide eras publish bare "Asian" — the §5b math test proves it is the same
@@ -49,22 +50,24 @@ every invariant below was re-verified against this topic's 21 bronze files):
       suppressed triplets) — survive the read (the marker's exact casing is
       not in SUPPRESSION_VALUES) and are nulled by ``strict=False`` casts.
     * 2011-2020: blank cells (NULL at read time).
-    * 2021-2024: literal "TFS" — nulled at read time by ``read_bronze_file``.
+    * 2021-2025: literal "TFS" — nulled at read time by ``read_bronze_file``.
   From 2011 onward every published count is >= 10 (GOSA's n=10 reporting
-  threshold; verified per file) — pinned as a quality check. 2023-2024
-  additionally publish TOTAL_COUNT for 369/339 rows whose rate and graduate
-  count are TFS-suppressed (partial suppression: num_cohort present, other
-  metrics NULL; mostly school-level — 295/74 school/district in 2023,
-  271/68 in 2024) — so only num_graduates<->graduation_rate are
-  co-suppressed (verified: zero rows in any year where exactly one of the
-  two is missing).
+  threshold; verified per file) — pinned as a quality check. 2023-2025
+  additionally publish TOTAL_COUNT for 369/339/278 rows whose rate and
+  graduate count are TFS-suppressed (partial suppression: num_cohort
+  present, other metrics NULL; mostly school-level — 295/74 school/district
+  in 2023, 271/68 in 2024, 213/65 in 2025) — so only
+  num_graduates<->graduation_rate are co-suppressed (verified: zero rows in
+  any year where exactly one of the two is missing).
 - **2004-2010 predate the federal ACGR methodology.** Georgia first
   reported the federal four-year adjusted-cohort graduation rate (ACGR) in
   2011; the 2004-2010 figures are the state's earlier leaver-based rate
   (the wide-era denominator is literally named "Approximate Class Size").
   The state all-students rate breaks 0.808 (2010) -> 0.6747 (2011) at
   exactly that boundary — a methodology break, not a real decline. Values
-  are preserved as published; the contract carries a do-not-trend caveat.
+  are preserved as published; the contract carries a do-not-trend caveat
+  and a ``series_breaks`` entry at 2011 for all three metrics (the cohort
+  jumps 113,364 -> 131,012 while graduates fall 91,561 -> 88,391).
 - **num_cohort is NULL for 2012-2016 (Era 4).** The source does not publish
   TOTAL_COUNT in those years. We do NOT derive it from
   ``round(num_graduates / graduation_rate)`` — the published rate has
@@ -81,9 +84,28 @@ every invariant below was re-verified against this topic's 21 bronze files):
   demographic='migrant'); everywhere else the max deviation between the
   published rate and N/S is 0.0005 (bronze rounds the percent to 1 decimal),
   enforced with a 0.001 tolerance.
-- **No §4b masks.** Full scan of all 21 files: no negative counts, no rates
+- **No §4b masks.** Full scan of all 22 files: no negative counts, no rates
   outside [0, 100], zero num_graduates > num_cohort violations. The 2010
   migrant rows above are the only anomaly and are conceivable-and-preserved.
+  The very low rates of three state-charter alternative / dropout-recovery
+  high schools (7820108 Mountain Education, 7820613 Foothills Regional,
+  7820618 Coastal Plains: 7-25%% all-students in every ACGR year each
+  appears — 7820108 from 2011, 7820613 from 2016, 7820618 from 2018, through
+  2025; Mountain Education's single pre-ACGR 2010 district row is 44.8%%;
+  the 2025 file minimum, 6.28%%, is Mountain Education's
+  Hispanic row) are real outcomes of those programs, published the same way
+  every year — preserved, not masked, and noted in the graduation_rate
+  description.
+- **2025 refresh (2024-25 file; structure doc ETL notes 20-21).** Same
+  Era 6 columns and markers, so the tidy path reads it unchanged. Every
+  state charter is keyed by its own 7-digit code (no 3-digit 782/783 parent
+  rows, unlike the sibling 2025 HOPE file; 782/783 never appear as fact
+  keys in any year — pinned by ``no_rows_keyed_under_charter_parent_codes``),
+  so no re-keying is needed. District 7820620 (Discovery Regional High
+  School) publishes school rows but no District aggregate row; no district
+  row is synthesized. The revised 2023-24 file (replaced 2026-10-24) differs
+  from the earlier copy only in GRADES_SERVED_DESC, not a fact column, so
+  2024 gold is unchanged.
 - **Wide-era duplicate-row twins resolved by dedup.** 2004 has 50 duplicate
   SysSchoolIDs (an artifact of the malformed source export) and 2009 has 2
   (renamed single-school charters: 768:ALL Ivy Prep, 770:ALL Scholars
@@ -110,9 +132,23 @@ every invariant below was re-verified against this topic's 21 bronze files):
   because sibling GOSA topics have the defect).
 - **Demographic set varies by year (pinned by quality checks).** 2004-2017
   publish 15 subgroups; 2018 adds Active Duty, Foster, and Homeless (18);
-  2021 drops Limited English Proficient (17 — returns in 2022). Note the
+  2021 drops Limited English Proficient (17 — returns in 2022) and 2025
+  drops it again (17). Note the
   bronze-data-structure doc's "2020 onwards" claim for the expansion was
   measured wrong — the 18-label set starts in the 2018 file.
+- **economically_disadvantaged membership shifts (documented, not
+  masked).** The group's statewide share of the cohort is 55-56%% in
+  2017-2021, 47%% in 2022, 53%% in 2023, then 61%% and 66%% in 2024-2025;
+  Cobb (633) codes 98%% of its 2021 cohort as ED (about 36%% in 2017-2020
+  and 2023, 20%% in 2022) and under 2%% of its graduates in 2011, 2012 and
+  2014. Gold matches bronze and a 100%% share is not impossible under §4b,
+  so nothing is masked; the contract limitations carry the caveat. (The
+  postsecondary_c11/c12 files show a different break for the same classes:
+  their ED share drops from 2020 while this file's does not.)
+- **District rows below their school sums are source-published.** Of the
+  42,815 district rows with a published num_graduates and at least one
+  published school value, 468 (49 of 4,039 'all' rows) are below the sum of
+  their school rows; served in the limitations, never repaired.
 - **Dedup tie-break.** Years never overlap across files and the tidy-era
   bronze grain is unique per file (verified: zero duplicate key groups in
   any tidy year), so the only duplicates are the value-identical wide-era
@@ -126,6 +162,7 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.utils.demographics import (
     DEMOGRAPHIC_ALIASES,
     normalize_demographic_column,
@@ -167,7 +204,6 @@ logger = logging.getLogger(__name__)
 TOPIC = "graduation_rate_4_year_cohort"
 BRONZE_DIR = Path("data/bronze/education/gosa/graduation_rate_4_year_cohort")
 GOLD_DIR = Path("data/gold/education/graduation_rate_4_year_cohort")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # Aggregate-row sentinel: wide eras use it inside the compound SysSchoolID
 # ("ALL:ALL", "601:ALL"); the tidy era uses it in SCHOOL_DSTRCT_CD (state
@@ -306,7 +342,7 @@ WIDE_V2_DEMO_TRIPLETS: dict[str, tuple[str, str, str]] = {
 # Era-detection signatures, most-specific first (tidy era 6 is a strict
 # superset of eras 3-5; the wide eras disambiguate on their unique headers).
 ERA_SIGNATURES: dict[str, list[str]] = {
-    "tidy_2023_2024": [
+    "tidy_2023_2025": [
         "#RPT_NAME",
         "LONG_SCHOOL_YEAR",
         "DETAIL_LVL_DESC",
@@ -377,7 +413,8 @@ NATURAL_KEYS: list[str] = [
 
 # The 18 canonical demographic keys this topic publishes (15 in 2004-2017;
 # active_duty / foster_care / homeless from 2018; english_learners absent in
-# 2021 only). Used for the contract enum and the year-scoped quality checks.
+# 2021 and 2025). Used for the contract enum and the year-scoped quality
+# checks.
 DEMOGRAPHIC_VALUES: list[str] = sorted(
     [
         "all",
@@ -403,7 +440,7 @@ DEMOGRAPHIC_VALUES: list[str] = sorted(
 
 # The six mutually exclusive race buckets (combined Asian/PI convention).
 # Their state-level graduate counts sum exactly to the `all` total in every
-# year 2004-2024 — the §5b math test, enforced as a quality check.
+# year 2004-2025 — the §5b math test, enforced as a quality check.
 RACE_BUCKET_KEYS: list[str] = [
     "asian_pacific_islander",
     "black",
@@ -562,7 +599,7 @@ def _transform_wide(
 
 
 # =============================================================================
-# Tidy era (2011-2024): long format with explicit LABEL_LVL_1_DESC
+# Tidy era (2011-2025): long format with explicit LABEL_LVL_1_DESC
 # =============================================================================
 
 
@@ -582,7 +619,7 @@ def _transform_tidy(
     year: int,
     manifest: TransformManifest,
 ) -> pl.DataFrame:
-    """Transform a tidy-era (2011-2024) bronze file into gold rows.
+    """Transform a tidy-era (2011-2025) bronze file into gold rows.
 
     Args:
         df: Bronze DataFrame (all-string columns).
@@ -721,7 +758,7 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame | No
         raise ValueError(f"{path.name}: no era signature matched columns {df.columns}")
 
     if era.startswith("tidy"):
-        if era == "tidy_2023_2024":
+        if era == "tidy_2023_2025":
             _validate_era6_constants(df, filename_year)
         school_years = df["LONG_SCHOOL_YEAR"].drop_nulls().unique().to_list()
         if len(school_years) != 1:
@@ -796,9 +833,11 @@ def main() -> None:
         sort_col="num_cohort",
     )
     # Manifest artifact for the twin removals (2004: 750 rows = 50 twins x
-    # 15 demographics; 2009: 30 rows = 2 twins x 15).
+    # 15 demographics; 2009: 30 rows = 2 twins x 15). One group_by gives the
+    # post-dedup counts for every year (no per-year rescans of `combined`).
+    post_dedup = dict(combined.group_by("year").len().iter_rows())
     for year, n_before in sorted(pre_dedup.items()):
-        n_after = combined.filter(pl.col("year") == year).height
+        n_after = post_dedup.get(year, 0)
         if n_before > n_after:
             manifest.record_filtered(
                 year, n_before - n_after, "duplicate_bronze_twin_rows_deduplicated"
@@ -815,6 +854,10 @@ def main() -> None:
 
     # Pre-export sanity. num_cohort is 100% NULL for 2012-2016 (Era 4 has
     # no denominator) — the spike check will warn on those years; documented.
+    # 2004 also spikes, bronze-real: that file enumerates every public school,
+    # including elementary/middle schools with no cohort, with blank metrics
+    # (85.8% of 2004 num_graduates / graduation_rate cells NULL, 76.7% of
+    # num_cohort) — in-band empty cells, not read loss.
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike_result.status == "warning":
         logger.warning("NULL-rate spikes: %s", spike_result.details)
@@ -861,8 +904,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "demographic subgroup (race/ethnicity, gender, disability "
             "status, English proficiency, economic status, and special "
             "populations). Reports the graduation rate, the number of "
-            "graduates, and the cohort size. Published by GOSA for school "
-            "years 2003-04 through 2023-24. 2011 onward is the federal "
+            "graduates, and the cohort size. Published by GOEWS (formerly "
+            "GOSA) for school years 2003-04 through 2024-25. 2011 onward is "
+            "the federal "
             "four-year adjusted-cohort graduation rate (ACGR); 2004-2010 "
             "predate Georgia's ACGR adoption and use the state's earlier "
             "leaver-based methodology — the two halves are not trend-"
@@ -876,7 +920,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         summary=(
             "Share of the four-year high school cohort that graduated, by "
             "school, district, and state and demographic subgroup, "
-            "2004-2024."
+            "2004-2025."
         ),
         columns=[
             {
@@ -888,7 +932,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "Ending (spring) calendar year of the cohort's "
                     "graduating school year (2024 = the 2023-24 cohort). "
                     "Parsed from the source's LONG_SCHOOL_YEAR and "
-                    "cross-checked against the filename for 2011-2024; from "
+                    "cross-checked against the filename for 2011-2025; from "
                     "the filename for 2004-2010 (no year column in those "
                     "eras)."
                 ),
@@ -902,8 +946,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "3-digit zero-padded county/city codes or 7-digit "
                     "state-charter codes. Code 799 is the state-school "
                     "virtual district ('State Schools'), published as a "
-                    "district-level aggregate in 2004-2010. NULL on "
-                    "state-level rows."
+                    "district-level aggregate in 2004-2010 and 2020-2025. "
+                    "In 8 district-years the source publishes school rows "
+                    "with no district-level row (2013: 7830110; 2014: 630, "
+                    "7820212, 7830110, 7830210, 7830310; 2018: 7820618; "
+                    "2025: 7820620, Discovery Regional High School); none is "
+                    "synthesized. NULL on state-level rows."
                 ),
             },
             {
@@ -940,7 +988,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "Islanders are folded in, never published separately. "
                     "2004-2017 publish 15 subgroups; active_duty, "
                     "foster_care, and homeless appear from 2018; "
-                    "english_learners is absent in 2021 only. 'all' is the "
+                    "english_learners is absent in 2021 and 2025 (the "
+                    "source dropped the Limited English Proficient subgroup "
+                    "in those two files). 'all' is the "
                     "unfiltered total and overlaps every other value; "
                     "subgroups are mutually exclusive only within their own "
                     "category (race, gender, disability, economic, special "
@@ -955,7 +1005,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 225,
                 "null_meaning": (
                     "Suppressed by GOSA ('Too few Students' literals in "
-                    "2010, blank cells 2011-2020, TFS literals 2021-2024). "
+                    "2010, blank cells 2011-2020, TFS literals 2021-2025). "
                     "2004-2009 have no suppression NULLs — those sources "
                     "publish literal zeros instead. Always co-suppressed "
                     "with graduation_rate."
@@ -997,10 +1047,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "in 2012-2016 (the source does not publish TOTAL_COUNT "
                     "in those years; consumers may estimate "
                     "round(num_graduates / graduation_rate) at their own "
-                    "rounding risk). In 2023-2024 some rows — mostly "
-                    "school-level (295 school / 74 district in 2023, 271 / "
-                    "68 in 2024) — publish num_cohort while num_graduates "
-                    "and graduation_rate are suppressed (partial "
+                    "rounding risk). num_cohort is not always "
+                    "co-suppressed with the other metrics: 2004 publishes it "
+                    "on 3,035 rows (1,913 school / 1,122 district) whose "
+                    "rate and graduate count are blank — 1,426 of them with "
+                    "a positive cohort — and 2023-2025 publish it on 369 / "
+                    "339 / 278 rows, mostly school-level (295 school / 74 "
+                    "district in 2023, 271 / 68 in 2024, 213 / 65 in 2025), "
+                    "whose num_graduates and "
+                    "graduation_rate are TFS-suppressed (partial "
                     "suppression). Published values are >= 10 from 2011 "
                     "onward. 2004-2009 zeros may be real or suppressed (see "
                     "num_graduates)."
@@ -1014,7 +1069,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 0.9375,
                 "null_meaning": (
                     "Suppressed by GOSA ('Too few Students' literals in "
-                    "2010, blank cells 2011-2020, TFS literals 2021-2024). "
+                    "2010, blank cells 2011-2020, TFS literals 2021-2025). "
                     "2004-2009 have no suppression NULLs — those sources "
                     "publish literal zeros instead. Always co-suppressed "
                     "with num_graduates."
@@ -1036,15 +1091,28 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "num_graduates / num_cohort within 0.001 everywhere "
                     "except the three documented 2010 migrant defect rows. "
                     "Zeros in 2004-2009 may be real or suppressed (see "
-                    "num_graduates)."
+                    "num_graduates). Very low rates at three state-charter "
+                    "alternative / dropout-recovery high schools (7820108 "
+                    "Mountain Education, 7820613 Foothills Regional, "
+                    "7820618 Coastal Plains; about 0.07-0.25 for all "
+                    "students in every ACGR year each appears: 7820108 from "
+                    "2011, 7820613 from 2016, 7820618 from 2018, through "
+                    "2025) are published figures and are kept as is; "
+                    "Mountain Education's single pre-ACGR 2010 district row "
+                    "is 0.448."
                 ),
             },
         ],
-        source="Governor's Office of Student Achievement (GOSA)",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
+        # 2004-2009 publish literal zeros for suppressed cells (1,648-1,860
+        # zero-metric rows per year, e.g. 2007 616/5052 Asian 0 of 1); from 2010
+        # suppression is a marker/blank/TFS -> NULL, so a published zero is
+        # real (2010's 15 zero rows all have cohorts of 10-33).
+        zero_is_real_from_year=2010,
         limitations=(
             "2004-2010 figures predate Georgia's adoption of the federal "
             "four-year adjusted-cohort methodology (ACGR, first reported "
@@ -1057,118 +1125,104 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "cannot be distinguished; treat very small cohorts in "
             "2004-2009 with caution. num_cohort is NULL for every row in "
             "2012-2016 (the source publishes no denominator in those "
-            "years). School rows do not always sum to the published "
-            "district row (49 of ~3,850 district-years publish a district "
-            "num_graduates below the visible school sum, source-"
-            "published, e.g. 2016 Whitfield 709 vs 810) — use the "
-            "official district/state rows for rollups rather than summing "
-            "school rows. The race axis uses "
+            "years). The 2004 file lists every public school, including "
+            "elementary and middle schools with no graduating cohort, so "
+            "1,703 of its 2,037 all-students school rows have no graduate "
+            "count or rate; from 2005 only schools with a graduating cohort "
+            "are listed (344 in 2005). School rows do not always sum to the "
+            "published district row: of the 42,815 district rows (all "
+            "subgroups) with a published num_graduates and at least one "
+            "published school value, 468 publish a district num_graduates "
+            "below the sum of its school rows, 49 of them among the 4,039 "
+            "all-students rows (source-published, 2005-2025; e.g. 2016 "
+            "Whitfield 709 vs 810, 2014 Richmond economically_disadvantaged "
+            "582 vs 1,286) — use the official district/state rows for "
+            "rollups rather than summing school rows. "
+            "economically_disadvantaged is not a like-for-like group across "
+            "years. Statewide it is 55-56%% of the cohort in 2017-2021, "
+            "then 47%% (2022), 53%% (2023), 61%% (2024) and 66%% (2025), "
+            "and district coding shifts: Cobb County puts 98%% of its 2021 "
+            "cohort in the group (36-38%% in 2017-2020 and 2023, 20%% in "
+            "2022) and under 2%% of its graduates in 2011, 2012 and 2014, "
+            "and districts with 100+ graduates that report 10%% or less of "
+            "them in the group or suppress it number 6-11 a year in "
+            "2021-2023 (0-2 a year in 2016-2020). GOEWS does not document "
+            "these shifts. The group's graduation rate moves when its "
+            "membership does, so check its share of the cohort before "
+            "comparing it across years or districts. The race axis uses "
             "the combined asian_pacific_islander bucket — not comparable "
             "row-for-row with split-convention topics without aggregating "
             "those topics' asian + pacific_islander rows at query time. "
             "State rows have NULL district_code and school_code; district "
             "rows have NULL school_code."
         ),
-        notes=[
-            (
-                "Methodology break at 2010->2011: Georgia first reported "
-                "the federal four-year adjusted-cohort graduation rate "
-                "(ACGR) in 2011. The 2004-2010 figures are the state's "
-                "earlier leaver-based rate (the wide-era denominator "
-                "column is literally named 'Approximate Class Size'); the "
-                "state all-students rate breaks 0.808 (2010) -> 0.675 "
-                "(2011) at exactly that boundary. Do not trend across "
-                "2010->2011."
-            ),
-            (
-                "Suppression markers by era, all NULL in gold: 2010 'Too "
-                "few Students' literals (the only marker year — measured: "
-                "2007-2009 contain zero markers, zero blanks, and zero "
-                "NULLs); 2011-2020 blank cells; 2021-2024 'TFS' literals. "
-                "2004-2009 instead publish literal zeros that cannot be "
-                "told apart from real zeros and are preserved as-is. From "
-                "2011 onward every published count is >= 10 (GOSA's n=10 "
-                "reporting threshold; enforced by a quality check)."
-            ),
-            (
-                "num_graduates and graduation_rate are always "
-                "co-suppressed (verified: zero rows in any year where "
-                "exactly one of the two is missing). num_cohort is NOT "
-                "always co-suppressed: 2023-2024 publish it on 369/339 "
-                "rows whose other metrics are TFS-suppressed (mostly "
-                "school-level: 295 school / 74 district in 2023, 271 / 68 "
-                "in 2024), and 2012-2016 omit it entirely."
-            ),
-            (
-                "Asian/Pacific Islander is the combined pre-1997 OMB "
-                "bucket (asian_pacific_islander) in every year, per "
-                "data-cleaning-standards §5b: the six race buckets' "
-                "state-level graduate counts and cohort sizes sum EXACTLY "
-                "to the All Students totals in every year 2004-2024 "
-                "(male+female do too), proving Pacific Islanders are "
-                "folded in rather than dropped. The bare 'Asian' label of "
-                "2004-2010 is relabeled to the combined bucket in the "
-                "transform; the split asian / pacific_islander keys are "
-                "never emitted."
-            ),
-            (
-                "2010 source defect, preserved: the three non-suppressed "
-                "migrant rows of 2010 — the state aggregate "
-                "(graduation_rate=0.655, num_graduates=110, "
-                "num_cohort=110) and the Colquitt County district and "
-                "school rows (rate=0.696, count=23, cohort=23) — are "
-                "internally inconsistent in bronze (count equals cohort "
-                "yet rate != 1.0; the rate is the authoritative figure). "
-                "All values are individually possible, so the rows are "
-                "preserved exactly as published (data-cleaning-standards "
-                "§4b extreme-but-conceivable) and excluded from the "
-                "rate-reconciliation quality check."
-            ),
-            (
-                "Demographic set varies by year: 15 subgroups in "
-                "2004-2017; Active Duty, Foster, and Homeless appear from "
-                "the 2018 file (18 subgroups); Limited English Proficient "
-                "is absent in the 2021 file only (17). Earlier years "
-                "simply have no rows for the later subgroups — absence "
-                "means not collected, not zero."
-            ),
-            (
-                "Wide-era source duplicates, deduplicated: 2004 carries 50 "
-                "duplicate SysSchoolIDs (malformed-export artifact) and "
-                "2009 carries 2 (renamed single-school charters); every "
-                "twin pair is value-identical after casting, so dedup "
-                "drops one twin per pair (780 rows total) with no value "
-                "judgment. One corrupt 2004 row (SysSchoolID='0\"') lacking "
-                "the district:school delimiter is dropped."
-            ),
-            (
-                "Schema eras: 2004-2006 wide format with human-readable "
-                "headers (2005/2006 are XLS binaries mislabeled .csv, "
-                "detected by magic bytes); 2007-2010 wide format with "
-                "cryptic GradRate_* codes; 2011-2024 tidy long format. "
-                "2023-2024 add a constant '#RPT_NAME' column (dropped). "
-                "Entity names and GRADES_SERVED_DESC are dimension "
-                "attributes, not fact columns."
-            ),
-            (
-                "Known NULL-rate spikes, both bronze-real: (1) 2004 "
-                "enumerates every Georgia public school — including "
-                "elementary/middle schools with no graduating cohort — "
-                "with blank metrics on ~77%% of rows (2005 onward "
-                "enumerate only entities with cohorts); the blanks are "
-                "in-band empty cells, not read loss. (2) num_cohort is "
-                "100%% NULL in 2012-2016 because the source publishes no "
-                "denominator in those years."
-            ),
+        tags=SOURCE_TAGS,
+        # The ACGR switch changes the basis of all three metrics (numerator,
+        # cohort and rate), so the break carries no `metrics` scope.
+        series_breaks=[
+            {
+                "year": 2011,
+                "reason": (
+                    "From 2011 Georgia reports the federal four-year "
+                    "adjusted-cohort graduation rate, while 2004-2010 use the "
+                    "state's earlier leaver-based count, so the state rate "
+                    "falls from 0.808 (2010) to 0.675 (2011) and the cohort "
+                    "rises from 113,364 to 131,012 because the method "
+                    "changed, not because fewer students graduated."
+                ),
+            }
         ],
         quality_checks=[
+            {
+                "name": "state_disability_partition_sums_to_all",
+                "description": (
+                    "At the state level students_with_disabilities + "
+                    "students_without_disabilities num_graduates sums exactly to the "
+                    "'all' total in every year (verified 2004-2025; the cohort sums "
+                    "are exact too wherever num_cohort is published). Mirrors the "
+                    "gender check; catches an inverted RL/S subgroup mapping."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year FROM {object} "
+                    "WHERE district_code IS NULL AND school_code IS NULL "
+                    "GROUP BY year HAVING "
+                    "SUM(CASE WHEN demographic IN ('students_with_disabilities', "
+                    "'students_without_disabilities') THEN num_graduates ELSE 0 END) "
+                    "<> MAX(CASE WHEN demographic = 'all' THEN num_graduates END)) "
+                    "AS bad_years"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "state_economic_partition_sums_to_all",
+                "description": (
+                    "At the state level economically_disadvantaged + "
+                    "not_economically_disadvantaged num_graduates sums exactly to the "
+                    "'all' total in every year (verified 2004-2025). Asserted on "
+                    "num_graduates only: the 2004 bronze state row publishes a "
+                    "9-student cohort gap (99,526 vs 99,535), so a num_cohort variant "
+                    "would need a 2004 carve-out."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year FROM {object} "
+                    "WHERE district_code IS NULL AND school_code IS NULL "
+                    "GROUP BY year HAVING "
+                    "SUM(CASE WHEN demographic IN ('economically_disadvantaged', "
+                    "'not_economically_disadvantaged') THEN num_graduates ELSE 0 END) "
+                    "<> MAX(CASE WHEN demographic = 'all' THEN num_graduates END)) "
+                    "AS bad_years"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "num_graduates_not_exceeding_num_cohort",
                 "description": (
                     "The four-year adjusted-cohort numerator "
                     "(num_graduates) never exceeds its denominator "
                     "(num_cohort) where both are present. Verified 0 "
-                    "violations across all bronze years 2004-2024."
+                    "violations across all bronze years 2004-2025."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1186,10 +1240,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "cohort is positive, the published rate equals "
                     "num_graduates / num_cohort within 0.001 (the source "
                     "rounds the percent to 1-2 decimals; measured max "
-                    "legitimate deviation 0.0005). Excludes the three "
-                    "documented 2010 migrant defect rows (year=2010 AND "
-                    "demographic='migrant'), the only violations in any "
-                    "year — see notes."
+                    "legitimate deviation 0.0005). Excludes exactly the "
+                    "three documented 2010 migrant defect rows (the state "
+                    "row, Colquitt district 635 and school 635/1554), the "
+                    "only violations in any year — see the num_graduates "
+                    "description; every other "
+                    "2010 migrant row stays under the check."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1197,7 +1253,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "WHERE graduation_rate IS NOT NULL "
                     "AND num_graduates IS NOT NULL "
                     "AND num_cohort IS NOT NULL AND num_cohort > 0 "
-                    "AND NOT (year = 2010 AND demographic = 'migrant') "
+                    "AND NOT (year = 2010 AND demographic = 'migrant' AND ("
+                    "(district_code IS NULL AND school_code IS NULL) "
+                    "OR (district_code = '635' AND school_code IS NULL) "
+                    "OR (district_code = '635' AND school_code = '1554'))) "
                     "AND ABS(graduation_rate "
                     "- (CAST(num_graduates AS DOUBLE) / num_cohort)) "
                     "> 0.001"
@@ -1209,8 +1268,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "GOSA suppresses num_graduates and graduation_rate "
                     "together in every era: no row may have exactly one of "
-                    "the two missing (verified across all 21 bronze "
-                    "files). num_cohort is exempt — 2023-2024 publish it "
+                    "the two missing (verified across all 22 bronze "
+                    "files). num_cohort is exempt — 2023-2025 publish it "
                     "on partially suppressed rows and 2012-2016 omit it."
                 ),
                 "dimension": "consistency",
@@ -1243,7 +1302,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "num_graduates values sum exactly to the 'all' total "
                     "in every year (the §5b math test proving the combined "
                     "Asian/Pacific Islander convention; verified "
-                    "2004-2024). State race rows are never suppressed."
+                    "2004-2025). State race rows are never suppressed."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1262,7 +1321,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "At the state level male + female num_graduates sums "
                     "exactly to the 'all' total in every year (verified "
-                    "2004-2024; state gender rows are never suppressed)."
+                    "2004-2025; state gender rows are never suppressed)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1310,20 +1369,62 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
             {
-                "name": "english_learners_absent_2021",
+                "name": "english_learners_absent_2021_2025",
                 "description": (
-                    "The 2021 file drops the Limited English Proficient "
-                    "subgroup (present in every other year 2004-2024): no "
-                    "english_learners rows may exist in 2021."
+                    "The 2021 and 2025 files drop the Limited English "
+                    "Proficient subgroup (present in every other year "
+                    "2004-2024): no english_learners rows may exist in 2021 "
+                    "or 2025."
                 ),
                 "dimension": "consistency",
                 "query": (
-                    "SELECT COUNT(*) FROM {object} WHERE year = 2021 AND "
-                    "demographic = 'english_learners'"
+                    "SELECT COUNT(*) FROM {object} WHERE year IN (2021, 2025) "
+                    "AND demographic = 'english_learners'"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "no_rows_keyed_under_charter_parent_codes",
+                "description": (
+                    "Every file keys each state / commission charter by its "
+                    "own 7-digit district code (782xxxx / 783xxxx); the "
+                    "3-digit umbrella codes 782 (State Charter Schools) and "
+                    "783 (State Commission Charter Schools) never appear as "
+                    "fact keys in any year 2004-2025 (verified, including "
+                    "the 2025 file, unlike the sibling 2025 HOPE file). A "
+                    "row under 782/783 means a future file changed the "
+                    "charter keying and needs re-keying before it is served."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE "
+                    "district_code IN ('782', '783')"
                 ),
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "ACGR",
+                "adjusted cohort",
+                "graduating on time",
+                "high school diploma",
+                "graduation by race",
+                "graduation gap",
+                "students in poverty",
+                "poor students",
+            ],
+            "es": [
+                "tasa de graduación",
+                "graduación en cuatro años",
+                "diploma de secundaria",
+                "graduación por raza",
+                "brecha de graduación",
+                "estudiantes en pobreza",
+                "cohorte ajustada",
+                "graduación a tiempo",
+            ],
+        },
     )
 
 

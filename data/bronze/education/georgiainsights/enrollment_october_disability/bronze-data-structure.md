@@ -14,7 +14,7 @@
 
 ## Source Provenance
 
-- **Source URL**: Georgia Insights (GaDOE) public data downloads — exact page URL not recorded at acquisition time
+- **Source URL**: GaDOE "Student Enrollment by Disability" Oracle report, `https://oraapp.doe.k12.ga.us/ows-bin/owa/fte_pack_swd_enroll_pub.entry_form` (year selector; the all-systems view is `fte_pack_swd_enroll_pub.display_allsystem?p_fiscal_year=YYYY1`), reached via Georgia Insights public data downloads — identified 2026-09-05 from the report's legend and preamble (see Corrections)
 - **Retrieved**: unknown — predates provenance tracking
 - **Method**: manual download (assumed; not recorded at acquisition time)
 
@@ -47,11 +47,11 @@ The 17 disability categories are GaDOE/IDEA standard codes:
 | Code | Disability Category |
 |------|---------------------|
 | AUT | Autism |
-| BL | Blind / Low Vision |
+| BL | Blind (see Corrections, 2026-09-05) |
 | D | Deaf |
 | DB | Deaf-Blind |
 | EBD | Emotional and Behavioral Disorder |
-| HH | Hospital / Homebound |
+| HH | Hard of Hearing / Hearing Impairment (see Corrections, 2026-09-05) |
 | MID | Mild Intellectual Disability |
 | MoID | Moderate Intellectual Disability |
 | OHI | Other Health Impairment |
@@ -154,7 +154,7 @@ Only `System Name` is truly categorical, holding district / specialty-school nam
 
 | Column | Marker(s) | Meaning |
 |--------|-----------|---------|
-| `AUT`, `BL`, `D`, `DB`, `EBD`, `HH`, `MID`, `MoID`, `OHI`, `OI`, `PID`, `SDD`, `SI`, `SID`, `SLD`, `TBI`, `VI` | `*` (the only non-numeric value found in any disability column in any year) | True FTE count is non-zero but below 10 (GaDOE small-cell rule). |
+| `AUT`, `BL`, `D`, `DB`, `EBD`, `HH`, `MID`, `MoID`, `OHI`, `OI`, `PID`, `SDD`, `SI`, `SID`, `SLD`, `TBI`, `VI` | `*` (the only non-numeric value found in any disability column in any year) | True FTE count is below 10 — it may be zero (GaDOE small-cell rule; see Corrections, 2026-09-05). |
 
 Confirmed by exhaustive scan of all 13 files: `*` is the only suppression marker, and the minimum non-suppressed value is always 10.
 
@@ -241,11 +241,11 @@ The 17 IDEA category codes (AUT, EBD, SLD, etc.) are **not** in the global `data
 | Bronze code | Gold `disability_category` |
 |-------------|----------------------------|
 | AUT  | autism |
-| BL   | blind_low_vision |
+| BL   | blind |
 | D    | deaf |
 | DB   | deaf_blind |
 | EBD  | emotional_behavioral_disorder |
-| HH   | hospital_homebound |
+| HH   | hard_of_hearing |
 | MID  | mild_intellectual_disability |
 | MoID | moderate_intellectual_disability |
 | OHI  | other_health_impairment |
@@ -284,3 +284,12 @@ Amendments from transform authoring (2026-06-12), each re-measured against all 1
 - **`DB` (Deaf-Blind) has zero non-suppressed values in every year, not just 2026.** The 2026 statistics table shows `DB` 100%% suppressed; re-measurement confirms this holds for all 13 files (2014-2026): no Georgia district ever publishes a `DB` count. Gold therefore carries `deaf_blind` rows with `student_count` always NULL.
 
 All other claims re-verified as written: per-file row counts and 3-digit/7-digit splits match exactly; the post-strip header set is byte-identical across all 13 files; `*` is the only non-numeric cell value (no empty or whitespace-padded cells); no duplicate `System ID` within any file; no blank/state-sentinel IDs; blank `System Name` only for 7991893/7991894/7991895 in 2014-2019; preamble year always equals filename year; raw data-line counts equal parsed row counts (no read loss).
+
+Amendment from the 2026-09-03 data review, applied 2026-09-05:
+
+- **`HH` is Hard of Hearing / Hearing Impairment, not Hospital / Homebound.** The category table in the Summary and the bronze-to-gold mapping table previously expanded `HH` as "Hospital / Homebound" — an unsourced expansion (the CSVs carry no legend). GaDOE's FTE primary-area vocabulary (GO-IEP FTE File Layout; FY2021 FTE Categories and Weights) lists exactly 17 primary areas of exceptionality, pairing 1:1 with the 17 bronze columns, with program code `W` = Hearing Impairment / Hard of Hearing and `X` = Deaf; Hospital/Homebound (GaDOE `HHB`) is a placement (LRE environment code), never a disability category, so it cannot be a column of an "Enrollment by Disability" report. The bronze data agrees: at the Atlanta Area School for the Deaf (7991893) the `D` + `HH` total stays roughly constant while students move between the two (2017 `D=141, HH=*`; 2018 `D=93, HH=46`; 2019 `D=105, HH=39`), and the Georgia School for the Deaf (7991895) flips from `D=55, HH=*` (2018) to `D=*, HH=57` (2019). Both tables are amended in place. Gold now publishes `HH` as `demographic = 'hard_of_hearing'` (demographics-dimension label "Hard of Hearing", category `disability`), replacing the former `hospital_homebound` value — a served-enum rename, so the topic contract moved from 1.0.0 to 2.0.0. Bronze files and their checksums are unchanged.
+
+Amendments from the 2026-09-03 data review's judgment calls, applied 2026-09-05 (source page located: GaDOE "Student Enrollment by Disability" report, <https://oraapp.doe.k12.ga.us/ows-bin/owa/fte_pack_swd_enroll_pub.entry_form>; the all-systems FTE 2026-1 view at `fte_pack_swd_enroll_pub.display_allsystem?p_fiscal_year=20261` is the table these CSVs export, and its row-3 count date "October 7, 2025 (FTE 2026-1)" matches the bronze preamble):
+
+- **`BL` is Blind, not Blind / Low Vision.** The category table and the bronze-to-gold mapping table previously expanded `BL` as "Blind / Low Vision" (gold `blind_low_vision`) — an unsourced expansion. The report's own LEGEND reads `BL = Blind` and, separately, `VI = Visual Impairment` (the full legend: AUT = Autism Spectrum Disorder, BL = Blind, D = Deaf, DB = Deafblind, EBD = Emotional and Behavioral Disorder, HH = Hard of Hearing, MID = Mild Intellectual Disability, MoID = Moderate Intellectual Disability, OHI = Other Health Impairment, OI = Orthopedic Impairment, PID = Profound Intellectual Disability, SDD = Significant Development Delay, SI = Speech-Language Impairment, SID = Severe Intellectual Disability, SLD = Specific Learning Disability, TBI = Traumatic Brain Injury, VI = Visual Impairment), matching GaDOE's FTE primary-area codes `1` = Blind and `Z` = Visual Impairment. Low-vision students are therefore in `VI`, never in `BL` (Gwinnett FTE 2026-1 on the report: BL = 21, VI = 37 — the same values as bronze/gold). Gold now maps `BL -> blind` (dimension label "Blind"); contract 3.0.0.
+- **`*` means "below 10", not "non-zero but below 10".** The Suppression Markers table previously asserted a suppressed cell is non-zero (1-9). The data cannot support that: across all 13 files there are zero literal `0` cells (of 48,246) while 29,598 (61%) are `*`, every district in every year has `DB = *`, and small charters carry all-17-`*` rows — so `*` necessarily covers both zero and 1-9. Reading: the true count is below 10 and may be zero; the source never publishes a literal 0 (gold keeps `zero_is_real: true` — a 0, if ever published, would be real). The `>= 10` floor on every non-suppressed value is unchanged.

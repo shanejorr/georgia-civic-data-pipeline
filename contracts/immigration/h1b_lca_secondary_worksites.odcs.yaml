@@ -1,0 +1,584 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.h1b_lca_secondary_worksites
+name: h1b_lca_secondary_worksites
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: 'H-1B labor condition applications (LCAs) - and the H-1B1 (Chile, Singapore) and E-3 (Australia)
+    applications on the same form - that the U.S. Department of Labor certified for a job whose FIRST
+    worksite is outside Georgia but that also list a worksite in Georgia, by federal fiscal year: statewide
+    by occupation group and visa program, and by the county of each listed Georgia worksite. These LCAs
+    are the ones h1b_lca_positions (which counts each LCA at its first worksite) leaves out. From OFLC''s
+    LCA disclosure data and annual worksite files, FY2020-FY2025. The count of LCAs is exact; their positions
+    are an upper bound on the positions that may work in Georgia, and a listed worksite is not proof of
+    a hire.'
+  usage: 'Star-schema fact table. State rows (county_fips NULL) carry the full occupation_group x visa_class
+    cross product with ''all'' totals - filter both to ''all'' for Georgia''s total. County rows (both
+    ''all'') are on a complete 159-county grid with real zeros, and are NOT additive: an LCA listing worksites
+    in two Georgia counties counts in both, so never sum county rows to get Georgia''s total. `year` is
+    the federal fiscal year. Pair with h1b_lca_positions (LCAs whose first worksite is in Georgia) for
+    every certified LCA listing a Georgia worksite. Read directly with DuckDB over Parquet.'
+  limitations: 'Three cautions. County rows count an LCA in every Georgia county where it lists a worksite,
+    so never add counties up: use the statewide row for Georgia. Positions are an upper bound: an LCA''s
+    positions may work at any of its worksites, in any state. FY2020 is not comparable with later years:
+    DOL''s FY2020 filings list extra worksites about half as often, so the FY2020 to FY2021 rise is not
+    growth. Scope: an LCA is counted here when its FIRST worksite - the one DOL reports as the state of
+    employment - is outside Georgia and it lists at least one other worksite in Georgia. Such LCAs are
+    NOT in h1b_lca_positions, which counts each LCA once at its first worksite; the two topics'' LCAs
+    never overlap, so h1b_lca_positions'' certified applications (case_status ''certified'' plus ''certified_withdrawn'')
+    plus this topic''s num_applications are every certified LCA that lists a Georgia worksite. The first
+    worksites are mostly in TX 2,883, CA 2,495, IL 1,751, NC 1,103, NJ 1,019 (LCAs, all years). An LCA
+    is not a visa: certified positions are employer attestations approved before any USCIS petition, lottery
+    or hire, and a listed worksite is a place the workers may be employed, not proof that anyone worked
+    there. Federal fiscal years (October 1 - September 30), not calendar years: `year` is the fiscal year
+    of DOL''s determination on the labor condition application (LCA), with each year''s quarterly disclosure
+    files unioned and deduplicated by case number exactly as in h1b_lca_positions. Only LCAs DOL counts
+    as certified are included (certified in the year, including those the employer withdrew later that
+    year); withdrawn and denied LCAs are not, because DOL''s FY2020 worksite file lists none of them.
+    The Georgia worksites come from DOL''s separate annual LCA worksite files, which list every worksite
+    of an LCA. FY2020 is not comparable with later years and understates Georgia secondary worksites:
+    DOL''s FY2020 filings list a second worksite far less often - on 20% of certified LCAs, about 9%-11%
+    of those decided October 2019 - March 2020, against 40%-44% in every later year - so do not read the
+    FY2020 to FY2021 rise as growth. The FY2020 worksite file also has no rows for 9,095 of the year''s
+    558,626 certified LCAs nationally (1.6%); the other years are complete (missing: FY2023 8). FY2026
+    is not published: DOL''s FY2026 (third-quarter) worksite extract lists only about three quarters of
+    the year''s LCAs, so the year will be added when DOL posts the full-year files. `num_applications`
+    (LCAs) is the headline: it is exact. `num_positions_certified` is the positions DOL certified on those
+    LCAs and is an UPPER BOUND on the positions that may work in Georgia: an LCA''s positions may work
+    at any of its worksites, and DOL''s worksite file repeats the LCA''s full position count at every
+    site (on 99.8% of the LCAs with one Georgia site the Georgia site''s worker count equals the LCA''s
+    positions), so no share of them can be attributed to Georgia. 18,271 of the 19,140 LCAs are for one
+    position; the largest is for 70. DOL counts these positions in the first worksite''s state. County
+    rows count an LCA once in EACH Georgia county where it lists a worksite, so they are not additive:
+    418 LCAs of 19,140 (2.2%) list worksites in two or more Georgia counties and count in each, and the
+    sum of the county rows differs from the statewide row by FY2020 +65 LCAs; FY2021 +50 LCAs; FY2022
+    +87 LCAs; FY2023 +63 LCAs; FY2024 +81 LCAs; FY2025 +84 LCAs. DOL''s worksite file gives no order among
+    an LCA''s worksites, so there is no ''first Georgia worksite'' to choose. Use the statewide row for
+    Georgia''s total, never a sum of counties. 2 LCAs whose Georgia worksites have no placeable county
+    count in the statewide rows only. Each Georgia worksite''s county is placed with the rules of h1b_lca_positions,
+    applied to every listed Georgia worksite rather than to the first worksite. Worksite counties are
+    checked against the worksite street address. The Census Bureau''s geocoder located the Georgia worksite
+    addresses in 2020 Census geography and matched 16,497 Georgia worksite rows (83%) to the same street
+    address (house number and street, or intersection) in the same ZIP code. For 14,994 of them the address
+    lies in DOL''s county. For 915 Georgia worksite rows (987 positions certified; FY2020 92, FY2021 187,
+    FY2022 218, FY2023 183, FY2024 137, FY2025 98) it lies in another county and a second sign agrees
+    DOL''s county is wrong - DOL''s county holds under 5% of the worksite ZIP''s residents, or the address
+    lies at least 500 m from DOL''s county, too far for a small placement error to explain, in a county
+    where some of the ZIP''s residents live, or property records confirm the address''s county (27 Georgia
+    worksite rows) - so the address''s county is used. It also gives a county to 420 Georgia worksite
+    rows DOL left blank (467 positions certified). For 168 Georgia worksite rows (204 positions certified)
+    the address points to another county but lies within 500 m of DOL''s county, where a geocoder can
+    err, and DOL''s county holds at least 5% of the ZIP''s residents, so DOL''s county is kept; some are
+    DOL errors and some geocoder errors, and the geocoder alone cannot tell which. 580 Georgia worksite
+    rows (596 positions certified) are at addresses the geocoder cannot match (or matches in a county
+    the records contradict) whose county the county''s own tax-parcel and address-point records settle
+    (1 at landmark sites whose county parcel is filed under another address and was found by owner name
+    or map location, each confirmed by an independent source), and take that county: 130 (139 positions)
+    move from the county DOL gave, 18 fill a county DOL left blank, and 432 confirm DOL''s county. Where
+    the address could not settle it, DOL''s own worksite county is sometimes impossible for the worksite
+    ZIP code - none of the ZIP''s 2020 population lives in it. Such a county is replaced only when the
+    right one is certain: at least 99% of the ZIP''s population lives in one other county, and the worksite
+    city is the ZIP''s postal name or a Census place in that county, and not also a place or postal name
+    in the stated county. 8 Georgia worksite rows (8 positions certified) were moved to the ZIP''s county
+    this way (FY2020 2, FY2022 1, FY2023 1, FY2024 2, FY2025 2); they sit in 8 ZIP codes, 8 wholly inside
+    the new county and 0 at least 99% inside it. Another 34 worksite rows (37 positions certified) keep
+    a stated county that is impossible for their ZIP, because the evidence falls short of certain: in
+    6 the ZIP straddles a county line, in 13 the city does not match the ZIP (the ZIP itself may be mistyped)
+    and in 15 the city lies on both sides of the county line. Their county may be wrong. DOL left the
+    county blank on 532 Georgia worksite rows (its FY2025 fourth-quarter files omit counties): 438 are
+    placed by their street address and 92 in the county holding most of the population of their ZIP code
+    (2020 Census crosswalk). `occupation_group` and `visa_class` are the LCA''s, as in h1b_lca_positions
+    (occupation from the SOC code, 2010 and 2018 SOC joined for software developers). County rows are
+    totals only (both categoricals ''all''). No suppression: rows are LCAs (job slots), not people, so
+    the domain''s county small-cell rule does not apply and every zero is real. Employers, secondary-entity
+    names, wages and street addresses are not published.'
+tags:
+- immigration
+- 'u.s. department of labor, employment and training administration, office of foreign labor certification:
+  lca'
+- h1b_lca_secondary_worksites
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/h1b_lca_secondary_worksites/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/h1b_lca_secondary_worksites/**/*.parquet
+  format: parquet
+schema:
+- name: h1b_lca_secondary_worksites
+  logicalType: object
+  physicalType: parquet
+  physicalName: h1b_lca_secondary_worksites
+  description: h1b_lca_secondary_worksites fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, occupation_group, visa_class (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: dol_oflc
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - occupation_group
+    - visa_class
+  - property: key_metric
+    value: num_applications
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/h1b_lca_secondary_worksites/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), states detail
+      query: SELECT * FROM h1b_lca_secondary_worksites WHERE year = 2025 LIMIT 100
+    - description: Filter by occupation_group = all
+      query: SELECT * FROM h1b_lca_secondary_worksites WHERE occupation_group = 'all' AND year = 2025
+        LIMIT 100
+  - property: non_additive
+    value:
+    - column: county_fips
+      reason: An LCA listing worksites in several Georgia counties counts in each county, so county rows
+        add up to more LCAs (and positions) than the statewide row.
+  - property: search_aliases
+    value:
+      en:
+      - second worksite
+      - additional worksites
+      - out-of-state employers
+      - multi-site H-1B
+      - H-1B visas
+      - work visas
+      - skilled immigrants
+      - migrant tech workers
+      - high-skilled immigration
+      - foreign workers
+      es:
+      - segundo lugar de trabajo
+      - sitios de trabajo adicionales
+      - empleadores de otros estados
+      - visas H-1B
+      - visas de trabajo
+      - inmigrantes calificados
+      - migrantes calificados
+      - inmigración laboral
+      - trabajadores extranjeros
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Federal fiscal year (October 1 - September 30; FY2025 = October 1, 2024 - September
+      30, 2025) of DOL''s determination on the LCA, NOT the calendar year. FY2020-FY2025; FY2026 is withheld
+      until DOL''s full-year worksite file (its partial extract is incomplete). FY2020 is not comparable
+      with later years: DOL''s FY2020 filings list extra worksites about half as often (see limitations).'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit FIPS of a Georgia county where the LCA lists a worksite. NULL on statewide rows.
+      An LCA listing worksites in several Georgia counties counts in each, so county rows do not sum to
+      the statewide row (see limitations). Where the worksite street address geocodes with certainty to
+      another county and a second sign agrees (DOL''s county holds under 5% of the worksite ZIP''s residents,
+      or the address lies at least 500 m from DOL''s county in a county holding some of the ZIP''s residents),
+      the address''s county replaces DOL''s (915 worksite rows); it also fills 420 counties DOL left blank.
+      At addresses the geocoder cannot match (or matches in a county the records contradict), the county''s
+      own tax-parcel records set the county (580 worksite rows: 130 moved from DOL''s county, 18 filled
+      where DOL left it blank; at 1 of them, landmark sites, a parcel found by owner name or map location
+      and confirmed by an independent source). Where DOL''s stated county is impossible for the worksite
+      ZIP code (none of the ZIP''s 2020 population lives there), it is replaced by the ZIP''s county only
+      when certain - at least 99% of the ZIP in that county and the city confirming the ZIP (8 worksite
+      rows); 34 worksite rows that fail the test keep DOL''s county (see limitations). Where DOL left
+      the county blank (FY2025 fourth quarter) it comes from the street address or, failing that, the
+      ZIP code''s population-dominant county.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: occupation_group
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Occupation group of the LCA''s job, from its SOC code, with the groups of h1b_lca_positions:
+      ''software_developers'' (2018 SOC 15-1252 and its 2010 predecessors 15-1132 / 15-1133), ''other_computer_mathematical''
+      (other SOC 15), ''architecture_engineering'' (SOC 17), ''management_business_finance'' (SOC 11 and
+      13), ''education_health'' (SOC 25, 29, 31), ''other'', ''all''. Statewide rows only; county rows
+      are ''all''.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'software_developers'
+    - value: 'other_computer_mathematical'
+    - value: 'architecture_engineering'
+    - value: 'management_business_finance'
+    - value: 'education_health'
+    - value: 'other'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Occupation Group
+    - property: short_description
+      value: 'Occupation group of the job (SOC): software developers, other computer/math, engineering,
+        management/business, education/health, other, all.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2025
+        rows: 984
+      - value: 'software_developers'
+        first_year: 2020
+        last_year: 2025
+        rows: 30
+      - value: 'other_computer_mathematical'
+        first_year: 2020
+        last_year: 2025
+        rows: 30
+      - value: 'architecture_engineering'
+        first_year: 2020
+        last_year: 2025
+        rows: 30
+      - value: 'management_business_finance'
+        first_year: 2020
+        last_year: 2025
+        rows: 30
+      - value: 'education_health'
+        first_year: 2020
+        last_year: 2025
+        rows: 30
+      - value: 'other'
+        first_year: 2020
+        last_year: 2025
+        rows: 30
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: visa_class
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The program the LCA supports: ''h1b'', ''h1b1_chile'', ''h1b1_singapore'', ''e3_australia'';
+      ''all'' = every program. Filter to ''h1b'' for H-1B alone. Statewide rows only; county rows are
+      ''all''.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'h1b'
+    - value: 'h1b1_chile'
+    - value: 'h1b1_singapore'
+    - value: 'e3_australia'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Visa Program
+    - property: short_description
+      value: 'LCA program: H-1B, H-1B1 Chile, H-1B1 Singapore, E-3, all.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2025
+        rows: 996
+      - value: 'h1b'
+        first_year: 2020
+        last_year: 2025
+        rows: 42
+      - value: 'h1b1_chile'
+        first_year: 2020
+        last_year: 2025
+        rows: 42
+      - value: 'h1b1_singapore'
+        first_year: 2020
+        last_year: 2025
+        rows: 42
+      - value: 'e3_australia'
+        first_year: 2020
+        last_year: 2025
+        rows: 42
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: num_applications
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of labor condition applications DOL certified in the fiscal year (DOL''s rule:
+      certified, including those withdrawn later the same year) whose first worksite is outside Georgia
+      and that list at least one Georgia worksite; on a county row, those listing a worksite in that county.
+      Exact. None of these LCAs is in h1b_lca_positions.'
+    examples:
+    - 3196
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: LCAs Listing a Georgia Secondary Worksite
+    - property: short_description
+      value: Certified LCAs whose first worksite is outside Georgia that list a Georgia worksite.
+    - property: unit
+      value: count
+    - property: key_metric
+      value: true
+  - name: num_positions_certified
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Worker positions DOL certified on those LCAs (TOTAL_WORKER_POSITIONS, DOL''s counting
+      rule). An UPPER BOUND on the positions that may work in Georgia: the positions may work at any of
+      the LCA''s worksites in any state, and DOL lists the full count at each site, so no Georgia share
+      can be separated. DOL counts these positions in the first worksite''s state, not Georgia.'
+    examples:
+    - 3494
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Positions on Those LCAs
+    - property: short_description
+      value: Positions certified on those LCAs - an upper bound on the positions that may work in Georgia.
+    - property: unit
+      value: count
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: occupation_group_in_allowed_values
+    description: occupation_group is one of the 7 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE occupation_group IS NOT NULL AND occupation_group NOT IN
+      ('all', 'software_developers', 'other_computer_mathematical', 'architecture_engineering', 'management_business_finance',
+      'education_health', 'other')
+    mustBe: 0
+  - type: sql
+    name: visa_class_in_allowed_values
+    description: visa_class is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE visa_class IS NOT NULL AND visa_class NOT IN ('all', 'h1b',
+      'h1b1_chile', 'h1b1_singapore', 'e3_australia')
+    mustBe: 0
+  - type: sql
+    name: num_applications_non_negative
+    description: num_applications is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_applications IS NOT NULL AND num_applications < 0
+    mustBe: 0
+  - type: sql
+    name: num_positions_certified_non_negative
+    description: num_positions_certified is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_certified IS NOT NULL AND num_positions_certified
+      < 0
+    mustBe: 0
+  - type: sql
+    name: state_totals_match_bronze
+    description: The Georgia total (state row, every categorical 'all') equals, for LCAs / positions certified,
+      FY2020 1,966 / 4,068; FY2021 3,040 / 3,833; FY2022 4,297 / 5,274; FY2023 3,294 / 4,122; FY2024 3,347
+      / 3,600; FY2025 3,196 / 3,494, with no other year - the certified LCAs whose first worksite is outside
+      Georgia and that list a Georgia worksite, pinned from the bronze.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.n IS NULL AS missing, g.n <> e.n OR
+      g.p <> e.p AS differs FROM (VALUES (2020, 1966, 4068), (2021, 3040, 3833), (2022, 4297, 5274), (2023,
+      3294, 4122), (2024, 3347, 3600), (2025, 3196, 3494)) AS e(year, n, p) FULL OUTER JOIN (SELECT year,
+      num_applications AS n, num_positions_certified AS p FROM {object} WHERE county_fips IS NULL AND
+      occupation_group = 'all' AND visa_class = 'all') AS g ON e.year = g.year) WHERE extra OR missing
+      OR differs
+    mustBe: 0
+  - type: sql
+    name: occupation_group_parts_sum_to_all
+    description: 'State rows: for every year and every visa_class value, the occupation_group = ''all''
+      row equals the sum of its 6 parts exactly, for both metrics (each LCA has exactly one value). Conditional-aggregation
+      pivot, one scan.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, visa_class, MAX(CASE WHEN occupation_group = 'all' THEN
+      num_applications END) AS t_num_applications, SUM(CASE WHEN occupation_group <> 'all' THEN num_applications
+      END) AS p_num_applications, MAX(CASE WHEN occupation_group = 'all' THEN num_positions_certified
+      END) AS t_num_positions_certified, SUM(CASE WHEN occupation_group <> 'all' THEN num_positions_certified
+      END) AS p_num_positions_certified, COUNT(CASE WHEN occupation_group <> 'all' THEN 1 END) AS n_parts
+      FROM {object} WHERE county_fips IS NULL GROUP BY year, visa_class) WHERE n_parts <> 6 OR t_num_applications
+      IS NULL OR p_num_applications IS NULL OR t_num_applications <> p_num_applications OR t_num_positions_certified
+      IS NULL OR p_num_positions_certified IS NULL OR t_num_positions_certified <> p_num_positions_certified
+    mustBe: 0
+  - type: sql
+    name: visa_class_parts_sum_to_all
+    description: 'State rows: for every year and every occupation_group value, the visa_class = ''all''
+      row equals the sum of its 4 parts exactly, for both metrics (each LCA has exactly one value). Conditional-aggregation
+      pivot, one scan.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, occupation_group, MAX(CASE WHEN visa_class = 'all' THEN
+      num_applications END) AS t_num_applications, SUM(CASE WHEN visa_class <> 'all' THEN num_applications
+      END) AS p_num_applications, MAX(CASE WHEN visa_class = 'all' THEN num_positions_certified END) AS
+      t_num_positions_certified, SUM(CASE WHEN visa_class <> 'all' THEN num_positions_certified END) AS
+      p_num_positions_certified, COUNT(CASE WHEN visa_class <> 'all' THEN 1 END) AS n_parts FROM {object}
+      WHERE county_fips IS NULL GROUP BY year, occupation_group) WHERE n_parts <> 4 OR t_num_applications
+      IS NULL OR p_num_applications IS NULL OR t_num_applications <> p_num_applications OR t_num_positions_certified
+      IS NULL OR p_num_positions_certified IS NULL OR t_num_positions_certified <> p_num_positions_certified
+    mustBe: 0
+  - type: sql
+    name: county_rows_exceed_state_by_pinned_multi_county_excess
+    description: 'County rows are NOT additive: an LCA counts once in each Georgia county where it lists
+      a worksite. Per year, the sum of the 159 county rows minus the state row equals, for LCAs / positions
+      certified, FY2020 +65 / +89; FY2021 +50 / +62; FY2022 +87 / +98; FY2023 +63 / +73; FY2024 +81 /
+      +87; FY2025 +84 / +95 - the extra counts of LCAs listing sites in two or more counties, less the
+      LCAs with no placeable county (state grain only).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN county_fips IS NOT NULL THEN num_applications
+      END) - MAX(CASE WHEN county_fips IS NULL THEN num_applications END) AS d_num_applications, SUM(CASE
+      WHEN county_fips IS NOT NULL THEN num_positions_certified END) - MAX(CASE WHEN county_fips IS NULL
+      THEN num_positions_certified END) AS d_num_positions_certified FROM {object} WHERE occupation_group
+      = 'all' AND visa_class = 'all' GROUP BY year) AS t FULL OUTER JOIN (VALUES (2020, 65, 89), (2021,
+      50, 62), (2022, 87, 98), (2023, 63, 73), (2024, 81, 87), (2025, 84, 95)) AS e(year, a, p) ON t.year
+      = e.year WHERE t.year IS NULL OR e.year IS NULL OR d_num_applications IS NULL OR d_num_applications
+      <> e.a OR d_num_positions_certified <> e.p
+    mustBe: 0
+  - type: sql
+    name: grids_complete_every_year
+    description: 'Structural: every year carries 35 state rows (the full occupation_group x visa_class
+      cross product) and 159 county rows, one per Georgia county.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(CASE WHEN county_fips IS NULL THEN 1 END) AS s, COUNT(county_fips)
+      AS c, COUNT(DISTINCT county_fips) AS dc FROM {object} GROUP BY year) WHERE s <> 35 OR c <> 159 OR
+      dc <> 159
+    mustBe: 0
+  - type: sql
+    name: county_rows_categoricals_all
+    description: 'County rows are annual totals: occupation_group and visa_class are ''all'' on every
+      county row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND NOT (occupation_group = 'all'
+      AND visa_class = 'all')
+    mustBe: 0
+  - type: sql
+    name: no_year_gaps
+    description: 'Structural: the covered fiscal years are contiguous.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT COUNT(DISTINCT year) AS n, MIN(year) AS lo, MAX(year) AS hi FROM
+      {object}) WHERE n <> hi - lo + 1
+    mustBe: 0
+  - type: sql
+    name: metrics_never_null
+    description: 'No suppression and no missing cells: both metrics are published on every row, and an
+      empty cell is a real zero.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_applications IS NULL OR num_positions_certified IS
+      NULL
+    mustBe: 0
+  - type: sql
+    name: positions_at_least_lcas
+    description: Every certified LCA covers at least one position, so positions certified >= LCAs in every
+      cell, and a cell with no LCAs has no positions.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_certified < num_applications OR (num_applications
+      = 0 AND num_positions_certified <> 0)
+    mustBe: 0
+  - type: sql
+    name: county_cell_at_most_state_total
+    description: No county counts more LCAs or positions than the Georgia total of its year (each LCA
+      counts at most once per county).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT c.year FROM {object} c JOIN (SELECT year, num_applications AS
+      n, num_positions_certified AS p FROM {object} WHERE county_fips IS NULL AND occupation_group = 'all'
+      AND visa_class = 'all') s ON c.year = s.year WHERE c.county_fips IS NOT NULL AND (c.num_applications
+      > s.n OR c.num_positions_certified > s.p))
+    mustBe: 0
+customProperties:
+- property: title
+  value: H-1B LCAs Listing a Georgia Secondary Worksite
+- property: summary
+  value: H-1B (and H-1B1/E-3) labor condition applications certified for jobs based outside Georgia that
+    also list a Georgia worksite, each fiscal year, statewide and by county.
+- property: source
+  value: 'U.S. Department of Labor, Employment and Training Administration, Office of Foreign Labor Certification:
+    LCA (H-1B, H-1B1, E-3) program disclosure data and LCA worksite files (Performance Data), FY2020-FY2025'
+- property: source_url
+  value: https://www.dol.gov/agencies/eta/foreign-labor/performance
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2025
+- property: schema_hash
+  value: 9178df3c9eec81222a50e7f28d78dbec6a1ee51b8d3f6e9c49da6fc61b7cdcab
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

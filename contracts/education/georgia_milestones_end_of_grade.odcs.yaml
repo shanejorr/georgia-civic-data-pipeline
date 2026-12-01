@@ -1,13 +1,13 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.georgia_milestones_end_of_grade
 name: georgia_milestones_end_of_grade
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
 description:
-  purpose: Georgia Milestones End-of-Grade (EOG) assessment results for grades 3-8 — published annually
+  purpose: 'Georgia Milestones End-of-Grade (EOG) assessment results for grades 3-8 — published annually
     (except 2020, cancelled due to COVID) at the state, district/system, and school level. The primary
     metrics are the count of students tested, the mean scale score, and the share of students at each
     of the four achievement levels (Beginning / Developing / Proficient / Distinguished Learner) plus
@@ -17,9 +17,16 @@ description:
     grade 8). 2016-2021 grade 6-8 rows split affected subjects into EOG / EOC / Combined variants to represent
     middle-schoolers taking end-of-course exams early (captured in the assessment_type column). 2022+
     drops the EOC variants (moved to the georgia_milestones_end_of_course topic), adds a Standard Deviation
-    metric per subject, and adds Physical Science for grade 8. 2024-2025 adds Student Growth Percentile
+    metric per subject, and adds Physical Science for grade 8. 2024 onward adds Student Growth Percentile
     (SGP) metrics — num_sgp_received, sgp_median, pct_sgp_low_growth, pct_sgp_typical_growth, pct_sgp_high_growth
-    — reported on the parent ELA / Mathematics rows for grades 4-8.
+    — reported on the parent ELA / Mathematics rows for grades 4-8. 2026 has no english_language_arts
+    rows and no Reading Status or SGP English Language Arts values: GaDOE published the Spring 2026 English
+    Language Arts, Reading Status and SGP English Language Arts blocks with every cell suppressed (''--'')
+    at every level, state rows included. That is a withheld release, not small-N suppression, so those
+    rows are left out rather than published as all-NULL (GaDOE withheld the 2025-26 English Language Arts
+    results pending additional test development for the first ELA tests aligned to the new K-12 ELA standards,
+    and planned to release them in early December 2026). The 2026 mathematics, physical_science, science
+    and social_studies rows are published normally.'
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code. Read directly with DuckDB over Parquet.
   limitations: Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
@@ -96,14 +103,37 @@ schema:
       scope: domain
   - property: example_queries
     value:
-    - description: Latest year (2025), schools detail
-      query: SELECT * FROM georgia_milestones_end_of_grade WHERE year = 2025 LIMIT 100
-    - description: District 601 in 2025
-      query: SELECT * FROM georgia_milestones_end_of_grade WHERE district_code = '601' AND year = 2025
+    - description: Latest year (2026), schools detail
+      query: SELECT * FROM georgia_milestones_end_of_grade WHERE year = 2026 LIMIT 100
+    - description: District 601 in 2026
+      query: SELECT * FROM georgia_milestones_end_of_grade WHERE district_code = '601' AND year = 2026
         LIMIT 100
     - description: Filter by grade_level = 05
-      query: SELECT * FROM georgia_milestones_end_of_grade WHERE grade_level = '05' AND year = 2025 LIMIT
+      query: SELECT * FROM georgia_milestones_end_of_grade WHERE grade_level = '05' AND year = 2026 LIMIT
         100
+  - property: search_aliases
+    value:
+      en:
+      - EOG tests
+      - grades 3-8 tests
+      - third grade reading
+      - 8th grade math
+      - elementary school tests
+      - middle school tests
+      - state test scores
+      - GMAS
+      - scale scores
+      - science test
+      es:
+      - exámenes finales de grado
+      - pruebas de primaria
+      - pruebas de tercer grado
+      - examen de matemáticas
+      - examen de lectura
+      - pruebas estatales
+      - puntaje de escala
+      - calificaciones de exámenes
+      - pruebas de escuela intermedia
   properties:
   - name: year
     logicalType: integer
@@ -124,11 +154,13 @@ schema:
     logicalType: string
     physicalType: string
     required: false
-    description: 3-digit GOSA district/system code (FK to districts dimension). 7-digit charter / state-school
+    description: '3-digit GOSA district/system code (FK to districts dimension). 7-digit charter / state-school
       campus codes are preserved in full; 2015 school-level rows published under the bare charter SYSTEM
-      codes 782/783 are promoted to the 7-digit campus code (system + school code), and the 2015 shared
-      state-school code 799 is remapped to the unique 7991893/7991894/7991895 codes used from 2016. NULL
-      for state-level rows.
+      codes 782/783 are promoted to the 7-digit campus code (system + school code), and the state schools
+      follow two conventions: 2015 (remapped from the shared 799) through 2019 key each state school as
+      its own 7-digit district 7991893/7991894/7991895, while from 2021 the source publishes a single
+      799 ''State Schools'' system aggregate at district level and the three campuses as (799, 1893/1894/1895)
+      school rows - a time series for these entities must union both keys. NULL for state-level rows.'
     examples:
     - '601'
     relationships:
@@ -167,12 +199,12 @@ schema:
     examples:
     - '05'
     enum:
-    - '03'
-    - '04'
-    - '05'
-    - '06'
-    - '07'
-    - '08'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
     customProperties:
     - property: column_role
       value: categorical
@@ -184,6 +216,32 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: '03'
+        first_year: 2015
+        last_year: 2026
+        rows: 36030
+      - value: '04'
+        first_year: 2015
+        last_year: 2026
+        rows: 35955
+      - value: '05'
+        first_year: 2015
+        last_year: 2026
+        rows: 53018
+      - value: '06'
+        first_year: 2015
+        last_year: 2026
+        rows: 19383
+      - value: '07'
+        first_year: 2015
+        last_year: 2026
+        rows: 18994
+      - value: '08'
+        first_year: 2015
+        last_year: 2026
+        rows: 34185
     primaryKey: true
     primaryKeyPosition: 4
   - name: subject
@@ -196,15 +254,18 @@ schema:
       Growth Percentile (SGP) as parallel "subject" blocks, but those are metric families computed on
       the ELA / Mathematics test-taker population — the transform folds their metric columns onto the
       parent ELA / Mathematics row (pct_below_grade_level_lexile, pct_grade_level_or_above_lexile, num_sgp_received,
-      sgp_median, pct_sgp_*) and drops the parallel rows.'
+      sgp_median, pct_sgp_*) and drops the parallel rows. Coverage by grade: english_language_arts and
+      mathematics cover grades 3-8 in every year they are published; science and social_studies cover
+      grades 3-8 in 2015-2016 and grades 5 and 8 from 2017, with social_studies at grade 8 only from 2021.
+      2026 has no english_language_arts rows: the source withheld that release (see the dataset description).'
     examples:
     - 'mathematics'
     enum:
-    - 'english_language_arts'
-    - 'mathematics'
-    - 'science'
-    - 'social_studies'
-    - 'physical_science'
+    - value: 'english_language_arts'
+    - value: 'mathematics'
+    - value: 'science'
+    - value: 'social_studies'
+    - value: 'physical_science'
     customProperties:
     - property: column_role
       value: categorical
@@ -216,6 +277,28 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'english_language_arts'
+        first_year: 2015
+        last_year: 2025
+        rows: 66122
+      - value: 'mathematics'
+        first_year: 2015
+        last_year: 2026
+        rows: 72857
+      - value: 'science'
+        first_year: 2015
+        last_year: 2026
+        rows: 32294
+      - value: 'social_studies'
+        first_year: 2015
+        last_year: 2026
+        rows: 24247
+      - value: 'physical_science'
+        first_year: 2022
+        last_year: 2026
+        rows: 2045
     primaryKey: true
     primaryKeyPosition: 5
   - name: assessment_type
@@ -230,9 +313,9 @@ schema:
     examples:
     - 'eog'
     enum:
-    - 'eog'
-    - 'eoc'
-    - 'eog_and_eoc_combined'
+    - value: 'eog'
+    - value: 'eoc'
+    - value: 'eog_and_eoc_combined'
     customProperties:
     - property: column_role
       value: categorical
@@ -245,6 +328,12 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'eog'
+        first_year: 2015
+        last_year: 2026
+        rows: 197565
     primaryKey: true
     primaryKeyPosition: 6
   - name: num_tested
@@ -398,7 +487,8 @@ schema:
     description: 'Reading Status: share of ELA test takers reading BELOW the grade-specific Lexile threshold
       (2018 onward). Populated only on english_language_arts rows. The threshold is 520L / 740L / 830L
       / 925L / 970L / 1010L for grades 3 / 4 / 5 / 6 / 7 / 8 — documented here rather than encoded in
-      the column name so the schema stays grade-agnostic.'
+      the column name so the schema stays grade-agnostic. The source withheld the 2026 Reading Status
+      block, so 2026 has no values from it (see the dataset description).'
     examples:
     - 0.354
     customProperties:
@@ -414,7 +504,8 @@ schema:
     required: false
     description: 'Reading Status: share of ELA test takers reading at or above the grade-specific Lexile
       threshold; complement of pct_below_grade_level_lexile. Populated only on english_language_arts rows
-      (2018 onward).'
+      (2018 onward). The source withheld the 2026 Reading Status block, so 2026 has no values from it
+      (see the dataset description).'
     examples:
     - 0.646
     customProperties:
@@ -447,7 +538,8 @@ schema:
     required: false
     description: Number of students with a Student Growth Percentile. Populated only on english_language_arts
       / mathematics rows at grades 4-8 from 2024 onward. Counted on the SGP-scored subset of test takers
-      — distinct from num_tested. NULL elsewhere.
+      — distinct from num_tested. NULL elsewhere. The source withheld the 2026 SGP English Language Arts
+      block, so 2026 has no values from it (see the dataset description).
     examples:
     - 139
     customProperties:
@@ -463,6 +555,8 @@ schema:
     required: false
     description: Median Student Growth Percentile (1-99 percentile rank, preserved on its natural scale
       per data-cleaning-standards §4). Float64 because even-population groups yield half-integer medians.
+      The source withheld the 2026 SGP English Language Arts block, so 2026 has no values from it (see
+      the dataset description).
     examples:
     - 51.5
     customProperties:
@@ -476,7 +570,8 @@ schema:
     logicalType: number
     physicalType: double
     required: false
-    description: Share of SGP-scored students in the Low Growth band (0-1 scale).
+    description: Share of SGP-scored students in the Low Growth band (0-1 scale). The source withheld
+      the 2026 SGP English Language Arts block, so 2026 has no values from it (see the dataset description).
     examples:
     - 0.33
     customProperties:
@@ -490,7 +585,8 @@ schema:
     logicalType: number
     physicalType: double
     required: false
-    description: Share in the Typical Growth band (0-1 scale).
+    description: Share in the Typical Growth band (0-1 scale). The source withheld the 2026 SGP English
+      Language Arts block, so 2026 has no values from it (see the dataset description).
     examples:
     - 0.34
     customProperties:
@@ -504,7 +600,8 @@ schema:
     logicalType: number
     physicalType: double
     required: false
-    description: Share in the High Growth band (0-1 scale).
+    description: Share in the High Growth band (0-1 scale). The source withheld the 2026 SGP English Language
+      Arts block, so 2026 has no values from it (see the dataset description).
     examples:
     - 0.33
     customProperties:
@@ -653,6 +750,16 @@ schema:
       < 0 OR pct_sgp_high_growth > 1)
     mustBe: 0
   - type: sql
+    name: num_sgp_received_le_num_tested
+    description: 'num_sgp_received never exceeds num_tested - SGP recipients are a subset of tested students
+      (the SGP block is folded onto the parent row, so a fold misalignment would violate this). NULL-tolerant:
+      47 SGP-eligible rows (ELA / Mathematics, grades 4-8, 2024 onward) carry num_tested with a ''--''
+      SGP count.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_sgp_received IS NOT NULL AND num_tested IS NOT NULL
+      AND num_sgp_received > num_tested
+    mustBe: 0
+  - type: sql
     name: achievement_levels_sum_to_one
     description: The four mutually exclusive achievement levels (Beginning, Developing, Proficient, Distinguished)
       partition the tested population and sum to 1.0 (+/-0.02 rounding tolerance) wherever all four are
@@ -771,7 +878,8 @@ customProperties:
 - property: title
   value: Georgia Milestones End-of-Grade (EOG) Results
 - property: summary
-  value: Georgia Milestones grades 3-8 test results by school, district, grade, and subject, 2015-2025.
+  value: Georgia Milestones grades 3-8 test results by school, district, grade, and subject, 2015-2026
+    (2026 English Language Arts withheld).
 - property: source
   value: Georgia Insights (GaDOE) — Georgia Milestones End-of-Grade Assessment
 - property: source_url
@@ -779,7 +887,7 @@ customProperties:
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2015-2025
+  value: 2015-2026
 - property: schema_hash
   value: 809585caadc31c223e2d1014c4f7c664c242540eb5dbd005b88f02aad2a1c0c7
 - property: available_years
@@ -794,6 +902,7 @@ customProperties:
   - 2023
   - 2024
   - 2025
+  - 2026
 - property: year_gaps
   value:
   - 2020

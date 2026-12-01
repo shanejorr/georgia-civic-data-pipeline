@@ -1,0 +1,1449 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.hospital_discharges_by_cause
+name: hospital_discharges_by_cause
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Inpatient hospital stays (discharges) of Georgia residents by principal diagnosis, in Georgia
+    DPH OASIS''s Detailed cause list, nested: 15 cause groups (such as cancers, major cardiovascular diseases
+    or external causes) and the 68 specific causes listed within them, plus all causes. Groups contain
+    their causes, so causes never add up. A discharge is one stay in a Georgia non-federal hospital, by
+    the patient''s county of residence: a person admitted twice counts twice. Georgia and each of its
+    159 counties, 2000-2025, overall and by sex, and by race and ethnicity from 2016: the age-adjusted
+    discharge rate per 100,000 (key metric), the crude discharge rate per 100,000, the number of discharges
+    and the population. Use it to look up hospitalizations for one condition, such as asthma, diabetes,
+    heart attacks, stroke, falls or COVID-19. Payer mix is hospital_discharges_by_payer, which counts
+    the same stays: never add across the two.'
+  usage: 'Look up one cause or group in a place and year, or follow it over time, with age_adjusted_discharge_rate_per_100k:
+    it removes differences in age mix, and never adds or averages across rows. For all causes OASIS withholds
+    it in Georgia and most counties: use discharge_rate_per_100k. Causes nest, so never sum num_discharges
+    or num_population across causes; for one cause, combine places or groups by adding the counts of rows
+    that have one: SUM(num_discharges) * 100000 / SUM(num_population) over rows where num_discharges is
+    not NULL is their crude rate (pooled_rates), equal to discharge_rate_per_100k on a single row where
+    OASIS publishes it. The race mask NULLs a race group''s counts in the county-years it covers (not
+    Georgia''s), so pool only rows that have a count: a race group pooled over counties then leaves those
+    county-years out and is not Georgia''s figure; use Georgia''s own row. Compare causes only within
+    one level: the 15 groups with each other, or the causes listed in one group. Pin demographic = ''all''
+    and cause = ''all'' for totals; race groups exist from 2016. These are stays, not people. hospital_discharges_by_payer
+    counts the same stays by payer: never add figures across the two. Read directly with DuckDB over Parquet.'
+  limitations: 'Inpatient stays of Georgia residents in Georgia''s non-federal hospitals by principal
+    diagnosis and home county: a person admitted twice counts twice; stays in other states are missing,
+    so border counties look low. Causes nest: never add them. OASIS withholds the all-cause age-adjusted
+    rate for Georgia and 83-142 counties a year: use discharge_rate_per_100k. Race groups start in 2016
+    and run low (unknown ethnicity is only in race_unknown; NULL above 20%). OASIS withholds rates on
+    1-4 stays (NULL here). Age-adjusted rates are OASIS''s: weighted averages of age-specific rates with
+    the year 2000 U.S. standard million as weights, so places and groups with different age mixes compare
+    fairly; they never add or average across rows. OASIS publishes every count, however small, and withholds
+    rates based on 1-4 events (NULL here); the platform adds no suppression of its own and never recomputes
+    a withheld rate. A group with no residents in a place (num_population 0) has no rate (NULL): OASIS
+    shows a crude rate of 0 there (and withholds the age-adjusted rate itself), but a rate on no population
+    is undefined and would rank as the lowest (our mask; the count stays 0). OASIS codes the withheld
+    all-cause age-adjusted rate -3: in at least one of its age groups the place''s stays outnumber its
+    residents (a person can have several stays), probably the under-1 group, where each newborn''s birth
+    is a stay (our reading; OASIS shows no age-specific figure). 37% of the other rows with at least one
+    stay have no age-adjusted rate, mostly 1-4 stays in small counties, small groups and rare causes.
+    A discharge is one inpatient stay in a non-federal acute-care hospital in Georgia, counted in the
+    year the patient left (alive or dead), by the patient''s county of residence: a person admitted twice
+    counts twice, newborns'' birth stays and deliveries are included, and stays of Georgia residents in
+    other states'' hospitals or in federal (VA and military) hospitals are not, so counties near another
+    state''s hospitals may look low. The counties next to Chattanooga, Tennessee show it most: all-cause
+    crude rates per 100,000 in 2024 of Dade 458.4, Catoosa 1,159.2, Walker 2,062.4, against Georgia''s
+    9,871.1 (our reading: their residents use Tennessee hospitals). OASIS''s hospital data records no
+    ethnicity before 2016 (every stay of earlier years is unknown ethnicity), so the race groups, which
+    are built from race x ethnicity (hispanic of any race, the rest non-Hispanic), start in 2016; earlier
+    years have all, male and female rows only. From 2016 some hospitals still record no ethnicity: 3.2%
+    (2024) to 13.3% (2016) of Georgia''s stays a year are race_unknown, almost all of unknown ethnicity,
+    and in some counties far more (up to 86% of a county''s stays in a year), so the race groups'' counts
+    and rates run low, unevenly by county and year; OASIS itself advises caution with Hispanic figures.
+    Where race or ethnicity is unknown for more than 20% of a place-year''s stays (race_unknown / all),
+    the race groups'' counts and rates for that place and year are NULL (our mask, OASIS''s own 20% threshold
+    for missing items): each group''s count would miss its share of the unknowns, so its rate runs low
+    and its trend follows the recording, not the group. The all, sex and race_unknown rows are kept, so
+    the unknown share stays visible. It applies to 168 county-years (61 counties, never Georgia). A small
+    race group''s rates can also run implausibly high where hospital records and the Census estimates
+    classify race differently: Rabun County''s native_american crude rate in 2021 is 97,368.4 per 100,000
+    (37 stays among 38 residents), kept as published. race_unknown is our calculation, all minus the seven
+    race groups (unknown ethnicity, or non-Hispanic of unknown race): a count with no population or rate.
+    Causes are coded in ICD-9-CM until September 2015 and ICD-10-CM from October 2015, which breaks some
+    causes'' series (OASIS''s reporting-issues page), 2015 mixing both: Georgia''s hypertensive_heart_disease
+    937 in 2014 and 13,937 in 2017; hypertension 7,459 in 2014 and 2,843 in 2017; other_chronic_lower_respiratory_diseases
+    579 in 2014 and 4,114 in 2017; perinatal_infections 55 in 2014 and 425 in 2017; accidental_shooting
+    272 in 2014 and 719 in 2017; hypertensive_heart_and_chronic_kidney_disease 2,329 in 2014 and 19,789
+    in 2017; respiratory_distress_syndrome 190 in 2014 and 452 in 2017. lack_of_oxygen_to_the_fetus has
+    no rows from 2016 (Georgia: 44 stays in 2014, 36 in 2015): OASIS defines it as P20-P21, codes ICD-10-CM
+    does not have, so no stay can carry it (rows dropped, not served as zeros) and it has no series after
+    2015. emphysema moves with no documented cause (171 stays in 2017, 1,487 in 2023, 386 in 2025). Within
+    a group the listed causes never overlap but need not add up to it: they do exactly only in endocrine_nutritional_and_metabolic_diseases,
+    mental_and_behavioral_disorders, nervous_system_diseases, genitourinary_diseases; elsewhere the rest
+    of the group is in no listed cause (heart failure in major_cardiovascular_diseases, for example).
+    The 15 groups never overlap either, and 31% to 42% of Georgia''s stays a year are in none of them,
+    such as childbirth and newborns'' birth stays (our reading: OASIS''s list has no group for them).
+    Washington County''s stays nearly doubled for two years (3,117 in 2005, 6,050 in 2007, 5,949 in 2008,
+    3,448 in 2009), the highest all-cause rates of any county and year: kept as published, probably a
+    reporting change (our reading). Pickens County''s stays jump for one year (3,588 in 2012, 5,703 in
+    2013, 3,548 in 2014), and 12 small counties (Baker, Chattahoochee, Clay, McIntosh, Marion, Montgomery,
+    Schley, Stewart, Talbot, Taylor, Twiggs and Webster) have 5,954 stays together in 2000 against 9,656
+    in 2001: both kept as published, probably reporting problems (our reading). On all rows, OASIS''s
+    rates of breast, cervical, uterine, ovarian, prostate and testicular cancer divide by the whole population,
+    both sexes; the male and female rows divide by that sex''s population. num_population is OASIS''s
+    own population (its population module) for the place, year and group, the denominator of every crude
+    rate (num_discharges / num_population x 100,000 reproduces each published crude rate); the race groups''
+    populations add to all, as do male and female. OASIS documents reporting gaps: external causes and
+    falls undercounted in 2009 (mostly DeKalb, Fulton and Cobb residents aged 0-19); no 2012 data from
+    Hart County Hospital (Hart and nearby counties low); and in 2013 Candler County''s hospital did not
+    report (Candler low, Bulloch, Evans, Emanuel and Tattnall slightly), with mental and behavioral disorders
+    under-reported mainly for Clayton and Spalding residents (https://oasis.state.ga.us/dtt/content/KDIMorb.html).
+    2025, the newest year, was added to OASIS on 2026-09-03; OASIS marks no year provisional. Counties
+    add up to Georgia, except race groups from 2016, whose counts are NULL in the county-years the race
+    mask covers (Georgia''s race rows count every county, so a race group''s counties add up to less there).
+    Not served: OASIS''s deduplicated measures (people rather than stays or visits), its SES-vulnerability
+    rows and payer ''rates'' (each divides by the whole place''s population; payer counts and shares are
+    their own topic), age and education breakdowns, and the significance-flag and percent measures. tract_geoid
+    is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- hospital_discharges_by_cause
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/hospital_discharges_by_cause/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/hospital_discharges_by_cause/**/*.parquet
+  format: parquet
+schema:
+- name: hospital_discharges_by_cause
+  logicalType: object
+  physicalType: parquet
+  physicalName: hospital_discharges_by_cause
+  description: hospital_discharges_by_cause fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, cause (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - cause
+  - property: key_metric
+    value: age_adjusted_discharge_rate_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/hospital_discharges_by_cause/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM hospital_discharges_by_cause WHERE year = 2025 LIMIT 100
+    - description: Filter by cause = all
+      query: SELECT * FROM hospital_discharges_by_cause WHERE cause = 'all' AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: cause
+      reason: 'Causes nest: each of the 15 groups contains the causes listed in it and all contains every
+        stay, so stays summed across causes count the same stays more than once; num_population is the
+        place and group''s whole population, repeated on every cause row.'
+  - property: pooled_rates
+    value:
+    - column: discharge_rate_per_100k
+      numerator: num_discharges
+      denominator: num_population
+  - property: pooled_min_count
+    value:
+      count: 5
+      reason: OASIS withholds rates based on 1-4 stays (shown as * on OASIS), so no figure combined from
+        fewer than 5 stays is given.
+  - property: search_aliases
+    value:
+      en:
+      - hospital stays
+      - hospital admissions
+      - inpatient stays
+      - reasons for hospitalization
+      - asthma hospitalizations
+      - heart attack hospitalizations
+      - stroke hospitalizations
+      - diabetes hospitalizations
+      - cancer hospitalizations
+      - medical admissions
+      es:
+      - estadías en hospitales
+      - hospitalizaciones
+      - ingresos hospitalarios
+      - motivos de hospitalización
+      - hospitalizaciones por asma
+      - ataque al corazón
+      - derrame cerebral
+      - hospitalizaciones por diabetes
+      - hospitalizaciones por cáncer
+      - cuidado médico hospital
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of discharge, 2000-2025.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the patient's county of residence (FK to the counties dimension); NULL
+      on Georgia's statewide row.
+    examples:
+    - '13067'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The group: all; gender male and female; and from 2016 (OASIS''s hospital data has no
+      ethnicity before) the race groups hispanic (any race) and non-Hispanic white, black, asian, native_american
+      (American Indian or Alaska Native), pacific_islander (Native Hawaiian or Other Pacific Islander)
+      and multiracial, plus race_unknown (our calculation: all minus those seven; mostly stays of unknown
+      ethnicity). The race groups add up to all (except in the county-years the race mask NULLs), and
+      so do male and female. Where race or ethnicity is unknown for more than 20% of a county-year''s
+      stays, the race groups'' counts and rates are NULL (limitations).'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'female'
+    - value: 'hispanic'
+    - value: 'male'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'race_unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 265791
+      - value: 'asian'
+        first_year: 2016
+        last_year: 2025
+        rows: 52110
+      - value: 'black'
+        first_year: 2016
+        last_year: 2025
+        rows: 88653
+      - value: 'female'
+        first_year: 2000
+        last_year: 2025
+        rows: 265951
+      - value: 'hispanic'
+        first_year: 2016
+        last_year: 2025
+        rows: 87790
+      - value: 'male'
+        first_year: 2000
+        last_year: 2025
+        rows: 262860
+      - value: 'multiracial'
+        first_year: 2016
+        last_year: 2025
+        rows: 80820
+      - value: 'native_american'
+        first_year: 2016
+        last_year: 2025
+        rows: 22106
+      - value: 'pacific_islander'
+        first_year: 2016
+        last_year: 2025
+        rows: 5218
+      - value: 'white'
+        first_year: 2016
+        last_year: 2025
+        rows: 90532
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: cause
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Principal diagnosis of the stay in OASIS''s Detailed list, nested (injuries by external
+      cause): all (every stay, OASIS''s All Causes), then 15 groups, each containing the causes listed
+      after it (68 in all). infectious_and_parasitic_diseases (A00-B99 (001-139), with COVID-19) contains
+      septicemia (OASIS: Blood Poisoning, A40-A41 (038)), hiv_disease (OASIS: HIV/AIDS, B20-B24 (042-044)),
+      tuberculosis (OASIS: TB, A15-A19 (010-018)), meningococcal_infection (OASIS: Meningitis, but its
+      codes are A39 (036), meningococcal infection, only), covid_19 (U07.1, laboratory-confirmed COVID-19);
+      cancers (malignant neoplasms, C00-C97 (140-208)) contains oral_cancer (lip, oral cavity and pharynx),
+      esophageal_cancer (OASIS: Throat Cancer, C15 (150), the esophagus), stomach_cancer, colorectal_cancer
+      (OASIS: Colon Cancer; colon, rectum and anus), liver_cancer, pancreatic_cancer, lung_cancer (trachea,
+      bronchus and lung), melanoma (OASIS: Skin Cancer, C43 (172), melanoma only), breast_cancer, cervical_cancer,
+      uterine_cancer (corpus uteri and uterus, part unspecified), ovarian_cancer, prostate_cancer, testicular_cancer,
+      bladder_cancer, kidney_cancer (kidney and renal pelvis), brain_cancer (brain, meninges and central
+      nervous system), hodgkin_lymphoma (OASIS: Lymph Cancer (Hodgkin''s Disease), C81 (201) only; no
+      non-Hodgkin lymphoma), leukemia; anemias (OASIS: Blood Diseases (Anemias), D50-D64 (280-285)) contains
+      sickle_cell_anemia (D57.0-D57.3, D57.8, D58.2 (282.5-282.6): sickle-cell disease and trait); endocrine_nutritional_and_metabolic_diseases
+      contains diabetes, other_endocrine_nutritional_and_metabolic_diseases (OASIS: All other ...); mental_and_behavioral_disorders
+      contains substance_use_disorders (OASIS: Disorders Related to Drug Use, F10-F19: mental and behavioral
+      disorders due to alcohol (most of them) and other drug use, not poisonings or overdoses), other_mental_and_behavioral_disorders
+      (OASIS: All other ...); nervous_system_diseases contains alzheimers_disease, parkinsons_disease,
+      other_nervous_system_diseases (OASIS: All other ...); major_cardiovascular_diseases (I00-I78 (390-434,
+      436-448), including heart failure and other heart disease, which no listed cause holds) contains
+      hypertension (OASIS: High Blood Pressure (Hypertension), I10, I12, I1A.0 (401, 403)), rheumatic_heart_disease
+      (OASIS: Rheumatic Fever and Heart Diseases, I00-I09), hypertensive_heart_disease (I11 (402)), ischemic_heart_disease
+      (OASIS: Obstructive Heart Disease (incl. Heart Attack), I20-I25 (410-414, 429.2)), stroke (I60-I69
+      (430-434, 436-438)), atherosclerosis (OASIS: Hardening of the Arteries, I70 (440)), aortic_aneurysm_and_dissection,
+      hypertensive_heart_and_chronic_kidney_disease (I13 (404); OASIS''s label was All other Diseases
+      of Heart until March 2025), other_arterial_diseases (OASIS: All other Other Diseases of Circulatory
+      System, I72-I78 (442-448)); respiratory_diseases contains influenza (OASIS: Flu, J09-J11 (487)),
+      pneumonia, bronchitis (J40-J42 (490-491); under ICD-10-CM also COPD (J44) with bronchitis as a secondary
+      diagnosis), emphysema, asthma (J45-J46 (493); under ICD-10-CM also COPD (J44) with asthma as a secondary
+      diagnosis), other_chronic_lower_respiratory_diseases (OASIS: All other Chronic Lower Respiratory
+      Diseases, J44 and J47 (494, 496); OASIS''s definitions say ICD-10-CM leaves J44 out, yet the category
+      grew several-fold after the switch); digestive_diseases (OASIS: Digestive System Diseases, K00-K93
+      (520-579)) contains alcoholic_liver_disease (K70 (571.0-571.3)), other_chronic_liver_disease_and_cirrhosis
+      (OASIS: All other ..., K73-K74); genitourinary_diseases (OASIS: Reproductive and Urinary System
+      Diseases, N00-N99) contains kidney_diseases (OASIS: Kidney Diseases, N00-N07, N17-N19, N25-N27 (580-589),
+      mostly acute kidney failure), kidney_infections, other_genitourinary_diseases (OASIS: All other
+      ..., urinary tract infections the largest part); musculoskeletal_diseases (OASIS: Bone and Muscle
+      Diseases, M00-M99 (710-739), such as knee and hip osteoarthritis) (no causes listed in it); perinatal_conditions
+      (OASIS: Fetal and Infant Conditions, P00-P96) contains prematurity_and_low_birth_weight (OASIS:
+      Prematurity, P07 (765)), lack_of_oxygen_to_the_fetus (P20-P21 (768), intrauterine hypoxia and birth
+      asphyxia; ICD-10-CM has no P20-P21, so the cause has no rows from 2016: no series after 2015), respiratory_distress_syndrome
+      (P22 (769), respiratory distress of newborn), perinatal_infections (OASIS: Birth-Related Infections,
+      P35-P39); birth_defects (Q00-Q99 (740-759)) contains nervous_system_malformations (OASIS: Neural
+      Tube Defects, but its codes are Q00-Q07 (740-742): every congenital malformation of the nervous
+      system); sids (R95 (798.0)) (no causes listed in it); external_causes (injuries of every intent,
+      V00-Y97 (E800-E999), assigned by external cause when the principal diagnosis is an injury) contains
+      motor_vehicle_crashes (OASIS: Motor Vehicle Crashes (MVC)), falls, accidental_shooting (OASIS: Accidental
+      Shooting, W32-W34 (E922)), drowning (accidental drowning and submersion), fire_and_smoke_exposure
+      (accidental exposure to smoke, fire and flames), unintentional_poisoning (OASIS: Poisoning, X40-X49
+      (E850-E869, E924.1): unintentional poisoning, mostly by drugs), suffocation, other_unintentional_injuries
+      (OASIS: All Other Unintentional Injury), self_harm (OASIS: Intentional Self-Harm (Suicide), X60-X84,
+      Y87.0 (E950-E959): self-harm, including suicide attempts), assault (OASIS: Assault (Homicide), X85-Y09,
+      Y87.1 (E960-E969)), legal_intervention. A group''s listed causes never overlap and never add to
+      more than the group; they add up to it exactly only in endocrine_nutritional_and_metabolic_diseases,
+      mental_and_behavioral_disorders, nervous_system_diseases, genitourinary_diseases. The groups never
+      overlap and add to no more than all (some stays are in none of them). Never sum across causes. Codes
+      are ICD-10-CM (ICD-9-CM before October 2015): https://oasis.state.ga.us/dtt/content/DefMorb.html.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'infectious_and_parasitic_diseases'
+    - value: 'septicemia'
+    - value: 'hiv_disease'
+    - value: 'tuberculosis'
+    - value: 'meningococcal_infection'
+    - value: 'covid_19'
+    - value: 'cancers'
+    - value: 'oral_cancer'
+    - value: 'esophageal_cancer'
+    - value: 'stomach_cancer'
+    - value: 'colorectal_cancer'
+    - value: 'liver_cancer'
+    - value: 'pancreatic_cancer'
+    - value: 'lung_cancer'
+    - value: 'melanoma'
+    - value: 'breast_cancer'
+    - value: 'cervical_cancer'
+    - value: 'uterine_cancer'
+    - value: 'ovarian_cancer'
+    - value: 'prostate_cancer'
+    - value: 'testicular_cancer'
+    - value: 'bladder_cancer'
+    - value: 'kidney_cancer'
+    - value: 'brain_cancer'
+    - value: 'hodgkin_lymphoma'
+    - value: 'leukemia'
+    - value: 'anemias'
+    - value: 'sickle_cell_anemia'
+    - value: 'endocrine_nutritional_and_metabolic_diseases'
+    - value: 'diabetes'
+    - value: 'other_endocrine_nutritional_and_metabolic_diseases'
+    - value: 'mental_and_behavioral_disorders'
+    - value: 'substance_use_disorders'
+    - value: 'other_mental_and_behavioral_disorders'
+    - value: 'nervous_system_diseases'
+    - value: 'alzheimers_disease'
+    - value: 'parkinsons_disease'
+    - value: 'other_nervous_system_diseases'
+    - value: 'major_cardiovascular_diseases'
+    - value: 'hypertension'
+    - value: 'rheumatic_heart_disease'
+    - value: 'hypertensive_heart_disease'
+    - value: 'ischemic_heart_disease'
+    - value: 'stroke'
+    - value: 'atherosclerosis'
+    - value: 'aortic_aneurysm_and_dissection'
+    - value: 'hypertensive_heart_and_chronic_kidney_disease'
+    - value: 'other_arterial_diseases'
+    - value: 'respiratory_diseases'
+    - value: 'influenza'
+    - value: 'pneumonia'
+    - value: 'bronchitis'
+    - value: 'emphysema'
+    - value: 'asthma'
+    - value: 'other_chronic_lower_respiratory_diseases'
+    - value: 'digestive_diseases'
+    - value: 'alcoholic_liver_disease'
+    - value: 'other_chronic_liver_disease_and_cirrhosis'
+    - value: 'genitourinary_diseases'
+    - value: 'kidney_diseases'
+    - value: 'kidney_infections'
+    - value: 'other_genitourinary_diseases'
+    - value: 'musculoskeletal_diseases'
+    - value: 'perinatal_conditions'
+    - value: 'prematurity_and_low_birth_weight'
+    - value: 'lack_of_oxygen_to_the_fetus'
+    - value: 'respiratory_distress_syndrome'
+    - value: 'perinatal_infections'
+    - value: 'birth_defects'
+    - value: 'nervous_system_malformations'
+    - value: 'sids'
+    - value: 'external_causes'
+    - value: 'motor_vehicle_crashes'
+    - value: 'falls'
+    - value: 'accidental_shooting'
+    - value: 'drowning'
+    - value: 'fire_and_smoke_exposure'
+    - value: 'unintentional_poisoning'
+    - value: 'suffocation'
+    - value: 'other_unintentional_injuries'
+    - value: 'self_harm'
+    - value: 'assault'
+    - value: 'legal_intervention'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Cause
+    - property: short_description
+      value: Principal diagnosis (OASIS detailed cause, nested)
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 7822
+      - value: 'infectious_and_parasitic_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 17220
+      - value: 'septicemia'
+        first_year: 2000
+        last_year: 2025
+        rows: 16858
+      - value: 'hiv_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 13440
+      - value: 'tuberculosis'
+        first_year: 2000
+        last_year: 2025
+        rows: 15795
+      - value: 'meningococcal_infection'
+        first_year: 2000
+        last_year: 2025
+        rows: 18240
+      - value: 'covid_19'
+        first_year: 2000
+        last_year: 2025
+        rows: 17646
+      - value: 'cancers'
+        first_year: 2000
+        last_year: 2025
+        rows: 16885
+      - value: 'oral_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 12157
+      - value: 'esophageal_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 13368
+      - value: 'stomach_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 12604
+      - value: 'colorectal_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 13487
+      - value: 'liver_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 12757
+      - value: 'pancreatic_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 11573
+      - value: 'lung_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 13459
+      - value: 'melanoma'
+        first_year: 2000
+        last_year: 2025
+        rows: 16820
+      - value: 'breast_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 13807
+      - value: 'cervical_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 14808
+      - value: 'uterine_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 13672
+      - value: 'ovarian_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 13883
+      - value: 'prostate_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 14058
+      - value: 'testicular_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 17713
+      - value: 'bladder_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 12410
+      - value: 'kidney_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 11224
+      - value: 'brain_cancer'
+        first_year: 2000
+        last_year: 2025
+        rows: 12469
+      - value: 'hodgkin_lymphoma'
+        first_year: 2000
+        last_year: 2025
+        rows: 16156
+      - value: 'leukemia'
+        first_year: 2000
+        last_year: 2025
+        rows: 12083
+      - value: 'anemias'
+        first_year: 2000
+        last_year: 2025
+        rows: 15888
+      - value: 'sickle_cell_anemia'
+        first_year: 2000
+        last_year: 2025
+        rows: 15212
+      - value: 'endocrine_nutritional_and_metabolic_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 17248
+      - value: 'diabetes'
+        first_year: 2000
+        last_year: 2025
+        rows: 17007
+      - value: 'other_endocrine_nutritional_and_metabolic_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 16934
+      - value: 'mental_and_behavioral_disorders'
+        first_year: 2000
+        last_year: 2025
+        rows: 17164
+      - value: 'substance_use_disorders'
+        first_year: 2000
+        last_year: 2025
+        rows: 13808
+      - value: 'other_mental_and_behavioral_disorders'
+        first_year: 2000
+        last_year: 2025
+        rows: 17103
+      - value: 'nervous_system_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 16452
+      - value: 'alzheimers_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 12089
+      - value: 'parkinsons_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 13581
+      - value: 'other_nervous_system_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 16243
+      - value: 'major_cardiovascular_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 17573
+      - value: 'hypertension'
+        first_year: 2000
+        last_year: 2025
+        rows: 13529
+      - value: 'rheumatic_heart_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 12591
+      - value: 'hypertensive_heart_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 13952
+      - value: 'ischemic_heart_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 16837
+      - value: 'stroke'
+        first_year: 2000
+        last_year: 2025
+        rows: 16931
+      - value: 'atherosclerosis'
+        first_year: 2000
+        last_year: 2025
+        rows: 13297
+      - value: 'aortic_aneurysm_and_dissection'
+        first_year: 2000
+        last_year: 2025
+        rows: 12203
+      - value: 'hypertensive_heart_and_chronic_kidney_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 14105
+      - value: 'other_arterial_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 12015
+      - value: 'respiratory_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 17317
+      - value: 'influenza'
+        first_year: 2000
+        last_year: 2025
+        rows: 11864
+      - value: 'pneumonia'
+        first_year: 2000
+        last_year: 2025
+        rows: 17111
+      - value: 'bronchitis'
+        first_year: 2000
+        last_year: 2025
+        rows: 16848
+      - value: 'emphysema'
+        first_year: 2000
+        last_year: 2025
+        rows: 13609
+      - value: 'asthma'
+        first_year: 2000
+        last_year: 2025
+        rows: 14654
+      - value: 'other_chronic_lower_respiratory_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 11799
+      - value: 'digestive_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 17411
+      - value: 'alcoholic_liver_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 12500
+      - value: 'other_chronic_liver_disease_and_cirrhosis'
+        first_year: 2000
+        last_year: 2025
+        rows: 12026
+      - value: 'genitourinary_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 17202
+      - value: 'kidney_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 16326
+      - value: 'kidney_infections'
+        first_year: 2000
+        last_year: 2025
+        rows: 13322
+      - value: 'other_genitourinary_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 16943
+      - value: 'musculoskeletal_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 17074
+      - value: 'perinatal_conditions'
+        first_year: 2000
+        last_year: 2025
+        rows: 12396
+      - value: 'prematurity_and_low_birth_weight'
+        first_year: 2000
+        last_year: 2025
+        rows: 12735
+      - value: 'lack_of_oxygen_to_the_fetus'
+        first_year: 2000
+        last_year: 2015
+        rows: 7148
+      - value: 'respiratory_distress_syndrome'
+        first_year: 2000
+        last_year: 2025
+        rows: 12047
+      - value: 'perinatal_infections'
+        first_year: 2000
+        last_year: 2025
+        rows: 15246
+      - value: 'birth_defects'
+        first_year: 2000
+        last_year: 2025
+        rows: 12366
+      - value: 'nervous_system_malformations'
+        first_year: 2000
+        last_year: 2025
+        rows: 14468
+      - value: 'sids'
+        first_year: 2000
+        last_year: 2025
+        rows: 18959
+      - value: 'external_causes'
+        first_year: 2000
+        last_year: 2025
+        rows: 17106
+      - value: 'motor_vehicle_crashes'
+        first_year: 2000
+        last_year: 2025
+        rows: 15170
+      - value: 'falls'
+        first_year: 2000
+        last_year: 2025
+        rows: 16527
+      - value: 'accidental_shooting'
+        first_year: 2000
+        last_year: 2025
+        rows: 13559
+      - value: 'drowning'
+        first_year: 2000
+        last_year: 2025
+        rows: 17298
+      - value: 'fire_and_smoke_exposure'
+        first_year: 2000
+        last_year: 2025
+        rows: 11415
+      - value: 'unintentional_poisoning'
+        first_year: 2000
+        last_year: 2025
+        rows: 12528
+      - value: 'suffocation'
+        first_year: 2000
+        last_year: 2025
+        rows: 15612
+      - value: 'other_unintentional_injuries'
+        first_year: 2000
+        last_year: 2025
+        rows: 14399
+      - value: 'self_harm'
+        first_year: 2000
+        last_year: 2025
+        rows: 12666
+      - value: 'assault'
+        first_year: 2000
+        last_year: 2025
+        rows: 12047
+      - value: 'legal_intervention'
+        first_year: 2000
+        last_year: 2025
+        rows: 17957
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: age_adjusted_discharge_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s age-adjusted discharge rate: inpatient stays per 100,000 residents of the place
+      and group, weighted by the year 2000 U.S. standard million, the fair comparison across places, groups
+      and years with different age mixes. Never add or average it across rows. NULL on cause = ''all''
+      for Georgia and 83-142 counties a year (OASIS withholds it; use discharge_rate_per_100k). 0 where
+      the group had no stays; NULL where it has no residents in the place (num_population 0). The highest,
+      32,476.8 (all, female, county 13303, 2008: 3,498 stays), is preserved as published (limitations).'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Age Adjusted Discharge Rate per 100k
+    - property: short_description
+      value: Hospital stays per 100,000 residents, adjusted for age
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'On cause = ''all'' (every one of the place and group''s stays) OASIS withholds this rate
+        for Georgia in every year and for 83-142 of the 159 counties a year (demographic = ''all''; male
+        and female rows 74-142 counties a year, and many race-group rows): OASIS codes the withheld all-cause
+        age-adjusted rate -3: in at least one of its age groups the place''s stays outnumber its residents
+        (a person can have several stays), probably the under-1 group, where each newborn''s birth is
+        a stay (our reading; OASIS shows no age-specific figure). The crude rate is published there. No
+        rate: the population OASIS divides by is zero in one of the place and group''s age groups, so
+        a crude rate can exist where this one does not (code -2, 327,071 rows); the count exceeds the
+        population OASIS divides by in one of the place and group''s age groups (code -3, 13,910 rows);
+        OASIS withholds rates based on 1-4 events (shown as * on OASIS) (code -5, 362,176 rows) (row counts
+        are totals over all years). race_unknown rows never have one (there is no population for unknown
+        race or ethnicity). Never recompute a withheld rate from the counts. NULL on the race groups''
+        rows (hispanic and the six non-Hispanic groups) of 168 county-years where race or ethnicity is
+        unknown for more than 20% of the county-year''s stays (race_unknown / all on the topic''s total):
+        our mask, OASIS''s own 20% threshold for missing items; the all, sex and race_unknown rows and
+        the population are kept.'
+    - property: key_metric
+      value: true
+  - name: discharge_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s crude discharge rate: stays per 100,000 residents of the place and group (num_discharges
+      / num_population x 100,000). Combine places or groups as SUM(num_discharges) * 100000 / SUM(num_population)
+      over rows with a count, within one cause (a race group pooled over counties leaves out the county-years
+      the race mask NULLs, so it is not Georgia''s). 0 where the group had no stays; NULL where it has
+      no residents in the place (num_population 0). Georgia 2024, all causes: 9,871.1.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Discharge Rate per 100k
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the population OASIS divides by is zero (code -2, 94 rows); the count exceeds the
+        population OASIS divides by (code -3, 33 rows); OASIS withholds rates based on 1-4 events (shown
+        as * on OASIS) (code -5, 374,440 rows); no residents in the group (population 0) and no stays,
+        where OASIS shows 0: a rate on no population is undefined (our mask, 18,498 rows) (row counts
+        are totals over all years). race_unknown rows never have one (there is no population for unknown
+        race or ethnicity). NULL on the race groups'' rows (hispanic and the six non-Hispanic groups)
+        of 168 county-years where race or ethnicity is unknown for more than 20% of the county-year''s
+        stays (race_unknown / all on the topic''s total): our mask, OASIS''s own 20% threshold for missing
+        items; the all, sex and race_unknown rows and the population are kept.'
+  - name: num_discharges
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Inpatient stays (discharges) of residents of the place and group whose principal diagnosis
+      is in the cause or group: a person admitted twice counts twice. OASIS publishes every count, however
+      small; NULL only by the race mask. A group''s count includes its listed causes, so never sum across
+      causes. race_unknown is our subtraction from OASIS''s counts. Georgia 2024, all causes: 1,105,975.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Discharges
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL on the race groups'' rows (hispanic and the six non-Hispanic groups) of 168 county-years
+        where race or ethnicity is unknown for more than 20% of the county-year''s stays (race_unknown
+        / all on the topic''s total): our mask, OASIS''s own 20% threshold for missing items; the all,
+        sex and race_unknown rows and the population are kept.'
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: OASIS's population of the place and group (all ages; OASIS's population module), the
+      crude rate's denominator. The same on every cause row of a place and group, so never sum it across
+      causes. 0 for a group with no residents in the place, whose rates are then NULL.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL only on race_unknown rows: OASIS has no population for unknown race or ethnicity.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 11 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian', 'black', 'female', 'hispanic', 'male', 'multiracial', 'native_american', 'pacific_islander',
+      'race_unknown', 'white')
+    mustBe: 0
+  - type: sql
+    name: cause_in_allowed_values
+    description: cause is one of the 84 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE cause IS NOT NULL AND cause NOT IN ('all', 'infectious_and_parasitic_diseases',
+      'septicemia', 'hiv_disease', 'tuberculosis', 'meningococcal_infection', 'covid_19', 'cancers', 'oral_cancer',
+      'esophageal_cancer', 'stomach_cancer', 'colorectal_cancer', 'liver_cancer', 'pancreatic_cancer',
+      'lung_cancer', 'melanoma', 'breast_cancer', 'cervical_cancer', 'uterine_cancer', 'ovarian_cancer',
+      'prostate_cancer', 'testicular_cancer', 'bladder_cancer', 'kidney_cancer', 'brain_cancer', 'hodgkin_lymphoma',
+      'leukemia', 'anemias', 'sickle_cell_anemia', 'endocrine_nutritional_and_metabolic_diseases', 'diabetes',
+      'other_endocrine_nutritional_and_metabolic_diseases', 'mental_and_behavioral_disorders', 'substance_use_disorders',
+      'other_mental_and_behavioral_disorders', 'nervous_system_diseases', 'alzheimers_disease', 'parkinsons_disease',
+      'other_nervous_system_diseases', 'major_cardiovascular_diseases', 'hypertension', 'rheumatic_heart_disease',
+      'hypertensive_heart_disease', 'ischemic_heart_disease', 'stroke', 'atherosclerosis', 'aortic_aneurysm_and_dissection',
+      'hypertensive_heart_and_chronic_kidney_disease', 'other_arterial_diseases', 'respiratory_diseases',
+      'influenza', 'pneumonia', 'bronchitis', 'emphysema', 'asthma', 'other_chronic_lower_respiratory_diseases',
+      'digestive_diseases', 'alcoholic_liver_disease', 'other_chronic_liver_disease_and_cirrhosis', 'genitourinary_diseases',
+      'kidney_diseases', 'kidney_infections', 'other_genitourinary_diseases', 'musculoskeletal_diseases',
+      'perinatal_conditions', 'prematurity_and_low_birth_weight', 'lack_of_oxygen_to_the_fetus', 'respiratory_distress_syndrome',
+      'perinatal_infections', 'birth_defects', 'nervous_system_malformations', 'sids', 'external_causes',
+      'motor_vehicle_crashes', 'falls', 'accidental_shooting', 'drowning', 'fire_and_smoke_exposure',
+      'unintentional_poisoning', 'suffocation', 'other_unintentional_injuries', 'self_harm', 'assault',
+      'legal_intervention')
+    mustBe: 0
+  - type: sql
+    name: age_adjusted_discharge_rate_per_100k_non_negative
+    description: age_adjusted_discharge_rate_per_100k is a population-scaled rate (>= 0; events per N
+      residents, e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE age_adjusted_discharge_rate_per_100k IS NOT NULL AND age_adjusted_discharge_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: discharge_rate_per_100k_non_negative
+    description: discharge_rate_per_100k is a population-scaled rate (>= 0; events per N residents, e.g.
+      per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE discharge_rate_per_100k IS NOT NULL AND discharge_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_discharges_non_negative
+    description: num_discharges is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_discharges IS NOT NULL AND num_discharges < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: crude_rate_is_discharges_over_population
+    description: discharge_rate_per_100k = num_discharges / num_population x 100,000 wherever published
+      and the population is positive (the pooled_rates declaration).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE discharge_rate_per_100k IS NOT NULL AND num_population
+      > 0 AND ABS(discharge_rate_per_100k - num_discharges * 100000.0 / num_population) > 1e-6 * GREATEST(1,
+      discharge_rate_per_100k)
+    mustBe: 0
+  - type: sql
+    name: rates_withheld_on_1_to_4_stays
+    description: 'OASIS withholds rates on 1-4 stays: both rates NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_discharges BETWEEN 1 AND 4 AND (discharge_rate_per_100k
+      IS NOT NULL OR age_adjusted_discharge_rate_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: zero_stays_zero_rates
+    description: A group with no stays has rates of 0 where published; where it has no residents they
+      are NULL (no_rate_without_population).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_discharges = 0 AND (COALESCE(discharge_rate_per_100k,
+      0) <> 0 OR COALESCE(age_adjusted_discharge_rate_per_100k, 0) <> 0)
+    mustBe: 0
+  - type: sql
+    name: no_rate_without_population
+    description: 'No rate where the group has no residents (num_population 0): OASIS shows 0 there, which
+      is undefined, so both rates are NULL (our mask).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_population = 0 AND (discharge_rate_per_100k IS NOT
+      NULL OR age_adjusted_discharge_rate_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: georgia_all_causes_age_adjusted_rate_withheld
+    description: 'OASIS withholds the age-adjusted rate of all causes for Georgia every year (code -3):
+      NULL, the crude rate published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND cause = 'all' AND demographic =
+      'all' AND (age_adjusted_discharge_rate_per_100k IS NOT NULL OR discharge_rate_per_100k IS NULL)
+    mustBe: 0
+  - type: sql
+    name: race_unknown_has_no_population_or_rate
+    description: 'race_unknown is a count only: no population, no rate.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'race_unknown' AND (num_population IS NOT
+      NULL OR (discharge_rate_per_100k IS NOT NULL OR age_adjusted_discharge_rate_per_100k IS NOT NULL))
+    mustBe: 0
+  - type: sql
+    name: population_present_except_race_unknown
+    description: Every row but race_unknown carries num_population.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE demographic <> 'race_unknown' AND num_population IS NULL
+    mustBe: 0
+  - type: sql
+    name: population_same_on_every_cause
+    description: num_population is the place and group's, the same on every cause.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, COUNT(DISTINCT num_population)
+      AS n FROM {object} GROUP BY year, county_fips, demographic) WHERE n > 1
+    mustBe: 0
+  - type: sql
+    name: listed_causes_never_exceed_their_group
+    description: 'In every place, year and demographic, the causes listed in a group add to no more than
+      the group''s stays (so none exceeds it): they never overlap, and the group may hold more. Rows the
+      race mask NULLs are left out.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, h.grp, SUM(CASE WHEN cause = h.grp
+      THEN num_discharges END) AS total, SUM(CASE WHEN cause <> h.grp THEN num_discharges END) AS listed,
+      COUNT(CASE WHEN cause <> h.grp THEN 1 END) AS n FROM (SELECT * FROM {object} WHERE num_discharges
+      IS NOT NULL) JOIN (VALUES ('infectious_and_parasitic_diseases', 'infectious_and_parasitic_diseases'),
+      ('septicemia', 'infectious_and_parasitic_diseases'), ('hiv_disease', 'infectious_and_parasitic_diseases'),
+      ('tuberculosis', 'infectious_and_parasitic_diseases'), ('meningococcal_infection', 'infectious_and_parasitic_diseases'),
+      ('covid_19', 'infectious_and_parasitic_diseases'), ('cancers', 'cancers'), ('oral_cancer', 'cancers'),
+      ('esophageal_cancer', 'cancers'), ('stomach_cancer', 'cancers'), ('colorectal_cancer', 'cancers'),
+      ('liver_cancer', 'cancers'), ('pancreatic_cancer', 'cancers'), ('lung_cancer', 'cancers'), ('melanoma',
+      'cancers'), ('breast_cancer', 'cancers'), ('cervical_cancer', 'cancers'), ('uterine_cancer', 'cancers'),
+      ('ovarian_cancer', 'cancers'), ('prostate_cancer', 'cancers'), ('testicular_cancer', 'cancers'),
+      ('bladder_cancer', 'cancers'), ('kidney_cancer', 'cancers'), ('brain_cancer', 'cancers'), ('hodgkin_lymphoma',
+      'cancers'), ('leukemia', 'cancers'), ('anemias', 'anemias'), ('sickle_cell_anemia', 'anemias'),
+      ('endocrine_nutritional_and_metabolic_diseases', 'endocrine_nutritional_and_metabolic_diseases'),
+      ('diabetes', 'endocrine_nutritional_and_metabolic_diseases'), ('other_endocrine_nutritional_and_metabolic_diseases',
+      'endocrine_nutritional_and_metabolic_diseases'), ('mental_and_behavioral_disorders', 'mental_and_behavioral_disorders'),
+      ('substance_use_disorders', 'mental_and_behavioral_disorders'), ('other_mental_and_behavioral_disorders',
+      'mental_and_behavioral_disorders'), ('nervous_system_diseases', 'nervous_system_diseases'), ('alzheimers_disease',
+      'nervous_system_diseases'), ('parkinsons_disease', 'nervous_system_diseases'), ('other_nervous_system_diseases',
+      'nervous_system_diseases'), ('major_cardiovascular_diseases', 'major_cardiovascular_diseases'),
+      ('hypertension', 'major_cardiovascular_diseases'), ('rheumatic_heart_disease', 'major_cardiovascular_diseases'),
+      ('hypertensive_heart_disease', 'major_cardiovascular_diseases'), ('ischemic_heart_disease', 'major_cardiovascular_diseases'),
+      ('stroke', 'major_cardiovascular_diseases'), ('atherosclerosis', 'major_cardiovascular_diseases'),
+      ('aortic_aneurysm_and_dissection', 'major_cardiovascular_diseases'), ('hypertensive_heart_and_chronic_kidney_disease',
+      'major_cardiovascular_diseases'), ('other_arterial_diseases', 'major_cardiovascular_diseases'),
+      ('respiratory_diseases', 'respiratory_diseases'), ('influenza', 'respiratory_diseases'), ('pneumonia',
+      'respiratory_diseases'), ('bronchitis', 'respiratory_diseases'), ('emphysema', 'respiratory_diseases'),
+      ('asthma', 'respiratory_diseases'), ('other_chronic_lower_respiratory_diseases', 'respiratory_diseases'),
+      ('digestive_diseases', 'digestive_diseases'), ('alcoholic_liver_disease', 'digestive_diseases'),
+      ('other_chronic_liver_disease_and_cirrhosis', 'digestive_diseases'), ('genitourinary_diseases',
+      'genitourinary_diseases'), ('kidney_diseases', 'genitourinary_diseases'), ('kidney_infections',
+      'genitourinary_diseases'), ('other_genitourinary_diseases', 'genitourinary_diseases'), ('perinatal_conditions',
+      'perinatal_conditions'), ('prematurity_and_low_birth_weight', 'perinatal_conditions'), ('lack_of_oxygen_to_the_fetus',
+      'perinatal_conditions'), ('respiratory_distress_syndrome', 'perinatal_conditions'), ('perinatal_infections',
+      'perinatal_conditions'), ('birth_defects', 'birth_defects'), ('nervous_system_malformations', 'birth_defects'),
+      ('external_causes', 'external_causes'), ('motor_vehicle_crashes', 'external_causes'), ('falls',
+      'external_causes'), ('accidental_shooting', 'external_causes'), ('drowning', 'external_causes'),
+      ('fire_and_smoke_exposure', 'external_causes'), ('unintentional_poisoning', 'external_causes'),
+      ('suffocation', 'external_causes'), ('other_unintentional_injuries', 'external_causes'), ('self_harm',
+      'external_causes'), ('assault', 'external_causes'), ('legal_intervention', 'external_causes')) AS
+      h(code, grp) ON cause = h.code GROUP BY year, county_fips, demographic, h.grp) WHERE total IS NULL
+      OR listed IS NULL OR listed > total
+    mustBe: 0
+  - type: sql
+    name: complete_groups_add_up
+    description: The causes listed in endocrine_nutritional_and_metabolic_diseases, mental_and_behavioral_disorders,
+      nervous_system_diseases, genitourinary_diseases add up to the group exactly (their 'all other' cause
+      is the rest of it). Rows the race mask NULLs are left out.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, h.grp, SUM(CASE WHEN cause = h.grp
+      THEN num_discharges END) AS total, SUM(CASE WHEN cause <> h.grp THEN num_discharges END) AS listed,
+      COUNT(CASE WHEN cause <> h.grp THEN 1 END) AS n FROM (SELECT * FROM {object} WHERE num_discharges
+      IS NOT NULL) JOIN (VALUES ('endocrine_nutritional_and_metabolic_diseases', 'endocrine_nutritional_and_metabolic_diseases'),
+      ('diabetes', 'endocrine_nutritional_and_metabolic_diseases'), ('other_endocrine_nutritional_and_metabolic_diseases',
+      'endocrine_nutritional_and_metabolic_diseases'), ('mental_and_behavioral_disorders', 'mental_and_behavioral_disorders'),
+      ('substance_use_disorders', 'mental_and_behavioral_disorders'), ('other_mental_and_behavioral_disorders',
+      'mental_and_behavioral_disorders'), ('nervous_system_diseases', 'nervous_system_diseases'), ('alzheimers_disease',
+      'nervous_system_diseases'), ('parkinsons_disease', 'nervous_system_diseases'), ('other_nervous_system_diseases',
+      'nervous_system_diseases'), ('genitourinary_diseases', 'genitourinary_diseases'), ('kidney_diseases',
+      'genitourinary_diseases'), ('kidney_infections', 'genitourinary_diseases'), ('other_genitourinary_diseases',
+      'genitourinary_diseases')) AS h(code, grp) ON cause = h.code GROUP BY year, county_fips, demographic,
+      h.grp) WHERE total IS NULL OR listed IS NULL OR listed <> total
+    mustBe: 0
+  - type: sql
+    name: groups_never_exceed_all
+    description: The 15 groups add to no more than cause = 'all' (they never overlap; some stays are in
+      none of them). Rows the race mask NULLs are left out.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, SUM(CASE WHEN cause = 'all' THEN
+      num_discharges END) AS total, SUM(CASE WHEN cause IN ('infectious_and_parasitic_diseases', 'cancers',
+      'anemias', 'endocrine_nutritional_and_metabolic_diseases', 'mental_and_behavioral_disorders', 'nervous_system_diseases',
+      'major_cardiovascular_diseases', 'respiratory_diseases', 'digestive_diseases', 'genitourinary_diseases',
+      'musculoskeletal_diseases', 'perinatal_conditions', 'birth_defects', 'sids', 'external_causes')
+      THEN num_discharges END) AS grps, COUNT(CASE WHEN cause IN ('infectious_and_parasitic_diseases',
+      'cancers', 'anemias', 'endocrine_nutritional_and_metabolic_diseases', 'mental_and_behavioral_disorders',
+      'nervous_system_diseases', 'major_cardiovascular_diseases', 'respiratory_diseases', 'digestive_diseases',
+      'genitourinary_diseases', 'musculoskeletal_diseases', 'perinatal_conditions', 'birth_defects', 'sids',
+      'external_causes') THEN 1 END) AS n FROM (SELECT * FROM {object} WHERE num_discharges IS NOT NULL)
+      GROUP BY year, county_fips, demographic) WHERE total IS NULL OR grps IS NULL OR grps > total OR
+      n <> 15
+    mustBe: 0
+  - type: sql
+    name: no_race_groups_before_2016
+    description: Before 2016 OASIS's hospital data has no ethnicity, so only all, male and female rows
+      exist.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2016 AND demographic NOT IN ('all', 'male', 'female')
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all
+    description: From 2016, the seven race groups plus race_unknown add up to all (county-years the race
+      mask NULLs left out).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_discharges END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_discharges END) AS
+      parts, COUNT(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial',
+      'race_unknown') AND num_discharges IS NULL THEN 1 END) AS masked FROM {object} WHERE year >= 2016
+      GROUP BY year, county_fips, cause) WHERE masked = 0 AND (total IS NULL OR parts IS NULL OR total
+      <> parts OR n <> 8)
+    mustBe: 0
+  - type: sql
+    name: sexes_add_to_all
+    description: male + female = all (OASIS has no unknown sex).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_discharges END) AS total, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_discharges
+      END) AS parts, COUNT(CASE WHEN demographic IN ('male', 'female') THEN 1 END) AS n FROM {object}
+      GROUP BY year, county_fips, cause) WHERE total IS NULL OR parts IS NULL OR total <> parts OR n <>
+      2
+    mustBe: 0
+  - type: sql
+    name: race_group_populations_add_to_all
+    description: From 2016, the seven race groups' populations add up to all's.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_population END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial') THEN num_population END) AS parts, COUNT(CASE
+      WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') THEN 1 END) AS n FROM {object} WHERE year >= 2016 GROUP BY year, county_fips, cause)
+      WHERE total IS NULL OR parts IS NULL OR total <> parts
+    mustBe: 0
+  - type: sql
+    name: sex_populations_add_to_all
+    description: male + female populations = all's.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_population END) AS total, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_population
+      END) AS parts, COUNT(CASE WHEN demographic IN ('male', 'female') THEN 1 END) AS n FROM {object}
+      GROUP BY year, county_fips, cause) WHERE total IS NULL OR parts IS NULL OR total <> parts
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia
+    description: 'County stays add up to Georgia''s row (a race group with a masked county is left out:
+      the two race-group checks below test it).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, cause, SUM(CASE WHEN county_fips IS NULL THEN
+      num_discharges END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_discharges END) AS
+      counties, COUNT(CASE WHEN num_discharges IS NULL THEN 1 END) AS nulls FROM {object} GROUP BY year,
+      demographic, cause) WHERE nulls = 0 AND (state IS NULL OR counties IS NULL OR state <> counties)
+    mustBe: 0
+  - type: sql
+    name: race_group_counties_bounded_by_georgia
+    description: 'For each race group, year and cause: Georgia''s stays minus the unmasked counties''
+      are at least 0 and at most the masked counties'' known-race stays (all minus race_unknown), so 0
+      where the race mask NULLs no county: there the race groups'' counties add up to Georgia.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, f.cause, SUM(CASE WHEN f.county_fips IS
+      NULL THEN f.num_discharges END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL THEN
+      f.num_discharges END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.num_discharges
+      IS NULL THEN k.known END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_discharges
+      IS NULL AND k.known IS NULL THEN 1 END) AS open, COUNT(CASE WHEN f.county_fips IS NOT NULL THEN
+      1 END) AS n FROM (SELECT * FROM {object} WHERE year >= 2016) f LEFT JOIN (SELECT year, county_fips,
+      cause, SUM(CASE WHEN demographic = 'all' THEN num_discharges END) - SUM(CASE WHEN demographic =
+      'race_unknown' THEN num_discharges END) AS known FROM (SELECT * FROM {object} WHERE year >= 2016)
+      WHERE county_fips IS NOT NULL GROUP BY year, county_fips, cause) k ON f.year = k.year AND f.county_fips
+      = k.county_fips AND f.cause = k.cause WHERE f.demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial') GROUP BY f.year, f.demographic, f.cause) WHERE
+      state IS NULL OR open > 0 OR n <> 159 OR state - shown < 0 OR state - shown > hidden
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_counties_exact
+    description: 'For each year and cause with race rows: Georgia''s race groups'' stays minus the unmasked
+      counties'' race groups'' equal the masked counties'' known-race stays (all minus race_unknown) exactly,
+      and 0 where the race mask NULLs no county.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.cause, SUM(CASE WHEN f.county_fips IS NULL AND f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      THEN f.num_discharges END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      THEN f.num_discharges END), 0) AS shown, COALESCE(SUM(CASE WHEN m.county_fips IS NOT NULL AND f.demographic
+      = 'all' THEN f.num_discharges END), 0) - COALESCE(SUM(CASE WHEN m.county_fips IS NOT NULL AND f.demographic
+      = 'race_unknown' THEN f.num_discharges END), 0) AS hidden, COUNT(CASE WHEN f.demographic IN ('hispanic',
+      'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') THEN 1 END) AS
+      n FROM (SELECT * FROM {object} WHERE year >= 2016) f LEFT JOIN (SELECT DISTINCT year, county_fips
+      FROM (SELECT * FROM {object} WHERE year >= 2016) WHERE county_fips IS NOT NULL AND demographic IN
+      ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') AND
+      num_discharges IS NULL) m ON f.year = m.year AND f.county_fips = m.county_fips GROUP BY f.year,
+      f.cause) WHERE n > 0 AND (state IS NULL OR state - shown <> hidden)
+    mustBe: 0
+  - type: sql
+    name: county_populations_add_to_georgia
+    description: County populations add up to Georgia's for every group but race_unknown (the race mask
+      keeps them), so the pooled crude rate of all counties is Georgia's for all, male and female.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, cause, SUM(CASE WHEN county_fips IS NULL THEN
+      num_population END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_population END) AS
+      counties FROM {object} WHERE demographic <> 'race_unknown' GROUP BY year, demographic, cause) WHERE
+      state IS NULL OR counties IS NULL OR state <> counties
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: Every year has 160 places x 84 causes x 3 groups before 2016 and x 11 groups from 2016,
+      less lack_of_oxygen_to_the_fetus from 2016.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n FROM {object} GROUP BY year) WHERE n <> CASE
+      year WHEN 2000 THEN 40320 WHEN 2001 THEN 40320 WHEN 2002 THEN 40320 WHEN 2003 THEN 40320 WHEN 2004
+      THEN 40320 WHEN 2005 THEN 40320 WHEN 2006 THEN 40320 WHEN 2007 THEN 40320 WHEN 2008 THEN 40320 WHEN
+      2009 THEN 40320 WHEN 2010 THEN 40320 WHEN 2011 THEN 40320 WHEN 2012 THEN 40320 WHEN 2013 THEN 40320
+      WHEN 2014 THEN 40320 WHEN 2015 THEN 40320 WHEN 2016 THEN 146080 WHEN 2017 THEN 146080 WHEN 2018
+      THEN 146080 WHEN 2019 THEN 146080 WHEN 2020 THEN 146080 WHEN 2021 THEN 146080 WHEN 2022 THEN 146080
+      WHEN 2023 THEN 146080 WHEN 2024 THEN 146080 WHEN 2025 THEN 146080 ELSE -1 END
+    mustBe: 0
+  - type: sql
+    name: no_lack_of_oxygen_to_the_fetus_rows_from_2016
+    description: 'lack_of_oxygen_to_the_fetus (P20-P21, codes ICD-10-CM does not have) has no rows from
+      2016: no stay can carry it; a re-pull with stays must revisit the drop.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (cause = 'lack_of_oxygen_to_the_fetus' AND year IN (2016,
+      2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025))
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_race_mostly_unknown
+    description: No race group's figures where race or ethnicity is unknown for more than 20% of the place-year's
+      total (our mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_discharges END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_discharges
+      END) AS t_unknown FROM {object} WHERE cause = 'all' GROUP BY year, county_fips) t ON f.year = t.year
+      AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE t.t_all > 0 AND t.t_unknown > 0.2 * t.t_all
+      AND f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND (f.age_adjusted_discharge_rate_per_100k IS NOT NULL OR f.discharge_rate_per_100k
+      IS NOT NULL OR f.num_discharges IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: counts_null_only_where_race_mostly_unknown
+    description: num_discharges are NULL only on the race groups' rows of a place-year whose unknown share
+      is above 20% (the race mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic
+      = 'all' THEN num_discharges END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_discharges
+      END) AS t_unknown FROM {object} WHERE cause = 'all' GROUP BY year, county_fips) t ON f.year = t.year
+      AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE (f.num_discharges IS NULL) AND NOT (f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      AND COALESCE(t.t_all, 0) > 0 AND t.t_unknown > 0.2 * t.t_all)
+    mustBe: 0
+  - type: sql
+    name: covid_19_zero_before_2020
+    description: covid_19 has no stays before 2020.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE cause = 'covid_19' AND year < 2020 AND num_discharges <>
+      0
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2000
+    description: No health topic goes back before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+customProperties:
+- property: title
+  value: Hospital Discharges by Cause (OASIS Detailed Causes, Nested)
+- property: summary
+  value: 'Age-adjusted and crude hospital discharge rates and inpatient stays by principal diagnosis (OASIS
+    detailed causes: 15 groups and the causes within them), sex, and race and ethnicity from 2016, Georgia
+    and its counties, 2000-2025 (DPH OASIS).'
+- property: source
+  value: 'Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS
+    Data Table Tool, Hospital Discharges (OASIS Detailed Causes; Georgia Hospital Association billing
+    data); population: OASIS population module (Census Bureau estimates as OASIS publishes them)'
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/discharge
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: cc0c6e4f697448415b8e31132a992f69fecae430fcd796fb777bdbabb99cd24f
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

@@ -4,23 +4,24 @@
 
 - Topic: salaries_and_benefits
 - Source: gosa
-- Files: 14 CSV files spanning school years 2010-11 through 2023-24 (filenames 2011–2024)
+- Files: 15 CSV files spanning school years 2010-11 through 2024-25 (filenames 2011–2025)
 - Unreadable files: none
-- Year representation: Present both in the filename (`salaries_and_benefits_YYYY.csv`, publication/ending calendar year) and in the `LONG_SCHOOL_YEAR` column as a two-year school-year string (e.g., `2021-22`, `2023-24`). Each file contains exactly one school year.
-- Filename-to-data year offset: Filename year equals the *ending* calendar year of the school year (e.g., `salaries_and_benefits_2024.csv` contains `2023-24` data). Recommended gold `year` = filename year = trailing year of the school year.
-- Detail levels: State (3 rows per year, `SCHOOL_DSTRCT_CD = 'ALL'`) and District (one row per district × CATEGORY). Both eras include RESA (Regional Education Service Agency) aggregate rows with numeric district codes in the 8xx range (850, 852, 854, 856, ...): Era 1 (2011–2022) carries them as bare codes alongside traditional districts with no detail-level flag (e.g., `salaries_and_benefits_2011.csv` contains 48 RESA rows like `850 Pioneer RESA`, `854 Metro RESA`, `860 Coastal Plains RESA`), and Era 2 (2023–2024) adds an explicit `DETAIL_LVL_DESC = 'DOE OTHER'` flag for the same kind of rows.
+- Year representation: Present both in the filename (`salaries_and_benefits_YYYY.csv`, publication/ending calendar year) and in the `LONG_SCHOOL_YEAR` column as a two-year school-year string (e.g., `2021-22`, `2024-25`). Each file contains exactly one school year.
+- Filename-to-data year offset: Filename year equals the *ending* calendar year of the school year (e.g., `salaries_and_benefits_2025.csv` contains `2024-25` data). Recommended gold `year` = filename year = trailing year of the school year. Verified for all 15 files.
+- Detail levels: State (3 rows per year, `SCHOOL_DSTRCT_CD = 'ALL'`) and District (one row per district × CATEGORY). Files 2011–2024 include RESA (Regional Education Service Agency) aggregate rows with numeric district codes in the 8xx range (850, 852, 854, 856, ...): Era 1 (2011–2022) carries them as bare codes alongside traditional districts with no detail-level flag (e.g., `salaries_and_benefits_2011.csv` contains 48 RESA rows like `850 Northwest Georgia RESA`, `852 North Georgia RESA`, `854 Pioneer RESA`, `856 Metro RESA`, `858 Northeast Georgia RESA`, `860 West Georgia RESA`, `886 Coastal Plains RESA`, `888 Okefenokee RESA`), and Era 2 (2023–2024 files) adds an explicit `DETAIL_LVL_DESC = 'DOE OTHER'` flag for the same kind of rows. **The 2025 file (2024-25) has no RESA rows and no `DOE OTHER` level**, and 29 of 2024's 52 single-school charters have no row in it (see "2024-25 file" under Era 2).
 - Percentage scale: 0–100 (percent values). All four percentage columns are already expressed as percentages (e.g., 54.21 means 54.21%, as seen in the state-level row in 2011).
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-25
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+- **Publisher**: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA). Download page: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data (`gosa.georgia.gov` redirects there); files are served from `https://download.gosa.ga.gov/`.
+- **2011–2023 files**: source page https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page, now the GOEWS page above). **Retrieved**: unknown — predates provenance tracking. **Method**: manual download (assumed; not recorded at acquisition time).
+- **2024 file**: same origin and history as the older files. GOEWS re-issued the 2023-24 file on 2025-06-17; on 2026-10-24 the current published file was compared with our copy and the bytes match (SHA-256 `b56cb6b3…`, unchanged from the 2026-05-22 table), so no revision was needed.
+- **2025 file (new)**: `https://download.gosa.ga.gov/2025/Salaries_and_Benefits2024-25_2026-02-19_00_32_04.csv` (143,150 bytes), renamed to `salaries_and_benefits_2025.csv`. **Retrieved**: 2026-10-24. **Method**: scripted fetch (curl) of the publisher's download link, read from the download page that day.
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-25
 
 | File | SHA-256 |
 |------|---------|
@@ -38,6 +39,7 @@ Generated: 2026-05-22
 | salaries_and_benefits_2022.csv | 86bfaaaab585aa5a3fcd17babf1cbbf34d54b7f99cba7c78a1b4a768f3c698b4 |
 | salaries_and_benefits_2023.csv | 9ec8e3013f3694137d4db6b74219d2d94270320ff0673fe24222b65920991bc2 |
 | salaries_and_benefits_2024.csv | b56cb6b3a36d8669851b09c2cdd3915b3f3055843ded602fa14e41567bd244e9 |
+| salaries_and_benefits_2025.csv | 6b971fdf4fa5abd892ed193afd986cba97408cbb018f9e61d264ef7b7795bdf5 |
 
 ## Summary
 
@@ -51,11 +53,22 @@ This topic reports **district-level salary and benefit expenditures** for three 
 - Percent of district expenditures from GF / Title / Lottery funds spent on the category
 - Percent of district total K-12 expenditures spent on the category
 
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (unchanged by the 2025 file: same 7 metric columns, same 3 categories)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | A district's salary and benefit spending on one staff category in a school year | SALARIES, BENEFITS, SALARIES_AND_BENEFITS, the four `% Rev-`/`% Exp-` (Era 2: `REV__`/`EXP_`) columns | SALARIES_AND_BENEFITS (`salaries_and_benefits`) | — (single topic, `salaries_and_benefits`) |
+
+SALARIES and BENEFITS are the components of the key metric (SALARIES + BENEFITS = SALARIES_AND_BENEFITS within $1 in every row of all 15 files). The four percentage columns are same-event variants: the same salary+benefit spending expressed as a share of four revenue/expenditure bases. The bases themselves are not published here (they belong to the `k12_revenues` / `k12_expenditures` topics).
+
 ## Eras
 
 ### Era 1: 2011–2022 (school years 2010-11 through 2021-22)
 
-13 columns; no explicit detail-level column (state rows flagged only by `SCHOOL_DSTRCT_CD = 'ALL'`). RESA aggregate rows are present in this era too — they appear as bare numeric codes in the 850–888 range (e.g., 48 RESA rows in `salaries_and_benefits_2011.csv` like `850 Pioneer RESA`, `854 Metro RESA`, `860 Coastal Plains RESA`) and are not distinguished from regular districts by any column. Era 2 later adds an explicit `DOE OTHER` flag for the same kind of rows.
+13 columns; no explicit detail-level column (state rows flagged only by `SCHOOL_DSTRCT_CD = 'ALL'`). RESA aggregate rows are present in this era too — they appear as bare numeric codes in the 850–888 range (e.g., 48 RESA rows in `salaries_and_benefits_2011.csv` like `850 Northwest Georgia RESA`, `852 North Georgia RESA`, `854 Pioneer RESA`, `856 Metro RESA`, `858 Northeast Georgia RESA`, `860 West Georgia RESA`, `886 Coastal Plains RESA`, `888 Okefenokee RESA`) and are not distinguished from regular districts by any column. Era 2 later adds an explicit `DOE OTHER` flag for the same kind of rows.
 
 | Column | Description |
 |--------|-------------|
@@ -122,15 +135,15 @@ No true suppression markers (no `*`, `TFS`, etc.) in any numeric column. All dol
 
 ---
 
-### Era 2: 2023–2024 (school years 2022-23 through 2023-24)
+### Era 2: 2023–2025 (school years 2022-23 through 2024-25)
 
-16 columns. Adds `#RPT_NAME`, `DETAIL_LVL_DESC`, and `GRADES_SERVED_DESC`; renames the four percent columns to underscore-based identifiers.
+16 columns. Adds `#RPT_NAME`, `DETAIL_LVL_DESC`, and `GRADES_SERVED_DESC`; renames the four percent columns to underscore-based identifiers. The 2025 file (2024-25) has exactly the same 16 column names in the same order as 2023 and 2024, so it extends this era; its coverage differs (no RESA / `DOE OTHER` rows, fewer charters), see the "2024-25 file" subsection at the end of this era. The column table and the 2023-24 statistics below describe the 2023 and 2024 files.
 
 | Column | Description |
 |--------|-------------|
 | #RPT_NAME | Literal `Salary_and_Benefits`. Constant across all rows. |
 | LONG_SCHOOL_YEAR | School year as `YYYY-YY` (single value per file). |
-| DETAIL_LVL_DESC | Detail level: `District`, `State`, or `DOE OTHER` (RESA aggregates). Explicitly flags row granularity — replaces the implicit `'ALL'` convention from Era 1, and gives RESA rows (which already existed in Era 1 as bare 8xx codes) their own distinguishing label. |
+| DETAIL_LVL_DESC | Detail level: `District`, `State`, or `DOE OTHER` (RESA aggregates; 2023 and 2024 files only). Explicitly flags row granularity — replaces the implicit `'ALL'` convention from Era 1, and gives RESA rows (which already existed in Era 1 as bare 8xx codes) their own distinguishing label. The 2025 file uses only `District` and `State`. |
 | SCHOOL_DSTRCT_CD | District code as string; numeric for districts (including 8xx RESA codes), literal `'ALL'` for state rollup. |
 | SCHOOL_DSTRCT_NM | District / entity name. `'All Column Values'` for state rows; RESA names (e.g., `Metro RESA`, `Coastal Plains RESA`) for `DOE OTHER` rows. |
 | INSTN_NUMBER | Always `'ALL'`. |
@@ -195,10 +208,75 @@ All columns 0 nulls **except** `GRADES_SERVED_DESC` which has 48 nulls — corre
 
 No suppression markers (no `*`, `TFS`, `N/A`). SALARIES has one small negative (-2000.00) in 2023-24 — a data quality oddity, not a suppression marker.
 
+#### 2024-25 file (filename year 2025, added 2026-10-25)
+
+Same 16 column names, same order, as the 2023 and 2024 files: no rename, no added or dropped column, so the era's column mapping (`REV__`/`EXP_` percent headers) applies unchanged. `#RPT_NAME` is `Salary_and_Benefits` and `LONG_SCHOOL_YEAR` is `2024-25` on every row (ending year 2025 = filename year). Every value is a quoted plain decimal (e.g. `"204384.9"`, `".86"`) with no thousands separators; 34–56 rows per percent column use a leading-dot form (`.86`), which casts to Float64 cleanly (the 2024 file uses the same form, e.g. 81 rows in `REV__TOTAL_K_12`).
+
+Coverage changes vs 2023-24 (verified 2026-10-25):
+
+1. **No RESA rows and no `DOE OTHER` level.** 2023-24 carried 48 `DOE OTHER` rows (16 RESAs, codes 850–888, × 3 categories). 2024-25 has none: `DETAIL_LVL_DESC` is `District` (609) or `State` (3). No 850–888 code appears anywhere in the file.
+2. **29 of 2024's 52 single-school charters have no row.** 2024 had 52 seven-digit charter codes; 2025 has 23 (69 rows). The 29 missing codes are 12 `state_charter` and 17 `commission_charter` in the districts dimension: `7820108`, `7820110`, `7820120`, `7820121`, `7820212`, `7820412`, `7820612`, `7820613`, `7820614`, `7820615`, `7820616`, `7820618`, `7830103`, `7830210`, `7830310`, `7830410`, `7830610`, `7830612`, `7830613`, `7830614`, `7830617`, `7830618`, `7830619`, `7830621`, `7830624`, `7830625`, `7830627`, `7830628`, `7830636`. No new code appears (every 2025 code was in the 2024 file, and every one is in the districts dimension).
+3. **District entities: 203** (180 standard districts + 23 charters: 21 `commission_charter`, 2 `state_charter`), each with exactly 3 CATEGORY rows; plus the 3 state rows = 612 rows (2023-24: 248 district entities = 180 + 52 + 16 RESAs, plus the state rollup, 249 × 3 = 747 rows). This is exactly the same district-entity set as the sibling `revenues_and_expenditures_2025.csv` district rows (checked 2026-10-25), so the change is a publisher-side coverage change for the whole 2024-25 finance release, not a file defect.
+4. **`GRADES_SERVED_DESC` has one value** (`PK,KK,01,02,03,04,05,06,07,08,09,10,11,12`) on all 612 rows and no NULLs (2023-24: 48 NULLs on the RESA rows and 18 `KK,...,12` rows). Gold drops the column, so this has no gold effect.
+5. **No negative values and no percentages above 100.** All dollar minimums are 0.00; percent maxima are 63.81 / 54.55 / 64.82 / 59.38. Eight rows have SALARIES_AND_BENEFITS = 0 (seven General Administration rows and one School Administration row, all charters: `7830632`, `7830633`, `7830634`, `7830638`, `7830639`, `7830641`, `7830642`, `7830646`).
+6. **Invariants still hold.** SALARIES + BENEFITS = SALARIES_AND_BENEFITS within $0.09 on every row (0 rows off by more than $1). `REV__GF/TITLE/LOTTERY >= REV__TOTAL_K_12` and `EXP__GF/TITLE/LOTTERY >= EXP_TOTAL_K_12` on every row. The state row equals the sum of the 180 traditional 3-digit districts exactly (to floating point), the same composition as 2014–2024; the sum of all 203 district rows (charters included) overshoots the state row by 0.5–1.2% per category.
+
+##### Sample Data (2024-25)
+
+```
+shape: (5, 16)
+#RPT_NAME            LONG_SCHOOL_YEAR  DETAIL_LVL_DESC  SCHOOL_DSTRCT_CD  SCHOOL_DSTRCT_NM  INSTN_NUMBER  INSTN_NAME         GRADES_SERVED_DESC                         CATEGORY                        SALARIES   BENEFITS   SALARIES_AND_BENEFITS  REV__GF/TITLE/LOTTERY  REV__TOTAL_K_12  EXP__GF/TITLE/LOTTERY  EXP_TOTAL_K_12
+Salary_and_Benefits  2024-25           District         612               Bleckley County   ALL           All Column Values  PK,KK,01,02,03,04,05,06,07,08,09,10,11,12  General Administration          298276.33  236674.11  534950.44              1.5                    1.33             1.64                   1.46
+Salary_and_Benefits  2024-25           District         635               Colquitt County   ALL           All Column Values  PK,KK,01,02,03,04,05,06,07,08,09,10,11,12  Teachers and Paraprofessionals  4.2125e7   2.7417e7   6.9542e7               50.34                  44.49            53.36                  41.16
+Salary_and_Benefits  2024-25           District         746               Walker County     ALL           All Column Values  PK,KK,01,02,03,04,05,06,07,08,09,10,11,12  Teachers and Paraprofessionals  4.4271e7   2.9341e7   7.3611e7               53.75                  47.7             57.63                  48.08
+Salary_and_Benefits  2024-25           District         688               Lee County        ALL           All Column Values  PK,KK,01,02,03,04,05,06,07,08,09,10,11,12  General Administration          559351.57  278509.11  837860.68              1.06                   0.93             1.15                   1.03
+Salary_and_Benefits  2024-25           District         784               Pelham City       ALL           All Column Values  PK,KK,01,02,03,04,05,06,07,08,09,10,11,12  School Administration           609477.91  373944.66  983422.57              5.23                   4.56             5.48                   4.85
+```
+
+##### Statistics (2024-25)
+
+```
+count        612 rows
+SALARIES                 mean 3.22e7   min 0.00   max 8.84e9
+BENEFITS                 mean 1.94e7   min 0.00   max 5.28e9
+SALARIES_AND_BENEFITS    mean 5.16e7   min 0.00   max 1.41e10
+REV__GF/TITLE/LOTTERY    mean 18.81    min 0.00   max 63.81
+REV__TOTAL_K_12          mean 15.65    min 0.00   max 54.55
+EXP__GF/TITLE/LOTTERY    mean 19.51    min 0.00   max 64.82
+EXP_TOTAL_K_12           mean 15.92    min 0.00   max 59.38
+```
+
+The dollar means rise against 2023-24 for two reasons: the small RESA and charter entities left the file (mean district-row SALARIES_AND_BENEFITS 1.98e7 in 2023-24 → 2.60e7), and spending grew (mean over the 180 standard districts +9%, 2.67e7 → 2.92e7; state Teachers and Paraprofessionals 1.294e10 → 1.412e10).
+
+##### Null Counts (2024-25)
+
+All 16 columns: 0 nulls.
+
+##### Categorical Columns (2024-25)
+
+| Column | Distinct Values |
+|--------|----------------|
+| #RPT_NAME | `Salary_and_Benefits` (612) |
+| LONG_SCHOOL_YEAR | `2024-25` (612) |
+| DETAIL_LVL_DESC | `District` (609), `State` (3). No value new to this file; `DOE OTHER` is absent. |
+| INSTN_NUMBER | `ALL` (612) |
+| INSTN_NAME | `All Column Values` (612) |
+| GRADES_SERVED_DESC | `PK,KK,01,02,03,04,05,06,07,08,09,10,11,12` (612) |
+| CATEGORY | `General Administration` (204), `School Administration` (204), `Teachers and Paraprofessionals` (204). Same three labels as every earlier file. |
+| SCHOOL_DSTRCT_NM | 203 distinct names for 204 codes (names are cut at 50 characters, so charters `7830615` and `7830616` share `State Charter Schools II- Genesis Innovation Acade`); names live in the districts dimension, not gold. |
+
+##### Suppression Markers (2024-25)
+
+| Column | Non-Numeric Values |
+|--------|-------------------|
+| SCHOOL_DSTRCT_CD | `ALL` (3 rows — state rollup) |
+
+No suppression markers in any metric column; every value casts to Float64.
+
 ## ETL Considerations
 
 - **Column renames across eras.** The four percent columns are the main schema change between eras:
-  | Era 1 (2011–2022) | Era 2 (2023–2024) |
+  | Era 1 (2011–2022) | Era 2 (2023–2025) |
   | --- | --- |
   | `% Rev- GF/Title/Lottery` | `REV__GF/TITLE/LOTTERY` |
   | `% Rev- Total K-12` | `REV__TOTAL_K_12` |
@@ -215,25 +293,31 @@ No suppression markers (no `*`, `TFS`, `N/A`). SALARIES has one small negative (
 - **BENEFITS can be slightly negative** (2021-22 min = -191,629.60). Treat as valid data (likely refunds/adjustments), not as errors to null out.
 - **SALARIES has one small negative** (-2,000.00) in 2023-24 — same treatment.
 - **Tidy format.** CATEGORY is already a long-format row grain (3 rows per district). Keep it as a `fact_categorical` (staff category) rather than pivoting wide.
-- **Row count per year.** Era 1 files have 618–711 rows (~205–237 districts × 3 categories + 3 state rows). Era 2 adds ~48 RESA rows per year (16 RESAs × 3 categories).
-- **No suppression.** Unlike most GOSA topics, this dataset has no `*` / `TFS` / `N/A` suppression markers, so numeric casting is lossless.
+- **Row count per year.** 2011–2024 files have 618–747 rows: 180 standard districts (179 in 2018) + 16 RESAs + 9–52 seven-digit charters, × 3 categories, + 3 state rows. The RESA rows (48/year) are in every file 2011–2024, flagged `DOE OTHER` only in 2023–2024. The 2025 file has 612 rows: 180 standard districts + 23 charters, × 3, + 3 state rows.
+- **No suppression.** Unlike most GOSA topics, this dataset has no `*` / `TFS` / `N/A` suppression markers, so numeric casting is lossless (2025 included).
+- **2025 coverage change (added 2026-10-25).** The 2024-25 file publishes no RESA rows and no row for 29 of 2024's 52 single-school charters (list under "2024-25 file"); it adds no new entity. The transform needs no reading change (same columns; `DETAIL_LVL_DESC` values `District` / `State` already map), but three things must be scoped:
+  - Any quality check or prose that pins "16 RESA codes every year" must be scoped to 2011–2024 (and should pin 0 RESA codes in 2025, so a revised 2025 file that restores them surfaces).
+  - A district-level time series for the 29 charters ends in 2024, and a 2025 sum over all district rows is not comparable with 2024. Faithful to bronze: do not carry 2024 values forward or synthesize rows.
+  - Prose that says the data covers "2011–2024", "14 files", or that Era 2 is "2023–2024" needs the new year. The state-row composition rule (2014 onward: state = sum of traditional 3-digit districts only) still holds in 2025, exactly.
+- **Same entity set as the sibling finance file.** The 203 district entities in the 2025 file are exactly the district-detail entities of `revenues_and_expenditures_2025.csv` (the `k12_revenues` / `k12_expenditures` bronze), which shows the same RESA and charter drop. The two topics' contracts should describe the change the same way.
+- **2025 has no negatives and no values above 100 %.** Prose that lists negative-value rows (2011, 2012, 2022 BENEFITS; 2024 SALARIES) stays correct; nothing to add for 2025.
 
 ## Gold Schema Classification
 
 | Bronze Column | Gold Role | Gold Name | Notes |
 |---------------|-----------|-----------|-------|
 | LONG_SCHOOL_YEAR | fact_key | year | Parse trailing two-digit year to 4-digit int (e.g., `2023-24` → `2024`). |
-| SCHOOL_DSTRCT_CD | fact_key | district_code | String. Drop rows where value is `'ALL'` (state rollups) unless gold explicitly supports a state grain; drop RESA rows (Era 2 `DOE OTHER`) from the district fact. |
+| SCHOOL_DSTRCT_CD | fact_key | district_code | String, `zfill(3)`. `'ALL'` (state rollups) becomes NULL on state-detail rows. RESA rows (850–888; Era 2 `DOE OTHER`) are kept at district detail, as the approved transform does (the districts dimension types them `resa`); none exist in 2025. |
 | SCHOOL_DSTRCT_NM | dimension_attribute | — | `district_name` in districts dimension. |
 | INSTN_NUMBER | not_in_gold | — | Constant `'ALL'`; no school-level data in this topic. |
 | INSTN_NAME | not_in_gold | — | Constant `'All Column Values'`. |
 | #RPT_NAME | not_in_gold | — | Constant `'Salary_and_Benefits'` (Era 2 only). |
 | DETAIL_LVL_DESC | not_in_gold | — | Era 2 only; used during transform to filter/partition rows, not retained in fact table (detail level is implicit from which rows survive filtering). |
-| GRADES_SERVED_DESC | not_in_gold | — | Era 2 only; null for RESAs, near-constant for districts. Not a metric. |
+| GRADES_SERVED_DESC | not_in_gold | — | Era 2 only; null for RESAs (2023–2024), near-constant for districts (one value on every 2025 row). Not a metric. |
 | CATEGORY | fact_categorical | staff_category | Values: `general_administration`, `school_administration`, `teachers_and_paraprofessionals` (snake_case). |
-| SALARIES | fact_metric | salaries_dollars | Float (dollars). Negatives preserved as-is. |
-| BENEFITS | fact_metric | benefits_dollars | Float (dollars). Negatives preserved as-is. |
-| SALARIES_AND_BENEFITS | fact_metric | salaries_and_benefits_dollars | Float (dollars). Equal to SALARIES + BENEFITS. |
+| SALARIES | fact_metric | salaries | Float (dollars, `unit: currency`). Negatives preserved as-is. |
+| BENEFITS | fact_metric | benefits | Float (dollars, `unit: currency`). Negatives preserved as-is. |
+| SALARIES_AND_BENEFITS | fact_metric | salaries_and_benefits | Float (dollars, `unit: currency`; the key metric). Equal to SALARIES + BENEFITS. |
 | `% Rev- GF/Title/Lottery` / REV__GF/TITLE/LOTTERY | fact_metric | pct_revenue_gf_title_lottery | Float, 0–100. Salaries+benefits as % of district GF/Title/Lottery revenue. |
 | `% Rev- Total K-12` / REV__TOTAL_K_12 | fact_metric | pct_revenue_total_k12 | Float, 0–100. % of total K-12 revenue. |
 | `% Exp- GF/Title/Lottery` / EXP__GF/TITLE/LOTTERY | fact_metric | pct_expense_gf_title_lottery | Float, 0–100. % of GF/Title/Lottery expenditures. |

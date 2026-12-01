@@ -1,0 +1,454 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.ice_287g_agreements
+name: ice_287g_agreements
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: 287(g) agreements between U.S. Immigration and Customs Enforcement and Georgia law-enforcement
+    agencies - the memoranda of agreement under INA section 287(g) that deputize state and local officers
+    to perform immigration-enforcement functions. Counts of agreements signed in each calendar year and
+    of agreements in force at year end, by support model (jail enforcement, task force, warrant service
+    officer, and the 2008-2013 combined jail & task force MOA), statewide and by the signing agency's
+    county, from the Deportation Data Project's reconstruction of every ICE participating-agencies list
+    since 2008 plus ICE and DHS records back to 2002.
+  usage: Star-schema fact table. Join the counties dimension on county_fips. Read directly with DuckDB
+    over Parquet.
+  limitations: 'Calendar years, not federal fiscal years (an enforcement-program topic): `year` is the
+    calendar year the agreement was SIGNED for `num_agreements_signed`, and the calendar year on whose
+    31 December the in-force stock is taken for `num_agreements_active`, so a figure here will not match
+    a count reported for a federal fiscal year (October 1 - September 30). Coverage runs from 2002 (the
+    program''s first signing, 2002-07-02) to 2026; Georgia''s first agreements were signed in 2007, so
+    earlier years are real zeros. 2026 is partial: this release is current to 2026-09-18 (the latest ICE
+    list the Deportation Data Project absorbed), and its active count is taken on that date instead of
+    31 December. ICE''s own list of 2026-09-21 already shows 1 Georgia signing(s) after that date, which
+    the next release will carry. `num_agreements_active` counts agreements on ICE''s list on 31 December,
+    derived from the listing window (first list showing the agreement on or before the date, and no later
+    list without it). Listing lags signing: since March 2025 ICE dates its own lists and the lag is days;
+    before that the lists are undated and dated here by their Wayback Machine capture, weeks to months
+    late (Gwinnett''s October 2009 MOA was first captured in April 2010, so it is not active on 31 December
+    2009), and an agreement''s end is the first capture without it. The Deportation Data Project''s agreement
+    listing windows begin with the first archived ICE list it dates (2008-04-29); ICE''s undated 2007-08
+    lists attest agencies, not agreement windows. The active count is therefore NULL (not derivable) for
+    2007, when Georgia agreements were already in force; 2002-2006 precede every Georgia signing and are
+    real zeros, and the signed count is complete in every year. These are agreements, not agencies: one
+    agency may hold up to three at once (one per model), and every renewal or re-signing ICE listed is
+    a new agreement in the year it was signed. The count of distinct agencies is not published here. ICE
+    relabeled Hall County''s 2008 Jail & Task Force MOA as a Jail Enforcement Model MOA in 2013 (same
+    signing date); the source keeps both labels as agreements, but it is one instrument, so 2008 counts
+    that signing once, under Jail & Task Force. `agreement_type` merges the historical spellings (`JAIL
+    ENFORCEMENT`, `Jail Enforcement` -> jail enforcement model; `TASK FORCE` -> task force model) and
+    keeps the 2008-2013 combined jail & task force MOA distinct. Geography is the signing agency''s county:
+    a municipal police department counts in the county it sits in. Statewide and multi-county agencies
+    - Georgia Department of Corrections (2); Georgia Department of Public Safety (2); Northern Judicial
+    Circuit Probation Office (1) - have no single county and appear in state rows only, so county rows
+    sum to at most the state row. No suppression: rows are agreements between ICE and an agency, not people,
+    so the domain''s county small-cell rule does not apply and every published zero is real. The agency
+    behind each agreement (its FBI ORI) is not published yet. Signing dates are ICE''s printed dates after
+    the Deportation Data Project''s corrections.'
+tags:
+- immigration
+- u.s. immigration and customs enforcement, via the deportation data project
+- ice_287g_agreements
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/ice_287g_agreements/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/ice_287g_agreements/**/*.parquet
+  format: parquet
+schema:
+- name: ice_287g_agreements
+  logicalType: object
+  physicalType: parquet
+  physicalName: ice_287g_agreements
+  description: ice_287g_agreements fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, agreement_type (geography columns are NULL
+    at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: deportation_data
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - agreement_type
+  - property: key_metric
+    value: num_agreements_signed
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/ice_287g_agreements/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM ice_287g_agreements WHERE year = 2026 LIMIT 100
+    - description: Filter by agreement_type = task_force_model
+      query: SELECT * FROM ice_287g_agreements WHERE agreement_type = 'task_force_model' AND year = 2026
+        LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - police ICE partnerships
+      - sheriff ICE agreements
+      - local immigration enforcement
+      - policing immigrant communities
+      - policing migrants
+      - deputized officers
+      - task force model
+      - jail enforcement model
+      - warrant service officers
+      - 287g program
+      es:
+      - policía y ICE
+      - policía local
+      - alguaciles y ICE
+      - la migra
+      - acuerdos 287g
+      - oficiales deputizados
+      - control de inmigración
+      - policía e inmigrantes
+      - policía y migrantes
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Calendar year (NOT the federal fiscal year): the signing year for num_agreements_signed;
+      for num_agreements_active, the year on whose 31 December the in-force stock is taken (2026-09-18
+      for 2026). 2002-2026; 2026 runs through 2026-09-18.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the signing agency's county (a municipal police department's county).
+      NULL on state rows. Statewide and multi-county agencies (Department of Corrections, Department of
+      Public Safety, the Northern Judicial Circuit Probation Office) appear in state rows only.
+    examples:
+    - '13139'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: agreement_type
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The 287(g) support model: ''jail_enforcement_model'' (officers screen people booked
+      into the jail), ''task_force_model'' (officers enforce immigration law during routine policing),
+      ''warrant_service_officer'' (officers serve ICE administrative warrants in the jail), ''jail_and_task_force''
+      (the 2008-2013 combined MOA - Hall County''s in Georgia - kept distinct, not split); ''all'' = total.
+      Historical spellings are merged.'
+    examples:
+    - 'task_force_model'
+    enum:
+    - value: 'all'
+    - value: 'jail_and_task_force'
+    - value: 'jail_enforcement_model'
+    - value: 'task_force_model'
+    - value: 'warrant_service_officer'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Agreement Type
+    - property: short_description
+      value: '287(g) model: jail, task force or warrant service.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2002
+        last_year: 2026
+        rows: 4000
+      - value: 'jail_and_task_force'
+        first_year: 2002
+        last_year: 2026
+        rows: 4000
+      - value: 'jail_enforcement_model'
+        first_year: 2002
+        last_year: 2026
+        rows: 4000
+      - value: 'task_force_model'
+        first_year: 2002
+        last_year: 2026
+        rows: 4000
+      - value: 'warrant_service_officer'
+        first_year: 2002
+        last_year: 2026
+        rows: 4000
+    - property: total_row_years
+      value:
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: num_agreements_signed
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of 287(g) agreements (memoranda of agreement between ICE and a state or local
+      agency, one per support model) signed in the calendar year. A renewal or re-signing is a new agreement;
+      ICE''s 2013 relabel of Hall County''s 2008 MOA is not a new signing: the MOA counts once, in 2008,
+      under jail_and_task_force. Complete in every year - a 0 is a real zero.'
+    examples:
+    - 37
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Agreements Signed
+    - property: short_description
+      value: 287(g) agreements signed in the year.
+    - property: unit
+      value: count
+    - property: key_metric
+      value: true
+  - name: num_agreements_active
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of agreements on ICE''s participating-agencies list on 31 December of the year
+      - on 2026-09-18 (the release''s as-of date) for 2026 - from the listing window: first listed on
+      or before the date and not yet dropped. Same event as the signed count, taken as a stock. Listing
+      lags signing (days since March 2025; weeks to months earlier, when lists are dated by Wayback capture).
+      NULL for 2007, when Georgia agreements were in force before the first dated agreement listing (2008-04-29):
+      the rule would return a false 0. Earlier years precede every Georgia signing and are real zeros.'
+    examples:
+    - 125
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Agreements Active
+    - property: short_description
+      value: Agreements in force at year end.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'not derivable: Georgia agreements were already signed but the year ends before the first
+        dated agreement listing (2008-04-29), so the in-force stock cannot be read from listing dates'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: agreement_type_in_allowed_values
+    description: agreement_type is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE agreement_type IS NOT NULL AND agreement_type NOT IN ('all',
+      'jail_and_task_force', 'jail_enforcement_model', 'task_force_model', 'warrant_service_officer')
+    mustBe: 0
+  - type: sql
+    name: num_agreements_signed_non_negative
+    description: num_agreements_signed is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_agreements_signed IS NOT NULL AND num_agreements_signed
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_agreements_active_non_negative
+    description: num_agreements_active is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_agreements_active IS NOT NULL AND num_agreements_active
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_agreements_signed_types_sum_to_all
+    description: 'num_agreements_signed: agreement_type = ''all'' equals the sum of the four models in
+      every (year, county_fips) - each agreement has exactly one model. Conditional-aggregation pivot,
+      NULL-guarded.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN agreement_type = 'all' THEN num_agreements_signed
+      END) AS total, SUM(CASE WHEN agreement_type <> 'all' THEN num_agreements_signed END) AS parts, COUNT(CASE
+      WHEN agreement_type <> 'all' AND num_agreements_signed IS NULL THEN 1 END) AS null_parts FROM {object}
+      GROUP BY year, county_fips) WHERE total IS NOT NULL AND null_parts = 0 AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: num_agreements_signed_county_rows_within_state
+    description: 'num_agreements_signed: county rows sum to at most the state row per (year, agreement_type)
+      - statewide and multi-county agencies count at state grain only.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, agreement_type, SUM(CASE WHEN county_fips IS NOT NULL THEN
+      num_agreements_signed END) AS county_sum, MAX(CASE WHEN county_fips IS NULL THEN num_agreements_signed
+      END) AS state_total FROM {object} GROUP BY year, agreement_type) WHERE county_sum IS NOT NULL AND
+      state_total IS NOT NULL AND county_sum > state_total
+    mustBe: 0
+  - type: sql
+    name: num_agreements_active_types_sum_to_all
+    description: 'num_agreements_active: agreement_type = ''all'' equals the sum of the four models in
+      every (year, county_fips) - each agreement has exactly one model. Conditional-aggregation pivot,
+      NULL-guarded.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN agreement_type = 'all' THEN num_agreements_active
+      END) AS total, SUM(CASE WHEN agreement_type <> 'all' THEN num_agreements_active END) AS parts, COUNT(CASE
+      WHEN agreement_type <> 'all' AND num_agreements_active IS NULL THEN 1 END) AS null_parts FROM {object}
+      GROUP BY year, county_fips) WHERE total IS NOT NULL AND null_parts = 0 AND total <> parts
+    mustBe: 0
+  - type: sql
+    name: num_agreements_active_county_rows_within_state
+    description: 'num_agreements_active: county rows sum to at most the state row per (year, agreement_type)
+      - statewide and multi-county agencies count at state grain only.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, agreement_type, SUM(CASE WHEN county_fips IS NOT NULL THEN
+      num_agreements_active END) AS county_sum, MAX(CASE WHEN county_fips IS NULL THEN num_agreements_active
+      END) AS state_total FROM {object} GROUP BY year, agreement_type) WHERE county_sum IS NOT NULL AND
+      state_total IS NOT NULL AND county_sum > state_total
+    mustBe: 0
+  - type: sql
+    name: grids_complete_every_year
+    description: 'Structural: every year carries 5 state rows and 159 x 5 county rows (complete grids;
+      a missing row would read as ''not reported'').'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(CASE WHEN county_fips IS NULL THEN 1 END) AS s, COUNT(county_fips)
+      AS c FROM {object} GROUP BY year) WHERE s <> 5 OR c <> 795
+    mustBe: 0
+  - type: sql
+    name: no_year_gaps
+    description: 'Structural: the covered years are contiguous.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT COUNT(DISTINCT year) AS n, MIN(year) AS lo, MAX(year) AS hi FROM
+      {object}) WHERE n <> hi - lo + 1
+    mustBe: 0
+  - type: sql
+    name: signed_never_null
+    description: 'num_agreements_signed is complete: no suppression, and every empty cell is a real zero.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_agreements_signed IS NULL
+    mustBe: 0
+  - type: sql
+    name: active_null_only_before_first_ice_list
+    description: 'Co-null: num_agreements_active is NULL exactly in the years from Georgia''s first signing
+      to the year before the first dated agreement listing (2007 <= year < 2008) and published in every
+      other year (earlier years are real zeros).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_agreements_active IS NULL) <> (year >= 2007 AND year
+      < 2008)
+    mustBe: 0
+  - type: sql
+    name: active_within_cumulative_signed
+    description: An agreement in force by a year's reference date was signed by then (every Georgia signed
+      <= first_appeared), so the active stock never exceeds the cumulative signings through that year
+      in the same (county_fips, agreement_type) cell. Window sum, no self-join. The newer member of an
+      ICE relabel pair carries no signing of its own (Hall County's 2013 JEM relabel of its 2008 MOA);
+      its listing window holds no 31 December in this release, so the identity holds in every cell.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT num_agreements_active AS active, SUM(num_agreements_signed) OVER
+      (PARTITION BY county_fips, agreement_type ORDER BY year ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT
+      ROW) AS signed_to_date FROM {object}) WHERE active IS NOT NULL AND active > signed_to_date
+    mustBe: 0
+customProperties:
+- property: title
+  value: ICE 287(g) Agreements with Georgia Agencies
+- property: summary
+  value: 287(g) agreements Georgia sheriffs, police and state agencies signed with ICE each year, and
+    how many were in force, by model and county.
+- property: source
+  value: 'U.S. Immigration and Customs Enforcement, via the Deportation Data Project (ice-287g): every
+    archived ICE 287(g) participating-agencies list, resolved into agreement records'
+- property: source_url
+  value: https://github.com/deportationdata/ice-287g
+- property: update_frequency
+  value: irregular
+- property: year_range
+  value: 2002-2026
+- property: schema_hash
+  value: 2dc5d992aadfda3ef2baf62117b67631aebb07fe23939737f10c2dc01f38f2b6
+- property: available_years
+  value:
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

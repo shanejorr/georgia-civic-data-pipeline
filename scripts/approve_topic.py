@@ -2,12 +2,18 @@
 
 Approval requires a fresh, **passing** ``_validation.json`` (written by the
 generic validator at the end of every transform run) in addition to the
-transform + gold + review artifacts. Approval captures:
+transform + gold + review artifacts, and — for topics registered in
+``REAL_GOLD_TESTS`` (the school-zone topics) — passing real-gold test files,
+which skip in CI. Approval captures:
 
 - ``approved_gold_sha256`` — sha256 over the topic's gold parquet (drift
   baseline for ``scripts/check_approved_topics.py``), and
 - a top-level ``dimensions:`` sha256 map (districts/schools/demographics) so a
   dimension rebuild after approval is a visible, detectable event.
+
+A topic whose name (the last part of its key) another ``topic-status.yaml``
+entry uses, in any domain and retired tombstones included, is refused: topic
+names are unique across main_topics (root ``CLAUDE.md``, "Data Hierarchy").
 
 Usage:
     uv run python scripts/approve_topic.py <main_topic> <sub_topic> <topic>
@@ -21,12 +27,17 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+
+from src.utils.topic_names import clash_message, name_clashes  # noqa: E402
+
 BRONZE_ROOT = REPO_ROOT / "data" / "bronze"
 GOLD_ROOT = REPO_ROOT / "data" / "gold"
 ETL_ROOT = REPO_ROOT / "src" / "etl"
@@ -38,6 +49,34 @@ DIMENSION_PARQUETS: dict[str, Path] = {
     "schools": GOLD_ROOT / "education" / "_dimensions" / "schools.parquet",
     "demographics": GOLD_ROOT / "_dimensions" / "demographics.parquet",
     "counties": GOLD_ROOT / "_dimensions" / "counties.parquet",
+    "tracts": GOLD_ROOT / "_dimensions" / "tracts.parquet",
+    "block_groups": GOLD_ROOT / "_dimensions" / "block_groups.parquet",
+    "places": GOLD_ROOT / "_dimensions" / "places.parquet",
+    "place_counties": GOLD_ROOT / "_dimensions" / "place_counties.parquet",
+    # Reference geometry layers the school attendance-zone topics are built and
+    # clipped against (src/etl/education/school_zones/build_geometry_layers.py).
+    "school_district_boundaries": GOLD_ROOT
+    / "education"
+    / "_geometries"
+    / "school_district_boundaries.parquet",
+    "census_tract_boundaries": GOLD_ROOT
+    / "education"
+    / "_geometries"
+    / "census_tract_boundaries.parquet",
+    "census_blocks_2020": GOLD_ROOT
+    / "education"
+    / "_geometries"
+    / "census_blocks_2020.parquet",
+}
+
+# Test files that read the topic's real gold, by topic-key prefix. CI has no
+# gold, so they skip there; approval is where they must run, and pass.
+REAL_GOLD_TESTS: dict[str, tuple[str, ...]] = {
+    "education/school_zones/": (
+        "tests/test_school_zones_gold_consistency.py",
+        "tests/test_school_zones_review_real_gold.py",
+        "tests/api/test_school_zones_real_gold.py",
+    ),
 }
 
 HEADER = """\
@@ -158,6 +197,42 @@ def validation_state(main_topic: str, topic: str) -> tuple[bool, str]:
     return True, "validation passed"
 
 
+def real_gold_tests_state(key: str) -> tuple[bool, str]:
+    """Run the real-gold test files registered for ``key`` (if any) with
+    pytest: they must exit 0 and pass at least one test (all skipped means
+    the gold they read is missing)."""
+    files = [
+        f
+        for prefix, paths in REAL_GOLD_TESTS.items()
+        if key.startswith(prefix)
+        for f in paths
+    ]
+    if not files:
+        return True, "no real-gold tests registered"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--run-data",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            *files,
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+    tail = lines[-1] if lines else proc.stderr.strip()[-200:]
+    if proc.returncode != 0:
+        return False, f"real-gold tests failed ({tail})"
+    if " passed" not in tail:
+        return False, f"real-gold tests did not run ({tail})"
+    return True, f"real-gold tests passed ({tail})"
+
+
 def list_pending(data: dict) -> list[str]:
     """Print and return topics that are processed but not approved."""
     pending = []
@@ -200,6 +275,15 @@ def approve(
         )
         return 1
 
+    clashes = name_clashes(key, data["topics"])
+    if clashes:
+        print(f"Error: cannot approve {key} — {clash_message(topic, [key, *clashes])}.")
+        print(
+            "Rename one of them (transform, gold dir, contract and "
+            "topic-status.yaml key) first."
+        )
+        return 1
+
     has_transform, has_gold, has_review_claude, has_review_codex = is_processed(
         main_topic, sub_topic, topic
     )
@@ -216,6 +300,11 @@ def approve(
     val_ok, val_detail = validation_state(main_topic, topic)
     if not val_ok:
         print(f"Error: cannot approve {key} — {val_detail}.")
+        return 1
+
+    tests_ok, tests_detail = real_gold_tests_state(key)
+    if not tests_ok:
+        print(f"Error: cannot approve {key} — {tests_detail}.")
         return 1
 
     if not has_review_claude:

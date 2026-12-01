@@ -264,6 +264,27 @@ class TestTransformManifest:
             "duplicate_sysschoolid": 53,
         }
 
+    def test_record_derived_surfaces_in_manifest(self, manifest: TransformManifest):
+        # Derived rows (gold rows copied from other published rows) appear as
+        # their own events with sorted codes; a zero count records nothing,
+        # and the key is absent when no event was recorded.
+        assert "derived" not in manifest.to_dict()
+        manifest.record_derived(2025, 0, "nothing")
+        assert manifest.derived_events == []
+        manifest.record_derived(2025, 9, "copied", codes=["7830649", "7820620"])
+        manifest.record_derived(2018, 3, "copied")
+        d = manifest.to_dict()
+        assert d["derived"] == [
+            {
+                "year": 2025,
+                "count": 9,
+                "reason": "copied",
+                "codes": ["7820620", "7830649"],
+            },
+            {"year": 2018, "count": 3, "reason": "copied"},
+        ]
+        json.dumps(d)  # serializable
+
     def test_to_dict_omits_explicit_filter_rollups_when_no_events(
         self, manifest: TransformManifest
     ):

@@ -1,0 +1,313 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.median_home_value
+name: median_home_value
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: Median value of owner-occupied housing units from the American Community Survey 5-year estimates
+    (detailed table B25077), for Georgia at state, county, school district, and census tract geography,
+    vintages 2020-2024. One dollar figure per geography per vintage with its 90 percent margin of error.
+  usage: Star-schema fact table. Join the districts dimension on district_code; the counties dimension
+    on county_fips; the tracts dimension on tract_geoid. Read directly with DuckDB over Parquet.
+  limitations: 'Universe: OWNER-OCCUPIED housing units only - renters'' housing is invisible in this measure.
+    Medians never sum or average across geographies. Published medians are censored at the scale ends
+    and preserved as-is (see the jam_values listing on the column): 2000001 means ''$2,000,000 or more''
+    and 9999 means ''$9,999 or less''. A NULL median means the source could not compute one; this happens
+    only at census-tract grain (about 3 percent of tract medians across 2020-2024, concentrated in tracts
+    with very few owner-occupied units). State, county, and school-district medians publish everywhere.
+    ACS 5-year period estimates: the year column is the vintage END year and each estimate pools five
+    years of survey responses (2024 = 2020-2024). Consecutive vintages share about 80% of their sample,
+    so the series is heavily smoothed - never difference overlapping vintages as if they were annual change.
+    Estimates are survey-based and carry 90% margins of error (the *_moe columns); tract-level margins
+    can be large relative to the estimate. All levels serve vintages 2020-2024 only, on 2020-vintage tract
+    boundaries. State rows have NULL county_fips, district_code, and tract_geoid; county rows carry only
+    county_fips, district rows only district_code, tract rows only tract_geoid. District rows cover the
+    ~180 standard (city/county) districts only: the Census publishes school-district estimates at unified
+    school district geography, which has no codes for charter schools, RESAs, or state agencies, and its
+    few Census-only districts (e.g. the Fort Stewart military district) have no GCD district code and
+    are dropped.'
+tags:
+- census
+- u.s. census bureau, american community survey 5-year estimates
+- median_home_value
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/median_home_value/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/median_home_value/**/*.parquet
+  format: parquet
+schema:
+- name: median_home_value
+  logicalType: object
+  physicalType: parquet
+  physicalName: median_home_value
+  description: median_home_value fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: acs
+  - property: detail_levels
+    value:
+    - districts
+    - counties
+    - tracts
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+  - property: key_metric
+    value: median_home_value
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/median_home_value/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM median_home_value WHERE year = 2024 LIMIT 100
+    - description: District 660 in 2024
+      query: SELECT * FROM median_home_value WHERE district_code = '660' AND year = 2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - home values
+      - house prices
+      - home prices
+      - housing
+      - property values
+      - what homes are worth
+      - owner-occupied homes
+      - housing values
+      - cost of homes
+      - real estate values
+      es:
+      - valor de la vivienda
+      - valor de casas
+      - precio de casas
+      - precio de vivienda
+      - vivienda
+      - valor de propiedades
+      - costo de vivienda
+      - casas propias
+      - valor inmobiliario
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'ACS 5-year vintage END year: 2024 covers the pooled 2020-2024 survey period. Consecutive
+      vintages overlap.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county-level rows.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: GCD school district code (FK to the education districts dimension). Populated only on
+      district-level rows - Census unified-school-district estimates mapped onto the ~180 standard districts.
+    examples:
+    - '660'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 11-digit census tract GEOID (2020 boundaries). Populated only on tract-level rows.
+    examples:
+    - '13121011100'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: median_home_value
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Median value of owner-occupied housing units, dollars. Censored at the scale ends and
+      preserved as published: 2000001 means $2,000,000 or more; 9999 means $9,999 or less. NULL when the
+      source could not compute a median.'
+    examples:
+    - 303300
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Median Home Value
+    - property: short_description
+      value: Median owner-occupied home value.
+    - property: unit
+      value: currency
+    - property: jam_values
+      value:
+      - value: 9999
+        meaning: $9,999 or less (bottom-coded)
+      - value: 2000001
+        meaning: $2,000,000 or more (top-coded)
+    - property: key_metric
+      value: true
+  - name: median_home_value_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 90 percent margin of error for median_home_value, dollars, as published. Never the headline
+      metric.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Median Home Value Moe
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: The source published no margin (annotation sentinel), e.g. for a median it could not compute.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: median_home_value_positive
+    description: A published median home value is a positive dollar amount (unit currency has no auto
+      range check; the 9999 bottom-code jam value still satisfies this).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE median_home_value IS NOT NULL AND median_home_value <=
+      0
+    mustBe: 0
+  - type: sql
+    name: median_home_value_moe_non_negative
+    description: A published margin of error is never negative (unit currency has no auto range check;
+      keeps the all-negative ACS annotation sentinel family enforceable at rest on the MOE column too).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE median_home_value_moe IS NOT NULL AND median_home_value_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: moe_null_when_median_null
+    description: 'A margin of error cannot exist for a median the source could not compute: median NULL
+      implies MOE NULL. The converse is legitimate (annotation -333333333, ''margin not appropriate'',
+      beside a published bottom-coded 9999).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE median_home_value IS NULL AND median_home_value_moe IS
+      NOT NULL
+    mustBe: 0
+  - type: sql
+    name: median_home_value_top_coded
+    description: The published median is top-coded at 2000001 ('$2,000,000 or more'), so no value above
+      that jam value can occur.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE median_home_value IS NOT NULL AND median_home_value > 2000001
+    mustBe: 0
+  - type: sql
+    name: at_most_one_geography_fk_per_row
+    description: 'Structural fact: a row carries at most one geography FK (state rows none; county/district/tract
+      rows exactly their own).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (CASE WHEN county_fips IS NOT NULL THEN 1 ELSE 0 END  +
+      CASE WHEN district_code IS NOT NULL THEN 1 ELSE 0 END  + CASE WHEN tract_geoid IS NOT NULL THEN
+      1 ELSE 0 END) > 1
+    mustBe: 0
+customProperties:
+- property: title
+  value: Median Home Value (ACS)
+- property: summary
+  value: What a typical owner-occupied home is worth in each Georgia community - American Community Survey
+    5-year median values down to the census-tract level.
+- property: source
+  value: U.S. Census Bureau, American Community Survey 5-Year Estimates
+- property: source_url
+  value: https://data.census.gov/table/ACSDT5Y2024.B25077?g=040XX00US13
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2024
+- property: schema_hash
+  value: 1fbc1229f45859a6a007279b512374aebc9b5b25432bfea407aa983243e75547
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

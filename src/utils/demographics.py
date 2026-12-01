@@ -42,8 +42,8 @@ DEMOGRAPHIC_ALIASES: dict[str, str] = {
     "ALL STUDENTS": "all",
     "TOTAL": "all",
     "TOTAL ALL": "all",  # C11 Report XLSX header
-    "ALL RACES": "all",  # OASIS (GA DPH) race-breakdown total row
-    "ALL SEXES": "all",  # OASIS (GA DPH) sex-breakdown total row
+    "ALL RACES": "all",
+    "ALL SEXES": "all",
     # Asian
     "ASIAN": "asian",
     "ASIANS": "asian",  # Plural form in GOSA column names (Number_of_Asians)
@@ -64,7 +64,7 @@ DEMOGRAPHIC_ALIASES: dict[str, str] = {
     "AFRICAN-AMERICAN/BLACK": "black",
     "AFRICAN AMERICAN": "black",
     "BLACK OR AFRICAN AMERICAN": "black",
-    "BLACK OR AFRICAN-AMERICAN": "black",  # OASIS (GA DPH) hyphenated variant
+    "BLACK OR AFRICAN-AMERICAN": "black",
     # Hispanic/Latino
     "HISPANIC": "hispanic",
     "HISPANICS": "hispanic",  # Plural form in GOSA column names (Number_of_Hispanics)
@@ -106,9 +106,7 @@ DEMOGRAPHIC_ALIASES: dict[str, str] = {
     # HS Completers variant (space before slash)
     "NATIVE AMERICAN/ ALASKAN NATIVE": "native_american",
     "AMERICAN INDIAN OR ALASKAN NATIVE": "native_american",
-    "AMERICAN INDIAN OR ALASKA NATIVE": "native_american",  # OASIS (GA DPH)
-    "AMIND": "native_american",  # Juvenile Justice Clearinghouse Race Value code
-    "NATAMER": "native_american",  # Juvenile Justice Clearinghouse Raw Data 2 code
+    "AMERICAN INDIAN OR ALASKA NATIVE": "native_american",
     # Pacific Islander
     "PACIFIC ISLANDER": "pacific_islander",
     "PACIFIC": "pacific_islander",  # C11 Report CSV prefix
@@ -172,6 +170,8 @@ DEMOGRAPHIC_ALIASES: dict[str, str] = {
     #   Connected" or "Active Duty" here — that double-counts.
     "MILITARY": "military",
     "MILITARY CONNECTED": "military_connected",
+    # GaDOE's Georgia Insights attendance file spelling (revised 2025 on).
+    "MILITARY CONNECTED STUDENTS": "military_connected",
     "MILITARY CONNECTED YOUTH": "military_connected",
     "MILITARY FAMILY": "military_connected",
     "ACTIVE DUTY": "active_duty",
@@ -233,14 +233,30 @@ DEMOGRAPHIC_ALIASES: dict[str, str] = {
     # IDEA disability categories (special-education enrollment by disability
     # type — the GaDOE/IDEA primary-exceptionality axis). Identity aliases on
     # the canonical snake value so the categories register in the demographics
-    # dimension; the source codes (AUT, SLD, ...) are mapped to these values in
-    # the enrollment_october_disability transform.
+    # dimension (plus GaDOE's spelling variants for Hard of Hearing); the
+    # source codes (AUT, SLD, HH, ...) are mapped to these values in the
+    # enrollment_october_disability transform.
     "AUTISM": "autism",
-    "BLIND_LOW_VISION": "blind_low_vision",
+    # Bronze `BL` = Blind (GaDOE FTE primary-area code 1) — the report legend
+    # reads "BL = Blind"; low-vision students are the separate Visual
+    # Impairment bucket (code Z, `VI`). The `blind_low_vision` spellings are
+    # legacy aliases (gold value through contract 2.x) kept so old inputs
+    # still normalize.
+    "BLIND": "blind",
+    "BLIND_LOW_VISION": "blind",
+    "BLIND LOW VISION": "blind",
     "DEAF": "deaf",
     "DEAF_BLIND": "deaf_blind",
     "EMOTIONAL_BEHAVIORAL_DISORDER": "emotional_behavioral_disorder",
-    "HOSPITAL_HOMEBOUND": "hospital_homebound",
+    # Bronze `HH` = Hard of Hearing / Hearing Impairment (GaDOE program code W),
+    # the sibling of Deaf (code X). Not Hospital/Homebound (GaDOE `HHB`), which
+    # is a placement, never a primary area of exceptionality.
+    "HARD_OF_HEARING": "hard_of_hearing",
+    "HARD OF HEARING": "hard_of_hearing",
+    "HEARING_IMPAIRMENT": "hard_of_hearing",
+    "HEARING IMPAIRMENT": "hard_of_hearing",
+    "HEARING_IMPAIRED": "hard_of_hearing",
+    "HEARING IMPAIRED": "hard_of_hearing",
     "MILD_INTELLECTUAL_DISABILITY": "mild_intellectual_disability",
     "MODERATE_INTELLECTUAL_DISABILITY": "moderate_intellectual_disability",
     "OTHER_HEALTH_IMPAIRMENT": "other_health_impairment",
@@ -310,11 +326,11 @@ DEMOGRAPHIC_CATEGORIES: dict[str, str] = {
     "grade_12": "grade",
     # IDEA disability categories (primary exceptionality)
     "autism": "disability",
-    "blind_low_vision": "disability",
+    "blind": "disability",
     "deaf": "disability",
     "deaf_blind": "disability",
     "emotional_behavioral_disorder": "disability",
-    "hospital_homebound": "disability",
+    "hard_of_hearing": "disability",
     "mild_intellectual_disability": "disability",
     "moderate_intellectual_disability": "disability",
     "other_health_impairment": "disability",
@@ -326,6 +342,34 @@ DEMOGRAPHIC_CATEGORIES: dict[str, str] = {
     "specific_learning_disability": "disability",
     "traumatic_brain_injury": "disability",
     "visual_impairment": "disability",
+}
+
+# Pairs of codes in ONE category that can count the same people: a combined
+# bucket beside its split parts, or a group beside a subgroup of it. Every
+# other pair of codes in one category is disjoint (each topic's demographic
+# description says its groups are mutually exclusive within their category);
+# codes in different categories always can overlap (a student is both black
+# and economically disadvantaged). A topic whose groups overlap some other
+# way declares it with a contract ``non_additive`` entry on ``demographic``.
+# Read by the MCP ``demographic_non_additive`` advisory (src/mcp/advisories.py)
+# and mirrored by the Data Explorer's chart note (``OVERLAPPING_DEMOGRAPHICS`` in
+# web/src/lib/dashboard/advisories.ts; tests/mcp/test_advisories.py checks they agree).
+OVERLAPPING_DEMOGRAPHICS: dict[frozenset[str], str] = {
+    frozenset({"asian_pacific_islander", "asian"}): (
+        "asian_pacific_islander combines asian and pacific_islander"
+    ),
+    frozenset({"asian_pacific_islander", "pacific_islander"}): (
+        "asian_pacific_islander combines asian and pacific_islander"
+    ),
+    frozenset({"military_connected", "active_duty"}): (
+        "active_duty students are a subset of military_connected students"
+    ),
+    frozenset({"military", "military_connected"}): (
+        "military and military_connected describe the same military families"
+    ),
+    frozenset({"military", "active_duty"}): (
+        "active_duty students are a subset of military students"
+    ),
 }
 
 

@@ -1,0 +1,207 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: _dimensions.tracts
+name: tracts
+version: 1.0.0
+status: active
+domain: shared
+tenant: georgia-public-data
+description:
+  purpose: Global Georgia census tracts dimension (2020 boundary vintage, 2,796 tracts) shared across
+    all domains. One row per tract with its 11-digit GEOID, display name, containing county, land area,
+    and 2020 Census population.
+  usage: Join from any fact table's tract_geoid FK on tract_geoid to attach tract_name. County context
+    comes from county_fips / county_name (tracts never cross county lines).
+  limitations: 2020-vintage boundaries only — matches ACS 5-year vintages 2020 onward; pre-2020 ACS vintages
+    used 2010 tracts and would need boundary harmonization (not provided). Tract numbers repeat across
+    counties; only tract_geoid is unique. population_2020 is the decennial full count (April 1, 2020),
+    not an ACS estimate.
+tags:
+- shared
+- dimension
+- tracts
+- geography
+- census
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/_dimensions/tracts.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/_dimensions/tracts.parquet
+  format: parquet
+schema:
+- name: tracts
+  logicalType: object
+  physicalType: parquet
+  physicalName: tracts
+  description: Census tracts dimension table; single (non-partitioned) Parquet file. Shared globally across
+    domains.
+  dataGranularityDescription: One row per Georgia census tract (2020 vintage).
+  customProperties:
+  - property: entity_kind
+    value: dimension
+  - property: scope
+    value: global
+  - property: physical_basename
+    value: tracts
+  - property: search_aliases
+    value:
+      en:
+      - census tracts
+      - census tract list
+      - tract GEOID
+      - tract codes
+      - tract names
+      - tract lookup
+      - census tract numbers
+      - tract land area
+      - tract population
+      es:
+      - tramos censales
+      - sectores censales
+      - tractos censales
+      - lista de tramos censales
+      - códigos GEOID
+      - códigos de tramo
+      - nombres de tramos
+      - búsqueda de tramo
+      - población por tramo
+      - área de tramo
+  properties:
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 11-digit census tract GEOID (2-digit state 13 + 3-digit county + 6-digit tract), 2020
+      boundary vintage. Primary key; natural join key for every fact table's tract_geoid FK. ACS 5-year
+      vintages 2020+ use these boundaries.
+    examples:
+    - '13121011100'
+    customProperties:
+    - property: column_role
+      value: key
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: tract_name
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Census tract display name as published (e.g. 'Census Tract 111'). Tract numbers are only
+      unique within a county — pair with the county for an unambiguous label.
+    examples:
+    - Census Tract 111
+    customProperties:
+    - property: column_role
+      value: attribute
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 5-digit FIPS of the county containing the tract (tracts never cross county lines). Equals
+      the first 5 digits of tract_geoid.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: county_name
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Containing county's name (title case, no 'County' suffix), denormalized from the counties
+      dimension for human-readable tract labels.
+    examples:
+    - Fulton
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: land_area_sq_mi
+    logicalType: number
+    physicalType: double
+    required: true
+    description: Land area in square miles (2020 Gazetteer ALAND_SQMI). Zero for the small number of entirely-water
+      tracts.
+    examples:
+    - 2.297
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  - name: population_2020
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: Total population from the 2020 Decennial Census (P.L. 94-171 P1_001N) — a April 1, 2020
+      full count, NOT an ACS estimate. Convenience column for weighting and context; do not mix with ACS
+      population_count metrics.
+    examples:
+    - 4145
+    customProperties:
+    - property: column_role
+      value: attribute
+    - property: join_projected
+      value: false
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dimension has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: tract_geoid_not_null
+    description: Primary-key column tract_geoid is never NULL.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NULL
+    mustBe: 0
+  - type: sql
+    name: primary_key_unique
+    description: The primary key tract_geoid is unique (no duplicate rows).
+    dimension: uniqueness
+    query: SELECT COUNT(*) FROM (SELECT tract_geoid FROM {object} GROUP BY tract_geoid HAVING COUNT(*)
+      > 1)
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_is_11_digit_ga
+    description: tract_geoid is an 11-digit code with Georgia state prefix 13.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL AND NOT regexp_matches(tract_geoid,
+      '^13[0-9]{9}$')
+    mustBe: 0
+  - type: sql
+    name: all_2796_tracts_present
+    description: Georgia has exactly 2,796 tracts (2020 vintage).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBe: 2796
+  - type: sql
+    name: county_fips_matches_geoid_prefix
+    description: county_fips equals the first 5 digits of tract_geoid.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS DISTINCT FROM substr(tract_geoid, 1, 5)
+    mustBe: 0
+  - type: sql
+    name: land_area_non_negative
+    description: land_area_sq_mi is never negative.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE land_area_sq_mi IS NOT NULL AND land_area_sq_mi < 0
+    mustBe: 0
+  - type: sql
+    name: population_2020_sums_to_ga_total
+    description: Tract populations sum to Georgia's 2020 Census total (10,711,908) — a whole-file completeness
+      checksum.
+    dimension: completeness
+    query: SELECT COALESCE(SUM(population_2020), 0) FROM {object}
+    mustBe: 10711908
+customProperties:
+- property: schema_hash
+  value: 9fb32d11f018b9c9b92bb7876ee8cf678a7cbcc26edac40e34ad9f037a86b962

@@ -1,0 +1,688 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.community_resilience
+name: community_resilience
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'The U.S. Census Bureau''s Community Resilience Estimates (CRE) for Georgia: the estimated
+    number and share of residents with zero, one or two, or three or more of ten components of social
+    vulnerability - household and individual risk factors such as low income, disability, no health insurance,
+    age 65 and over and no broadband - that make it harder to absorb and recover from a disaster or other
+    shock. By county for every edition 2016-2024 and by census tract for 2020-2024. Model-based estimates
+    (American Community Survey 1-year responses combined with population estimates in a small-area model)
+    with 90 percent margins of error; the headline is the share with three or more components.'
+  usage: 'Star-schema fact table at county (2016-2024) and census-tract (2020-2024) grain; there are no
+    state or school-district rows. Join the counties dimension on county_fips and the tracts dimension
+    on tract_geoid (2020 tract boundaries); district_code is always NULL. pct_three_plus_components is
+    the headline: the estimated share of residents with three or more components of social vulnerability.
+    Every figure is a model-based estimate - quote it with its margin of error (the matching _moe column,
+    90 percent confidence). The band counts add up to num_population and add across tracts and counties
+    (a county''s tracts sum exactly to its county row), but shares and margins never add: the estimated
+    share for several places together is SUM(num_three_plus_components) / SUM(num_population), never an
+    average of their shares, and no margin can be derived for a combination. Read directly with DuckDB
+    over Parquet.'
+  limitations: 'These are MODEL-BASED ESTIMATES, not counts: the Census Bureau''s Community Resilience
+    Estimates (CRE) model one year''s American Community Survey responses, so every figure has a 90 percent
+    margin of error (the _moe columns). Each year is a separately modeled edition: compare years with
+    care, and 2020 (pandemic-era survey data) with extra care. Tract rows exist only for 2020-2024 (2020
+    tract boundaries); the 2016-2019 editions are on 2010 tracts and are served for counties only. A change
+    between years mixes real change, sampling error in each year''s ACS sample and method change, so never
+    treat a small change as a trend. The population base is the 2010 Census for 2016-2019 and the 2020
+    Census from 2020 on. The 2016-2018 and 2020 editions are a historical series first published in May
+    2026 with the 2024 edition''s method; 2019 (released in 2021, the first edition after the experimental
+    CRE of 2018 data was redesigned) and 2021-2023 are earlier releases. The Census urges particular caution
+    with the 2020 edition: the pandemic disrupted 2020 ACS collection, its 1-year weights were experimental
+    and its variance method was adapted, so compare 2020 with other years with extra care. County margins
+    of error in 2019, 2021 and 2022 come from an older Census variance method and run much larger than
+    in the other editions (median county margin for the 3+ count about 26-37 percent of the estimate,
+    versus 18-22 percent), so margins are not comparable across those editions. Tract estimates are much
+    less precise than county ones: the median tract margin for the 3+ count is 55-69 percent of the estimate,
+    so many tract differences are within the margins. A component of social vulnerability is one of ten
+    household or individual risk factors measured in the ACS (including a low income-to-poverty ratio,
+    disability, no health insurance, age 65 and over, crowding, a communication barrier, employment and
+    broadband access); the Census publishes only the 0 / 1-2 / 3+ groups, never the individual components
+    or which ones apply. Universe (num_population): residents excluding people in adult correctional and
+    juvenile facilities and college dormitories; nursing-home and military-barracks residents are included
+    with components assumed by the Census (the 2019 file layout calls it total population). The universe
+    is the Census''s own population estimate, treated as exact, so it has no margin. Shares are served
+    as published (two decimals of a percent, divided by 100) and equal count / num_population. Twelve
+    tracts in each 2020-2024 edition (five all-water and seven special land-use tracts) have no in-universe
+    residents: their counts and count margins are 0 and their shares and share margins NULL. There is
+    no state or school-district row: a statewide count is the sum of the 159 county counts (exact, but
+    with no margin of error).'
+tags:
+- census
+- u.s. census bureau, community resilience estimates, editions 2016-2024
+- community_resilience
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/community_resilience/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/community_resilience/**/*.parquet
+  format: parquet
+schema:
+- name: community_resilience
+  logicalType: object
+  physicalType: parquet
+  physicalName: community_resilience
+  description: community_resilience fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: cre
+  - property: detail_levels
+    value:
+    - counties
+    - tracts
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+  - property: key_metric
+    value: pct_three_plus_components
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/community_resilience/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM community_resilience WHERE year = 2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - disaster vulnerability
+      - social vulnerability
+      - disaster resilience
+      - disaster risk
+      - vulnerable residents
+      - at-risk residents
+      - risk factors
+      - recover from disasters
+      - CRE
+      es:
+      - vulnerabilidad social
+      - vulnerabilidad ante desastres
+      - resiliencia comunitaria
+      - resiliencia ante desastres
+      - riesgo de desastres
+      - residentes vulnerables
+      - factores de riesgo
+      - recuperación ante desastres
+      - CRE
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Edition year: the year the estimates describe, modeled from that year''s American Community
+      Survey 1-year responses and population estimates (the 2024 edition, released January 2026, uses
+      2024 ACS data). One edition per year, 2016-2024; each is a separately modeled release, not a revision
+      of the others. Tract rows exist for 2020-2024 only.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county), from the source GEO_ID. Populated on county
+      rows (every year); NULL on tract rows.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: the Community Resilience Estimates publish no school-district geography.
+      Kept for the census domain''s standard key shape.'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 11-digit 2020 census tract GEOID (FK to the tracts dimension), from the source GEO_ID.
+      Populated on tract rows, which exist for 2020-2024 only (the 2016-2019 editions use 2010 tract boundaries
+      and are served at county level only); NULL on county rows.
+    examples:
+    - '13121001100'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: pct_three_plus_components
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Estimated share of the universe population (num_population) with three or more of the
+      ten CRE components of social vulnerability (0-1). A model-based estimate, served as published (PRED3_PE
+      / 100; the source rounds to two decimals of a percent) and equal to num_three_plus_components /
+      num_population within that rounding. NULL only where num_population is 0 (the published 0, or the
+      2021 edition''s modeled rate, over no residents is set to NULL as known-bad). The headline measure:
+      the Census Bureau''s ''most socially vulnerable'' group, least able to absorb and recover from a
+      disaster or other shock.'
+    examples:
+    - 0.189
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share With 3+ Vulnerability Components
+    - property: short_description
+      value: Estimated share of residents with three or more social-vulnerability components.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'num_population is 0 (the all-water and special land-use tracts with no in-universe residents):
+        a share of nobody is undefined. The Census publishes 0 there (in the 2021 edition a modeled rate),
+        which is not a 0 percent share, so it is not served.'
+    - property: key_metric
+      value: true
+  - name: pct_three_plus_components_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for pct_three_plus_components (0-1 scale), as published (PRED3_PM
+      / 100). Equals num_three_plus_components_moe / num_population within rounding (2019 county rows:
+      within 0.03 points). County margins for 2019, 2021 and 2022 come from an older Census variance method
+      and run larger than in other editions; do not compare margins across those editions.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Three Plus Components Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: NULL exactly where pct_three_plus_components is NULL (num_population is 0).
+  - name: num_three_plus_components
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Estimated number of people in the universe with three or more of the ten CRE components
+      of social vulnerability (PRED3_E; a model-based estimate). Adds across tracts (a county's tracts
+      sum exactly to its county row) and across counties; with the other two bands it sums exactly to
+      num_population. 0 on tracts with no in-universe residents. The numerator of pct_three_plus_components.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: People With 3+ Vulnerability Components
+    - property: unit
+      value: count
+    - property: metric_component
+      value: numerator
+  - name: num_three_plus_components_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 90 percent margin of error for num_three_plus_components, as published (PRED3_M; to one
+      decimal in the 2021 and 2022 editions, whole numbers otherwise). 0 on tracts with no in-universe
+      residents. Margins never add across places.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Three Plus Components Moe
+    - property: unit
+      value: count
+  - name: pct_one_two_components
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Estimated share of the universe population (num_population) with one or two of the ten
+      CRE components of social vulnerability (0-1). A model-based estimate, served as published (PRED12_PE
+      / 100; the source rounds to two decimals of a percent) and equal to num_one_two_components / num_population
+      within that rounding. NULL only where num_population is 0 (the published 0, or the 2021 edition's
+      modeled rate, over no residents is set to NULL as known-bad).
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share With 1-2 Vulnerability Components
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'num_population is 0 (the all-water and special land-use tracts with no in-universe residents):
+        a share of nobody is undefined. The Census publishes 0 there (in the 2021 edition a modeled rate),
+        which is not a 0 percent share, so it is not served.'
+  - name: pct_one_two_components_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for pct_one_two_components (0-1 scale), as published (PRED12_PM
+      / 100). Equals num_one_two_components_moe / num_population within rounding (2019 county rows: within
+      0.03 points). County margins for 2019, 2021 and 2022 come from an older Census variance method and
+      run larger than in other editions; do not compare margins across those editions.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent One Two Components Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: NULL exactly where pct_one_two_components is NULL (num_population is 0).
+  - name: num_one_two_components
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Estimated number of people in the universe with one or two of the ten CRE components
+      of social vulnerability (PRED12_E; a model-based estimate). Adds across tracts (a county's tracts
+      sum exactly to its county row) and across counties; with the other two bands it sums exactly to
+      num_population. 0 on tracts with no in-universe residents.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: People With 1-2 Vulnerability Components
+    - property: unit
+      value: count
+  - name: num_one_two_components_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 90 percent margin of error for num_one_two_components, as published (PRED12_M; to one
+      decimal in the 2021 and 2022 editions, whole numbers otherwise). 0 on tracts with no in-universe
+      residents. Margins never add across places.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number One Two Components Moe
+    - property: unit
+      value: count
+  - name: pct_zero_components
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Estimated share of the universe population (num_population) with none of the ten CRE
+      components of social vulnerability (0-1). A model-based estimate, served as published (PRED0_PE
+      / 100; the source rounds to two decimals of a percent) and equal to num_zero_components / num_population
+      within that rounding. NULL only where num_population is 0 (the published 0, or the 2021 edition's
+      modeled rate, over no residents is set to NULL as known-bad).
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share With No Vulnerability Components
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'num_population is 0 (the all-water and special land-use tracts with no in-universe residents):
+        a share of nobody is undefined. The Census publishes 0 there (in the 2021 edition a modeled rate),
+        which is not a 0 percent share, so it is not served.'
+  - name: pct_zero_components_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for pct_zero_components (0-1 scale), as published (PRED0_PM
+      / 100). Equals num_zero_components_moe / num_population within rounding (2019 county rows: within
+      0.03 points). County margins for 2019, 2021 and 2022 come from an older Census variance method and
+      run larger than in other editions; do not compare margins across those editions.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Zero Components Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: NULL exactly where pct_zero_components is NULL (num_population is 0).
+  - name: num_zero_components
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Estimated number of people in the universe with none of the ten CRE components of social
+      vulnerability (PRED0_E; a model-based estimate). Adds across tracts (a county's tracts sum exactly
+      to its county row) and across counties; with the other two bands it sums exactly to num_population.
+      0 on tracts with no in-universe residents.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: People With No Vulnerability Components
+    - property: unit
+      value: count
+  - name: num_zero_components_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 90 percent margin of error for num_zero_components, as published (PRED0_M; to one decimal
+      in the 2021 and 2022 editions, whole numbers otherwise). 0 on tracts with no in-universe residents.
+      Margins never add across places.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Zero Components Moe
+    - property: unit
+      value: count
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'The CRE universe population (POPUNI): residents excluding people in adult correctional
+      and juvenile facilities and college dormitories. The Census''s own population estimate (decennial
+      census base updated with the Population Estimates Program and treated as exact by the model), so
+      no margin is published. The three band counts sum exactly to it; the denominator of every share.
+      0 on tracts with no in-universe residents (all-water and special land-use tracts).'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Universe Population
+    - property: unit
+      value: count
+    - property: metric_component
+      value: denominator
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: pct_three_plus_components_within_unit_interval
+    description: pct_three_plus_components is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_three_plus_components IS NOT NULL AND (pct_three_plus_components
+      < 0 OR pct_three_plus_components > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_three_plus_components_moe_within_unit_interval
+    description: pct_three_plus_components_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_three_plus_components_moe IS NOT NULL AND (pct_three_plus_components_moe
+      < 0 OR pct_three_plus_components_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: num_three_plus_components_non_negative
+    description: num_three_plus_components is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_three_plus_components IS NOT NULL AND num_three_plus_components
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_three_plus_components_moe_non_negative
+    description: num_three_plus_components_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_three_plus_components_moe IS NOT NULL AND num_three_plus_components_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: pct_one_two_components_within_unit_interval
+    description: pct_one_two_components is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_one_two_components IS NOT NULL AND (pct_one_two_components
+      < 0 OR pct_one_two_components > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_one_two_components_moe_within_unit_interval
+    description: pct_one_two_components_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_one_two_components_moe IS NOT NULL AND (pct_one_two_components_moe
+      < 0 OR pct_one_two_components_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: num_one_two_components_non_negative
+    description: num_one_two_components is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_one_two_components IS NOT NULL AND num_one_two_components
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_one_two_components_moe_non_negative
+    description: num_one_two_components_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_one_two_components_moe IS NOT NULL AND num_one_two_components_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: pct_zero_components_within_unit_interval
+    description: pct_zero_components is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_zero_components IS NOT NULL AND (pct_zero_components
+      < 0 OR pct_zero_components > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_zero_components_moe_within_unit_interval
+    description: pct_zero_components_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_zero_components_moe IS NOT NULL AND (pct_zero_components_moe
+      < 0 OR pct_zero_components_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: num_zero_components_non_negative
+    description: num_zero_components is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_zero_components IS NOT NULL AND num_zero_components
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_zero_components_moe_non_negative
+    description: num_zero_components_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_zero_components_moe IS NOT NULL AND num_zero_components_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: band_counts_partition_num_population
+    description: 'Every resident is in exactly one band: num_zero_components + num_one_two_components
+      + num_three_plus_components equals num_population exactly on every row (the source identity, held
+      by every Georgia county and tract row of all nine editions).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL   AND num_zero_components IS
+      NOT NULL   AND num_one_two_components IS NOT NULL   AND num_three_plus_components IS NOT NULL   AND
+      num_zero_components + num_one_two_components       + num_three_plus_components <> num_population
+    mustBe: 0
+  - type: sql
+    name: band_shares_sum_to_one
+    description: 'Partition-sums-to-one: on rows with residents, the three published band shares sum to
+      1 within the source''s rounding (each is published to two decimals of a percent, so the sum is 100
+      +- 0.01 points).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_population > 0   AND pct_zero_components IS NOT NULL   AND
+      pct_one_two_components IS NOT NULL   AND pct_three_plus_components IS NOT NULL   AND ABS(pct_zero_components
+      + pct_one_two_components          + pct_three_plus_components - 1) > 0.000101
+    mustBe: 0
+  - type: sql
+    name: band_shares_reproduce_from_counts
+    description: Each published share equals its count / num_population within the source's two-decimal-percent
+      rounding (0.00005 on the 0-1 scale), so a share paired with the wrong band, row or year fails.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population > 0 AND ((pct_three_plus_components IS NOT
+      NULL AND num_three_plus_components IS NOT NULL AND ABS(pct_three_plus_components - num_three_plus_components
+      * 1.0 / num_population) > 5.01e-05) OR (pct_one_two_components IS NOT NULL AND num_one_two_components
+      IS NOT NULL AND ABS(pct_one_two_components - num_one_two_components * 1.0 / num_population) > 5.01e-05)
+      OR (pct_zero_components IS NOT NULL AND num_zero_components IS NOT NULL AND ABS(pct_zero_components
+      - num_zero_components * 1.0 / num_population) > 5.01e-05))
+    mustBe: 0
+  - type: sql
+    name: share_margins_reproduce_from_count_margins
+    description: Each published share margin equals its count margin / num_population (the universe is
+      treated as exact by the model) within the source's rounding - except the 2019 edition, whose county
+      share margins deviate by up to 0.0255 points and get a 0.0003 tolerance. Catches a margin paired
+      with the wrong band.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population > 0 AND ((pct_three_plus_components_moe
+      IS NOT NULL AND num_three_plus_components_moe IS NOT NULL AND ABS(pct_three_plus_components_moe
+      - num_three_plus_components_moe / num_population) > CASE WHEN year = 2019 THEN 0.0003 ELSE 5.01e-05
+      END) OR (pct_one_two_components_moe IS NOT NULL AND num_one_two_components_moe IS NOT NULL AND ABS(pct_one_two_components_moe
+      - num_one_two_components_moe / num_population) > CASE WHEN year = 2019 THEN 0.0003 ELSE 5.01e-05
+      END) OR (pct_zero_components_moe IS NOT NULL AND num_zero_components_moe IS NOT NULL AND ABS(pct_zero_components_moe
+      - num_zero_components_moe / num_population) > CASE WHEN year = 2019 THEN 0.0003 ELSE 5.01e-05 END))
+    mustBe: 0
+  - type: sql
+    name: shares_null_iff_zero_population
+    description: 'Co-null rule (§4b mask): every share and share margin is NULL exactly when num_population
+      is 0 (a share of nobody is undefined; the Census publishes 0, or in 2021 a modeled rate, there)
+      and present on every row with residents.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND (((num_population = 0) <>
+      (pct_three_plus_components IS NULL) OR (num_population = 0) <> (pct_three_plus_components_moe IS
+      NULL)) OR ((num_population = 0) <> (pct_one_two_components IS NULL) OR (num_population = 0) <> (pct_one_two_components_moe
+      IS NULL)) OR ((num_population = 0) <> (pct_zero_components IS NULL) OR (num_population = 0) <> (pct_zero_components_moe
+      IS NULL)))
+    mustBe: 0
+  - type: sql
+    name: zero_population_rows_carry_zero_counts_and_margins
+    description: 'Structural fact: a row with no in-universe residents (the all-water and special land-use
+      tracts) carries 0 in every band count and every count margin, as published.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_population = 0 AND ((num_three_plus_components <> 0
+      OR num_three_plus_components_moe <> 0) OR (num_one_two_components <> 0 OR num_one_two_components_moe
+      <> 0) OR (num_zero_components <> 0 OR num_zero_components_moe <> 0))
+    mustBe: 0
+  - type: sql
+    name: counts_and_count_margins_never_null
+    description: The source publishes every count and count margin for every geography with no suppression,
+      so a NULL count can only be a transform defect.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NULL OR (num_three_plus_components IS
+      NULL OR num_three_plus_components_moe IS NULL OR num_one_two_components IS NULL OR num_one_two_components_moe
+      IS NULL OR num_zero_components IS NULL OR num_zero_components_moe IS NULL)
+    mustBe: 0
+  - type: sql
+    name: tract_counts_sum_to_county_row
+    description: 'Strict partition: in every year with tract rows, the tracts of each county sum EXACTLY
+      to that county''s row for num_population and each band count (the Census builds county estimates
+      from its tracts). Pivot-style over county = first 5 characters of tract_geoid, never a self-join;
+      a county with tracts but no county row also fails.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, COALESCE(county_fips, SUBSTR(tract_geoid, 1, 5)) AS cf,    COUNT(CASE
+      WHEN tract_geoid IS NOT NULL THEN 1 END) AS n_tracts,    MAX(CASE WHEN county_fips IS NOT NULL THEN
+      num_population END) AS c_0,    SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_population END) AS
+      t_0,    MAX(CASE WHEN county_fips IS NOT NULL THEN num_three_plus_components END) AS c_1,    SUM(CASE
+      WHEN tract_geoid IS NOT NULL THEN num_three_plus_components END) AS t_1,    MAX(CASE WHEN county_fips
+      IS NOT NULL THEN num_one_two_components END) AS c_2,    SUM(CASE WHEN tract_geoid IS NOT NULL THEN
+      num_one_two_components END) AS t_2,    MAX(CASE WHEN county_fips IS NOT NULL THEN num_zero_components
+      END) AS c_3,    SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_zero_components END) AS t_3,    1
+      AS _end  FROM {object}  GROUP BY 1, 2) WHERE n_tracts > 0 AND (c_0 IS NULL OR c_0 <> t_0 OR c_1
+      IS NULL OR c_1 <> t_1 OR c_2 IS NULL OR c_2 <> t_2 OR c_3 IS NULL OR c_3 <> t_3)
+    mustBe: 0
+  - type: sql
+    name: geography_shape_per_year
+    description: Every year has exactly 159 county rows and no state or other rows; years from 2020 on
+      have exactly 2796 tract rows (2020 census tracts) and earlier years none (their 2010-tract rows
+      are not served).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year,    COUNT(CASE WHEN county_fips IS NOT NULL THEN 1 END)
+      AS n_county,    COUNT(CASE WHEN tract_geoid IS NOT NULL THEN 1 END) AS n_tract,    COUNT(CASE WHEN
+      county_fips IS NULL AND tract_geoid IS NULL          THEN 1 END) AS n_other  FROM {object}  GROUP
+      BY year) WHERE n_county <> 159 OR n_other <> 0  OR n_tract <> CASE WHEN year >= 2020                THEN
+      2796 ELSE 0 END
+    mustBe: 0
+  - type: sql
+    name: district_code_always_null
+    description: 'Structural fact: the CRE publishes no school-district geography, so district_code is
+      NULL on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE district_code IS NOT NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Community Resilience Estimates (Census CRE)
+- property: summary
+  value: Estimated share of residents with 0, 1-2 or 3+ social-vulnerability components, by county (2016-2024)
+    and tract (2020-2024).
+- property: source
+  value: U.S. Census Bureau, Community Resilience Estimates, editions 2016-2024 (county and tract files)
+- property: source_url
+  value: https://www.census.gov/programs-surveys/community-resilience-estimates/data/datasets.html
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2016-2024
+- property: schema_hash
+  value: 657c579e7ddcc95ca3b45a557f4d29fd0a99cfb0eceed3a589fb22c44b55d00a
+- property: available_years
+  value:
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

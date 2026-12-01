@@ -1,0 +1,492 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.undocumented_population_estimates
+name: undocumented_population_estimates
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: Modeled estimates of the undocumented (unauthorized) immigrant population living in Georgia
+    from four independent estimators - Pew Research Center (1990-2023, with a 90% margin of error), the
+    Migration Policy Institute (mid-2023, statewide and ten counties), the Center for Migration Studies
+    of New York (data year 2024) and the DHS Office of Homeland Security Statistics (January 1 of 2000
+    and 2005-2022 except 2021, revised series). One row per estimator and reference year; the estimator
+    is always a filter, never summed.
+  usage: 'Star-schema fact table. Always filter estimator (a required single-select: the four are alternative
+    estimates of one quantity). State rows have county_fips NULL; county rows exist only for estimator
+    = ''mpi'' in 2023. Chart one estimator''s rows as points in time and leave its unpublished years as
+    gaps. Read directly with DuckDB over Parquet.'
+  limitations: 'These are four independent MODELED ESTIMATES of one quantity - the undocumented immigrant
+    population living in Georgia - not counts of people. Each estimator uses its own method (residual
+    or legal-status assignment over Census Bureau survey data), its own reference date and its own rounding,
+    so ALWAYS filter to one estimator: never sum, average or chain values across estimators, and never
+    read a change between two estimators'' figures as a change in the population. The latest Georgia figures
+    range from 340,000 (dhs_ohss, 2022) to 502,000 (cms, 2024): pew 450,000 (2023), mpi 479,000 (2023),
+    cms 502,000 (2024), dhs_ohss 340,000 (2022). year is each estimator''s OWN reference year - neither
+    a federal fiscal year nor an event year - and there is no month. The reference dates differ: DHS counts
+    the population on January 1; Pew''s figures are as of July 1 from 2005 (March 1 for 1995-2003, April
+    1 for 1990); MPI describes mid-2023; and CMS labels its release data year 2024. DHS 2022 is January
+    1, 2022, 18 months before Pew''s July 1, 2023 figure and MPI''s mid-2023 one. No cross-estimator grid
+    is filled: a year an estimator did not publish has no row (Pew publishes no 2020 estimate, DHS none
+    for January 2021, MPI and CMS one year each). A missing year is absent, not zero; never interpolate
+    across it or borrow another estimator''s value. pew = Pew Research Center: term ''unauthorized immigrant'';
+    reference date July 1 of each year for 2005-2023 (American Community Survey), March 1 for 1995-2003
+    (Current Population Survey) and Census Day, April 1, for 1990 (decennial census, via Warren and Warren
+    2013), each the date of the survey the estimate comes from (Pew, Methodology A, 2025); Pew publishes
+    no 2020 estimate; rounded to the nearest 5,000 below 100,000, 10,000 from 100,000 to 250,000, 25,000
+    from 250,000 to 1 million and 50,000 above; the only estimator with a margin of error (plus or minus,
+    90% confidence), published for every year except 1990; years 1990, 1995, 1998, 2000, 2003, 2005-2019,
+    2021-2023. Source: Pew Research Center, report of 2025-08-21 on the U.S. unauthorized immigrant population
+    reaching a record 14 million in 2023, detailed table ''Unauthorized immigrant population for states
+    (and margins of error), 1990-2023'' (https://www.pewresearch.org/race-and-ethnicity/2025/08/21/u-s-unauthorized-immigrant-population-reached-a-record-14-million-in-2023/).
+    mpi = Migration Policy Institute (MPI): term ''unauthorized immigrant''; reference date mid-2023:
+    MPI analysis of the 2019-23 American Community Survey and the 2023 (with 2008) Survey of Income and
+    Program Participation, weighted to 2023 population estimates by Jennifer Van Hook (Penn State); rounded
+    to the nearest 1,000; years 2023. Source: Migration Policy Institute, ''National and State Estimates''
+    and ''National and County Estimates of the Unauthorized Immigrant Population, Mid-2023'' (workbook
+    MPI-2023_Unauthorized_Profiles-State-County-Topline_Estimates-FINAL.xlsx, uploaded 2025-10, retrieved
+    2026-09-23; https://www.migrationpolicy.org/data-tool/unauthorized-immigrants). cms = Center for Migration
+    Studies of New York (CMS): term ''undocumented''; reference date data year 2024 as labeled by the
+    CMS State and National Data Tool (the underlying American Community Survey vintage is not stated);
+    rounded to the nearest 1,000; years 2024. Source: Center for Migration Studies of New York, State
+    and National Data Tool, undocumented population by state, data year 2024 (https://data.cmsny.org/data/undoc_2024.csv);
+    method: Robert Warren (2021), Journal on Migration and Human Security, https://journals.sagepub.com/doi/10.1177/2331502421993746.
+    dhs_ohss = DHS Office of Homeland Security Statistics (OHSS): term ''unauthorized immigrant''; reference
+    date January 1 of each year; no January 2021 estimate (DHS: limitations of the 2020 American Community
+    Survey); the series changes basis at 2010, 2015 and 2018 (see limitations); rounded to the nearest
+    10,000 in both Table 3 and Appendix Table A2-1 (the appendix displays thousands; gold stores persons);
+    the two agree for every Georgia year; years 2000, 2005-2020, 2022. Source: Bryan Baker and Robert
+    Warren, ''Estimates of the Unauthorized Immigrant Population Residing in the United States: January
+    2018-January 2022'', OHSS, April 2024 (Table 3, Appendix Table A2-1), superseding Bryan Baker, ''...
+    January 2015-January 2018'', DHS, January 2021 (https://ohss.dhs.gov/topics/immigration/illegal/population-estimates).
+    Terms: Pew, MPI and DHS say ''unauthorized immigrant''; CMS says ''undocumented'', the term used here.
+    Definitions differ at the margins: MPI counts people holding a liminal status (DACA, humanitarian
+    parole, TPS) and pending asylum applicants as unauthorized (workbook note); DHS counts TPS and DACA
+    beneficiaries, people awaiting removal proceedings and parolees not yet admitted as unauthorized (report
+    definitions); CMS''s undocumented estimate contains the people it flags with a liminal status (DACA,
+    TPS, parole, SIJS, U/T visa, pending asylum). Margin of error: only Pew publishes one (plus or minus,
+    90% confidence), in estimated_population_moe; it is NULL for MPI, CMS, DHS and Pew 1990. The other
+    estimates are uncertain too, by amounts their publishers do not quantify here. Pew revised its 2022
+    estimate (American Community Survey supplemented for immigrants added to Census Bureau population
+    estimates), so it differs from Pew''s earlier publications. Pew''s series changes data source twice:
+    1990 comes from the decennial census (as of April 1), 1995-2003 from the Current Population Survey
+    (March 1), and 2005 onward from the American Community Survey (July 1). Pew describes its 1990-2023
+    estimates as internally consistent and comparable across years (Methodology A), but the reference
+    date moves with the source and the CPS-era estimates are far less precise, so read a change across
+    1990-1995 or 2003-2005 with care. The CPS-era margins for Georgia are wide: plus or minus 80,000-95,000
+    on estimates of 55,000-275,000; the 90% interval includes zero for 1995 (55,000 plus or minus 85,000).
+    DHS revisions and series breaks: gold carries the April 2024 edition''s Appendix Table A2-1, which
+    republishes 2000-2022 on three successive bases and prints each break year twice - the unrevised value
+    continues the years before it, and the revised value (used here) starts the new basis: 2010* re-based
+    to the 2010 Census, 2015** revised for DHS''s updated methodology, and 2018** revised again for the
+    April 2024 edition''s update. Gold''s DHS series therefore changes basis between 2009 and 2010, 2014
+    and 2015, and 2017 and 2018: a change across those years mixes population change with re-basing, so
+    for a like-for-like change across a break compare against the unrevised value. Unrevised (superseded)
+    values, recorded in the transform manifest: 2010 460,000 -> 430,000 (was in: April 2024 edition Table
+    A2-1 column 2010, January 2021 edition Table A2-1 column 2010); 2015 390,000 -> 370,000 (was in: April
+    2024 edition Table A2-1 column 2015, January 2021 edition Table A2-1 column 2015); 2018 380,000 ->
+    390,000 (was in: April 2024 edition Table A2-1 column 2018, January 2021 edition Table A2-1 column
+    2018, January 2021 edition Table 3 column 2018). Table 3 of each edition is read as a cross-check
+    and agrees with its edition''s appendix in every year. County rows: only MPI publishes counties -
+    287 county or county-group estimates nationally (smallest 1,000), among them ten single Georgia counties:
+    Gwinnett County 121,000, Cobb County 55,000, DeKalb County 47,000, Fulton County 35,000, Hall County
+    27,000, Clayton County 17,000, Cherokee County 16,000, Whitfield County 14,000, Forsyth County 12,000,
+    Chatham County 8,000. They sum to 352,000, 73% of MPI''s Georgia figure of 479,000. The other 149
+    Georgia counties are NOT PUBLISHED by MPI - not zero - and county rows exist only for estimator =
+    mpi (mid-2023). MPI''s state figure minus the ten counties is spread over those 149 counties and cannot
+    be assigned to any one of them. Georgia only: the national figures (Pew U.S. total, MPI United States,
+    CMS NATIONWIDE, DHS Total and ''All other states'' / ''Other or Unknown'') are used only as parse
+    cross-checks, and other states are not included. Also not included: CMS''s demographic breakdowns
+    of its estimate and its separate liminal-status and naturalization-eligible populations; MPI''s share-of-national
+    columns; DHS''s country-of-birth and age/sex tables. Every value is the estimator''s own published
+    aggregate; this platform applies no suppression or adjustment.'
+tags:
+- immigration
+- pew research center; migration policy institute; center for migration studies of new york; dhs office
+  of homeland security statistics
+- undocumented_population_estimates
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/undocumented_population_estimates/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/undocumented_population_estimates/**/*.parquet
+  format: parquet
+schema:
+- name: undocumented_population_estimates
+  logicalType: object
+  physicalType: parquet
+  physicalName: undocumented_population_estimates
+  description: undocumented_population_estimates fact table, year-partitioned Parquet (split by detail
+    level where present).
+  dataGranularityDescription: One row per year, county_fips, estimator (geography columns are NULL at
+    higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: population_estimates
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - estimator
+  - property: key_metric
+    value: estimated_population
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/undocumented_population_estimates/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), states detail
+      query: SELECT * FROM undocumented_population_estimates WHERE year = 2024 LIMIT 100
+    - description: Filter by estimator = pew
+      query: SELECT * FROM undocumented_population_estimates WHERE estimator = 'pew' AND year = 2023 LIMIT
+        100
+  - property: non_additive
+    value:
+    - column: estimator
+      reason: The estimators give alternative estimates of the same population, never parts of it, so
+        adding (or averaging) them is meaningless.
+  - property: search_aliases
+    value:
+      en:
+      - how many undocumented
+      - unauthorized immigrants
+      - undocumented migrants
+      - unauthorized population
+      - pew estimates
+      - MPI estimates
+      - DHS estimates
+      es:
+      - cuántos indocumentados
+      - inmigrantes sin papeles
+      - migrantes indocumentados
+      - población indocumentada
+      - estimaciones de pew
+      - estimaciones del MPI
+      - estimaciones del DHS
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'The estimator''s own reference year - not a federal fiscal year and not an event year.
+      Pew: the survey year, as of July 1 from 2005 (March 1 for 1995-2003, April 1 for 1990); MPI: mid-2023;
+      CMS: data year 2024 as labeled by CMS; DHS: January 1 of the year. Years an estimator did not publish
+      have no row.'
+    examples:
+    - 2023
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS. NULL on the Georgia statewide rows (all four estimators). Set only
+      on MPI's mid-2023 county rows, which cover the ten Georgia counties MPI publishes; the other 149
+      counties are not published by MPI (not zero), and no other estimator publishes counties.
+    examples:
+    - '13135'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: estimator
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The organization whose model produced the estimate. There is no ''all'' total: the four
+      are alternative estimates of the same population and must never be summed or averaged. pew = Pew
+      Research Center (reference: July 1 of each year for 2005-2023 (American Community Survey), March
+      1 for 1995-2003 (Current Population Survey) and Census Day, April 1, for 1990 (decennial census,
+      via Warren and Warren 2013), each the date of the survey the estimate comes from (Pew, Methodology
+      A, 2025); Pew publishes no 2020 estimate; rounded to the nearest 5,000 below 100,000, 10,000 from
+      100,000 to 250,000, 25,000 from 250,000 to 1 million and 50,000 above; the only estimator with a
+      margin of error (plus or minus, 90% confidence), published for every year except 1990); mpi = Migration
+      Policy Institute (MPI) (reference: mid-2023: MPI analysis of the 2019-23 American Community Survey
+      and the 2023 (with 2008) Survey of Income and Program Participation, weighted to 2023 population
+      estimates by Jennifer Van Hook (Penn State); rounded to the nearest 1,000); cms = Center for Migration
+      Studies of New York (CMS) (reference: data year 2024 as labeled by the CMS State and National Data
+      Tool (the underlying American Community Survey vintage is not stated); rounded to the nearest 1,000);
+      dhs_ohss = DHS Office of Homeland Security Statistics (OHSS) (reference: January 1 of each year;
+      no January 2021 estimate (DHS: limitations of the 2020 American Community Survey); the series changes
+      basis at 2010, 2015 and 2018 (see limitations); rounded to the nearest 10,000 in both Table 3 and
+      Appendix Table A2-1 (the appendix displays thousands; gold stores persons); the two agree for every
+      Georgia year).'
+    examples:
+    - 'pew'
+    enum:
+    - value: 'cms'
+    - value: 'dhs_ohss'
+    - value: 'mpi'
+    - value: 'pew'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Estimator
+    - property: short_description
+      value: Who produced the estimate (pew, mpi, cms, dhs_ohss); pick one - never sum across estimators.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'cms'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'dhs_ohss'
+        first_year: 2000
+        last_year: 2022
+        rows: 18
+        missing_years:
+        - 2003
+        - 2021
+      - value: 'mpi'
+        first_year: 2023
+        last_year: 2023
+        rows: 11
+      - value: 'pew'
+        first_year: 1990
+        last_year: 2023
+        rows: 23
+        missing_years:
+        - 2020
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: estimated_population
+    logicalType: integer
+    physicalType: bigint
+    required: true
+    description: 'The estimator''s published estimate of the undocumented (unauthorized) immigrant population
+      resident in Georgia, or in the county on MPI county rows, at its reference date. A modeled stock,
+      rounded by the estimator (Pew to 5,000-50,000 depending on size; MPI and CMS to 1,000; DHS to 10,000);
+      values are persons. Never NULL: a row exists only where the estimator published a figure.'
+    examples:
+    - 450000
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Estimated Undocumented Population
+    - property: short_description
+      value: Modeled estimate of undocumented immigrants living in Georgia (or the county) at the estimator's
+        reference date.
+    - property: unit
+      value: count
+    - property: key_metric
+      value: true
+  - name: estimated_population_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Pew's margin of error for estimated_population, plus or minus, in persons, at 90% confidence
+      (the estimate +/- this value is Pew's 90% interval). Pew rows from 1995 on only; NULL for every
+      other estimator. Never the headline metric.
+    examples:
+    - 30000
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Margin of Error (90%)
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'not published by this estimator: only Pew publishes a margin of error (MPI, CMS and DHS
+        do not), and Pew publishes none for 1990'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: estimator_in_allowed_values
+    description: estimator is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE estimator IS NOT NULL AND estimator NOT IN ('cms', 'dhs_ohss',
+      'mpi', 'pew')
+    mustBe: 0
+  - type: sql
+    name: estimated_population_non_negative
+    description: estimated_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE estimated_population IS NOT NULL AND estimated_population
+      < 0
+    mustBe: 0
+  - type: sql
+    name: estimated_population_moe_non_negative
+    description: estimated_population_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE estimated_population_moe IS NOT NULL AND estimated_population_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: county_rows_only_mpi
+    description: 'Structural: only MPI publishes county estimates, so every county row belongs to estimator
+      = mpi.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND estimator <> 'mpi'
+    mustBe: 0
+  - type: sql
+    name: moe_only_pew
+    description: 'Co-null: only Pew publishes a margin of error, so estimated_population_moe is NULL for
+      every other estimator.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE estimated_population_moe IS NOT NULL AND estimator <> 'pew'
+    mustBe: 0
+  - type: sql
+    name: pew_moe_published_from_1995
+    description: Pew publishes a margin of error for every year from 1995 and none for 1990, so a Pew
+      row from 1995 on with a NULL MOE, or a Pew 1990 row with a non-NULL MOE, is a misread MOE column.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE estimator = 'pew' AND ((year >= 1995 AND estimated_population_moe
+      IS NULL) OR (year < 1995 AND estimated_population_moe IS NOT NULL))
+    mustBe: 0
+  - type: sql
+    name: estimated_population_never_null
+    description: A row exists only where the estimator published a Georgia figure; there is no suppression,
+      so the key metric is never NULL.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE estimated_population IS NULL
+    mustBe: 0
+  - type: sql
+    name: rounding_matches_estimator
+    description: 'Each estimator''s rounding grid: Pew estimates are multiples of 5,000, of 10,000 from
+      100,000 to 250,000, of 25,000 from 250,000 and of 50,000 from 1,000,000 (true of every state value
+      in the workbook); DHS values are multiples of 10,000; MPI and CMS values and Pew margins of error
+      are multiples of 1,000. A value off the grid is a misread cell, not data.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE (estimator = 'pew' AND (estimated_population % 5000 <>
+      0 OR (estimated_population >= 100000 AND estimated_population < 250000 AND estimated_population
+      % 10000 <> 0) OR (estimated_population >= 250000 AND estimated_population % 25000 <> 0) OR (estimated_population
+      >= 1000000 AND estimated_population % 50000 <> 0))) OR (estimator = 'dhs_ohss' AND estimated_population
+      % 10000 <> 0) OR (estimator <> 'pew' AND estimated_population % 1000 <> 0) OR (estimated_population_moe
+      IS NOT NULL AND estimated_population_moe % 1000 <> 0)
+    mustBe: 0
+  - type: sql
+    name: mpi_counties_within_state_total
+    description: MPI's county rows are a partial set of Georgia counties, so in every year with county
+      rows an MPI state row must exist and the counties must sum to no more than it.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN county_fips IS NULL THEN estimated_population
+      END) AS st, SUM(CASE WHEN county_fips IS NOT NULL THEN estimated_population END) AS co FROM {object}
+      WHERE estimator = 'mpi' GROUP BY year) WHERE co IS NOT NULL AND (st IS NULL OR co > st)
+    mustBe: 0
+  - type: sql
+    name: coverage_matches_publications
+    description: 'Exactly one row for each of the 53 published (estimator, year, county) cells and no
+      other row: a dropped publication, a duplicate, or a filled-in year an estimator did not publish
+      (Pew 2020, DHS 2021, any cross-estimator grid) fails.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT e.estimator IS NULL AS extra, g.n FROM (VALUES ('cms', 2024, NULL),
+      ('dhs_ohss', 2000, NULL), ('dhs_ohss', 2005, NULL), ('dhs_ohss', 2006, NULL), ('dhs_ohss', 2007,
+      NULL), ('dhs_ohss', 2008, NULL), ('dhs_ohss', 2009, NULL), ('dhs_ohss', 2010, NULL), ('dhs_ohss',
+      2011, NULL), ('dhs_ohss', 2012, NULL), ('dhs_ohss', 2013, NULL), ('dhs_ohss', 2014, NULL), ('dhs_ohss',
+      2015, NULL), ('dhs_ohss', 2016, NULL), ('dhs_ohss', 2017, NULL), ('dhs_ohss', 2018, NULL), ('dhs_ohss',
+      2019, NULL), ('dhs_ohss', 2020, NULL), ('dhs_ohss', 2022, NULL), ('mpi', 2023, NULL), ('mpi', 2023,
+      '13051'), ('mpi', 2023, '13057'), ('mpi', 2023, '13063'), ('mpi', 2023, '13067'), ('mpi', 2023,
+      '13089'), ('mpi', 2023, '13117'), ('mpi', 2023, '13121'), ('mpi', 2023, '13135'), ('mpi', 2023,
+      '13139'), ('mpi', 2023, '13313'), ('pew', 1990, NULL), ('pew', 1995, NULL), ('pew', 1998, NULL),
+      ('pew', 2000, NULL), ('pew', 2003, NULL), ('pew', 2005, NULL), ('pew', 2006, NULL), ('pew', 2007,
+      NULL), ('pew', 2008, NULL), ('pew', 2009, NULL), ('pew', 2010, NULL), ('pew', 2011, NULL), ('pew',
+      2012, NULL), ('pew', 2013, NULL), ('pew', 2014, NULL), ('pew', 2015, NULL), ('pew', 2016, NULL),
+      ('pew', 2017, NULL), ('pew', 2018, NULL), ('pew', 2019, NULL), ('pew', 2021, NULL), ('pew', 2022,
+      NULL), ('pew', 2023, NULL)) AS e(estimator, year, county_fips) FULL OUTER JOIN (SELECT estimator,
+      year, county_fips, COUNT(*) AS n FROM {object} GROUP BY estimator, year, county_fips) AS g ON e.estimator
+      = g.estimator AND e.year = g.year AND e.county_fips IS NOT DISTINCT FROM g.county_fips) WHERE extra
+      OR n IS NULL OR n <> 1
+    mustBe: 0
+customProperties:
+- property: title
+  value: Undocumented Immigrant Population Estimates
+- property: summary
+  value: Four modeled estimates of Georgia's undocumented immigrant population (Pew, MPI, CMS, DHS), 1990-2024,
+    plus ten Georgia counties from MPI.
+- property: source
+  value: Pew Research Center; Migration Policy Institute; Center for Migration Studies of New York; DHS
+    Office of Homeland Security Statistics
+- property: source_url
+  value: https://ohss.dhs.gov/topics/immigration/illegal/population-estimates
+- property: update_frequency
+  value: irregular
+- property: year_range
+  value: 1990-2024
+- property: schema_hash
+  value: 2d62db188c01dec4337546e258d7f74b08d434d5854da406dba9e333df44ad3c
+- property: available_years
+  value:
+  - 1990
+  - 1995
+  - 1998
+  - 2000
+  - 2003
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value:
+  - 1991
+  - 1992
+  - 1993
+  - 1994
+  - 1996
+  - 1997
+  - 1999
+  - 2001
+  - 2002
+  - 2004

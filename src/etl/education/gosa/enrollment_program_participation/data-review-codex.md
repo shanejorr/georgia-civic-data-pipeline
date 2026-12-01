@@ -5,116 +5,124 @@
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: the current gold output reconciles to the shared GOSA enrollment-by-subgroup/programs bronze for all 314,190 program rows, with no required transform fixes.
+Summary: The 2025 refresh preserves all 2,532 source entity rows as 22,788 program rows; independent source-to-gold comparisons found no missing keys or metric mismatches in 2025 or any earlier covered year.
 
 ## Summary
 
-- Review date: 2026-06-11
+- Review date: 2026-10-24 (America/New_York)
 - Review mode: Contract-and-manifest-first
-- Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH - `transform.py` and the shared bronze helper both predate `_transform_manifest.json`; `_validation.json` timestamp is after the manifest `generated_at`; all 21 shared bronze file checksums still match `bronze-data-structure.md`.
+- Scope: shared bronze -> `transform.py` and shared reader -> contract -> validator -> gold accuracy, prioritizing 2025
+- Artifact freshness: FRESH — all 22 bronze files match source-profile SHA-256 values; source and transform code predate manifest generation (2026-10-25 01:51:09 UTC), and validation passed afterward (01:52:09 UTC).
 
 ## Files Reviewed
 
 - Transform: `src/etl/education/gosa/enrollment_program_participation/transform.py`
-- Shared source helper: `src/etl/education/gosa/_enrollment_subgroup_programs_shared.py`
+- Shared reader: `src/etl/education/gosa/_enrollment_subgroup_programs_shared.py`
 - Contract: `contracts/education/enrollment_program_participation.odcs.yaml`
-- Bronze files: 21 files in `data/bronze/education/gosa/enrollment_by_subgroup_programs/`; 2011-2024 feed this derived topic and 2004-2010 are intentionally excluded because they publish no program columns.
-- Gold files: 42 parquet files under `data/gold/education/enrollment_program_participation/year=2011` through `year=2024`, with `schools.parquet`, `districts.parquet`, and `states.parquet` for every year.
+- Bronze files: all 22 in `data/bronze/education/gosa/enrollment_by_subgroup_programs/` inventoried and checksum-verified; actual 2010, 2011, 2012, 2019, 2022, 2023, 2024, and 2025 files inspected; all 2011-2025 files independently reconciled
+- Gold files: all 45 Parquet files under `data/gold/education/enrollment_program_participation/year=2011` through `year=2025`
 - Manifest: `data/gold/education/enrollment_program_participation/_transform_manifest.json`
 - Validation report: `data/gold/education/enrollment_program_participation/_validation.json`
-- Supporting docs: `STATUS.md`, `CLAUDE.md`, `src/etl/education/CLAUDE.md`, `docs/contract-creation.md`, `docs/codex-review-contract.md`, `data/bronze/education/gosa/enrollment_by_subgroup_programs/bronze-data-structure.md`, and the data-cleaning/review skill docs.
+- Supporting docs: shared bronze `bronze-data-structure.md`, contract creation and Codex report contracts, education and cleaning standards. Prior review reports were not consulted.
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS - every parquet file has exactly `year`, `district_code`, `school_code`, `program`, `student_count`, `participation_rate`, matching the contract order.
-- Column roles and grain: PASS - the contract grain is `year`, `district_code`, `school_code`, `program`; roles are year, district FK, school FK, categorical, and two metrics.
-- Metric units and derived quality checks: PASS - `student_count` is `unit: count`; `participation_rate` is `unit: proportion`; contract SQL enforces non-negative counts and rates in [0, 1].
-- Categorical enums: PASS - `program` enum contains the nine canonical program values and matches manifest/gold distinct values.
-- Detail levels and layout metadata: PASS - contract declares `schools`, `districts`, and `states`, default `schools`, year partitioning, local/S3 gold paths, and a coherent path template.
-- Foreign-key descriptors: PASS - `district_code` targets districts and `school_code` targets the composite schools key; validator confirms all populated keys resolve.
-- Schema hash/version consistency: PASS - contract version is `1.0.0`, year range is `2011-2024`, available years match gold, and schema hash is `bfe2a3feefadb4608d84003fe481d44844a504a8795f72e4e094f13f679d7cae`.
+- Schema/parquet column match: PASS — all 45 files have `year, district_code, school_code, program, num_students, participation_rate` in contract order and matching types.
+- Column roles and grain: PASS — year, district and composite school FKs, program categorical, two metrics; natural key `(year, district_code, school_code, program)` with NULL geography at aggregate levels. No duplicate gold key.
+- Metric units and derived quality checks: PASS — `num_students` is a nonnegative count and `participation_rate` a proportion on `[0,1]`; both range checks and seven authored structural checks are present and pass. The count is marked as the rate numerator.
+- Categorical enums: PASS — contract, manifest, and gold have the same nine program codes; `unmapped_count=0`.
+- Detail levels and layout metadata: PASS — schools, districts, states; one file of each per year; partition and path template agree with disk.
+- Foreign-key descriptors: PASS — district FK and school FK with `(district_code, school_code)` target; validator resolved both against current dimensions.
+- Schema hash/version consistency: PASS — version `1.1.0`; schema hash `0c3a1c756de1011f75889dced2a657ce3a06e5f308d031414aa3674f1d31b4da` is unchanged from the pre-refresh contract. Year range and available years extend to 2025 without a schema change.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS - manifest generated at `2026-06-11T19:59:09.294455+00:00`; validation timestamp is `2026-06-11T19:59:09.365264+00:00`; `"passed": true`.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS - schema, grain uniqueness, quality SQL, foreign keys, canonical vocabulary, geography nulling, and suppression marker checks all passed.
-- Validator warnings explained: PASS - null-rate warnings on `student_count` in 2021-2024 and `participation_rate` in 2023-2024 match the documented TFS rollout: count suppression begins in 2021 and percentage suppression begins in 2023.
-- Section 15b quality-check coverage (cross-column invariants authored): PASS - contract includes structural checks for nine program rows per entity-year, the pre-2013 `special_ed_pk` rate mask, the 2011/2019 `alt_programs` count mask, and count/rate co-null behavior outside known asymmetries.
+- `_validation.json` fresh + passing: PASS — `passed: true`; timestamp 2026-10-25 01:52:09 UTC follows manifest generation at 01:51:09 UTC.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — 23 passes, no failures; all 11 contract SQL checks pass.
+- Validator warnings explained: PASS — eight null-rate warnings reflect count suppression starting in 2021 and rate suppression starting in 2023. The 2025 source has 10,234 `TFS` program cells and 13,178 blank program cells across 18 program columns, matching 11,706 NULLs in each gold metric.
+- §15b quality-check coverage (cross-column invariants authored): PASS — checks enforce nine programs per entity, count/rate co-null outside documented exceptions, historical masks, zero-publishing eras, and aggregate count not below a child count.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS - manifest processes the 14 program-bearing files from 2011-2024; 2004-2010 are skipped by `MIN_YEAR = 2011` with a code-backed reason because no program columns exist in those files.
-- Categorical and recode coverage: PASS - `program` maps all nine wide `count_*` source columns to canonical program keys; `unmapped_count` is 0.
-- Row-count reconciliation: PASS - manifest records 34,910 bronze entity rows and 314,190 gold rows, exactly a 9.0x expansion for every year.
-- Metric stats sanity: PASS - final metric stats are non-negative for counts and within [0, 1] for rates; masked-value records explain 5,012 pre-2013 `special_ed_pk` rates and 4,938 2011/2019 `alt_programs` counts.
+- Files processed coverage: PASS — the 15 program-bearing 2011-2025 files appear. Seven 2004-2010 files are intentionally skipped; the actual 2010 file has no program columns. The 2025 file is recorded as `era_c_2023_2025`, 2,532 rows, 38 columns, matching source.
+- Categorical and recode coverage: PASS — nine wide count-column names map one-to-one to nine program values, with no fallback. The source includes all nine count/rate pairs, including `ENROLL_PERCENT_EIP_K_5`.
+- Row-count reconciliation: PASS — manifest and actual files contain 37,442 bronze and 336,978 gold rows, exactly 9:1 in every year, zero filtered and no read-loss events. In 2025, 2,323 school + 208 district + 1 state source rows become 20,907 + 1,872 + 9 gold rows. Two 2022 charter aggregates are recorded as reclassified.
+- Metric stats sanity: PASS — 2025 has 11,082 non-NULL counts and rates each; counts range 10-313,088 and rates 0.002-1.0. No unexpected zero, negative count, out-of-range rate, or 2025 mask. Historical manifest masks record 5,012 pre-2013 special-ed-Pre-K rates and 4,938 2011/2019 alternative-program counts.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS - 2011-2024 source files are processed; 2004-2010 are validly excluded as programless source years for this derived topic.
-- Filter accounting: N/A - no source rows are filtered for this topic; masks null invalid metrics while preserving rows, and the 2022 charter correction reclassifies two rows rather than dropping them.
-- Join accounting: N/A - the transform performs no data joins or lookup enrichments; only contract-driven FK validation occurs after export.
-- Deduplication accounting: PASS - direct checks found zero duplicate gold natural keys and zero nine-row entity violations; dedup removed no rows.
-- Aggregation/unpivot accounting: PASS - the unpivot is a pure 9-way reshape from one source entity row to nine program rows; no aggregation or collapsed-row formula is used.
+- Bronze file/year disposition: PASS — every 2011-2025 entity row maps to nine program rows; 2004-2010 have no program observations. All 2025 source rows say `LONG_SCHOOL_YEAR=2024-25`.
+- Filter accounting: PASS — no covered source row is filtered. Nineteen 2025 DJJ entities with every program cell unpublished still contribute 171 gold rows with both metrics NULL. Thirty-one 2025 entities total have nine all-NULL program rows after blank/TFS conversion.
+- Join accounting: N/A — neither transform nor shared reader joins source rows. Separate FK validation confirms dimension membership, including composite school keys.
+- Deduplication accounting: PASS — zero duplicate entity keys in every covered bronze year, including 2025; zero duplicate long keys; dedup removes no rows.
+- Aggregation/unpivot accounting: PASS — nine one-to-one column-pair selections per entity are concatenated. No source rows collapse, so no aggregate or weighted-average formula exists to recompute. Rate arithmetic is only source percentage divided by 100. Full, independent source-to-gold joins found zero key, count, or rate mismatches in all 15 years after the documented masks and 2022 reclassification.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS - transform/helper mtimes are before the manifest; validation is after the manifest; bronze checksums match the profiling report.
-- Contract freshness: PASS - contract was emitted with the current gold and has no `_metadata.json` dependency.
-- Year coverage: PASS - gold covers exactly 2011-2024; this matches the program-column era in bronze.
-- Row preservation: PASS - direct bronze detail counts for sampled years reconcile to gold rows divided by nine, and an all-year ledger found no 9x violations.
-- Column coverage: PASS - every 2011-2024 program count/rate bronze column has a corresponding long-form `program`, `student_count`, and `participation_rate` disposition.
-- Recode accuracy: PASS - program values correctly represent Remedial 6-8, EIP K-5, Remedial 9-12, Special Ed K-12, ESOL, Special Ed PK, Vocation 9-12, Alternative Programs, and Gifted.
-- Asian-family demographic recodes (section 5b): N/A - this program-participation fact table emits no demographic or wide demographic-share columns; Asian/PI handling is owned by the shared helper and the sibling demographic-share topic.
-- Demographic mutual exclusivity (section 5a - no rollup row alongside split source rows in the same category): N/A - no demographic column is emitted.
-- Demographic collision aggregation before dedup (section 5): N/A - no demographic normalization or demographic collision can occur in this topic.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, section 1): PASS - actual parquet order is `year`, geography keys, `program`, then metrics.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, sections 11/12): PASS - no forbidden fact-table columns are present in gold.
-- Canonical column vocabulary (section 16 - `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS - `student_count` and `participation_rate` follow enrollment/count/rate conventions; no assessment-specific vocabulary applies.
-- Shared categorical utilities applied (section 10a - `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): N/A - no grade or subject column is emitted.
-- Tidy long format (section 9 - no demographics/years/components as column names): PASS - the nine program column pairs are unpivoted into one `program` categorical plus two metrics.
-- FK keys present in dimension tables (section 13 - `district_code`, `school_code`, `demographic`): PASS - validator reports 246 district keys and 2,658 composite school keys resolve.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS - `program` is the only filterable topic categorical; row grain and FK joins are contract-derived and match parquet.
-- Standards compliance (catch-all for sections 1-16 items not enumerated above): PASS - IDs are strings with leading zeros preserved, aggregate geography is nulled, suppression markers become NULL, and impossible values are masked rather than row-dropped.
+- Artifact freshness: PASS — all 22 source checksums match the profile; source inventory, manifest, and output agree.
+- Contract freshness: PASS — current contract matches gold and authored schema; no legacy metadata dependency.
+- Year coverage: PASS — exactly 2011-2025 in gold and manifest.
+- Row preservation: PASS — all 37,442 covered source entity rows appear nine times, including all 2025 state, district, and school rows.
+- Column coverage: PASS — source year/geography feed keys; each of nine source count/rate pairs feeds its program row. Names, grades, demographic shares, and report name are outside this derived fact family.
+- Recode accuracy: PASS — nine program labels are one-to-one with source pairs; 2025 `TFS` and blank cells become NULL, with no other unparseable nonnumeric program values.
+- Asian-family demographic recodes (§5b): N/A — source race fields feed the sibling topic, not this program fact.
+- Demographic mutual exclusivity (§5a): N/A — no demographic rows.
+- Demographic collision aggregation before dedup (§5): N/A — no demographic recode.
+- Fact-table column order (year → geo → demographic → categoricals → metrics, §1): PASS — actual Parquet order is year, district, school, program, count, rate.
+- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS.
+- Canonical column vocabulary (§16): PASS — program participation uses `num_students`, `participation_rate`, and `program`.
+- Shared categorical utilities applied (§10a): N/A — no `grade_level` or academic `subject` field.
+- Tidy long format (§9): PASS — programs are row values, not nine gold column pairs.
+- FK keys present in dimension tables (§13): PASS — validator found no unmatched district or composite school key.
+- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS — contract declares program enum, natural grain, and both FK descriptors consistently with served rows.
+- Standards compliance (remaining §1–§16 items): PASS — IDs retain string padding, aggregate geography is NULLed, types and scale are correct, suppression markers do not survive, and only nonempty year/detail files are written.
 
 ## Spot Checks
 
-### Check 1
+### Check 1: 2025 state count and scale
 
-- Bronze: `data/bronze/education/gosa/enrollment_by_subgroup_programs/enrollment_by_subgroup_programs_2024.csv`, Appling County High School `SCHOOL_DSTRCT_CD=601`, `INSTN_NUMBER=0103`, `ENROLL_COUNT_GIFTED=68`, `ENROLL_PCT_GIFTED=6.4`.
-- Transform path: shared Era C rename/scale in `_enrollment_subgroup_programs_shared.py:631-729`, then `_unpivot_program_pairs()` in `transform.py:176-212`.
-- Gold: `year=2024`, `district_code=601`, `school_code=0103`, `program=gifted`, `student_count=68`, `participation_rate=0.064`.
-- Result: MATCH
+- Bronze: `enrollment_by_subgroup_programs_2025.csv`, State/ALL/ALL, gifted count 224,038 and rate 13.2.
+- Transform path: shared reader lines 700-725 and `_unpivot_program_pairs()` lines 207-219.
+- Gold: `year=2025/states.parquet`, gifted count 224,038 and rate 0.132.
+- Result: MATCH — preserved count and rate divided by 100.
 
-### Check 2
+### Check 2: 2025 school row
 
-- Bronze: `enrollment_by_subgroup_programs_2021.csv`, Appling County Primary `601/0277`, raw `ENROLL_COUNT_GIFTED=TFS`, `ENROLL_PCT_GIFTED=1.6`.
-- Transform path: `read_bronze_file()` nulls TFS, Era B scales percentages, and `_unpivot_program_pairs()` emits the `gifted` row.
-- Gold: `year=2021`, `district_code=601`, `school_code=0277`, `program=gifted`, `student_count=NULL`, `participation_rate=0.016`.
-- Result: MATCH
+- Bronze: 2025 file, district 601/school 0103, gifted 63 and 6.2; ESOL 27 and 2.6.
+- Transform path: shared key normalization and scaling, then nine-pair unpivot.
+- Gold: `year=2025/schools.parquet`, 601/0103, gifted 63/0.062 and ESOL 27/0.026.
+- Result: MATCH — separate long rows preserve both source pairs and the school key.
 
-### Check 3
+### Check 3: 2025 unpublished and suppressed cells
 
-- Bronze: `enrollment_by_subgroup_programs_2012.xlsx`, row `SCHOOL_DSTRCT_CD=644`, `INSTN_NUMBER=0503`, `ENROLL_COUNT_SPECIAL_ED_PK=243`, `ENROLL_PCT_SPECIAL_ED_PK=759.4`.
-- Transform path: Era B scales the rate to 7.594, then `_null_pre_2013_special_ed_pk_rates()` in `transform.py:220-255` masks the impossible pre-2013 rate while preserving the count.
-- Gold: `year=2012`, `district_code=644`, `school_code=0503`, `program=special_ed_pk`, `student_count=243`, `participation_rate=NULL`.
-- Result: MATCH
+- Bronze: 2025 file, 891/1898 Aaron Cohn Regional Youth Detention Center has blank gifted cells and `GRADES_SERVED_DESC=N/A`; district 728/ALL has `TFS` in both gifted cells.
+- Transform path: shared reader and numeric casts produce NULL; unpivot retains each entity/program row.
+- Gold: 891/1898 in `schools.parquet` and 728 in `districts.parquet` each have a gifted row with both metrics NULL.
+- Result: MATCH — neither row is dropped or fabricated as zero.
 
-### Check 4
+### Check 4: Historical count mask
 
-- Bronze: `enrollment_by_subgroup_programs_2019.csv`, state row `SCHOOL_DSTRCT_CD=ALL`, `INSTN_NUMBER=ALL`, `ENROLL_COUNT_ALT_PROGRAMS=1602163`, `ENROLL_PCT_ALT_PROGRAMS=0.8`.
-- Transform path: Era B scales the rate to 0.008, then `_null_alt_programs_count_publishing_error()` in `transform.py:292-344` masks the corrupted count because the companion rate is below 0.95.
-- Gold: `year=2019`, state row, `program=alt_programs`, `student_count=NULL`, `participation_rate=0.008`.
-- Result: MATCH
+- Bronze: 2011 state alternative-program count 1,533,435 and rate 1.1; 2019 count 1,602,163 and rate 0.8.
+- Transform path: `_null_alt_programs_count_publishing_error()` lines 328-362.
+- Gold: both state counts NULL; rates 0.011 and 0.008.
+- Result: MATCH — documented publisher-error counts are masked while rates survive.
 
-### Check 5
+### Check 5: Historical rate mask
 
-- Bronze: `enrollment_by_subgroup_programs_2022.csv`, mislabeled charter aggregate `DETAIL_LVL_DESC=School`, `SCHOOL_DSTRCT_CD=7830636`, `INSTN_NUMBER=ALL`, `ENROLL_COUNT_SPECIAL_ED_K12=41`, `ENROLL_PCT_SPECIAL_ED_K12=8.1`.
-- Transform path: 2022 reclassification in `_enrollment_subgroup_programs_shared.py:676-698`, geography nulling in `transform.py:403-409`, then unpivot.
-- Gold: `year=2022`, `district_code=7830636`, `school_code=NULL`, `program=special_ed_k_12`, `student_count=41`, `participation_rate=0.081`.
-- Result: MATCH
+- Bronze: 2012 state special-ed-Pre-K count 9,185 and rate 20.3.
+- Transform path: `_null_pre_2013_special_ed_pk_rates()` lines 252-276.
+- Gold: `year=2012/states.parquet`, count 9,185 and rate NULL.
+- Result: MATCH — documented denominator problem is isolated to the rate.
+
+### Check 6: 2022 aggregate reclassification
+
+- Bronze: 2022 file has two `School`-labeled `INSTN_NUMBER=ALL` rows for districts 7830627 and 7830636, with no corresponding `District`-labeled rows.
+- Transform path: shared reader lines 676-705 reclassifies them before unpivot; manifest records two.
+- Gold: district 7830627 has nine program rows, including gifted with both metrics NULL; no school row with NULL school code was added.
+- Result: MATCH — source aggregate rows are retained at district level.
 
 ## Notes
 
-- The skill's literal derived bronze path for this topic would be `data/bronze/education/gosa/enrollment_program_participation/`, but this is intentionally a derived split topic. The transform source of truth is the shared bronze directory `data/bronze/education/gosa/enrollment_by_subgroup_programs/`, and the report audits that actual source path.
-- A full program-row reconciliation rebuilt all expected 2011-2024 long rows from bronze program columns, applied only the documented `special_ed_pk` and `alt_programs` masks, and compared to gold: expected rows 314,190, gold rows 314,190, joined rows 314,190, count mismatches 0, rate mismatches 0.
+- This read-only review changed no transform, bronze, gold, contract, or validation artifact.
+- No pre-refresh Parquet snapshot is present to independently verify the claim that revised 2024 bronze yields byte-identical 2024 gold. The current 2024 source-to-gold key and value comparison found zero differences.
+- `topic-status.yaml` still holds the pre-refresh approved gold hash. Refreshing that approval baseline is a separate workflow step after review, not a transform accuracy fix.

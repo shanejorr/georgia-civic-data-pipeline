@@ -1014,7 +1014,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         name=TOPIC,
         # 2.0.0: assessment_type dropped from the row grain (functionally
         # determined by grade_cluster + subject) — a breaking grain change.
-        version="2.0.0",
+        version="2.1.0",
         description=(
             "CCRPI Content Mastery measures student proficiency on Georgia "
             "state assessments in core academic subjects at the school, "
@@ -1203,7 +1203,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "Primary content-mastery metric on its natural 0-100 "
                     "SCORE scale (exempt from the 0-1 percentage "
                     "convention). Unifies Meets & Exceeds Rate (2012-2014), "
-                    "Weighted Proficiency Rate (2015-2017 — exceeds 100 by "
+                    "Weighted Proficiency Rate (2015-2017 — students above "
+                    "the standard earn extra weight, so it exceeds 100 by "
                     "design, max observed 146.154), Indicator Score "
                     "(2018-2019, 2022-2025), and Achievement Rate (2021). "
                     "No upper bound is declared because >100 is "
@@ -1366,74 +1367,46 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Year coverage: 2012-2019 and 2021-2025. 2020 is absent "
-                "because Georgia paused CCRPI during COVID — do not "
-                "interpolate."
-            ),
-            (
-                "indicator_score and indicator_target are on the natural "
-                "0-100 SCORE "
-                "scale; participation_rate and the six pct_*_learner "
-                "columns are on the 0-1 decimal scale."
-            ),
-            (
-                "2015-2017 Weighted Proficiency Rate legitimately exceeds "
-                "100 (students exceeding the standard earn weighted credit; "
-                "max observed 146.154), so indicator_score declares no "
-                "upper bound."
-            ),
-            (
-                "`100.00+` top-cap sentinel: 2021 Achievement Rate (1,772 "
-                "rows) is reconstructed from the learner bands as "
-                "0.5*developing + proficient + 1.5*distinguished; 2023 "
-                "Indicator Score (2,683 rows) is capped at 100.0 (no bands "
-                "exist in 2023 to reconstruct from). No other year ships "
-                "the sentinel."
-            ),
-            (
-                "participation_rate has 94 rows above 1.0 (21 in 2012, 73 "
-                "in 2013; max 1.084) — transfers-in inflated the "
-                "tested/enrolled ratio before GaDOE began capping at 100 in "
-                "2014. Preserved verbatim (unit: ratio)."
-            ),
-            (
-                "2021 ships 146 rows (mostly high-school ELA) whose four "
-                "learner bands sum materially below 1.0 (worst 0.7646) — a "
-                "verified source defect, preserved as published; the "
-                "partition quality check is exact for 2022 and "
-                "budget-scoped for 2021."
-            ),
-            (
-                "assessment_type is NULL for all 2018+ rows (column dropped "
-                "at source); learner bands are NULL outside 2021-2022; "
-                "indicator_target/ccrpi_flag are NULL outside "
-                "2018-2019/2023-2025, "
-                "and NULL for every 2024 mathematics row (no math targets "
-                "that year). These are bronze publication gaps, not "
-                "transform bugs."
-            ),
-            (
-                "Race uses the combined `asian_pacific_islander` bucket: "
-                "every era publishes the explicit `Asian/Pacific Islander` "
-                "label and never separate Asian or Pacific Islander rows; "
-                "the split keys are never emitted."
-            ),
-            (
-                "The `RTC` (Residential Treatment Center) pseudo-district "
-                "aggregates state RTC facilities in 2015-2017 and is an "
-                "allowlisted district_code in the districts dimension "
-                "(district_type `state_special`)."
-            ),
-            (
-                "2012-2013 publish school-level rows only; state and "
-                "district aggregates begin in 2014. State rows have NULL "
-                "district_code and school_code; district rows have NULL "
-                "school_code."
-            ),
-        ],
+        limitations_extra=(
+            "2012-2013 publish school rows only; district and state rows begin in 2014."
+        ),
         quality_checks=[
+            {
+                "name": "indicator_score_non_negative",
+                "description": (
+                    "indicator_score is a weighted achievement rate whose weights and "
+                    "inputs are all non-negative, so it can never be below 0 (declared "
+                    "value_min: 0; observed minimum 0.0 in every year). No value_max "
+                    "is declared because scores above 100 are legitimate, so the "
+                    "emitter derives no range check - the lower bound is authored here."
+                ),
+                "dimension": "accuracy",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE "
+                    "indicator_score IS NOT NULL AND indicator_score < 0"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "achievement_rate_formula_2021",
+                "description": (
+                    "2021 only: indicator_score equals GaDOE's published weighting 0.5 "
+                    "x developing + 1.0 x proficient + 1.5 x distinguished (bands are "
+                    "0-1, so 50/100/150 on the score scale) - the identity behind the "
+                    "100.00+ sentinel reconstruction, verified on every numeric 2021 "
+                    "row to 0.005. The 0.01 tolerance covers 2-decimal publication "
+                    "rounding. Not asserted for 2022+, where the published score is "
+                    "capped at 100 and not universally band-derivable."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE year = 2021 AND "
+                    "indicator_score IS NOT NULL AND ABS(indicator_score - "
+                    "(50 * pct_developing_learner + 100 * pct_proficient_learner + "
+                    "150 * pct_distinguished_learner)) > 0.01"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "learner_band_partition_2022",
                 "description": (
@@ -1678,6 +1651,28 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "academic achievement",
+                "test proficiency",
+                "reading and math proficiency",
+                "CRCT and EOCT results",
+                "proficient learners",
+                "state test scores",
+                "proficiency by subgroup",
+                "students in poverty",
+            ],
+            "es": [
+                "rendimiento académico",
+                "competencia en lectura",
+                "dominio de contenidos",
+                "exámenes estatales",
+                "pruebas estatales",
+                "nivel de competencia",
+                "calificaciones estatales",
+                "estudiantes en pobreza",
+            ],
+        },
     )
 
 

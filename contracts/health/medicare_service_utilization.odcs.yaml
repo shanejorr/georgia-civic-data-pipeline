@@ -1,0 +1,751 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.medicare_service_utilization
+name: medicare_service_utilization
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How much care Original Medicare (fee-for-service) beneficiaries in Georgia and each of its
+    159 counties use, by service, per 1,000 beneficiaries a year: hospital inpatient stays and days, hospital
+    outpatient visits, skilled nursing, inpatient rehabilitation, long-term care hospital and hospice
+    stays and days, home health episodes and visits, evaluation and management visits, procedures, tests,
+    imaging, durable medical equipment, ambulance and treatment events, and outpatient dialysis and FQHC/rural
+    health clinic visits. Statewide, inpatient hospital stays were 276 per 1,000 in 2014 and 224 in 2024.
+    2014-2024, from CMS''s Medicare Geographic Variation public use file. Medicare Advantage members are
+    not counted (60% of Georgia''s beneficiaries with Part A and B in 2024).'
+  usage: 'Star-schema fact table at state and county grain: state rows have county_fips NULL, county rows
+    join the counties dimension on county_fips; tract_geoid is always NULL. Pin age_bracket = ''all''
+    to compare places (county rows are ''all'' only; ''under_65'' and ''65_plus'' are Georgia''s own rows,
+    and they add up to ''all''). Pick one service and one volume_unit: each service publishes only its
+    own unit(s) (stays and days for inpatient, skilled_nursing_facility, inpatient_rehabilitation_facility,
+    long_term_care_hospital, hospice; visits for outpatient, outpatient_dialysis_facility, fqhc_and_rural_health_clinic;
+    events for ambulatory_surgery_center, evaluation_and_management, procedures, tests, imaging, durable_medical_equipment,
+    ambulance, treatments; episodes and visits for home_health). Compare places or years within one service
+    and unit; for home health trends across 2020 use visits (an episode is a 60-day episode through 2019
+    and a 30-day period from 2020). For several counties, pool as SUM(volume_per_1000_beneficiaries *
+    num_om_beneficiaries) / SUM(num_om_beneficiaries) within one year, service and volume_unit over the
+    counties with a published rate (a beneficiary-weighted average; CMS''s rate is uses / beneficiaries
+    x 1,000), never a plain average of county rates; for Georgia use the state row. num_om_beneficiaries
+    repeats on every service row of a place, year and age bracket: never sum it across services or units.
+    Read directly with DuckDB over Parquet.'
+  limitations: 'Rates are per 1,000 Original Medicare (fee-for-service) beneficiaries with Part A and
+    B in every month they were entitled (num_om_beneficiaries), not per 1,000 Medicare enrollees. In 2024
+    those beneficiaries were 35% of Georgia''s Medicare beneficiaries and 20-49% of each county''s (Medicare
+    Advantage up to 76%, Clayton County), so county figures can describe a fee-for-service minority. Each
+    service counts in its own unit (volume_unit), so never add figures across services or units. Original
+    Medicare (fee-for-service) only: CMS counts beneficiaries with Part A, Part B and Original Medicare
+    for every month they were entitled (num_om_beneficiaries); anyone in Medicare Advantage at any point
+    in the year, or with Part A or Part B alone, is left out. Units: stays and days for inpatient, skilled_nursing_facility,
+    inpatient_rehabilitation_facility, long_term_care_hospital, hospice; visits for outpatient, outpatient_dialysis_facility,
+    fqhc_and_rural_health_clinic; events for ambulatory_surgery_center, evaluation_and_management, procedures,
+    tests, imaging, durable_medical_equipment, ambulance, treatments; episodes and visits for home_health.
+    Stays and days of one service (and home health episodes and visits) are two measures of the same care;
+    one visit can also count under several services (the facility''s outpatient visit and the doctor''s
+    E&M, procedure or imaging events). Home health episodes are 60-day episodes through 2019 and 30-day
+    periods from 2020 (Medicare''s Patient-Driven Groupings Model), so episodes per 1,000 jump about 60%
+    in 2020 with no change in use: for home health trends across 2020, use visits. Georgia''s outpatient
+    dialysis visits per 1,000 Original Medicare beneficiaries roughly halved after 2020 (2,660 in 2020,
+    1,223 in 2024) while visits per dialysis user held steady (139 and 130 a year): that fits people on
+    dialysis being allowed to join Medicare Advantage from 2021 (likely, not confirmed by CMS), so it
+    reflects who stays in Original Medicare, not less dialysis per patient. Rates are CMS''s published
+    figures (4 decimals), counted over every beneficiary, not only users, so a service few people use
+    (dialysis, long-term care hospitals) can have a high rate in a county with a few heavy users. CMS
+    suppresses figures built on fewer than 11 beneficiaries or service users (''*''); they are NULL here
+    and never filled in from other figures. CMS suppresses all of a service''s figures when fewer than
+    11 beneficiaries in the place used it: 3,830 county cells here, mostly long_term_care_hospital, inpatient_rehabilitation_facility,
+    outpatient_dialysis_facility; Georgia''s row is never suppressed. A 0 is real (no user). CMS''s GA-UNKNOWN
+    row (13000), beneficiaries placed in no county, is fully suppressed and left out. Georgia''s row is
+    CMS''s own figure, not a sum of the county rows: it also counts the handful of beneficiaries CMS places
+    in no county (GA-UNKNOWN), so the 159 counties need not add up to it exactly. age_bracket ''under_65''
+    (beneficiaries entitled by disability or end-stage renal disease) and ''65_plus'' exist for Georgia
+    only; county rows are ''all''. The two brackets add up to ''all'': beneficiaries, and each service''s
+    stays, days, visits, episodes or events (rate x beneficiaries / 1,000). CMS also publishes how many
+    beneficiaries used each service and their share; those count people, not volume, and are not in this
+    table. From CMS''s 2014-2024 release (file updated 2026-04-29); each release restates earlier years,
+    so the figures here are replaced when the data is refreshed. tract_geoid is always NULL.'
+tags:
+- health
+- centers for medicare & medicaid services
+- medicare_service_utilization
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/medicare_service_utilization/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/medicare_service_utilization/**/*.parquet
+  format: parquet
+schema:
+- name: medicare_service_utilization
+  logicalType: object
+  physicalType: parquet
+  physicalName: medicare_service_utilization
+  description: medicare_service_utilization fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, age_bracket, service, volume_unit
+    (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: cms
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - age_bracket
+    - service
+    - volume_unit
+  - property: key_metric
+    value: volume_per_1000_beneficiaries
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/medicare_service_utilization/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM medicare_service_utilization WHERE year = 2024 LIMIT 100
+    - description: Filter by age_bracket = all
+      query: SELECT * FROM medicare_service_utilization WHERE age_bracket = 'all' AND year = 2024 LIMIT
+        100
+  - property: dependent_filter
+    value:
+    - primary: volume_unit
+      dependent: service
+      note: 'Each service is published only in its own unit(s): stays and days for inpatient, skilled_nursing_facility,
+        inpatient_rehabilitation_facility, long_term_care_hospital, hospice; visits for outpatient, outpatient_dialysis_facility,
+        fqhc_and_rural_health_clinic; events for ambulatory_surgery_center, evaluation_and_management,
+        procedures, tests, imaging, durable_medical_equipment, ambulance, treatments; episodes and visits
+        for home_health. Set volume_unit to one the service has.'
+  - property: non_additive
+    value:
+    - column: service
+      reason: 'Services are different kinds of care counted in different units (stays, days, visits, episodes,
+        events), and one visit can count under several services (the hospital''s outpatient visit and
+        the doctor''s E&M, procedure, test or imaging events). num_om_beneficiaries repeats on every service
+        row. A sum across services is not a total of anything: compare services side by side.'
+    - column: volume_unit
+      reason: 'Units count different things: stays and days (or home health episodes and visits) are two
+        measures of the same care, so adding them double counts it, and num_om_beneficiaries repeats on
+        each unit''s row. Use one unit at a time.'
+  - property: search_aliases
+    value:
+      en:
+      - medicare utilization
+      - medicare hospital stays
+      - doctor visits
+      - home health visits
+      - hospice use
+      - skilled nursing stays
+      - imaging and tests
+      - dialysis visits
+      - ambulance use
+      - medical care use
+      es:
+      - uso de servicios medicare
+      - estadías en hospitales
+      - visitas al médico
+      - atención domiciliaria
+      - hospicio
+      - enfermería especializada
+      - imágenes y pruebas
+      - diálisis
+      - ambulancias
+      - cuidado médico
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of service (claims by date of service, January to December), 2014-2024
+      (CMS's 2014-2024 release).
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code of the beneficiaries' residence (CMS BENE_GEO_CD); NULL on the
+      Georgia state row. CMS's GA-UNKNOWN (13000) is left out.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: CMS publishes state and county figures only. Kept for the health domain''s
+      standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: age_bracket
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Beneficiary age group (CMS BENE_AGE_LVL): ''all'' (every age), ''under_65'' (entitled
+      by disability or end-stage renal disease) and ''65_plus''. CMS publishes the two brackets for Georgia
+      only; county rows are ''all''. The brackets partition ''all'': their beneficiaries and each service''s
+      volume (rate x beneficiaries / 1,000) add up to it exactly, and its rate lies between theirs. Pin
+      ''all'' to compare places.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'under_65'
+    - value: '65_plus'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Age Bracket
+    - property: short_description
+      value: '''all'' = every beneficiary; ''under_65'' / ''65_plus'' (Georgia only).'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2014
+        last_year: 2024
+        rows: 36650
+      - value: 'under_65'
+        first_year: 2014
+        last_year: 2024
+        rows: 253
+      - value: '65_plus'
+        first_year: 2014
+        last_year: 2024
+        rows: 253
+    - property: total_row_years
+      value:
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: service
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Service category (CMS''s 17 utilization categories, the same values as the spending
+      topic), with the volume unit(s) it is counted in. ''inpatient'' (stays and days) = hospital inpatient
+      stays: acute care hospitals paid under the IPPS, critical access hospitals, inpatient psychiatric
+      facilities and other inpatient Part A services. ''outpatient'' (visits) = hospital outpatient department
+      services (OPPS hospitals and critical access hospital outpatient departments); outpatient dialysis
+      facilities are their own category. ''ambulatory_surgery_center'' (events) = ambulatory surgery center
+      services. ''skilled_nursing_facility'' (stays and days) = post-acute skilled nursing facility stays.
+      ''inpatient_rehabilitation_facility'' (stays and days) = inpatient rehabilitation facility stays.
+      ''long_term_care_hospital'' (stays and days) = long-term care hospital stays. ''home_health'' (episodes
+      and visits) = home health agency services. ''hospice'' (stays and days) = hospice care. ''evaluation_and_management''
+      (events) = evaluation and management visits by physicians and other practitioners (office, hospital,
+      nursing facility, emergency department and other E&M services; RBCS). ''procedures'' (events) =
+      procedures billed by physicians and other practitioners, anesthesia included (RBCS). ''tests'' (events)
+      = laboratory and other tests (RBCS). ''imaging'' (events) = imaging: CT, MRI, nuclear medicine,
+      ultrasound, X-ray (RBCS). ''durable_medical_equipment'' (events) = durable medical equipment, supplies,
+      oxygen, orthotics and drugs given through DME (RBCS). ''outpatient_dialysis_facility'' (visits)
+      = outpatient dialysis facility services. ''fqhc_and_rural_health_clinic'' (visits) = federally qualified
+      health center and rural health clinic visits. ''ambulance'' (events) = ambulance services. ''treatments''
+      (events) = Part B treatments: chemotherapy, other injections and infusions, radiation oncology,
+      physician dialysis services, and physical, occupational and speech therapy (RBCS). Each service
+      has only its own unit(s) (volume_unit). No total: services never add up.'
+    examples:
+    - 'inpatient'
+    enum:
+    - value: 'inpatient'
+    - value: 'outpatient'
+    - value: 'ambulatory_surgery_center'
+    - value: 'skilled_nursing_facility'
+    - value: 'inpatient_rehabilitation_facility'
+    - value: 'long_term_care_hospital'
+    - value: 'home_health'
+    - value: 'hospice'
+    - value: 'evaluation_and_management'
+    - value: 'procedures'
+    - value: 'tests'
+    - value: 'imaging'
+    - value: 'durable_medical_equipment'
+    - value: 'outpatient_dialysis_facility'
+    - value: 'fqhc_and_rural_health_clinic'
+    - value: 'ambulance'
+    - value: 'treatments'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Service
+    - property: short_description
+      value: Type of Medicare-covered service.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'inpatient'
+        first_year: 2014
+        last_year: 2024
+        rows: 3564
+      - value: 'outpatient'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'ambulatory_surgery_center'
+        first_year: 2014
+        last_year: 2024
+        rows: 1779
+      - value: 'skilled_nursing_facility'
+        first_year: 2014
+        last_year: 2024
+        rows: 3458
+      - value: 'inpatient_rehabilitation_facility'
+        first_year: 2014
+        last_year: 2024
+        rows: 2516
+      - value: 'long_term_care_hospital'
+        first_year: 2014
+        last_year: 2024
+        rows: 1230
+      - value: 'home_health'
+        first_year: 2014
+        last_year: 2024
+        rows: 3546
+      - value: 'hospice'
+        first_year: 2014
+        last_year: 2024
+        rows: 3460
+      - value: 'evaluation_and_management'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'procedures'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'tests'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'imaging'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'durable_medical_equipment'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+      - value: 'outpatient_dialysis_facility'
+        first_year: 2014
+        last_year: 2024
+        rows: 1580
+      - value: 'fqhc_and_rural_health_clinic'
+        first_year: 2014
+        last_year: 2024
+        rows: 1768
+      - value: 'ambulance'
+        first_year: 2014
+        last_year: 2024
+        rows: 1781
+      - value: 'treatments'
+        first_year: 2014
+        last_year: 2024
+        rows: 1782
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: volume_unit
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The unit the service''s use is counted in, fixed by the service: ''stays'' = covered
+      stays: continuous, uninterrupted periods of care in one setting (Part A); ''days'' = Medicare-covered
+      days of care in those stays (Part A); ''visits'' = visits (hospital outpatient department, home
+      health, outpatient dialysis facility and FQHC/RHC visits); ''episodes'' = home health episodes (periods
+      of care): 60-day episodes through 2019, 30-day periods from 2020 (Medicare''s Patient-Driven Groupings
+      Model), so episodes before and after 2020 are not comparable (about 1.6 times as many from 2020
+      for the same care); use visits for home health trends; ''events'' = events: each type of Part B
+      service (an RBCS subcategory) a beneficiary received on one claim on one day. By service: stays
+      and days for inpatient, skilled_nursing_facility, inpatient_rehabilitation_facility, long_term_care_hospital,
+      hospice; visits for outpatient, outpatient_dialysis_facility, fqhc_and_rural_health_clinic; events
+      for ambulatory_surgery_center, evaluation_and_management, procedures, tests, imaging, durable_medical_equipment,
+      ambulance, treatments; episodes and visits for home_health. No total: never add across units (stays
+      and days are two measures of the same care).'
+    examples:
+    - 'stays'
+    enum:
+    - value: 'stays'
+    - value: 'days'
+    - value: 'visits'
+    - value: 'episodes'
+    - value: 'events'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Volume Unit
+    - property: short_description
+      value: 'What the figure counts: stays, days, visits, episodes or events.'
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'stays'
+        first_year: 2014
+        last_year: 2024
+        rows: 7114
+      - value: 'days'
+        first_year: 2014
+        last_year: 2024
+        rows: 7114
+      - value: 'visits'
+        first_year: 2014
+        last_year: 2024
+        rows: 6903
+      - value: 'episodes'
+        first_year: 2014
+        last_year: 2024
+        rows: 1773
+      - value: 'events'
+        first_year: 2014
+        last_year: 2024
+        rows: 14252
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: volume_per_1000_beneficiaries
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'How much of the service the place''s Original Medicare (fee-for-service) beneficiaries
+      used in the year, per 1,000 of them, counted in volume_unit: the number of stays, days, visits,
+      episodes or events divided by num_om_beneficiaries, times 1,000 (CMS''s <service>_..._PER_1000_BENES,
+      as published, 4 decimals). Over every beneficiary, not only those who used the service. Not per
+      1,000 Medicare enrollees: Medicare Advantage members are not counted. Compare only within one service
+      and volume_unit. A 0 is real (nobody used the service). For several counties, pool as SUM(volume_per_1000_beneficiaries
+      * num_om_beneficiaries) / SUM(num_om_beneficiaries).'
+    examples:
+    - 224.0577
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Use per 1,000 Original Medicare Beneficiaries
+    - property: short_description
+      value: Stays, days, visits, episodes or events (volume_unit) per 1,000 Original Medicare beneficiaries
+        in the year.
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'Suppressed by CMS (''*''): fewer than 11 of the place''s Original Medicare beneficiaries
+        used the service that year (CMS then suppresses all of the service''s figures): 3,830 county cells
+        in this release, mostly long_term_care_hospital (2,334), inpatient_rehabilitation_facility (1,048),
+        outpatient_dialysis_facility (202); never Georgia''s row. CMS''s ''NA'' (not produced) never occurs
+        in this column.'
+    - property: key_metric
+      value: true
+  - name: num_om_beneficiaries
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Original Medicare (fee-for-service) beneficiaries living in the place: Part A, Part
+      B and Original Medicare for every month they were entitled, new enrollees and people who died during
+      the year included (CMS BENES_OM_CNT). Not every Medicare beneficiary: Medicare Advantage enrollees
+      and people with Part A or B alone are left out. The denominator of volume_per_1000_beneficiaries
+      (CMS publishes no numerator count). It belongs to the place, year and age bracket and repeats on
+      every service and volume_unit row: never sum it across them.'
+    examples:
+    - 716088
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Original Medicare Beneficiaries
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Suppressed by CMS (fewer than 11 beneficiaries). Not seen on any state or county row in the
+        current release.
+    - property: metric_component
+      value: denominator
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: age_bracket_in_allowed_values
+    description: age_bracket is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE age_bracket IS NOT NULL AND age_bracket NOT IN ('all',
+      'under_65', '65_plus')
+    mustBe: 0
+  - type: sql
+    name: service_in_allowed_values
+    description: service is one of the 17 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE service IS NOT NULL AND service NOT IN ('inpatient', 'outpatient',
+      'ambulatory_surgery_center', 'skilled_nursing_facility', 'inpatient_rehabilitation_facility', 'long_term_care_hospital',
+      'home_health', 'hospice', 'evaluation_and_management', 'procedures', 'tests', 'imaging', 'durable_medical_equipment',
+      'outpatient_dialysis_facility', 'fqhc_and_rural_health_clinic', 'ambulance', 'treatments')
+    mustBe: 0
+  - type: sql
+    name: volume_unit_in_allowed_values
+    description: volume_unit is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE volume_unit IS NOT NULL AND volume_unit NOT IN ('stays',
+      'days', 'visits', 'episodes', 'events')
+    mustBe: 0
+  - type: sql
+    name: volume_per_1000_beneficiaries_non_negative
+    description: volume_per_1000_beneficiaries is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE volume_per_1000_beneficiaries IS NOT NULL AND volume_per_1000_beneficiaries
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_om_beneficiaries_non_negative
+    description: num_om_beneficiaries is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_om_beneficiaries IS NOT NULL AND num_om_beneficiaries
+      < 0
+    mustBe: 0
+  - type: sql
+    name: days_at_least_stays
+    description: 'For each service counted in stays and days, days per 1,000 are at least stays per 1,000
+      (every covered stay has at least one covered day): ''inpatient'', ''skilled_nursing_facility'',
+      ''inpatient_rehabilitation_facility'', ''long_term_care_hospital'', ''hospice''.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, age_bracket, service, MAX(CASE WHEN volume_unit
+      = 'stays' THEN volume_per_1000_beneficiaries END) AS stays, MAX(CASE WHEN volume_unit = 'days' THEN
+      volume_per_1000_beneficiaries END) AS days FROM {object} WHERE service IN ('inpatient', 'skilled_nursing_facility',
+      'inpatient_rehabilitation_facility', 'long_term_care_hospital', 'hospice') GROUP BY year, county_fips,
+      age_bracket, service) WHERE stays IS NOT NULL AND days IS NOT NULL AND days < stays
+    mustBe: 0
+  - type: sql
+    name: service_units_suppressed_together
+    description: CMS suppresses every figure of a service when fewer than 11 beneficiaries used it, so
+      a service's units (stays and days; home health episodes and visits) are published or NULL together.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, age_bracket, service, COUNT(*) AS n, COUNT(volume_per_1000_beneficiaries)
+      AS published FROM {object} GROUP BY year, county_fips, age_bracket, service) WHERE published <>
+      0 AND published <> n
+    mustBe: 0
+  - type: sql
+    name: service_unit_pairs_published_by_cms
+    description: Each row is a service in one of its own units (stays and days for inpatient, skilled_nursing_facility,
+      inpatient_rehabilitation_facility, long_term_care_hospital, hospice; visits for outpatient, outpatient_dialysis_facility,
+      fqhc_and_rural_health_clinic; events for ambulatory_surgery_center, evaluation_and_management, procedures,
+      tests, imaging, durable_medical_equipment, ambulance, treatments; episodes and visits for home_health).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE service || ':' || volume_unit NOT IN ('inpatient:stays',
+      'inpatient:days', 'outpatient:visits', 'ambulatory_surgery_center:events', 'skilled_nursing_facility:stays',
+      'skilled_nursing_facility:days', 'inpatient_rehabilitation_facility:stays', 'inpatient_rehabilitation_facility:days',
+      'long_term_care_hospital:stays', 'long_term_care_hospital:days', 'home_health:episodes', 'home_health:visits',
+      'hospice:stays', 'hospice:days', 'evaluation_and_management:events', 'procedures:events', 'tests:events',
+      'imaging:events', 'durable_medical_equipment:events', 'outpatient_dialysis_facility:visits', 'fqhc_and_rural_health_clinic:visits',
+      'ambulance:events', 'treatments:events')
+    mustBe: 0
+  - type: sql
+    name: every_year_has_every_service_unit
+    description: Each year has all 23 service x volume_unit pairs, each with exactly 3 Georgia rows (one
+      per age_bracket) and one row per county (159); a suppressed figure is a NULL on a kept row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT service || ':' || volume_unit) AS pairs,
+      COUNT(*) FILTER (WHERE county_fips IS NULL) AS states, COUNT(*) FILTER (WHERE county_fips IS NOT
+      NULL) AS counties FROM {object} GROUP BY year) WHERE pairs <> 23 OR states <> 69 OR counties <>
+      3657
+    mustBe: 0
+  - type: sql
+    name: state_at_least_published_counties
+    description: Georgia's all-ages implied volume (rate x num_om_beneficiaries / 1,000) is never below
+      the sum of its published counties' implied volumes (the counties are part of the state; GA-UNKNOWN
+      and suppressed counties only add to it), per year, service and volume_unit, within 1 for CMS's rounding.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, service, volume_unit, volume_per_1000_beneficiaries * num_om_beneficiaries
+      / 1000.0 AS implied FROM {object} WHERE county_fips IS NULL AND age_bracket = 'all') s JOIN (SELECT
+      year, service, volume_unit, SUM(volume_per_1000_beneficiaries * num_om_beneficiaries / 1000.0) AS
+      implied FROM {object} WHERE county_fips IS NOT NULL GROUP BY year, service, volume_unit) c USING
+      (year, service, volume_unit) WHERE c.implied > s.implied + 1
+    mustBe: 0
+  - type: sql
+    name: state_rates_never_suppressed
+    description: Georgia's rows are published for every service, unit and age bracket (statewide users
+      are far above CMS's threshold of 11).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND volume_per_1000_beneficiaries IS
+      NULL
+    mustBe: 0
+  - type: sql
+    name: age_brackets_add_up_to_all
+    description: On Georgia's rows under_65 + 65_plus = all for num_om_beneficiaries and, per service
+      and volume_unit, for the implied volume (rate x num_om_beneficiaries / 1,000, rounded to the whole
+      count), exactly; the 'all' rate lies between the two bracket rates (within 0.0001).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, service, volume_unit, MAX(CASE WHEN age_bracket = 'all'
+      THEN ROUND(volume_per_1000_beneficiaries * num_om_beneficiaries / 1000.0) END) AS n_0, MAX(CASE
+      WHEN age_bracket = 'under_65' THEN ROUND(volume_per_1000_beneficiaries * num_om_beneficiaries /
+      1000.0) END) AS n_1, MAX(CASE WHEN age_bracket = '65_plus' THEN ROUND(volume_per_1000_beneficiaries
+      * num_om_beneficiaries / 1000.0) END) AS n_2, MAX(CASE WHEN age_bracket = 'all' THEN num_om_beneficiaries
+      END) AS b_0, MAX(CASE WHEN age_bracket = 'under_65' THEN num_om_beneficiaries END) AS b_1, MAX(CASE
+      WHEN age_bracket = '65_plus' THEN num_om_beneficiaries END) AS b_2, MAX(CASE WHEN age_bracket =
+      'all' THEN volume_per_1000_beneficiaries END) AS r_0, MAX(CASE WHEN age_bracket = 'under_65' THEN
+      volume_per_1000_beneficiaries END) AS r_1, MAX(CASE WHEN age_bracket = '65_plus' THEN volume_per_1000_beneficiaries
+      END) AS r_2 FROM {object} WHERE county_fips IS NULL GROUP BY year, service, volume_unit) WHERE n_0
+      <> n_1 + n_2 OR b_0 <> b_1 + b_2 OR r_0 < LEAST(r_1, r_2) - 0.0001 OR r_0 > GREATEST(r_1, r_2) +
+      0.0001
+    mustBe: 0
+  - type: sql
+    name: num_om_beneficiaries_never_null
+    description: CMS publishes the Original Medicare beneficiary count on every state and county row (only
+      the dropped GA-UNKNOWN row is suppressed).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_om_beneficiaries IS NULL
+    mustBe: 0
+  - type: sql
+    name: num_om_beneficiaries_at_least_11
+    description: CMS suppresses cells built on fewer than 11 beneficiaries, so a published count is at
+      least 11.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_om_beneficiaries < 11
+    mustBe: 0
+  - type: sql
+    name: num_om_beneficiaries_same_on_every_row_of_a_place
+    description: 'The beneficiary count belongs to the place, year and age bracket: it is the same on
+      every service x volume_unit row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, age_bracket, MIN(num_om_beneficiaries) AS lo,
+      MAX(num_om_beneficiaries) AS hi FROM {object} GROUP BY year, county_fips, age_bracket) WHERE lo
+      <> hi
+    mustBe: 0
+  - type: sql
+    name: years_within_release
+    description: Years run 2014-2024, the 2014-2024 release (after the health domain's 2000 floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2014 OR year > 2024
+    mustBe: 0
+  - type: sql
+    name: state_and_county_rows_only
+    description: 'Structural fact: CMS publishes Georgia and its counties, so tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: every_year_has_all_counties
+    description: Each year has rows for all 159 counties (CMS's GA-UNKNOWN row is left out).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT county_fips) AS n FROM {object} GROUP BY
+      year) WHERE n <> 159
+    mustBe: 0
+  - type: sql
+    name: every_year_has_state_rows_for_each_age_bracket
+    description: Each year has Georgia rows for 'all', 'under_65' and '65_plus'.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT age_bracket) FILTER (WHERE county_fips IS
+      NULL) AS n FROM {object} GROUP BY year) WHERE n <> 3
+    mustBe: 0
+  - type: sql
+    name: age_brackets_state_only
+    description: 'CMS publishes the under-65 and 65-and-over rows for Georgia only: county rows are age_bracket
+      ''all''.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND age_bracket <> 'all'
+    mustBe: 0
+customProperties:
+- property: title
+  value: Medicare Use of Services per 1,000 Beneficiaries (CMS)
+- property: summary
+  value: Hospital stays, visits, tests and other services per 1,000 Original Medicare beneficiaries in
+    Georgia and its counties.
+- property: source
+  value: Centers for Medicare & Medicaid Services (CMS), Medicare Geographic Variation - by National,
+    State & County, data.cms.gov dataset 6219697b-8f6c-4164-bed4-cd9317c58ebc, 2014-2024 release (2014-2024
+    Original Medicare Geographic Variation Public Use File.csv)
+- property: source_url
+  value: https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-geographic-comparisons/medicare-geographic-variation-by-national-state-county
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2014-2024
+- property: schema_hash
+  value: 0870c5205bdab185fc494ca90d6483b5d0cd96edd28ee0c19c41473481f7ada5
+- property: available_years
+  value:
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

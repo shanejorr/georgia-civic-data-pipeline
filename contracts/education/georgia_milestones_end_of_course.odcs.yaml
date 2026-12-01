@@ -1,22 +1,29 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.georgia_milestones_end_of_course
 name: georgia_milestones_end_of_course
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
 description:
   purpose: 'Georgia Milestones End-of-Course (EOC) assessment results for high-school core content areas,
-    published for each of up to three administrations per school year (Winter mid-year retest, Spring
-    primary, Full-Year aggregate) at the state, district/system, and school level. Core metrics are the
-    count of students tested, the mean scale score, and the share of students at each of the four achievement
-    levels (Beginning, Developing, Proficient, Distinguished Learner) plus the two cumulative shares.
-    Literature subjects add a Reading Status split against a per-course Lexile threshold (9th Grade Literature
-    1050L through 2020; American Literature 1185L). Student Growth Percentile (SGP) metrics appear in
-    the source layout from Spring 2024 but carry data only from the 2024-2025 school year (Algebra: Concepts
-    & Connections and American Literature). Full-Year 2020-2021 uniquely includes enrolled_tested_rate,
-    reflecting COVID-era participation drops.'
+    published for each of up to three administrations per school year (Winter, Spring, and the Full-Year
+    total, which equals winter plus spring wherever those are published) at the state, district/system,
+    and school level. Core metrics are the count of students tested, the mean scale score, and the share
+    of students at each of the four achievement levels (Beginning, Developing, Proficient, Distinguished
+    Learner) plus the two cumulative shares. Literature subjects add a Reading Status split against a
+    per-course Lexile threshold (9th Grade Literature 1050L through 2020; American Literature 1185L).
+    Student Growth Percentile (SGP) metrics appear in the source layout from Spring 2024 but carry data
+    only from the 2024-2025 school year (Algebra: Concepts & Connections in 2025 and 2026; American Literature
+    in 2025). Full-Year 2020-2021 uniquely includes enrolled_tested_rate, reflecting COVID-era participation
+    drops. The 2025-2026 school year has only the Full-Year administration, and its literature course
+    (Literature & Composition II) was published with every value suppressed, so 2026 covers Algebra: Concepts
+    & Connections, Biology and US History only. That matches GaDOE''s 2025-26 EOC Score Interpretation
+    Guide, which lists Literature and Composition II as the English Language Arts EOC and says the new
+    English Language Arts tests, aligned to the new Georgia K-12 English Language Arts Standards and given
+    for the first time in 2025-26, need technical work including setting achievement expectations (cut
+    scores) before student scores are released in November 2026.'
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code. Read directly with DuckDB over Parquet.
   limitations: Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
@@ -92,22 +99,54 @@ schema:
       scope: domain
   - property: example_queries
     value:
-    - description: Latest year (2025), schools detail
-      query: SELECT * FROM georgia_milestones_end_of_course WHERE year = 2025 LIMIT 100
-    - description: District 601 in 2025
-      query: SELECT * FROM georgia_milestones_end_of_course WHERE district_code = '601' AND year = 2025
+    - description: Latest year (2026), schools detail
+      query: SELECT * FROM georgia_milestones_end_of_course WHERE year = 2026 LIMIT 100
+    - description: District 601 in 2026
+      query: SELECT * FROM georgia_milestones_end_of_course WHERE district_code = '601' AND year = 2026
         LIMIT 100
     - description: Filter by administration = spring
       query: SELECT * FROM georgia_milestones_end_of_course WHERE administration = 'spring' AND year =
         2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: administration
+      reason: A full_year row is the school year's winter and spring rows combined (its num_tested equals
+        winter + spring on every 2022-2025 row), so adding full_year to winter or spring counts the same
+        test sittings twice. Years 2021 and 2026 have full_year rows only.
+      metrics:
+      - num_tested
+      - num_sgp_received
+  - property: search_aliases
+    value:
+      en:
+      - EOC tests
+      - high school exams
+      - algebra exam
+      - biology exam
+      - US history exam
+      - literature exam
+      - GMAS
+      - scale scores
+      - winter spring testing
+      - state testing
+      es:
+      - exámenes finales de curso
+      - examen de álgebra
+      - examen de biología
+      - examen de historia
+      - pruebas de secundaria
+      - puntaje de escala
+      - pruebas estatales
+      - calificaciones finales de curso
+      - exámenes estatales
   properties:
   - name: year
     logicalType: integer
     physicalType: int
     required: true
     description: 'Ending calendar year of the school year (e.g., 2024 = school year 2023-2024). Winter
-      administrations are stored under the school year they fall inside: Winter 2014 EOC is the 2014-2015
-      mid-year retest, stored as year=2015.'
+      administrations are stored under the school year they fall inside: Winter 2014 EOC (tested in the
+      winter of 2014-15) belongs to school year 2014-2015, stored as year=2015.'
     examples:
     - 2024
     customProperties:
@@ -158,26 +197,55 @@ schema:
     logicalType: string
     physicalType: string
     required: true
-    description: 'Which of the three publications a row comes from: winter = mid-year retest, spring =
-      primary end-of-year administration, full_year = fall+winter+spring aggregate. The three slices are
-      distinct cohorts, not duplicates.'
+    description: 'Which of the three publications a row comes from: winter = GaDOE''s Winter Main administration
+      (late November to early January), spring = the Spring Main administration (late April to late May),
+      full_year = the school year''s winter and spring rows combined: on every full_year row of 2022-2025
+      num_tested equals winter + spring exactly. GaDOE titles the full-year files ''Fall, Winter, Spring''
+      but publishes no fall file, so any fall testing (its August-November monthly windows) is either
+      inside the winter rows or not in these files. Winter and spring are both main EOC test windows (GaDOE
+      also runs a summer window and monthly ones): the EOC is a course''s final exam, taken when the course
+      ends, and winter holds 15-28% of a full year''s state test-takers in 2024-2025 (2025 Biology: 35,256
+      of 137,860). Because full_year overlaps the other two, compare like with like and never add full_year
+      to them. Year 2021 has full_year rows only, and 2015-2020 have no full_year rows. Year 2026 has
+      full_year rows only (GaDOE published no Winter 2025 or Spring 2026 file), so winter and spring series
+      end in 2025.'
     examples:
     - 'spring'
     enum:
-    - 'winter'
-    - 'spring'
-    - 'full_year'
+    - value: 'winter'
+    - value: 'spring'
+    - value: 'full_year'
     customProperties:
     - property: column_role
       value: categorical
     - property: label
       value: Administration
     - property: short_description
-      value: 'Which test window the row covers: winter retest, spring primary, or the full-year aggregate.'
+      value: 'Which test window the row covers: winter (late November to early January), spring (late
+        April to late May), or the full-year total (winter plus spring where those are published).'
     - property: has_total
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'winter'
+        first_year: 2015
+        last_year: 2025
+        rows: 22594
+        missing_years:
+        - 2021
+      - value: 'spring'
+        first_year: 2015
+        last_year: 2025
+        rows: 38405
+        missing_years:
+        - 2020
+        - 2021
+      - value: 'full_year'
+        first_year: 2021
+        last_year: 2026
+        rows: 16166
     primaryKey: true
     primaryKeyPosition: 4
   - name: subject
@@ -185,24 +253,30 @@ schema:
     physicalType: string
     required: true
     description: 'Snake-case EOC content area. The tested slate changed over time: 8-10 subjects through
-      2020 (incl. 9th Grade Literature, Physical Science, Economics, two algebra and two geometry courses),
-      5 from 2021, and 4 from 2024 (american_literature_and_composition, algebra_concepts_and_connections,
-      biology, us_history). Full-Year 2020-2021''s 8th-grade Physical Science administration is folded
-      into physical_science.'
+      2020 (incl. 9th Grade Literature, Physical Science, Economics, two algebra and two geometry courses);
+      5 standard subjects in 2021-2023 (gold year 2021 also carries the folded one-off Full-Year 2020-2021
+      8th-grade Physical Science administration as physical_science, so it shows 6 values); 3 in 2024
+      (american_literature_and_composition, biology, us_history — the 2024 Algebra: Concepts & Connections
+      sheets are empty templates); the 4-subject slate (adding algebra_concepts_and_connections) in 2025;
+      and 3 in 2026 (algebra_concepts_and_connections, biology, us_history). In 2025-26 Literature & Composition
+      II replaced American Literature & Composition as the literature test, but GaDOE published it with
+      every value suppressed (tested count included) at every level (scores for the new English Language
+      Arts tests are due in November 2026; see the dataset description), so it has no gold rows; american_literature_and_composition
+      has no rows after 2025, and 2026 has no literature results.'
     examples:
     - 'biology'
     enum:
-    - '9th_grade_literature_and_composition'
-    - 'algebra_concepts_and_connections'
-    - 'algebra_i'
-    - 'american_literature_and_composition'
-    - 'analytic_geometry'
-    - 'biology'
-    - 'coordinate_algebra'
-    - 'economics_business_free_enterprise'
-    - 'geometry'
-    - 'physical_science'
-    - 'us_history'
+    - value: '9th_grade_literature_and_composition'
+    - value: 'algebra_concepts_and_connections'
+    - value: 'algebra_i'
+    - value: 'american_literature_and_composition'
+    - value: 'analytic_geometry'
+    - value: 'biology'
+    - value: 'coordinate_algebra'
+    - value: 'economics_business_free_enterprise'
+    - value: 'geometry'
+    - value: 'physical_science'
+    - value: 'us_history'
     customProperties:
     - property: column_role
       value: categorical
@@ -214,13 +288,61 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: '9th_grade_literature_and_composition'
+        first_year: 2015
+        last_year: 2020
+        rows: 5528
+      - value: 'algebra_concepts_and_connections'
+        first_year: 2025
+        last_year: 2026
+        rows: 3479
+      - value: 'algebra_i'
+        first_year: 2016
+        last_year: 2023
+        rows: 9455
+      - value: 'american_literature_and_composition'
+        first_year: 2015
+        last_year: 2025
+        rows: 12437
+      - value: 'analytic_geometry'
+        first_year: 2015
+        last_year: 2020
+        rows: 2548
+      - value: 'biology'
+        first_year: 2015
+        last_year: 2026
+        rows: 13277
+      - value: 'coordinate_algebra'
+        first_year: 2015
+        last_year: 2023
+        rows: 3050
+      - value: 'economics_business_free_enterprise'
+        first_year: 2015
+        last_year: 2020
+        rows: 5875
+      - value: 'geometry'
+        first_year: 2016
+        last_year: 2020
+        rows: 3096
+      - value: 'physical_science'
+        first_year: 2015
+        last_year: 2021
+        rows: 5706
+      - value: 'us_history'
+        first_year: 2015
+        last_year: 2026
+        rows: 12714
     primaryKey: true
     primaryKeyPosition: 5
   - name: num_tested
     logicalType: integer
     physicalType: bigint
     required: false
-    description: Number of students tested. Never suppressed by the source — non-null on every row.
+    description: 'Number of students tested. Non-null on every row: the source never suppressed it through
+      2024-25, and the 2025-26 Literature & Composition II rows, where it is suppressed along with every
+      other value, are dropped because they carry no data.'
     examples:
     - 132
     customProperties:
@@ -364,9 +486,9 @@ schema:
     required: false
     description: 'Reading Status: share of tested students reading below the course''s Lexile threshold.
       Populated only for literature subjects. The threshold is per course, not per year: 9th Grade Literature
-      uses 1050L (reported 2018-2020) and American Literature 1185L (reported 2018 onward; the 2018-2020
-      American Literature files label the threshold 1050L in their headers but the course moved to 1185L
-      from 2021).'
+      uses 1050L (reported 2018-2020, discontinued after) and American Literature uses 1185L in every
+      year it is reported (2018 onward — every American Literature sheet from Winter 2017 on is labelled
+      1185L in its sub-header; only the 9th Grade Literature sheets carry 1050L).'
     examples:
     - 0.3397
     customProperties:
@@ -395,10 +517,11 @@ schema:
     logicalType: integer
     physicalType: bigint
     required: false
-    description: Number of tested students who received a Student Growth Percentile. SGP columns exist
+    description: 'Number of tested students who received a Student Growth Percentile. SGP columns exist
       in the source layout from Spring 2024, but the 2024 Algebra CC sheets are empty templates — populated
-      data starts with the 2024-2025 school year (year=2025) for algebra_concepts_and_connections and
-      american_literature_and_composition. NULL elsewhere.
+      data starts with the 2024-2025 school year (year=2025) for algebra_concepts_and_connections (2025-2026)
+      and american_literature_and_composition (2025 only; 2026 SGP is Algebra: Concepts & Connections
+      only). NULL elsewhere.'
     examples:
     - 143
     customProperties:
@@ -412,9 +535,9 @@ schema:
     logicalType: number
     physicalType: double
     required: false
-    description: Median Student Growth Percentile (1-99 percentile rank, preserved on its natural scale
-      per data-cleaning-standards §4). Float64 because 2025 bronze publishes half-point medians (e.g.
-      61.5).
+    description: 'Median Student Growth Percentile (1-99 percentile rank, preserved on its natural scale
+      per data-cleaning-standards §4). Float64 because 2025 and 2026 bronze publish half-point medians
+      (e.g. 61.5). Published for Algebra: Concepts & Connections (2025-2026) and American Literature (2025).'
     examples:
     - 52.0
     customProperties:
@@ -424,6 +547,10 @@ schema:
       value: SGP Median
     - property: unit
       value: percentile
+    - property: value_min
+      value: 1
+    - property: value_max
+      value: 99
   - name: pct_sgp_low_growth
     logicalType: number
     physicalType: double
@@ -581,10 +708,10 @@ schema:
     mustBe: 0
   - type: sql
     name: sgp_median_within_range
-    description: sgp_median is within its declared [0, 100] range.
+    description: sgp_median is within its declared [1, 99] range.
     dimension: accuracy
-    query: SELECT COUNT(*) FROM {object} WHERE sgp_median IS NOT NULL AND (sgp_median < 0 OR sgp_median
-      > 100)
+    query: SELECT COUNT(*) FROM {object} WHERE sgp_median IS NOT NULL AND (sgp_median < 1 OR sgp_median
+      > 99)
     mustBe: 0
   - type: sql
     name: pct_sgp_low_growth_within_unit_interval
@@ -613,6 +740,65 @@ schema:
     dimension: accuracy
     query: SELECT COUNT(*) FROM {object} WHERE enrolled_tested_rate IS NOT NULL AND (enrolled_tested_rate
       < 0 OR enrolled_tested_rate > 1)
+    mustBe: 0
+  - type: sql
+    name: suppression_is_atomic
+    description: The source blanks Mean Scale Score and all six achievement shares together, so the seven
+      core fields are all-or-none on every row (0 mixed rows of 97,312). A column shift or partially mapped
+      header in a future era would surface here first. scale_score_std_dev and enrolled_tested_rate are
+      excluded - both are legitimately published on suppressed rows.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (avg_scale_score IS NULL) <> (pct_beginning_learner IS
+      NULL) OR (avg_scale_score IS NULL) <> (pct_developing_learner IS NULL) OR (avg_scale_score IS NULL)
+      <> (pct_proficient_learner IS NULL) OR (avg_scale_score IS NULL) <> (pct_distinguished_learner IS
+      NULL) OR (avg_scale_score IS NULL) <> (pct_developing_learner_or_above IS NULL) OR (avg_scale_score
+      IS NULL) <> (pct_proficient_learner_or_above IS NULL)
+    mustBe: 0
+  - type: sql
+    name: sgp_median_requires_sgp_count
+    description: sgp_median is never published without num_sgp_received (the reverse - count present,
+      median suppressed - is legitimate, 474 rows).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE sgp_median IS NOT NULL AND num_sgp_received IS NULL
+    mustBe: 0
+  - type: sql
+    name: lexile_pair_co_null
+    description: 'The Reading Status pair is published together: pct_below_grade_level_lexile and pct_grade_level_or_above_lexile
+      are both NULL or both present on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (pct_below_grade_level_lexile IS NULL) <> (pct_grade_level_or_above_lexile
+      IS NULL)
+    mustBe: 0
+  - type: sql
+    name: sgp_block_co_null
+    description: sgp_median and the three SGP growth bands are all-or-none on every row (0 or 4 values).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (sgp_median IS NULL) <> (pct_sgp_low_growth IS NULL) OR
+      (sgp_median IS NULL) <> (pct_sgp_typical_growth IS NULL) OR (sgp_median IS NULL) <> (pct_sgp_high_growth
+      IS NULL)
+    mustBe: 0
+  - type: sql
+    name: lexile_metrics_only_2018_onward
+    description: Reading Status (Lexile) metrics are published from 2018 only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2018 AND (pct_below_grade_level_lexile IS NOT NULL
+      OR pct_grade_level_or_above_lexile IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: sgp_metrics_only_2025_onward
+    description: SGP metrics (count, median, three bands) are published from 2025 only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2025 AND (num_sgp_received IS NOT NULL OR sgp_median
+      IS NOT NULL OR pct_sgp_low_growth IS NOT NULL OR pct_sgp_typical_growth IS NOT NULL OR pct_sgp_high_growth
+      IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: std_dev_scope_2015_spring_district_or_2022_onward
+    description: scale_score_std_dev is published only on 2015 spring district rows and from 2022 onward
+      (the documented era scope).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE scale_score_std_dev IS NOT NULL AND NOT (year >= 2022 OR
+      (year = 2015 AND administration = 'spring' AND district_code IS NOT NULL AND school_code IS NULL))
     mustBe: 0
   - type: sql
     name: achievement_levels_sum_to_one
@@ -687,15 +873,16 @@ schema:
     mustBe: 0
   - type: sql
     name: num_tested_never_null
-    description: The source never suppresses the tested count — every surviving gold row carries num_tested
-      (rows with no metrics at all are filtered as template residue).
+    description: Every gold row carries num_tested. The source did not suppress the tested count through
+      2024-25; rows with no metric at all are dropped, whether blank template residue or published fully
+      suppressed (the 2025-26 Literature & Composition II rows, tested count included).
     dimension: completeness
     query: SELECT COUNT(*) FROM {object} WHERE num_tested IS NULL
     mustBe: 0
   - type: sql
     name: sgp_count_within_tested
     description: num_sgp_received never exceeds num_tested — SGP recipients are a subset of tested students.
-      Verified on all 3,590 SGP-bearing rows in bronze.
+      Verified on all 4,702 SGP-bearing rows in bronze.
     dimension: consistency
     query: SELECT COUNT(*) FROM {object} WHERE num_sgp_received IS NOT NULL AND num_tested IS NOT NULL
       AND num_sgp_received > num_tested
@@ -708,19 +895,53 @@ schema:
     query: SELECT COUNT(*) FROM {object} WHERE scale_score_std_dev IS NOT NULL AND scale_score_std_dev
       < 0
     mustBe: 0
+  - type: sql
+    name: full_year_num_tested_equals_winter_plus_spring
+    description: 'A full_year row is the school year''s winter and spring rows combined: its num_tested
+      equals winter + spring for the same (year, geography, subject) wherever a seasonal row exists (all
+      11,912 such full_year rows, 2022-2025). This is why administration is declared non_additive.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN {object} w ON w.administration = 'winter' AND w.year
+      = f.year AND w.subject = f.subject AND w.district_code IS NOT DISTINCT FROM f.district_code AND
+      w.school_code IS NOT DISTINCT FROM f.school_code LEFT JOIN {object} s ON s.administration = 'spring'
+      AND s.year = f.year AND s.subject = f.subject AND s.district_code IS NOT DISTINCT FROM f.district_code
+      AND s.school_code IS NOT DISTINCT FROM f.school_code WHERE f.administration = 'full_year' AND (w.num_tested
+      IS NOT NULL OR s.num_tested IS NOT NULL) AND f.num_tested <> COALESCE(w.num_tested, 0) + COALESCE(s.num_tested,
+      0)
+    mustBe: 0
+  - type: sql
+    name: district_num_tested_equals_sum_of_schools
+    description: A district row's num_tested equals the sum of its school rows for the same (year, administration,
+      subject), on every district row that has school rows. Catches a mis-keyed or duplicated school row.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} d JOIN (SELECT year, administration, subject, district_code,
+      SUM(num_tested) n FROM {object} WHERE school_code IS NOT NULL GROUP BY ALL) s ON s.year = d.year
+      AND s.administration = d.administration AND s.subject = d.subject AND s.district_code = d.district_code
+      WHERE d.school_code IS NULL AND d.district_code IS NOT NULL AND d.num_tested <> s.n
+    mustBe: 0
+  - type: sql
+    name: state_num_tested_equals_sum_of_districts
+    description: The state row's num_tested equals the sum of the district rows for the same (year, administration,
+      subject).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} t JOIN (SELECT year, administration, subject, SUM(num_tested)
+      n FROM {object} WHERE school_code IS NULL AND district_code IS NOT NULL GROUP BY ALL) d ON d.year
+      = t.year AND d.administration = t.administration AND d.subject = t.subject WHERE t.district_code
+      IS NULL AND t.school_code IS NULL AND t.num_tested <> d.n
+    mustBe: 0
 customProperties:
 - property: title
   value: Georgia Milestones End-of-Course (EOC) Results
 - property: summary
-  value: Georgia Milestones high-school end-of-course test results by school, district, and subject, 2015-2025.
+  value: Georgia Milestones high-school end-of-course test results by school, district, and subject, 2015-2026.
 - property: source
   value: Georgia Insights (GaDOE) — Georgia Milestones End-of-Course Assessment
 - property: source_url
   value: https://georgiainsights.gadoe.org/data-downloads/
 - property: update_frequency
-  value: triannual
+  value: annual
 - property: year_range
-  value: 2015-2025
+  value: 2015-2026
 - property: schema_hash
   value: 1b2606493498433fc1aec50e789777559ca5c3e707a30e160287239d3c18d243
 - property: available_years
@@ -736,5 +957,6 @@ customProperties:
   - 2023
   - 2024
   - 2025
+  - 2026
 - property: year_gaps
   value: []

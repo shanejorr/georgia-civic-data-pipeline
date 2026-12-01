@@ -1,0 +1,511 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.school_enrollment
+name: school_enrollment
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'School enrollment of school-age children (ages 3-17) from the American Community Survey 5-year
+    estimates (detailed table B14003), for Georgia at state, county, school district, and census tract
+    geography, vintages 2020-2024: the share of children enrolled in public school, private school, or
+    not enrolled, with the underlying counts and margins of error.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the counties dimension
+    on county_fips; the tracts dimension on tract_geoid. Read directly with DuckDB over Parquet.
+  limitations: 'Universe: SCHOOL-AGE children (ages 3-17) by deliberate scoping - the source table covers
+    population 3+, where adult non-enrollment would dominate the not_enrolled share. The public/private
+    split is the Census school-type split (nursery through college), not K-12 enrollment specifically:
+    a 16-year-old enrolled in college counts in public or private per their institution. not_enrolled
+    is concentrated among 3-4-year-olds (pre-K non-attendance). The school-age denominator and its margin
+    are derived by aggregating the 24 source cells (the table publishes no 3-17 total), so the count margins
+    are sqrt-sum-of-squares approximations applying the Census zero-estimate rule (of the member cells
+    whose estimate is zero, only the largest margin enters the sum); share margins use the Census proportion-MOE
+    formula (ratio-form fallback when the radicand is not positive; a 0 or 100 percent share takes the
+    Census''s own model margin for such estimates), and a margin above 1.0 is NULLed. ACS 5-year period
+    estimates: the year column is the vintage END year and each estimate pools five years of survey responses
+    (2024 = 2020-2024). Consecutive vintages share about 80% of their sample, so the series is heavily
+    smoothed - never difference overlapping vintages as if they were annual change. Estimates are survey-based
+    and carry 90% margins of error (the *_moe columns); tract-level margins can be large relative to the
+    estimate. All levels serve vintages 2020-2024 only, on 2020-vintage tract boundaries. State rows have
+    NULL county_fips, district_code, and tract_geoid; county rows carry only county_fips, district rows
+    only district_code, tract rows only tract_geoid. District rows cover the ~180 standard (city/county)
+    districts only: the Census publishes school-district estimates at unified school district geography,
+    which has no codes for charter schools, RESAs, or state agencies, and its few Census-only districts
+    (e.g. the Fort Stewart military district) have no GCD district code and are dropped.'
+tags:
+- census
+- u.s. census bureau, american community survey 5-year estimates
+- school_enrollment
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/school_enrollment/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/school_enrollment/**/*.parquet
+  format: parquet
+schema:
+- name: school_enrollment
+  logicalType: object
+  physicalType: parquet
+  physicalName: school_enrollment
+  description: school_enrollment fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid, school_type (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: acs
+  - property: detail_levels
+    value:
+    - districts
+    - counties
+    - tracts
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+    - school_type
+  - property: key_metric
+    value: pct_of_school_age_population
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/school_enrollment/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM school_enrollment WHERE year = 2024 LIMIT 100
+    - description: District 660 in 2024
+      query: SELECT * FROM school_enrollment WHERE district_code = '660' AND year = 2024 LIMIT 100
+    - description: Filter by school_type = public
+      query: SELECT * FROM school_enrollment WHERE school_type = 'public' AND year = 2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - kids in school
+      - private school share
+      - public school share
+      - children not in school
+      - out-of-school children
+      - school-age children
+      - enrollment
+      - kids not enrolled
+      es:
+      - niños en la escuela
+      - escuela privada
+      - escuela pública
+      - niños sin escuela
+      - niños en edad escolar
+      - matrícula
+      - inscripción
+      - niños no inscritos
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'ACS 5-year vintage END year: 2024 covers the pooled 2020-2024 survey period. Consecutive
+      vintages overlap.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county-level rows.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: GCD school district code (FK to the education districts dimension). Populated only on
+      district-level rows - Census unified-school-district estimates mapped onto the ~180 standard districts.
+    examples:
+    - '660'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 11-digit census tract GEOID (2020 boundaries). Populated only on tract-level rows.
+    examples:
+    - '13121011100'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: school_type
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Enrollment status of school-age children (3-17): enrolled in public school, enrolled
+      in private school, or not enrolled. The Census type split covers nursery school through college,
+      not K-12 specifically. The three types partition the school-age population.'
+    examples:
+    - 'public'
+    enum:
+    - value: 'not_enrolled'
+    - value: 'private'
+    - value: 'public'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: School Type
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'not_enrolled'
+        first_year: 2020
+        last_year: 2024
+        rows: 15569
+      - value: 'private'
+        first_year: 2020
+        last_year: 2024
+        rows: 15569
+      - value: 'public'
+        first_year: 2020
+        last_year: 2024
+        rows: 15569
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: pct_of_school_age_population
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Children aged 3-17 in this school_type as a share of the school-age population (0-1),
+      derived as num_in_school_type / num_school_age_population. NULL when the geography''s school-age
+      population estimate is 0: no school-age child was sampled there, which is not proof there are none
+      (and not suppression).'
+    examples:
+    - 0.773
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent of School Age Population
+    - property: short_description
+      value: Share of school-age children in this enrollment type.
+    - property: unit
+      value: proportion
+    - property: key_metric
+      value: true
+  - name: pct_of_school_age_population_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for pct_of_school_age_population, derived from the two aggregated
+      count margins (each built under the Census zero-estimate rule) with the Census proportion-MOE formula,
+      falling back to the ratio-form (addition) formula whenever the radicand is not positive; a margin
+      above 1.0 is NULLed. A share of exactly 0 or 1 (0 or 100 percent) instead takes the Census''s own
+      model margin for such estimates, 1.645 * sqrt(R * (1 - R) * AW / N) with R = min(2.3 * AW / N, 0.5),
+      N the school-age population and AW Georgia''s average survey weight for the vintage (18 in 2020,
+      19 in 2021-2024): the proportion formula would give a 0 percent share only the zero count''s margin
+      over N, about half the width the Census publishes, and degenerates at 1.0, where the numerator and
+      denominator margins coincide. So when a geography''s entire school-age population sits in one school_type
+      (share exactly 1.0; 418 tract rows in 2020-2024), that row and its sibling rows (0 of N children)
+      serve the same margin, as MOE(p) = MOE(1 - p) requires. Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent of School Age Population Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'No margin derivable: a component margin was masked, the school-age population is zero, or
+        the derived margin exceeded 1.0 - a 90 percent half-width wider than the whole 0-1 scale. Of the
+        57 masked rows in 2020-2024, 47 are shares of exactly 0 or 1 in tracts with 12 or fewer school-age
+        children, where even the Census''s own model margin for such estimates exceeds 1.0, and 10 are
+        very small cells whose aggregated count margins (already under the Census zero-estimate rule)
+        dwarf the counts.'
+  - name: num_in_school_type
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Children aged 3-17 in this school_type (sum of the pinned B14003 sex x age cells) - the
+      share's numerator.
+    examples:
+    - 1678235
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number in School Type
+    - property: unit
+      value: count
+    - property: metric_component
+      value: numerator
+  - name: num_in_school_type_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for num_in_school_type: sqrt-sum-of-squares over the member
+      cells'' published margins under the Census zero-estimate rule (of the member cells whose estimate
+      is zero, only the largest margin enters the sum).'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number in School Type Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: A member-cell margin was masked (annotation sentinel), so no aggregate margin is derivable.
+  - name: num_school_age_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Children aged 3-17 (sum of all 24 pinned B14003 cells; the table publishes no 3-17 total)
+      - the share's denominator, repeated on each school_type row.
+    examples:
+    - 2170967
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number School Age Population
+    - property: unit
+      value: count
+    - property: metric_component
+      value: denominator
+  - name: num_school_age_population_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for num_school_age_population: sqrt-sum-of-squares approximation
+      over all 24 member cells under the Census zero-estimate rule (of the member cells whose estimate
+      is zero, only the largest margin enters the sum).'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number School Age Population Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: A member-cell margin was masked (annotation sentinel), so no aggregate margin is derivable.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: school_type_in_allowed_values
+    description: school_type is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE school_type IS NOT NULL AND school_type NOT IN ('not_enrolled',
+      'private', 'public')
+    mustBe: 0
+  - type: sql
+    name: pct_of_school_age_population_within_unit_interval
+    description: pct_of_school_age_population is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_school_age_population IS NOT NULL AND (pct_of_school_age_population
+      < 0 OR pct_of_school_age_population > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_of_school_age_population_moe_within_unit_interval
+    description: pct_of_school_age_population_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_school_age_population_moe IS NOT NULL AND (pct_of_school_age_population_moe
+      < 0 OR pct_of_school_age_population_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: num_in_school_type_non_negative
+    description: num_in_school_type is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_in_school_type IS NOT NULL AND num_in_school_type <
+      0
+    mustBe: 0
+  - type: sql
+    name: num_in_school_type_moe_non_negative
+    description: num_in_school_type_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_in_school_type_moe IS NOT NULL AND num_in_school_type_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_school_age_population_non_negative
+    description: num_school_age_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_school_age_population IS NOT NULL AND num_school_age_population
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_school_age_population_moe_non_negative
+    description: num_school_age_population_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_school_age_population_moe IS NOT NULL AND num_school_age_population_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: type_counts_partition_school_age_population
+    description: The three school_type counts sum exactly to the school-age denominator per year x geography
+      (the denominator is derived as that sum; NULL-guarded regression guard).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid,    SUM(num_in_school_type)
+      AS parts,    MAX(num_school_age_population) AS total,    COUNT(CASE WHEN num_in_school_type IS NULL
+      THEN 1 END)      AS null_parts  FROM {object}  GROUP BY year, county_fips, district_code, tract_geoid)
+      WHERE total IS NOT NULL AND null_parts = 0  AND parts IS NOT NULL AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: shares_sum_to_one
+    description: The three enrollment shares sum to 1 per year x geography (construction-guaranteed; tolerance
+      1e-6; NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid,    SUM(pct_of_school_age_population)
+      AS share_sum,    COUNT(CASE WHEN pct_of_school_age_population IS NULL THEN 1 END)      AS null_shares  FROM
+      {object}  GROUP BY year, county_fips, district_code, tract_geoid) WHERE null_shares = 0 AND share_sum
+      IS NOT NULL  AND ABS(share_sum - 1.0) > 0.000001
+    mustBe: 0
+  - type: sql
+    name: share_reconciles_with_components
+    description: pct_of_school_age_population equals num_in_school_type / num_school_age_population (tolerance
+      1e-6; NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_school_age_population IS NOT NULL AND num_in_school_type
+      IS NOT NULL AND num_school_age_population IS NOT NULL AND num_school_age_population > 0 AND ABS(pct_of_school_age_population
+      - CAST(num_in_school_type AS DOUBLE) / num_school_age_population) > 0.000001
+    mustBe: 0
+  - type: sql
+    name: share_null_iff_zero_school_age_population
+    description: 'Co-null rule for the key metric''s documented NULL semantics: pct_of_school_age_population
+      is NULL exactly when the geography''s school-age population estimate is 0 or NULL (a 0 means no
+      school-age child was sampled there, not proof there are none) - never a NULL share over a positive
+      denominator, and never a served share over an empty one. share_reconciles_with_components inspects
+      only non-NULL shares, so this closes the NULL side.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (pct_of_school_age_population IS NULL) <> (num_school_age_population
+      IS NULL OR num_school_age_population = 0)
+    mustBe: 0
+  - type: sql
+    name: type_count_within_school_age_population
+    description: A school_type count never exceeds the school-age denominator (strict subset invariant).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_in_school_type IS NOT NULL AND num_school_age_population
+      IS NOT NULL AND num_in_school_type > num_school_age_population
+    mustBe: 0
+  - type: sql
+    name: type_moe_within_school_age_population_moe
+    description: A school_type margin never exceeds the school-age denominator margin (the 8 member cells
+      are a subset of the 24).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_in_school_type_moe IS NOT NULL AND num_school_age_population_moe
+      IS NOT NULL AND num_in_school_type_moe > num_school_age_population_moe
+    mustBe: 0
+  - type: sql
+    name: school_age_population_constant_per_geography
+    description: The school-age denominator is repeated on each school_type row of a year x geography,
+      so it never takes two distinct values within one group.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid,    COUNT(DISTINCT
+      num_school_age_population) AS n  FROM {object}  GROUP BY year, county_fips, district_code, tract_geoid)
+      WHERE n > 1
+    mustBe: 0
+  - type: sql
+    name: at_most_one_geography_fk_per_row
+    description: 'Structural fact: a row carries at most one geography FK (state rows none; county/district/tract
+      rows exactly their own).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (CASE WHEN county_fips IS NOT NULL THEN 1 ELSE 0 END  +
+      CASE WHEN district_code IS NOT NULL THEN 1 ELSE 0 END  + CASE WHEN tract_geoid IS NOT NULL THEN
+      1 ELSE 0 END) > 1
+    mustBe: 0
+customProperties:
+- property: title
+  value: School Enrollment of Children (ACS)
+- property: summary
+  value: Where each Georgia community's school-age children (3-17) go to school - public, private, or
+    not enrolled - American Community Survey 5-year shares down to the census-tract level.
+- property: source
+  value: U.S. Census Bureau, American Community Survey 5-Year Estimates
+- property: source_url
+  value: https://data.census.gov/table/ACSDT5Y2024.B14003?g=040XX00US13
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2024
+- property: schema_hash
+  value: f3fe93a3fe9738ca2caba7c6838087a0123ddc9854873373b71b3b03a16586ef
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

@@ -1,0 +1,451 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.medicare_readmissions
+name: medicare_readmissions
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How often Original Medicare (fee-for-service) beneficiaries in Georgia and each of its 159
+    counties go back into the hospital within 30 days of leaving it: CMS''s all-cause 30-day hospital
+    readmission rate (readmissions divided by acute hospital admissions where the patient was discharged
+    alive) and the number of readmissions, by where beneficiaries live. Statewide, the rate was 17.9%
+    in 2014 and 18.3% in 2024 (26.2% under 65, 17.4% at 65 and over). 2014-2024, from CMS''s Medicare
+    Geographic Variation public use file. Medicare Advantage members are not counted (60% of Georgia''s
+    beneficiaries with Part A and B in 2024).'
+  usage: 'Star-schema fact table at state and county grain: state rows have county_fips NULL, county rows
+    join the counties dimension on county_fips; tract_geoid is always NULL. Pin age_bracket = ''all''
+    to compare places (county rows are ''all'' only; ''under_65'' and ''65_plus'' are Georgia''s own rows,
+    and they add up to ''all''). Compare places and years with readmission_rate, CMS''s published share
+    (readmissions / admissions where the patient was discharged alive); num_readmissions is its numerator
+    and follows the size of the Original Medicare population. A combined rate for several counties would
+    be SUM(readmissions) / SUM(admissions), and CMS does not publish the admissions: it cannot be computed
+    from this table, so never average or add county rates; for Georgia use the state row. The counties''
+    num_readmissions never add up to more than Georgia''s (they leave out suppressed counties and beneficiaries
+    CMS places in no county): never fill a suppressed county in as Georgia minus the others. Read directly
+    with DuckDB over Parquet.'
+  limitations: 'Original Medicare (fee-for-service) only: beneficiaries in Original Medicare Parts A and
+    B, counted for each month entitled, not all enrollees. In 2024 those beneficiaries were 35% of Georgia''s
+    Medicare beneficiaries and 20-49% of each county''s (Medicare Advantage up to 76%, Clayton County),
+    so county figures can describe a fee-for-service minority. All-cause (planned or not), not risk-adjusted.
+    Counts fall as Original Medicare shrinks: compare years by the rate. Small counties may be NULL. readmission_rate
+    is CMS''s figure: readmissions within 30 days of discharge from an acute care hospital stay divided
+    by the admissions where the patient was discharged alive. CMS does not publish those admissions, so
+    no combined rate for several counties can be computed here (never average county rates). num_readmissions
+    counts readmissions, not people. Counted by where beneficiaries live, not where they were treated:
+    these are not CMS''s hospital readmission measures (Care Compare, the Hospital Readmissions Reduction
+    Program), which count only unplanned readmissions, are risk-adjusted and are reported by hospital,
+    for specific conditions or hospital-wide. Georgia''s Original Medicare population shrank as Medicare
+    Advantage grew (948,452 beneficiaries in 2014, 716,088 in 2024; under 65, 185,914 and 66,491), so
+    a change over time can reflect who remains in Original Medicare as well as care; the readmission counts
+    fall with it, so compare years by the rate. Beneficiaries under 65 (entitled by disability or end-stage
+    renal disease) are readmitted more often: in 2024, 26.2% under 65 and 17.4% at 65 and over in Georgia.
+    age_bracket ''under_65'' and ''65_plus'' exist for Georgia only; county rows are ''all''. Who is covered:
+    CMS counts the hospital stays of beneficiaries with Part A, Part B and Original Medicare for every
+    month they were entitled, new enrollees and people who died during the year included; anyone in Medicare
+    Advantage at any point in the year, or with Part A or Part B alone, is left out. CMS suppresses figures
+    built on fewer than 11 beneficiaries or service users (''*''); they are NULL here and never filled
+    in from other figures. CMS suppresses the count and the rate together where a county had too few readmissions
+    (every published count is at least 11): 38 county rows in this release, in 11 small counties (most
+    often Taliaferro in 7 years, Chattahoochee 6, Webster 5); Georgia''s rows are never suppressed. CMS''s
+    GA-UNKNOWN row (13000), beneficiaries placed in no county, is fully suppressed and left out. Georgia''s
+    row is CMS''s own figure, not a sum of the county rows: it also counts the handful of beneficiaries
+    CMS places in no county (GA-UNKNOWN), so the 159 counties need not add up to it exactly. The county
+    readmission counts also leave out suppressed counties, so they never add up to more than Georgia''s.
+    From CMS''s 2014-2024 release (file updated 2026-04-29); each release restates earlier years, so the
+    figures here are replaced when the data is refreshed. tract_geoid is always NULL.'
+tags:
+- health
+- centers for medicare & medicaid services
+- medicare_readmissions
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/medicare_readmissions/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/medicare_readmissions/**/*.parquet
+  format: parquet
+schema:
+- name: medicare_readmissions
+  logicalType: object
+  physicalType: parquet
+  physicalName: medicare_readmissions
+  description: medicare_readmissions fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, age_bracket (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: cms
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - age_bracket
+  - property: key_metric
+    value: readmission_rate
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/medicare_readmissions/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM medicare_readmissions WHERE year = 2024 LIMIT 100
+    - description: Filter by age_bracket = all
+      query: SELECT * FROM medicare_readmissions WHERE age_bracket = 'all' AND year = 2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - hospital readmissions
+      - readmitted patients
+      - back in hospital
+      - repeat hospital stays
+      - hospital bounce-backs
+      - 30-day returns
+      - medicare readmission
+      es:
+      - reingresos hospitalarios
+      - readmisiones
+      - volver al hospital
+      - regreso al hospital
+      - reingreso en 30 días
+      - reingresos a hospitales
+      - pacientes de medicare readmitidos
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Calendar year of the first (index) hospital stay, 2014-2024 (CMS''s 2014-2024 release):
+      CMS counts readmissions within 30 days of acute hospital stays during the year.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code of the beneficiaries' residence (CMS BENE_GEO_CD); NULL on the
+      Georgia state row. CMS's GA-UNKNOWN (13000) is left out.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: CMS publishes state and county figures only. Kept for the health domain''s
+      standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: age_bracket
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Beneficiary age group (CMS BENE_AGE_LVL): ''all'' (every age), ''under_65'' (entitled
+      by disability or end-stage renal disease) and ''65_plus''. CMS publishes the two brackets for Georgia
+      only; county rows are ''all''. The brackets partition ''all'': their readmissions add up to it exactly
+      and its rate lies between theirs. Pin ''all'' to compare places.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'under_65'
+    - value: '65_plus'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Age Bracket
+    - property: short_description
+      value: '''all'' = every beneficiary; ''under_65'' / ''65_plus'' (Georgia only).'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2014
+        last_year: 2024
+        rows: 1722
+      - value: 'under_65'
+        first_year: 2014
+        last_year: 2024
+        rows: 11
+      - value: '65_plus'
+        first_year: 2014
+        last_year: 2024
+        rows: 11
+    - property: total_row_years
+      value:
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: readmission_rate
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'CMS''s all-cause 30-day hospital readmission rate (ACUTE_HOSP_READMSN_PCT, as published,
+      4 decimals, 0-1): inpatient readmissions within 30 days of discharge from an acute care hospital
+      stay during the year, divided by the admissions where the beneficiary was discharged alive (CMS
+      methods paper). All-cause: planned and unplanned readmissions both count. Not adjusted for patients''
+      health or risk, and not CMS''s hospital-level readmission measure (Care Compare). For the place''s
+      Original Medicare (fee-for-service) beneficiaries only. CMS does not publish the admissions, so
+      a rate for several counties cannot be computed here: never average county rates; use the Georgia
+      row for the state.'
+    examples:
+    - 0.1833
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: 30-Day Readmission Rate
+    - property: short_description
+      value: Hospital readmissions within 30 days as a share of hospital admissions, all causes (Original
+        Medicare).
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Suppressed by CMS (''*'', with the count and the rate together): the county had too few
+        readmissions to publish (CMS hides figures built on fewer than 11; every published count is at
+        least 11), possibly none. 38 county rows in this release; never Georgia''s rows. Never filled
+        in from Georgia minus the other counties. CMS''s ''NA'' (not produced) never occurs in this column.'
+    - property: key_metric
+      value: true
+  - name: num_readmissions
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Inpatient readmissions within 30 days of discharge from an acute care hospital stay
+      during the year, planned or unplanned (CMS ACUTE_HOSP_READMSN_CNT): readmissions, not people (one
+      person can be readmitted more than once). The numerator of readmission_rate; the admissions it divides
+      by are not published. It follows the size of the place''s Original Medicare population, which shrank
+      as Medicare Advantage grew: compare places and years by the rate.'
+    examples:
+    - 28328
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Readmissions
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Suppressed by CMS (''*'', with the count and the rate together): the county had too few
+        readmissions to publish (CMS hides figures built on fewer than 11; every published count is at
+        least 11), possibly none. 38 county rows in this release; never Georgia''s rows. Never filled
+        in from Georgia minus the other counties. CMS''s ''NA'' (not produced) never occurs in this column.'
+    - property: metric_component
+      value: numerator
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: age_bracket_in_allowed_values
+    description: age_bracket is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE age_bracket IS NOT NULL AND age_bracket NOT IN ('all',
+      'under_65', '65_plus')
+    mustBe: 0
+  - type: sql
+    name: readmission_rate_within_unit_interval
+    description: readmission_rate is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE readmission_rate IS NOT NULL AND (readmission_rate < 0
+      OR readmission_rate > 1)
+    mustBe: 0
+  - type: sql
+    name: num_readmissions_non_negative
+    description: num_readmissions is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_readmissions IS NOT NULL AND num_readmissions < 0
+    mustBe: 0
+  - type: sql
+    name: count_and_rate_suppressed_together
+    description: 'CMS suppresses the readmission count and rate together: one is NULL exactly when the
+      other is.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (readmission_rate IS NULL) <> (num_readmissions IS NULL)
+    mustBe: 0
+  - type: sql
+    name: num_readmissions_at_least_11
+    description: CMS suppresses figures built on fewer than 11, so a published readmission count is at
+      least 11.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_readmissions < 11
+    mustBe: 0
+  - type: sql
+    name: state_rows_never_suppressed
+    description: Georgia's rows (every age bracket) are published every year.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND (readmission_rate IS NULL OR num_readmissions
+      IS NULL)
+    mustBe: 0
+  - type: sql
+    name: count_and_rate_agree
+    description: 'num_readmissions is the rate''s numerator: some whole number of admissions n gives num_readmissions
+      / n within the rate''s 4-decimal rounding (n between count / (rate + 0.00005) and count / (rate
+      - 0.00005)).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE readmission_rate IS NOT NULL AND num_readmissions IS NOT
+      NULL AND (readmission_rate <= 0.00005 OR FLOOR(num_readmissions / (readmission_rate - 0.00005) +
+      0.000001) < CEIL(num_readmissions / (readmission_rate + 0.00005) - 0.000001))
+    mustBe: 0
+  - type: sql
+    name: age_brackets_add_up_to_all
+    description: Georgia's under-65 and 65-and-over readmissions add up to 'all' exactly, and the 'all'
+      rate lies between the two bracket rates (within 0.0001 for rounding).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN age_bracket = 'all' THEN num_readmissions
+      END) AS n_all, MAX(CASE WHEN age_bracket = 'under_65' THEN num_readmissions END) AS n_under, MAX(CASE
+      WHEN age_bracket = '65_plus' THEN num_readmissions END) AS n_over, MAX(CASE WHEN age_bracket = 'all'
+      THEN readmission_rate END) AS r_all, MAX(CASE WHEN age_bracket = 'under_65' THEN readmission_rate
+      END) AS r_under, MAX(CASE WHEN age_bracket = '65_plus' THEN readmission_rate END) AS r_over FROM
+      {object} WHERE county_fips IS NULL GROUP BY year) WHERE n_all <> n_under + n_over OR r_all < LEAST(r_under,
+      r_over) - 0.0001 OR r_all > GREATEST(r_under, r_over) + 0.0001
+    mustBe: 0
+  - type: sql
+    name: state_at_least_published_counties
+    description: Georgia's readmissions (all ages) are never below the sum of its published counties'
+      (the counties are part of the state; suppressed counties and GA-UNKNOWN only add to it).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(num_readmissions) FILTER (WHERE county_fips IS NULL
+      AND age_bracket = 'all') AS state, SUM(num_readmissions) FILTER (WHERE county_fips IS NOT NULL)
+      AS counties FROM {object} GROUP BY year) WHERE state < counties
+    mustBe: 0
+  - type: sql
+    name: years_within_release
+    description: Years run 2014-2024, the 2014-2024 release (after the health domain's 2000 floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2014 OR year > 2024
+    mustBe: 0
+  - type: sql
+    name: state_and_county_rows_only
+    description: 'Structural fact: CMS publishes Georgia and its counties, so tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: every_year_has_all_counties
+    description: Each year has rows for all 159 counties (CMS's GA-UNKNOWN row is left out).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT county_fips) AS n FROM {object} GROUP BY
+      year) WHERE n <> 159
+    mustBe: 0
+  - type: sql
+    name: every_year_has_state_rows_for_each_age_bracket
+    description: Each year has Georgia rows for 'all', 'under_65' and '65_plus'.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT age_bracket) FILTER (WHERE county_fips IS
+      NULL) AS n FROM {object} GROUP BY year) WHERE n <> 3
+    mustBe: 0
+  - type: sql
+    name: age_brackets_state_only
+    description: 'CMS publishes the under-65 and 65-and-over rows for Georgia only: county rows are age_bracket
+      ''all''.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND age_bracket <> 'all'
+    mustBe: 0
+customProperties:
+- property: title
+  value: Medicare 30-Day Hospital Readmissions (CMS)
+- property: summary
+  value: All-cause 30-day hospital readmission rate (readmissions as a share of admissions), Original
+    Medicare, Georgia and its counties.
+- property: source
+  value: Centers for Medicare & Medicaid Services (CMS), Medicare Geographic Variation - by National,
+    State & County, data.cms.gov dataset 6219697b-8f6c-4164-bed4-cd9317c58ebc, 2014-2024 release (2014-2024
+    Original Medicare Geographic Variation Public Use File.csv)
+- property: source_url
+  value: https://data.cms.gov/summary-statistics-on-use-and-payments/medicare-geographic-comparisons/medicare-geographic-variation-by-national-state-county
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2014-2024
+- property: schema_hash
+  value: d96c0db2527e1c93eb7781393e450c77afd103d8bcc429872889f577b83f1982
+- property: available_years
+  value:
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

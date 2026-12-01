@@ -1,0 +1,802 @@
+{
+  "act_scores/act_scores_2023.csv": {
+    "bytes": 338632,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 15 Jan 2025 14:26:52 GMT",
+    "retrieved_utc": "2026-11-11T00:39:59Z",
+    "sha256": "34333d9ef50d5ca7c7b6ccd4ec0400b30fc36b0e06d96959d49c88efdda9ea4e",
+    "url": "https://download.gosa.ga.gov/2024/ACT_2022-23_Highest_2025-01-15_09_21_13.csv"
+  },
+  "act_scores/act_scores_2024.csv": {
+    "bytes": 401572,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:21:15 GMT",
+    "retrieved_utc": "2026-11-11T00:39:58Z",
+    "sha256": "cb09591186c6fa5688d8d3d1b21547bcbd9fae6a3a8fdc6ff7c23969258bda9a",
+    "url": "https://download.gosa.ga.gov/2024/ACT_2023-24_Highest_2025-01-14_16_21_13.csv"
+  },
+  "act_scores/act_scores_2025.csv": {
+    "bytes": 389774,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:31:46 GMT",
+    "retrieved_utc": "2026-11-11T00:39:58Z",
+    "sha256": "7efc0bc93fea3887c874ef4956f958f168918a5e9498cd65b9901764d8f05c20",
+    "url": "https://download.gosa.ga.gov/2025/ACT_2024-25_Highest_2026-02-19_00_31_45.csv"
+  },
+  "advanced_placement_scores/advanced_placement_ap_scores_2023.csv": {
+    "bytes": 951297,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 02 Apr 2024 18:16:20 GMT",
+    "retrieved_utc": "2026-11-11T00:40:02Z",
+    "sha256": "34552e4c6395675cc474bd0e95aac0631beb3ecdae8c261f285a930c4edb03ae",
+    "url": "https://download.gosa.ga.gov/2023/AP_2022-23_2024-04-02_14_14_37.csv"
+  },
+  "advanced_placement_scores/advanced_placement_ap_scores_2024.csv": {
+    "bytes": 1023671,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 15 Jan 2025 20:03:49 GMT",
+    "retrieved_utc": "2026-11-11T00:40:01Z",
+    "sha256": "5a3e0508e66cbcaf653c6cd971f52c1a3bdee1907f20055cf7ed49fef6342af6",
+    "url": "https://download.gosa.ga.gov/2024/AP_2023-24_2025-01-15_15_03_20.csv"
+  },
+  "advanced_placement_scores/advanced_placement_ap_scores_2025.csv": {
+    "bytes": 1055990,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:27:42 GMT",
+    "retrieved_utc": "2026-11-11T00:40:00Z",
+    "sha256": "0b95f88c0a83a8b4d936486708d898be44035b879fc87784dac117e376066931",
+    "url": "https://download.gosa.ga.gov/2025/AP_2024-25_2026-02-19_00_27_20.csv"
+  },
+  "attendance/attendance_2023.csv": {
+    "checked_utc": "2026-11-11T00:43:23Z",
+    "differs": true,
+    "held_sha256": "6ffcd3e0b224b1cf3b606d48cd3a20e6b017f4fb9219e38d7f89295e68ff672f",
+    "last_modified": "Fri, 15 Dec 2023 23:55:25 GMT",
+    "publisher_sha256": "c2daed6aaaec575e3bd5d45d5c723d9d5d8b5584884bd91bc9209838da815c29",
+    "url": "https://download.gosa.ga.gov/2023/Attendance_2022-23_2023-12-15_18_55_15.csv"
+  },
+  "attendance/attendance_2024.csv": {
+    "bytes": 1398465,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 17 Jun 2025 19:16:16 GMT",
+    "retrieved_utc": "2026-11-11T00:40:04Z",
+    "sha256": "9992b4188180343c80a4d04d84bc13c01951f4699cc5c911487f4b9ed359667e",
+    "url": "https://download.gosa.ga.gov/2024/Attendance_2023-24_2025-06-17_15_16_08.csv"
+  },
+  "attendance/attendance_2025.csv": {
+    "bytes": 1384871,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:32:33 GMT",
+    "retrieved_utc": "2026-11-11T00:40:03Z",
+    "sha256": "22340ad8324c4737bfd90ad2e61d2d2f499923837621d4a1f3bb28f2a6e27f18",
+    "url": "https://download.gosa.ga.gov/2025/Attendance_2024-25_2026-02-19_00_32_26.csv"
+  },
+  "certified_personnel/certified_personnel_2023.csv": {
+    "checked_utc": "2026-11-11T00:43:25Z",
+    "differs": true,
+    "held_sha256": "810fce431d719265c083484e496a389327924fa1e400de7d3b3a6d1aa2050206",
+    "last_modified": "Mon, 26 Feb 2024 13:47:13 GMT",
+    "publisher_sha256": "845faab73f5ac2aba4eb963073122f202a8c118e65bbe5c3ca55bb51c03d873c",
+    "url": "https://download.gosa.ga.gov/2023/CERTIFIED_PERSONNEL_2022-23_2023-12-15_18_55_01.csv"
+  },
+  "certified_personnel/certified_personnel_2024.csv": {
+    "bytes": 37269320,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:46:19 GMT",
+    "retrieved_utc": "2026-11-11T00:40:08Z",
+    "sha256": "59d367981bc927aebbf1c869d9cf228d2ad9c8a6f66a59c1236e32309dc6996c",
+    "url": "https://download.gosa.ga.gov/2024/CERTIFIED_PERSONNEL_2023-24_2025-01-14_16_46_12.csv"
+  },
+  "certified_personnel/certified_personnel_2025.csv": {
+    "bytes": 37031336,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:32:09 GMT",
+    "retrieved_utc": "2026-11-11T00:40:07Z",
+    "sha256": "5c48ac3cac96541d28293c576e321da48e1ed258b177394e433d721c231421cb",
+    "url": "https://download.gosa.ga.gov/2025/CERTIFIED_PERSONNEL_2024-25_2026-02-19_00_32_04.csv"
+  },
+  "direct_certification/direct_certification_district_2023.xls": {
+    "bytes": 39424,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 05 Oct 2023 13:03:00 GMT",
+    "retrieved_utc": "2026-11-11T00:40:14Z",
+    "sha256": "91c4609d0828c0ff0cb314a2b451722642695a9478577c3887ebb3dec322b391",
+    "url": "https://download.gosa.ga.gov/2023/2023_directly_certified_district.xls"
+  },
+  "direct_certification/direct_certification_district_2024.xls": {
+    "bytes": 41472,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 22 Oct 2024 16:07:00 GMT",
+    "retrieved_utc": "2026-11-11T00:40:13Z",
+    "sha256": "3a662bb28fd249151d085b15eb708b967d5b4b14ab089768abdcec98c8adac2d",
+    "url": "https://download.gosa.ga.gov/2024/2024_directly_certified_district.xls"
+  },
+  "direct_certification/direct_certification_district_2025.xls": {
+    "bytes": 52224,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 06 Jan 2026 22:16:04 GMT",
+    "retrieved_utc": "2026-11-11T00:40:12Z",
+    "sha256": "33d09d55f55aeaf5d9a014ee22815207a8df788dfb424968c9f26e6e7ca08894",
+    "url": "https://download.gosa.ga.gov/2025/2025_directly_certified_district.xls"
+  },
+  "direct_certification/direct_certification_school_2023.xls": {
+    "bytes": 493568,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 05 Oct 2023 13:03:00 GMT",
+    "retrieved_utc": "2026-11-11T00:40:17Z",
+    "sha256": "be708c568d873c16cfd93f888ff6a5cda37c1d7093bb732784af6d15e5afab06",
+    "url": "https://download.gosa.ga.gov/2023/2023_directly_certified_school.xls"
+  },
+  "direct_certification/direct_certification_school_2024.xls": {
+    "bytes": 496128,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 22 Oct 2024 16:07:00 GMT",
+    "retrieved_utc": "2026-11-11T00:40:16Z",
+    "sha256": "f9cad58624309455ee77031a16cdd4ba97d0b66cb3e851da87d094006e5a739c",
+    "url": "https://download.gosa.ga.gov/2024/2024_directly_certified_school.xls"
+  },
+  "direct_certification/direct_certification_school_2025.xls": {
+    "bytes": 384512,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 06 Jan 2026 22:16:04 GMT",
+    "retrieved_utc": "2026-11-11T00:40:15Z",
+    "sha256": "c2d638b5d96f92da351b402ef26d3b4ee7f023ae07998a2866e9c16512eb9daf",
+    "url": "https://download.gosa.ga.gov/2025/2025_directly_certified_school.xls"
+  },
+  "dropout_rate_7_12/dropout_rate_7_12_2023.csv": {
+    "checked_utc": "2026-11-11T00:43:25Z",
+    "differs": true,
+    "held_sha256": "53fce29664aef226de78550ac14c0d862299bcc2178041229c64519140d98cbc",
+    "last_modified": "Fri, 15 Dec 2023 23:55:25 GMT",
+    "publisher_sha256": "2c59a6075ecb982c53810048a4053628571c61685e6aac30c18b8d35833700af",
+    "url": "https://download.gosa.ga.gov/2023/7-12_Dropouts_2022-23_2023-12-15_18_55_15.csv"
+  },
+  "dropout_rate_7_12/dropout_rate_7_12_2024.csv": {
+    "bytes": 3078282,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:53:18 GMT",
+    "retrieved_utc": "2026-11-11T00:40:19Z",
+    "sha256": "e16768b54c5b6ad4960f09bcd8ec8b0bc9f4b282136e46166d0eff68ac69452e",
+    "url": "https://download.gosa.ga.gov/2024/7-12_Dropouts_2023-24_2025-01-14_16_53_10.csv"
+  },
+  "dropout_rate_7_12/dropout_rate_7_12_2025.csv": {
+    "bytes": 2867590,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:32:33 GMT",
+    "retrieved_utc": "2026-11-11T00:40:18Z",
+    "sha256": "fc08e8dad8ba3e2d461ff12a4879007edd99d8f6451b1865c761f26a5ef8ba5b",
+    "url": "https://download.gosa.ga.gov/2025/7-12_Dropouts_2024-25_2026-02-19_00_32_26.csv"
+  },
+  "dropout_rate_9_12/dropout_rate_9_12_2023.csv": {
+    "checked_utc": "2026-11-11T00:43:26Z",
+    "differs": true,
+    "held_sha256": "811a932cda822ff2e094c7b2d295bbc8fd0e95d9c0c33e75d9057f8b19e8c4b1",
+    "last_modified": "Fri, 15 Dec 2023 23:55:25 GMT",
+    "publisher_sha256": "684339c9d0de27575c333c916dcf5dc22fab62a29ac1499b3c0590231bfab66e",
+    "url": "https://download.gosa.ga.gov/2023/9-12_Dropouts_2022-23_2023-12-15_18_55_15.csv"
+  },
+  "dropout_rate_9_12/dropout_rate_9_12_2024.csv": {
+    "bytes": 1857280,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:53:18 GMT",
+    "retrieved_utc": "2026-11-11T00:40:22Z",
+    "sha256": "b5344fe05747bd6d5244e523de7e69498041b9efd41b7dff4fbc24b3f40c4420",
+    "url": "https://download.gosa.ga.gov/2024/9-12_Dropouts_2023-24_2025-01-14_16_53_10.csv"
+  },
+  "dropout_rate_9_12/dropout_rate_9_12_2025.csv": {
+    "bytes": 1716121,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:32:33 GMT",
+    "retrieved_utc": "2026-11-11T00:40:21Z",
+    "sha256": "bc06980847a1503b8176f331cfb25d4dd7678b5a40e4a2bec69589d7d8b2bbe2",
+    "url": "https://download.gosa.ga.gov/2025/9-12_Dropouts_2024-25_2026-02-19_00_32_26.csv"
+  },
+  "educator_qualifications_emergency_and_provisional_credentials/educator_qualifications_emergency_and_provisional_credentials_2023.csv": {
+    "bytes": 413152,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 23 May 2024 20:24:18 GMT",
+    "retrieved_utc": "2026-11-11T00:40:29Z",
+    "sha256": "572f7be002d3a15d620b5bdf1ff674e9d754d5d2a8f819db4211bf595448a47d",
+    "url": "https://download.gosa.ga.gov/2023/EDUCATOR_2022-23_Emergency_2024-05-23_16_24_17.csv"
+  },
+  "educator_qualifications_emergency_and_provisional_credentials/educator_qualifications_emergency_and_provisional_credentials_2024.csv": {
+    "bytes": 400469,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 15 Jan 2025 03:27:47 GMT",
+    "retrieved_utc": "2026-11-11T00:40:28Z",
+    "sha256": "cf1f16468f19b9f5eb838f15e527ee8220873f76c6a36e32a396163f4f1e785b",
+    "url": "https://download.gosa.ga.gov/2024/EDUCATOR_2023-24_Emergency_2025-01-14_22_27_45.csv"
+  },
+  "educator_qualifications_emergency_and_provisional_credentials/educator_qualifications_emergency_and_provisional_credentials_2025.csv": {
+    "bytes": 435487,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:31:50 GMT",
+    "retrieved_utc": "2026-11-11T00:40:27Z",
+    "sha256": "9813c278f955304301f993c69418938e253a6c97adc87ff14de41dd8ce8d967b",
+    "url": "https://download.gosa.ga.gov/2025/EDUCATOR_2024-25_Emergency_2026-02-19_00_31_49.csv"
+  },
+  "educator_qualifications_inexperienced_teachers_leaders/educator_qualifications_inexperienced_teachers_leaders_2023.csv": {
+    "checked_utc": "2026-11-11T00:43:27Z",
+    "differs": true,
+    "held_sha256": "170a70b9efec3751bd700d100bc885a5e9fa008daa006175d410e46d347e703f",
+    "last_modified": "Thu, 23 May 2024 20:24:18 GMT",
+    "publisher_sha256": "7010a937ba39b1a21130c5e805dc6a4e7e1f3ce2bef2fa5f7cfe65ee0ff875cb",
+    "url": "https://download.gosa.ga.gov/2023/EDUCATOR_2022-23_Inexperienced_2024-05-23_16_24_17.csv"
+  },
+  "educator_qualifications_inexperienced_teachers_leaders/educator_qualifications_inexperienced_teachers_leaders_2024.csv": {
+    "bytes": 732614,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 15 Jan 2025 03:27:47 GMT",
+    "retrieved_utc": "2026-11-11T00:40:25Z",
+    "sha256": "b2491c87bf522233c008ee3288c0a54658543d4b755098ef79e346069b21e463",
+    "url": "https://download.gosa.ga.gov/2024/EDUCATOR_2023-24_Inexperienced_2025-01-14_22_27_45.csv"
+  },
+  "educator_qualifications_inexperienced_teachers_leaders/educator_qualifications_inexperienced_teachers_leaders_2025.csv": {
+    "bytes": 780034,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:31:50 GMT",
+    "retrieved_utc": "2026-11-11T00:40:24Z",
+    "sha256": "652b5955d215de65032f06daed11caa6fb753648c17ac869624196ef297c847d",
+    "url": "https://download.gosa.ga.gov/2025/EDUCATOR_2024-25_Inexperienced_2026-02-19_00_31_49.csv"
+  },
+  "educator_qualifications_out_of_field_teachers/educator_qualifications_out_of_field_teachers_2023.csv": {
+    "bytes": 424521,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 23 May 2024 20:24:18 GMT",
+    "retrieved_utc": "2026-11-11T00:40:32Z",
+    "sha256": "51bbf9379f74a487037f2b84a64567525c7304ba37d3181527c59538a7114c28",
+    "url": "https://download.gosa.ga.gov/2023/EDUCATOR_2022-23_Out_of_Field_2024-05-23_16_24_17.csv"
+  },
+  "educator_qualifications_out_of_field_teachers/educator_qualifications_out_of_field_teachers_2024.csv": {
+    "bytes": 412066,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 15 Jan 2025 03:27:47 GMT",
+    "retrieved_utc": "2026-11-11T00:40:31Z",
+    "sha256": "7f7f914e47d3a49e1ac978ce286f10ee8994a2438175f6a1b70f872cc8ba55f0",
+    "url": "https://download.gosa.ga.gov/2024/EDUCATOR_2023-24_Out_of_Field_2025-01-14_22_27_45.csv"
+  },
+  "educator_qualifications_out_of_field_teachers/educator_qualifications_out_of_field_teachers_2025.csv": {
+    "bytes": 447799,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:31:50 GMT",
+    "retrieved_utc": "2026-11-11T00:40:30Z",
+    "sha256": "4af93303fdac005dc38306ec5b8dd07fd9dbd406cab02a4a92c7ce0795f54cfb",
+    "url": "https://download.gosa.ga.gov/2025/EDUCATOR_2024-25_Out_of_Field_2026-02-19_00_31_49.csv"
+  },
+  "english_learner_exit_rate/district_FY2023.csv": {
+    "bytes": 20253,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 08 Feb 2024 21:48:13 GMT",
+    "retrieved_utc": "2026-11-11T00:40:35Z",
+    "sha256": "da44f080f2187928bfa0168da0a23054d3919a9aa4ac364ae5420834b164e861",
+    "url": "https://download.gosa.ga.gov/2023/EL_EXIT_RATES_DISTRICT_LEVEL_2023_2023-12-15_18_55_27.csv"
+  },
+  "english_learner_exit_rate/district_FY2024.csv": {
+    "bytes": 13134,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 22:15:54 GMT",
+    "retrieved_utc": "2026-11-11T00:40:34Z",
+    "sha256": "3b71e93a631aa9804883623c573d4c9c94349860a0322928082428ff9b341d72",
+    "url": "https://download.gosa.ga.gov/2024/EL_EXIT_RATE_DISTRICT_LEVEL_2024_Jan142024.csv"
+  },
+  "english_learner_exit_rate/district_FY2025.csv": {
+    "bytes": 21236,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 11 Feb 2026 00:43:37 GMT",
+    "retrieved_utc": "2026-11-11T00:40:33Z",
+    "sha256": "98124660946035ae053567456ef01c3b18a5aff86073de2b86c8f05870292d6e",
+    "url": "https://download.gosa.ga.gov/2025/EL_EXIT_RATES_DISTRICT_LEVEL_2025_2026-02-10_19_43_14.csv"
+  },
+  "english_learner_exit_rate/state_FY2023.csv": {
+    "bytes": 185,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 20 Dec 2023 13:11:39 GMT",
+    "retrieved_utc": "2026-11-11T00:40:38Z",
+    "sha256": "df9fbb527d14328fac2f2df442d3e96e5a0975eef19db669a80619abdd6f4237",
+    "url": "https://download.gosa.ga.gov/2023/EL_EXIT_RATES_STATE_LEVEL_2023_2023-12-15_18_55_27.csv"
+  },
+  "english_learner_exit_rate/state_FY2024.csv": {
+    "bytes": 89,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 22:17:27 GMT",
+    "retrieved_utc": "2026-11-11T00:40:37Z",
+    "sha256": "3be843c5989c1dd7f09a5f98fe317fa210ca555c8f6fbac6e8e5dd816f5f272a",
+    "url": "https://download.gosa.ga.gov/2024/EL_EXIT_RATE_STATE_LEVEL_2024_Jan142024.csv"
+  },
+  "english_learner_exit_rate/state_FY2025.csv": {
+    "bytes": 186,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:27:45 GMT",
+    "retrieved_utc": "2026-11-11T00:40:36Z",
+    "sha256": "1f35af02e20d449608a96da2dbf339ec03db783f89ae26367e9b020c2f7338a8",
+    "url": "https://download.gosa.ga.gov/2025/EL_EXIT_RATES_STATE_LEVEL_2025_2026-02-19_00_27_20.csv"
+  },
+  "enrollment_by_grade_level/enrollment_by_grade_level_2023.csv": {
+    "checked_utc": "2026-11-11T00:43:28Z",
+    "differs": true,
+    "held_sha256": "15dd217ac543285276b43749b01f9aa3aeb87308fd0d543e42a5b873f16cd72d",
+    "last_modified": "Tue, 19 Dec 2023 18:27:15 GMT",
+    "publisher_sha256": "88fa459ecb03cfa0f522b254e5959d79f265a7d8942dc3dfa5d57a66697a69b0",
+    "url": "https://download.gosa.ga.gov/2023/Enrollment_by_Grade_2022-23_2023-12-15_18_54_53.csv"
+  },
+  "enrollment_by_grade_level/enrollment_by_grade_level_2024.csv": {
+    "bytes": 4175299,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:46:01 GMT",
+    "retrieved_utc": "2026-11-11T00:40:40Z",
+    "sha256": "99c9280a03353e6cec8d9e63117b5c90cf86774d1e91071e0c2033d8cf1e0e66",
+    "url": "https://download.gosa.ga.gov/2024/Enrollment_by_Grade_2023-24_2025-01-14_16_45_56.csv"
+  },
+  "enrollment_by_grade_level/enrollment_by_grade_level_2025.csv": {
+    "bytes": 4127804,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:32:00 GMT",
+    "retrieved_utc": "2026-11-11T00:40:39Z",
+    "sha256": "aa4565ff83b36eb390f83b1e2213bef98ee2cd4bb1b734ddd5140524d54f4416",
+    "url": "https://download.gosa.ga.gov/2025/Enrollment_by_Grade_2024-25_2026-02-19_00_31_56.csv"
+  },
+  "enrollment_by_subgroup_programs/enrollment_by_subgroup_programs_2023.csv": {
+    "checked_utc": "2026-11-11T00:43:29Z",
+    "differs": true,
+    "held_sha256": "fb4d63e22c1f90d3a2df3af4daa3742ecba60849b47f652abd71ad66573b0de6",
+    "last_modified": "Tue, 19 Dec 2023 18:28:55 GMT",
+    "publisher_sha256": "8b811e78c575ce260a92b1adef42a89ea9ba9a2079459e64a140b528b2bec392",
+    "url": "https://download.gosa.ga.gov/2023/Enrollment_by_Subgroup_Metrics_2022-23_2023-12-15_18_54_53.csv"
+  },
+  "enrollment_by_subgroup_programs/enrollment_by_subgroup_programs_2024.csv": {
+    "bytes": 696429,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 26 Feb 2025 15:34:58 GMT",
+    "retrieved_utc": "2026-11-11T00:40:43Z",
+    "sha256": "bc7ab5c78829fc4e5247ebcdd294ec025b86d2391f8d9307401a9db2864a60cb",
+    "url": "https://download.gosa.ga.gov/2024/Enrollment_by_Subgroup_Metrics_2023-24_2025-02-26_10_34_25.csv"
+  },
+  "enrollment_by_subgroup_programs/enrollment_by_subgroup_programs_2025.csv": {
+    "bytes": 697156,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:32:00 GMT",
+    "retrieved_utc": "2026-11-11T00:40:42Z",
+    "sha256": "d29487401555e404732130675133fcb42ce2c4b1e2c30f7d9a34561295d0a654",
+    "url": "https://download.gosa.ga.gov/2025/Enrollment_by_Subgroup_Metrics_2024-25_2026-02-19_00_31_56.csv"
+  },
+  "financial_efficiency_star_rating/financial_efficiency_star_rating_fesr_district_2024.xls": {
+    "bytes": 105984,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 12 Mar 2025 14:10:00 GMT",
+    "retrieved_utc": "2026-11-11T00:40:46Z",
+    "sha256": "4df41355f1eab15476b5d4704863c3a9c3b2b6afad44f1df40783a1842a11d3e",
+    "url": "https://download.gosa.ga.gov/2024/District_FESR_FY24_for_Display.xls"
+  },
+  "financial_efficiency_star_rating/financial_efficiency_star_rating_fesr_district_2025.xlsx": {
+    "bytes": 70510,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 31 Mar 2026 15:55:08 GMT",
+    "retrieved_utc": "2026-11-11T00:40:45Z",
+    "sha256": "591ca875822e7d890aa7e4094332afd6db7781ffd0f69763ec7959684725f60b",
+    "url": "https://download.gosa.ga.gov/2025/District_FESR_FY25_for_Display.xlsx"
+  },
+  "financial_efficiency_star_rating/financial_efficiency_star_rating_fesr_school_2024.xls": {
+    "bytes": 2772992,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 12 Mar 2025 14:10:00 GMT",
+    "retrieved_utc": "2026-11-11T00:40:48Z",
+    "sha256": "708ac6760d19e46170b40c49f94abbdd86f3927277bdc0951825d320f6fd118b",
+    "url": "https://download.gosa.ga.gov/2024/School_FESR_FY24_for_Display.xls"
+  },
+  "financial_efficiency_star_rating/financial_efficiency_star_rating_fesr_school_2025.xlsx": {
+    "bytes": 1621595,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 31 Mar 2026 20:32:50 GMT",
+    "retrieved_utc": "2026-11-11T00:40:47Z",
+    "sha256": "fbb951b60b350cba95a0d343d2ef38953dd78097ac107f4418dddb018a307557",
+    "url": "https://download.gosa.ga.gov/2025/School_FESR_FY25_for_Display.xlsx"
+  },
+  "georgia_alternate_assessment/georgia_alternate_assessment_gaa_2023.csv": {
+    "bytes": 2151726,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 20 Dec 2023 15:47:06 GMT",
+    "retrieved_utc": "2026-11-11T00:40:51Z",
+    "sha256": "d073e02408fd0d928da182e0562408e55bc2d8194014ea16ce3c7db231b5eaf4",
+    "url": "https://download.gosa.ga.gov/2023/GAA_2022-23__GA_TST_AGGR_2023-12-15_18_54_21.csv"
+  },
+  "georgia_alternate_assessment/georgia_alternate_assessment_gaa_2024.csv": {
+    "bytes": 10872892,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:19:50 GMT",
+    "retrieved_utc": "2026-11-11T00:40:50Z",
+    "sha256": "06d2838c5868ee56c16be8f5e0ff8fbcc10dd73e98f8fa1c031409f9a94d8489",
+    "url": "https://download.gosa.ga.gov/2024/GAA_2023-24__GA_TST_AGGR_2025-01-14_16_19_30.csv"
+  },
+  "georgia_alternate_assessment/georgia_alternate_assessment_gaa_2025.csv": {
+    "bytes": 10775842,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:31:40 GMT",
+    "retrieved_utc": "2026-11-11T00:40:49Z",
+    "sha256": "fc8cd2863bb0ae3fe4c3b1ee15240ebc62d81280438c252e1ff472470e49036b",
+    "url": "https://download.gosa.ga.gov/2025/GAA_2024-25__GA_TST_AGGR_2026-02-19_00_31_27.csv"
+  },
+  "georgia_milestones_end_of_course_by_grade_level/georgia_milestones_end_of_course_eoc_assessment_by_grade_2023.csv": {
+    "bytes": 10493817,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 20 Dec 2023 15:48:43 GMT",
+    "retrieved_utc": "2026-11-11T00:40:54Z",
+    "sha256": "46b9dc5e4fe32ad209c91f1a7d0f7124f2f3b11d97efe7e3d8802cf348ac5239",
+    "url": "https://download.gosa.ga.gov/2023/EOC_by_GRADE_2022-23__GA_TST_AGGR_2023-12-15_18_54_21.csv"
+  },
+  "georgia_milestones_end_of_course_by_grade_level/georgia_milestones_end_of_course_eoc_assessment_by_grade_2024.csv": {
+    "bytes": 24526261,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:19:50 GMT",
+    "retrieved_utc": "2026-11-11T00:40:54Z",
+    "sha256": "c328a9151c4e849cc7ac66b122b1f5d8df28398e128946abc8c849a2f5b0ab0b",
+    "url": "https://download.gosa.ga.gov/2024/EOC_by_GRADE_2023-24__GA_TST_AGGR_2025-01-14_16_19_30.csv"
+  },
+  "georgia_milestones_end_of_course_by_grade_level/georgia_milestones_end_of_course_eoc_assessment_by_grade_2025.csv": {
+    "bytes": 23114981,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:31:40 GMT",
+    "retrieved_utc": "2026-11-11T00:40:53Z",
+    "sha256": "068ce29363ec230a63170256f284405f811b83cb112da6236715f9d67df24b2c",
+    "url": "https://download.gosa.ga.gov/2025/EOC_by_GRADE_2024-25__GA_TST_AGGR_2026-02-19_00_31_27.csv"
+  },
+  "georgia_milestones_end_of_course_lexile/georgia_milestones_end_of_course_eoc_lexile_scores_2023.csv": {
+    "bytes": 98744,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 20 Dec 2023 01:56:04 GMT",
+    "retrieved_utc": "2026-11-11T00:40:57Z",
+    "sha256": "beb6bf47d40f36f2f7aa37a91e7b1951202d8d16c6100d9e7a623e3851ce6d10",
+    "url": "https://download.gosa.ga.gov/2023/EOC_LEXILE_2023_DEC192023.csv"
+  },
+  "georgia_milestones_end_of_course_lexile/georgia_milestones_end_of_course_eoc_lexile_scores_2024.csv": {
+    "bytes": 98899,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 15 Jan 2025 03:57:39 GMT",
+    "retrieved_utc": "2026-11-11T00:40:56Z",
+    "sha256": "0a10f4ac8d2f40d759016dd07ff7865ace5e656271b0d70994887d68dfb29348",
+    "url": "https://download.gosa.ga.gov/2024/EOC_LEXILE_2024_JAN142025.csv"
+  },
+  "georgia_milestones_end_of_course_lexile/georgia_milestones_end_of_course_eoc_lexile_scores_2025.csv": {
+    "bytes": 99269,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 19:33:21 GMT",
+    "retrieved_utc": "2026-11-11T00:40:55Z",
+    "sha256": "951d8da85416a613f20d4b3b9b867fcccbc673cbf754c268182a4efda5fdf207",
+    "url": "https://download.gosa.ga.gov/2025/EOC_LEXILE_2025_FEB192026.csv"
+  },
+  "georgia_milestones_end_of_grade_by_grade_level/georgia_milestones_end_of_grade_eog_assessment_by_grade_2023.csv": {
+    "bytes": 31502602,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 20 Dec 2023 15:48:12 GMT",
+    "retrieved_utc": "2026-11-11T00:41:02Z",
+    "sha256": "eb6fd7f16202d93d3b6df76283b508e14704994f47232a155827c667e6ce7468",
+    "url": "https://download.gosa.ga.gov/2023/EOG_by_GRADE_2022-23__GA_TST_AGGR_2023-12-15_18_54_21.csv"
+  },
+  "georgia_milestones_end_of_grade_by_grade_level/georgia_milestones_end_of_grade_eog_assessment_by_grade_2024.csv": {
+    "bytes": 49319112,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:19:50 GMT",
+    "retrieved_utc": "2026-11-11T00:41:01Z",
+    "sha256": "25eee2cdeb1cc1814c516a73c5913199e96d7cf91ce86a20d547420b136cf296",
+    "url": "https://download.gosa.ga.gov/2024/EOG_by_GRADE_2023-24__GA_TST_AGGR_2025-01-14_16_19_30.csv"
+  },
+  "georgia_milestones_end_of_grade_by_grade_level/georgia_milestones_end_of_grade_eog_assessment_by_grade_2025.csv": {
+    "bytes": 49205110,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:31:40 GMT",
+    "retrieved_utc": "2026-11-11T00:40:59Z",
+    "sha256": "39f1ed005a86cf7d28bbf40470f28077ff3b18152a610dbac0e86e9c484a4aef",
+    "url": "https://download.gosa.ga.gov/2025/EOG_by_GRADE_2024-25__GA_TST_AGGR_2026-02-19_00_31_27.csv"
+  },
+  "georgia_milestones_end_of_grade_lexile/georgia_milestones_end_of_grade_eog_lexile_scores_2023.csv": {
+    "bytes": 791370,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 20 Dec 2023 02:00:54 GMT",
+    "retrieved_utc": "2026-11-11T00:41:04Z",
+    "sha256": "b7062c0e7dbce77f09cbfcb264ce97e35f91aef25c8b578804cf0a3ffe4f336a",
+    "url": "https://download.gosa.ga.gov/2023/EOG_LEXILE_2023_DEC192023.csv"
+  },
+  "georgia_milestones_end_of_grade_lexile/georgia_milestones_end_of_grade_eog_lexile_scores_2024.csv": {
+    "bytes": 797221,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Wed, 15 Jan 2025 03:56:45 GMT",
+    "retrieved_utc": "2026-11-11T00:41:03Z",
+    "sha256": "973e77461f2f07e660e253f58868df078e073807be09c032d05113fa9f4bb68d",
+    "url": "https://download.gosa.ga.gov/2024/EOG_LEXILE_2024_JAN142025.csv"
+  },
+  "georgia_milestones_end_of_grade_lexile/georgia_milestones_end_of_grade_eog_lexile_scores_2025.csv": {
+    "bytes": 796728,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 19:27:17 GMT",
+    "retrieved_utc": "2026-11-11T00:41:02Z",
+    "sha256": "7a93d634733705e2bc5b354b5931ae46b5b0448ad467ef0fd74c433ec21944b4",
+    "url": "https://download.gosa.ga.gov/2025/EOG_LEXILE_2025_FEB192026.csv"
+  },
+  "graduation_rate_4_year_cohort/graduation_rate_4_year_cohort_2023.csv": {
+    "checked_utc": "2026-11-11T00:43:30Z",
+    "differs": true,
+    "held_sha256": "d370015308b086c47d7959784c3e1179fa6016ecb061c08bd4920152821aca8a",
+    "last_modified": "Fri, 05 Jan 2024 17:17:45 GMT",
+    "publisher_sha256": "708331bc1cb251af84ebed3971ae537da527921fc79c998578bf45f8ff205422",
+    "url": "https://download.gosa.ga.gov/2023/Graduation_Rate_2022-23_2023-12-15_18_55_15.csv"
+  },
+  "graduation_rate_4_year_cohort/graduation_rate_4_year_cohort_2024.csv": {
+    "bytes": 2228570,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:53:18 GMT",
+    "retrieved_utc": "2026-11-11T00:41:07Z",
+    "sha256": "688f5634d4bb55ae4dcaa5e0900022b9a09dabfa418f020fcfa0cc5cee787a26",
+    "url": "https://download.gosa.ga.gov/2024/Graduation_Rate_2023-24_2025-01-14_16_53_10.csv"
+  },
+  "graduation_rate_4_year_cohort/graduation_rate_4_year_cohort_2025.csv": {
+    "bytes": 2096373,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:32:33 GMT",
+    "retrieved_utc": "2026-11-11T00:41:06Z",
+    "sha256": "a9eeb661d02909dd3070a80e76527c37035aff73cd50b738cd371623e31f9248",
+    "url": "https://download.gosa.ga.gov/2025/Graduation_Rate_2024-25_2026-02-19_00_32_26.csv"
+  },
+  "high_school_completers/high_school_completers_2023.csv": {
+    "bytes": 5981918,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Fri, 15 Dec 2023 23:54:59 GMT",
+    "retrieved_utc": "2026-11-11T00:41:11Z",
+    "sha256": "f0eff08667f92222cd54c3a9e032fd9c283675b5d5379dcc09197e72dfd13d12",
+    "url": "https://download.gosa.ga.gov/2023/HS_Completer_Credentials_2022-23_2023-12-15_18_54_53.csv"
+  },
+  "high_school_completers/high_school_completers_2024.csv": {
+    "bytes": 6014048,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:46:01 GMT",
+    "retrieved_utc": "2026-11-11T00:41:10Z",
+    "sha256": "020870f420006353da7778850b36b64b36d2b79473d7678cac13a378461e359f",
+    "url": "https://download.gosa.ga.gov/2024/HS_Completer_Credentials_2023-24_2025-01-14_16_45_56.csv"
+  },
+  "high_school_completers/high_school_completers_2025.csv": {
+    "bytes": 5951789,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:32:00 GMT",
+    "retrieved_utc": "2026-11-11T00:41:09Z",
+    "sha256": "a7a44c17ac08d41c67c325571261253e0e93ed770fd0025c2a7cbc2aacd30491",
+    "url": "https://download.gosa.ga.gov/2025/HS_Completer_Credentials_2024-25_2026-02-19_00_31_56.csv"
+  },
+  "hope_eligible_graduates/hope_eligible_graduates_2023.csv": {
+    "bytes": 73224,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Fri, 15 Dec 2023 23:56:00 GMT",
+    "retrieved_utc": "2026-11-11T00:41:13Z",
+    "sha256": "8c33838e5de64700d887a0575ee6fbc83b0f6b582526581c73897b5ed798d962",
+    "url": "https://download.gosa.ga.gov/2023/HOPE_ELIGIBLE_2022-23_2023-12-15_18_55_27.csv"
+  },
+  "hope_eligible_graduates/hope_eligible_graduates_2024.csv": {
+    "bytes": 73395,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 22:02:24 GMT",
+    "retrieved_utc": "2026-11-11T00:41:12Z",
+    "sha256": "4df19cc23f5d401952fe29a054190e0de45344da20050147a6b2a26856b49194",
+    "url": "https://download.gosa.ga.gov/2024/HOPE_ELIGIBLE_2023-24_2025-01-14_17_00_37.csv"
+  },
+  "hope_eligible_graduates/hope_eligible_graduates_2025.csv": {
+    "bytes": 72359,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:27:36 GMT",
+    "retrieved_utc": "2026-11-11T00:41:11Z",
+    "sha256": "99014fe80a77bab805aa84332b1e0b0916418f2842ecda38ca91cd2a53d29528",
+    "url": "https://download.gosa.ga.gov/2025/HOPE_ELIGIBLE_2024-25_2026-02-19_00_27_20.csv"
+  },
+  "postsecondary_c11/postsecondary_c_11_report_2023.csv": {
+    "bytes": 163395,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 18 Jan 2024 21:55:14 GMT",
+    "retrieved_utc": "2026-11-11T00:41:16Z",
+    "sha256": "b777ea2a9e3a877fd45794589b030bca60fa09f0e04afb39052e8b475c18cf1e",
+    "url": "https://download.gosa.ga.gov/2023/C11_2023_2021_2024-01-18_16_42_36.csv"
+  },
+  "postsecondary_c11/postsecondary_c_11_report_2024.csv": {
+    "bytes": 165154,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 30 Jan 2025 16:20:28 GMT",
+    "retrieved_utc": "2026-11-11T00:41:15Z",
+    "sha256": "b73cc10a1604f23c1f8eb0859833fcae1074a0b572d3af0a7a3cc74d2d4cd4af",
+    "url": "https://download.gosa.ga.gov/2024/C11_2024_2022_2025-01-30_11_17_25.csv"
+  },
+  "postsecondary_c11/postsecondary_c_11_report_2025.csv": {
+    "bytes": 162843,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:28:39 GMT",
+    "retrieved_utc": "2026-11-11T00:41:14Z",
+    "sha256": "d2b248fe98c31f7784cd57b5391a0260cc3cb5ee115c9afd7398c2cfa245c0b3",
+    "url": "https://download.gosa.ga.gov/2025/C11_2025_2023_2026-02-19_00_27_20.csv"
+  },
+  "postsecondary_c12/postsecondary_c_12_report_2023.csv": {
+    "bytes": 203971,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 18 Jan 2024 21:56:59 GMT",
+    "retrieved_utc": "2026-11-11T00:41:20Z",
+    "sha256": "06793637a54ff6b12c4236958b401abe5fa8ba4cfd7e645b8c94dca222327aa6",
+    "url": "https://download.gosa.ga.gov/2023/C12_2023_2019_2024-01-18_16_42_36.csv"
+  },
+  "postsecondary_c12/postsecondary_c_12_report_2024.csv": {
+    "bytes": 204985,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 22:06:33 GMT",
+    "retrieved_utc": "2026-11-11T00:41:19Z",
+    "sha256": "64860b580cf4be34823ad3da61f1cd36f5b49d4b5833bb5c28ecf9b85ee342d5",
+    "url": "https://download.gosa.ga.gov/2024/C12_2024_2020_2025-01-14_17_00_37.csv"
+  },
+  "postsecondary_c12/postsecondary_c_12_report_2025.csv": {
+    "bytes": 203189,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:30:31 GMT",
+    "retrieved_utc": "2026-11-11T00:41:17Z",
+    "sha256": "55039c577d633b8da0e8fe60debbb2901d3d2fc5e767cd6b2f68e206b33e07a0",
+    "url": "https://download.gosa.ga.gov/2025/C12_2025_2021_2026-02-19_00_27_20.csv"
+  },
+  "retained_students/retained_students_2023.csv": {
+    "checked_utc": "2026-11-11T00:43:31Z",
+    "differs": true,
+    "held_sha256": "c18e60a5e74c48ecd69cc70a73b11ed020e0926f1f8b29685cd44b2dbd78c4f2",
+    "last_modified": "Fri, 15 Dec 2023 23:54:59 GMT",
+    "publisher_sha256": "06540b5b9a42dc302906c7047dc754585a41637aa797bbe1548e8cb4abec25b6",
+    "url": "https://download.gosa.ga.gov/2023/Retained_K-12_2022-23_2023-12-15_18_54_53.csv"
+  },
+  "retained_students/retained_students_2024.csv": {
+    "bytes": 575965,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:46:01 GMT",
+    "retrieved_utc": "2026-11-11T00:41:22Z",
+    "sha256": "daf71a1f5b168a872e941c4e3c46bcca6f55c56fdc1906602c17c939d0e17241",
+    "url": "https://download.gosa.ga.gov/2024/Retained_K-12_2023-24_2025-01-14_16_45_56.csv"
+  },
+  "retained_students/retained_students_2025.csv": {
+    "bytes": 573632,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:32:00 GMT",
+    "retrieved_utc": "2026-11-11T00:41:21Z",
+    "sha256": "6dfa5545533c2dbadd58501f7fd7244b8dbd623a1d6153c25eb494763537ae3a",
+    "url": "https://download.gosa.ga.gov/2025/Retained_K-12_2024-25_2026-02-19_00_31_56.csv"
+  },
+  "revenues_and_expenditures/revenues_and_expenditures_2023.csv": {
+    "checked_utc": "2026-11-11T00:43:32Z",
+    "differs": true,
+    "held_sha256": "fd86e06b0d74f6a7810c87d38ac448c91c12aeb62a29149341469a44f13f2bd2",
+    "last_modified": "Wed, 20 Dec 2023 02:24:23 GMT",
+    "publisher_sha256": "41f41ff417cb5b2a9535b7b1375d9d0565b1225c24393c3971e21010db9f67a3",
+    "url": "https://download.gosa.ga.gov/2023/REVENUES_AND_EXPENDITURES2022-23_2023-12-19_21_24_10.csv"
+  },
+  "revenues_and_expenditures/revenues_and_expenditures_2024.csv": {
+    "bytes": 7046564,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:46:25 GMT",
+    "retrieved_utc": "2026-11-11T00:41:25Z",
+    "sha256": "711b3beaf372b15bd516a2842022c9a0c4e4e96c8e039776d35111b29e3b6e07",
+    "url": "https://download.gosa.ga.gov/2024/REVENUES_AND_EXPENDITURES2023-24_2025-01-14_16_46_12.csv"
+  },
+  "revenues_and_expenditures/revenues_and_expenditures_2025.csv": {
+    "bytes": 6917943,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:32:12 GMT",
+    "retrieved_utc": "2026-11-11T00:41:24Z",
+    "sha256": "f436cf6e8b5a5e7ec8e318505b665f0e2c07539d60962fdd060b65e728a1da22",
+    "url": "https://download.gosa.ga.gov/2025/REVENUES_AND_EXPENDITURES2024-25_2026-02-19_00_32_04.csv"
+  },
+  "salaries_and_benefits/salaries_and_benefits_2023.csv": {
+    "checked_utc": "2026-11-11T00:43:33Z",
+    "differs": true,
+    "held_sha256": "9ec8e3013f3694137d4db6b74219d2d94270320ff0673fe24222b65920991bc2",
+    "last_modified": "Wed, 20 Dec 2023 02:24:26 GMT",
+    "publisher_sha256": "d97c65f957dcfe51d6c2ecf30b4b2ddf1c80bba394caca8a6acbd8e52fca4144",
+    "url": "https://download.gosa.ga.gov/2023/Salaries_and_Benefits2022-23_2023-12-19_21_24_10.csv"
+  },
+  "salaries_and_benefits/salaries_and_benefits_2024.csv": {
+    "bytes": 174321,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 17 Jun 2025 19:16:51 GMT",
+    "retrieved_utc": "2026-11-11T00:41:28Z",
+    "sha256": "b56cb6b3a36d8669851b09c2cdd3915b3f3055843ded602fa14e41567bd244e9",
+    "url": "https://download.gosa.ga.gov/2024/Salaries_and_Benefits2023-24_2025-06-17_15_16_38.csv"
+  },
+  "salaries_and_benefits/salaries_and_benefits_2025.csv": {
+    "bytes": 143150,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 19 Feb 2026 05:32:15 GMT",
+    "retrieved_utc": "2026-11-11T00:41:27Z",
+    "sha256": "6b971fdf4fa5abd892ed193afd986cba97408cbb018f9e61d264ef7b7795bdf5",
+    "url": "https://download.gosa.ga.gov/2025/Salaries_and_Benefits2024-25_2026-02-19_00_32_04.csv"
+  },
+  "sat_scores_highest/sat_scores_highest_2023.csv": {
+    "bytes": 405183,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 02 May 2024 14:46:32 GMT",
+    "retrieved_utc": "2026-11-11T00:41:32Z",
+    "sha256": "98dbb0bdf9dffe06186635fe57d6cca2e4c2c90e374cf3aa358e3c415ea10605",
+    "url": "https://download.gosa.ga.gov/2023/SAT_2022-23_Highest_2024-05-02_10_46_31.csv"
+  },
+  "sat_scores_highest/sat_scores_highest_2024.csv": {
+    "bytes": 345503,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:21:15 GMT",
+    "retrieved_utc": "2026-11-11T00:41:31Z",
+    "sha256": "40b7eef93ef37cd2496f23abf1ffe52c43764d589a1ad76c7b73e9e1a57c60e1",
+    "url": "https://download.gosa.ga.gov/2024/SAT_2023-24_Highest_2025-01-14_16_21_13.csv"
+  },
+  "sat_scores_highest/sat_scores_highest_2025.csv": {
+    "bytes": 263678,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 10 Mar 2026 16:35:31 GMT",
+    "retrieved_utc": "2026-11-11T00:41:30Z",
+    "sha256": "7f516e7517a13dc6461098a493cad503b38d3d4a2e16f30de0ea078d3de6775c",
+    "url": "https://download.gosa.ga.gov/2025/SAT_2024-25_Highest_2026-03-10_12_35_30.csv"
+  },
+  "sat_scores_recent/sat_scores_recent_2023.csv": {
+    "bytes": 402989,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 02 May 2024 14:46:32 GMT",
+    "retrieved_utc": "2026-11-11T00:41:35Z",
+    "sha256": "cc33622066bcb6920e7c81463b3a966c0a5d7e8a6ff14acc052d949f501f46d8",
+    "url": "https://download.gosa.ga.gov/2023/SAT_2022-23_Recent_2024-05-02_10_46_31.csv"
+  },
+  "sat_scores_recent/sat_scores_recent_2024.csv": {
+    "bytes": 343692,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 14 Jan 2025 21:21:15 GMT",
+    "retrieved_utc": "2026-11-11T00:41:34Z",
+    "sha256": "f73e42cdbdf106b6b35557ec26f2ad658b7096917dea06fe28696867846fd138",
+    "url": "https://download.gosa.ga.gov/2024/SAT_2023-24_Recent_2025-01-14_16_21_13.csv"
+  },
+  "sat_scores_recent/sat_scores_recent_2025.csv": {
+    "bytes": 262183,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 10 Mar 2026 16:35:31 GMT",
+    "retrieved_utc": "2026-11-11T00:41:33Z",
+    "sha256": "90d3099e249a01bc58fb41d51cbb194393d9823947b14356ef52c8794a327fea",
+    "url": "https://download.gosa.ga.gov/2025/SAT_2024-25_Recent_2026-03-10_12_35_30.csv"
+  },
+  "student_mobility_rate/student_mobility_rates_district_2023.xls": {
+    "bytes": 21504,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Mon, 20 Nov 2023 18:20:00 GMT",
+    "retrieved_utc": "2026-11-11T00:41:38Z",
+    "sha256": "efd57a21b5218ca0a4e97c471bb04249bb544ecc96f280ee44e36df4c6c11be7",
+    "url": "https://download.gosa.ga.gov/2023/2023_District_Mobility_for_Display.xls"
+  },
+  "student_mobility_rate/student_mobility_rates_district_2024.xls": {
+    "bytes": 21504,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 21 Nov 2024 19:16:00 GMT",
+    "retrieved_utc": "2026-11-11T00:41:36Z",
+    "sha256": "5e7764bdd2122b6670a44fdc9a2bc011fc2971265ecc6ac87e0e61796bfc3fa2",
+    "url": "https://download.gosa.ga.gov/2024/2024_District_Mobility_for_Display.xls"
+  },
+  "student_mobility_rate/student_mobility_rates_district_2025.xls": {
+    "bytes": 50176,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 20 Jan 2026 14:44:11 GMT",
+    "retrieved_utc": "2026-11-11T00:41:36Z",
+    "sha256": "f7ccaf2c6810b0af741d092fe588dcaeccee2ef983277ef91b33799cdb66f439",
+    "url": "https://download.gosa.ga.gov/2025/2025_district_mobility_for_display.xls"
+  },
+  "student_mobility_rate/student_mobility_rates_school_2023.xls": {
+    "bytes": 358400,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Mon, 20 Nov 2023 18:20:00 GMT",
+    "retrieved_utc": "2026-11-11T00:41:41Z",
+    "sha256": "baef799b6960bfdc84111bc7238d77d1bbf9dac9ea0349f7655f08afb51b3df1",
+    "url": "https://download.gosa.ga.gov/2023/2023_School_Mobility_for_Display.xls"
+  },
+  "student_mobility_rate/student_mobility_rates_school_2024.xls": {
+    "bytes": 360448,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Thu, 21 Nov 2024 19:16:00 GMT",
+    "retrieved_utc": "2026-11-11T00:41:40Z",
+    "sha256": "975df48a61bb4e1df86411b40d1367e5a78b8c53c8dfc7dce42fda3c7a8733c8",
+    "url": "https://download.gosa.ga.gov/2024/2024_School_Mobility_for_Display.xls"
+  },
+  "student_mobility_rate/student_mobility_rates_school_2025.xlsx": {
+    "bytes": 195061,
+    "how": "held file verified identical to the publisher's copy",
+    "last_modified": "Tue, 20 Jan 2026 14:44:11 GMT",
+    "retrieved_utc": "2026-11-11T00:41:39Z",
+    "sha256": "e7c134d8d677acbfa00a8007bd9895a1cd33fd57c06ba7e256d5b3d85e687f8d",
+    "url": "https://download.gosa.ga.gov/2025/2025_school_mobility_for_display.xlsx"
+  }
+}

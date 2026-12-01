@@ -1,15 +1,15 @@
 """Shared bronze layer for the two enrollment_by_subgroup_programs gold topics.
 
-The GOSA "Enrollment by Subgroup / Programs" bronze (21 files, 2004-2024)
+The GOSA "Enrollment by Subgroup / Programs" bronze (22 files, 2004-2025)
 publishes BOTH 12 demographic-share columns and 9 program (count, percent)
 pairs in a single wide row per (year, entity). The pipeline splits that
 publication into two tidy-long gold topics that consume this module:
 
     * ``enrollment_demographic_shares`` — unpivots the 12 demographic-share
       columns plus the AYP-era ``met_ayp`` / ``improvement_status``
-      categoricals (2004-2024).
+      categoricals (2004-2025).
     * ``enrollment_program_participation`` — unpivots the 9
-      (count, percent) program pairs (2011-2024 only; pre-2011 bronze has
+      (count, percent) program pairs (2011-2025 only; pre-2011 bronze has
       no program columns).
 
 This module owns everything the two topics must agree on byte-for-byte:
@@ -63,7 +63,7 @@ detection is by column signature, never by year range):
     * era_b_2011_2022      modern 35/37-column layout with DETAIL_LVL_DESC
                            and the 9 program pairs. MALE/FEMALE exist in
                            2011 and 2018-2022 but not 2012-2017.
-    * era_c_2023_2024      era_b plus a leading ``#RPT_NAME`` column and the
+    * era_c_2023_2025      era_b plus a leading ``#RPT_NAME`` column and the
                            ``ENROLL_PERCENT_*`` -> ``ENROLL_PCT_*`` rename —
                            EXCEPT ``ENROLL_PERCENT_EIP_K_5`` which GOSA never
                            renamed. TFS suppression expands to all 30 metric
@@ -72,7 +72,7 @@ detection is by column signature, never by year range):
 Decisions this module owns (verified against bronze 2026-06-11):
 
     * **Asian/Pacific Islander (standards §5b).** Bronze publishes exactly
-      6 race buckets in every one of the 21 years and never a separate
+      6 race buckets in every one of the 22 years and never a separate
       Pacific Islander column. The integer-rounded state race sums (99-101)
       make the §5b math test inconclusive, so the structural argument
       governs: GOSA's 6-bucket scheme folds NHPI into "Asian"
@@ -104,6 +104,11 @@ Decisions this module owns (verified against bronze 2026-06-11):
       duplicate rows; 2009: 4 duplicate-key groups that agree on every
       fact column) — dedup belongs at each topic's own grain, so each
       consumer runs its own collision guard + dedup after unpivoting.
+    * **No district rows built here.** A single-school charter whose
+      District row the source omits (2018 on) gets one copied from its
+      School row by each consumer, on its own long rows after the unpivot
+      (``_charter_district_rows.add_single_school_charter_district_rows``,
+      D-9), so each manifest counts its own gold rows.
 """
 
 from __future__ import annotations
@@ -214,7 +219,7 @@ IMPROVEMENT_STATUS_MAP: dict[str, str] = {
 # Era detection (column signatures, most-specific first)
 # =============================================================================
 
-_ERA_C = "era_c_2023_2024"
+_ERA_C = "era_c_2023_2025"
 _ERA_B = "era_b_2011_2022"
 _ERA_A_2010 = "era_a_2010_abbreviated"
 _ERA_A_0709 = "era_a_2007_2009"
@@ -357,6 +362,12 @@ _ERA_BC_REQUIRED_DEMO: set[str] = {
     "pct_students_with_disabilities",
     "pct_english_learners",
 }
+
+# The 18 program columns (9 count + 9 percent) must exist after the rename in
+# EVERY 2011+ file (all four Era B/C layouts publish all nine pairs). The
+# leftover-ENROLL_* check only catches an unknown name; a missing column would
+# otherwise be padded as a typed NULL and silently empty a program in gold.
+_ERA_BC_REQUIRED_PROGRAM: set[str] = set(PROGRAM_COUNT_COLUMNS + PROGRAM_PCT_COLUMNS)
 
 # Multi-sheet workbooks (2005-2008): sheet name (lowercased) -> detail level.
 _SHEET_TO_LEVEL: dict[str, str] = {
@@ -624,7 +635,7 @@ def _transform_era_a(
 
 
 # =============================================================================
-# Era B/C (2011-2024)
+# Era B/C (2011-2025)
 # =============================================================================
 
 
@@ -634,7 +645,7 @@ def _transform_era_bc(
     era: str,
     manifest: TransformManifest,
 ) -> pl.DataFrame:
-    """Transform one modern file (2011-2024) to the common wide schema."""
+    """Transform one modern file (2011-2025) to the common wide schema."""
     if "#RPT_NAME" in df.columns:
         # Era-C-only constant ('Enrollment_by_Subgroup_Metrics') — no signal.
         df = df.drop("#RPT_NAME")
@@ -652,7 +663,8 @@ def _transform_era_bc(
     df = df.rename({k: v for k, v in _ERA_BC_RENAME.items() if k in df.columns})
 
     # Rename-coverage check (§4.1): nothing ENROLL_* may survive the rename,
-    # and the 10 always-published demographic columns must all be present.
+    # and the 10 always-published demographic columns and all 18 program
+    # columns must be present.
     leftover = [c for c in df.columns if c.startswith("ENROLL_")]
     if leftover:
         raise ValueError(
@@ -663,6 +675,12 @@ def _transform_era_bc(
         raise ValueError(
             f"Year {year} ({era}): demographic columns missing after rename: "
             f"{sorted(missing_demo)}"
+        )
+    missing_program = _ERA_BC_REQUIRED_PROGRAM - set(df.columns)
+    if missing_program:
+        raise ValueError(
+            f"Year {year} ({era}): program columns missing after rename: "
+            f"{sorted(missing_program)}"
         )
     if "pct_male" not in df.columns:
         # Documented era gap: the sex pair exists in 2011 and 2018+ only.

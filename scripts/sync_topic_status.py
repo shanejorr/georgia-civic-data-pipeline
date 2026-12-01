@@ -3,17 +3,28 @@
 Idempotent: adds missing topics with `approved: false`, never removes or
 overwrites existing entries. Run this whenever new bronze data lands.
 
+Refuses a bronze dir whose topic name (the last part of the key) another entry
+already uses, in any domain and retired tombstones included, or that two new
+dirs share: topic names are unique across main_topics (root CLAUDE.md, "Data
+Hierarchy"). The clean dirs are still added; the refused ones are listed on
+stderr and the script exits 1.
+
 Usage:
     uv run python scripts/sync_topic_status.py
 """
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT))
+
+from src.utils.topic_names import RULE, name_clashes, topic_name  # noqa: E402
+
 BRONZE_ROOT = REPO_ROOT / "data" / "bronze"
 STATUS_FILE = REPO_ROOT / "topic-status.yaml"
 
@@ -87,16 +98,23 @@ def main() -> None:
     new_keys = [k for k in bronze_keys if k not in existing_keys]
     stale_keys = [k for k in existing_keys if k not in set(bronze_keys)]
 
-    for key in new_keys:
+    # A new key whose topic name a tracked entry or another new key uses is
+    # refused, both sides of a new pair included.
+    all_keys = existing_keys | set(new_keys)
+    refused = {key: name_clashes(key, all_keys) for key in new_keys}
+    refused = {key: others for key, others in refused.items() if others}
+    added = [k for k in new_keys if k not in refused]
+
+    for key in added:
         data["topics"][key] = {"approved": False}
 
     write_status(data)
 
     print(f"Bronze topics discovered: {len(bronze_keys)}")
     print(f"Already tracked:          {len(existing_keys)}")
-    print(f"Newly added:              {len(new_keys)}")
-    if new_keys:
-        for k in new_keys:
+    print(f"Newly added:              {len(added)}")
+    if added:
+        for k in added:
             print(f"  + {k}")
     if stale_keys:
         print()
@@ -106,6 +124,24 @@ def main() -> None:
         )
         for k in stale_keys:
             print(f"  ? {k}")
+    if refused:
+        print(
+            f"\nError: refused {len(refused)} bronze dir(s) whose topic name "
+            f"another entry uses; {RULE}:",
+            file=sys.stderr,
+        )
+        for key, others in sorted(refused.items()):
+            print(
+                f"  ! {key}: '{topic_name(key)}' is already used by "
+                f"{', '.join(others)}",
+                file=sys.stderr,
+            )
+        print(
+            "Rename the bronze dir (and its topic) to a name no entry uses, then "
+            "re-run.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 
 if __name__ == "__main__":

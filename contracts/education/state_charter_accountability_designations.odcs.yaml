@@ -1,0 +1,414 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.state_charter_accountability_designations
+name: state_charter_accountability_designations
+version: 1.0.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'State Charter Schools Commission of Georgia (SCSC) accountability designations for each state
+    charter school, from SCSC''s Comprehensive Performance Framework (CPF). Each year SCSC rates each
+    state charter school in three areas and gives one designation per area: academic (is the school giving
+    students a better educational opportunity than the traditional local schools they are zoned to, its
+    comparison zone?), financial (is the school fiscally viable and responsible?) and operations (is the
+    organization effective, compliant and well run?). Each row is one school, school year and area with
+    its designation, so there is no numeric column: count rows to count schools. In one year and area
+    every school has exactly one row, so the rows grouped by designation answer ''how many schools met
+    the standard?''. For school year 2024-25 (gold 2025), SCSC''s published headline is 28 of 48 schools
+    outperforming their comparison zone (academic exceeds or meets), 22 of 48 meeting financial standards
+    and 42 of 48 meeting operational standards; these rows reproduce those counts. School years 2019-20
+    to 2024-25 (gold years 2020-2025). Designations are meets, approaches and does_not_meet in every area
+    and year; from 2023-24 (gold 2024) the academic area adds exceeds (outperforms the comparison zone
+    by 10 or more points in every grade band served) and varied (meets in one grade band and does not
+    meet in another). not_rated (academic only, 33 rows) means SCSC gave no academic designation: all
+    30 schools in 2019-20 (Georgia Milestones were not given because of COVID, so there were no academic
+    data); DeKalb Brilliance Academy (7830637) in 2022-23 and Sankofa Montessori (7830646) in 2023-24,
+    whose CPF reports give Academic Performance ''Not Available'' (too new to have the data); and Excelsior
+    Village Academies (7830648) in 2024-25, where SCSC''s data download has no academic designation (NA)
+    and no charter scores, but SCSC''s 2024-25 CPF report lists the school as ''Does Not Meet Standards''
+    while every grade-band designation in it reads NA. These rows follow the data download (not_rated);
+    either way the school is not counted as exceeding or meeting the standard. Designations are SCSC''s
+    own judgments under each year''s framework, and the frameworks changed over the years (the academic
+    designation compares a school with its comparison zone, not with a fixed bar). The scores behind them
+    are in the sibling datasets State Charter Academic Comparison and State Charter Financial Performance;
+    when both were built (2026-10-27) every financial designation here matched the one implied by that
+    dataset''s indicator totals. Two exceptions to SCSC''s printed reports, kept as the download gives
+    them: Zest Preparatory Academy (7830645) and RISE Preparatory Charter School (7830647) in 2023-24
+    (gold 2024) are does_not_meet for financial here, while SCSC''s 2023-24 CPF report covers say financial
+    ''Not Available'' (their FY2024 audits were late); their points in the financial dataset also give
+    Does Not Meet. Coverage: SCSC''s data download omits schools its CPF reports rate in the first two
+    years: Coastal Plains, Foothills Education and Mountain Education Charter High Schools in 2019-20
+    and 2020-21, and Harriet Tubman School of Science and Tech in 2020-21, so 2020 has 30 of the 33 schools
+    SCSC rated and 2021 has 35 of 39; from 2021-22 the download has every school the reports rate. Each
+    state charter school is its own single-school charter district, so rows are keyed by that district''s
+    7-digit district_code with school_code NULL; school names come from the districts dimension.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
+    on district_code + school_code. Read directly with DuckDB over Parquet.
+  limitations: 'This source has no suppression. District rows have NULL school_code. No numeric column:
+    each row is one school, year and area with its designation, so counts of schools are counts of rows
+    within one year and area (each school has three rows a year, one per area). not_rated (academic only)
+    is SCSC giving no academic designation: every school in 2020 (no Georgia Milestones, COVID), two new
+    schools in 2023 and 2024, and Excelsior Village Academies (7830648) in 2025, which SCSC''s 2024-25
+    CPF report lists as Does Not Meet Standards although its data download says NA. exceeds and varied
+    begin in 2024, so academic counts of meets before and after 2024 are not comparable. Designations
+    are SCSC''s judgments under each year''s framework, which changed over the years; SCSC''s 2024-25
+    presentation restates earlier academic designations under the 2024-25 rules, while these rows keep
+    each year''s own. 2020 and 2021 lack four schools SCSC rated (30 of 33 and 35 of 39; see the description),
+    so a count for those years is not SCSC''s full count. Zest Preparatory Academy and RISE Preparatory
+    Charter School 2024 financial: does_not_meet here, ''Not Available'' (late audits) in SCSC''s report.'
+tags:
+- education
+- state charter schools commission of georgia
+- state_charter_accountability_designations
+- scsc
+- cpf
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/state_charter_accountability_designations/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/state_charter_accountability_designations/**/*.parquet
+  format: parquet
+schema:
+- name: state_charter_accountability_designations
+  logicalType: object
+  physicalType: parquet
+  physicalName: state_charter_accountability_designations
+  description: state_charter_accountability_designations fact table, year-partitioned Parquet (split by
+    detail level where present).
+  dataGranularityDescription: One row per year, district_code, school_code, area, designation.
+  customProperties:
+  - property: sub_topic
+    value: scsc
+  - property: detail_levels
+    value:
+    - districts
+  - property: default_detail
+    value: districts
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - area
+    - designation
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/state_charter_accountability_designations/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+  - property: example_queries
+    value:
+    - description: How many schools got each designation, by area, in 2025
+      query: SELECT area, designation, COUNT(*) AS num_schools FROM state_charter_accountability_designations
+        WHERE year = 2025 GROUP BY area, designation ORDER BY area, designation
+    - description: Schools that exceeded or met the academic standard, by year, out of all schools rated
+        that year
+      query: SELECT year, COUNT(*) FILTER (WHERE designation IN ('exceeds', 'meets')) AS num_exceeds_or_meets,
+        COUNT(*) FILTER (WHERE designation <> 'not_rated') AS num_rated, COUNT(*) AS num_schools FROM
+        state_charter_accountability_designations WHERE area = 'academic' GROUP BY year ORDER BY year
+    - description: One school's designations in every year and area
+      query: SELECT year, area, designation FROM state_charter_accountability_designations WHERE district_code
+        = '7830623' ORDER BY year, area
+  - property: search_aliases
+    value:
+      en:
+      - charter ratings
+      - charter report card
+      - meets standards
+      - does not meet
+      - charter oversight
+      - charter accountability
+      - charter school status
+      - outperforming local schools
+      - CPF designation
+      es:
+      - calificaciones de chárter
+      - boletín de chárter
+      - cumple los estándares
+      - no cumple
+      - supervisión de chárter
+      - rendición de cuentas
+      - designación de chárter
+      - escuelas autónomas
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Ending calendar year of the school year (2025 = 2024-25), from the bronze school_year.
+      Years 2020-2025. In 2020 (2019-20) no school has an academic designation (not_rated: Georgia Milestones
+      were not given).'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '7-digit GOSA code of the state charter school''s single-school charter district (FK
+      to the districts dimension): 782xxxx for a state charter school, 783xxxx for a commission charter
+      school. Each district has exactly one school, so the code identifies the school.'
+    examples:
+    - '7830623'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: rows are keyed by the charter''s single-school district code, and the column
+      is kept for the shared education key shape (year, district_code, school_code).'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: area
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'CPF performance area the designation is for. academic: how the school''s academic results
+      compared with its comparison zone (the schools and districts its students are zoned to), grade band
+      by grade band. financial: SCSC''s financial standard (fiscal viability, and from 2023-24 also fiscal
+      management and oversight). operations: SCSC''s operational (organizational) standard: is the school
+      effective, compliant and well run (in the 2024-25 framework: educational program compliance; governance,
+      ethics and transparency; obligations to students; employer obligations; school environment; other
+      obligations). Every school has exactly one row per area in each year, so counting rows across areas
+      counts each school three times: count within one area.'
+    examples:
+    - 'academic'
+    enum:
+    - value: 'academic'
+    - value: 'financial'
+    - value: 'operations'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Area
+    - property: short_description
+      value: 'CPF area rated: academic, financial or operations. Every school has one row per area each
+        year.'
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'academic'
+        first_year: 2020
+        last_year: 2025
+        rows: 240
+      - value: 'financial'
+        first_year: 2020
+        last_year: 2025
+        rows: 240
+      - value: 'operations'
+        first_year: 2020
+        last_year: 2025
+        rows: 240
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: designation
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'SCSC''s CPF designation for the school, year and area, as SCSC''s data download gives
+      it. meets, approaches, does_not_meet: in every area and year (meets = met the area''s standard).
+      exceeds (academic only, 2024 on): outperformed the comparison zone by 10 or more points in every
+      grade band served. varied (academic only, 2024 on): met the standard in one grade band and did not
+      meet it in another. not_rated (academic only): SCSC gave no academic designation (an empty or NA
+      cell in the download): every school in 2020 (no Georgia Milestones, COVID), DeKalb Brilliance Academy
+      (7830637) in 2023 and Sankofa Montessori (7830646) in 2024 (no academic data available), and Excelsior
+      Village Academies (7830648) in 2025, which SCSC''s 2024-25 CPF report lists as Does Not Meet Standards
+      although its data download and every grade-band designation in the report say NA. ''Schools outperforming
+      their comparison zone'' in SCSC''s headlines is exceeds plus meets.'
+    examples:
+    - 'meets'
+    enum:
+    - value: 'exceeds'
+    - value: 'meets'
+    - value: 'approaches'
+    - value: 'does_not_meet'
+    - value: 'varied'
+    - value: 'not_rated'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Designation
+    - property: short_description
+      value: 'SCSC''s designation for the area: exceeds, meets, approaches, does_not_meet, varied, or
+        not_rated.'
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'exceeds'
+        first_year: 2024
+        last_year: 2025
+        rows: 36
+      - value: 'meets'
+        first_year: 2020
+        last_year: 2025
+        rows: 444
+      - value: 'approaches'
+        first_year: 2020
+        last_year: 2025
+        rows: 119
+      - value: 'does_not_meet'
+        first_year: 2020
+        last_year: 2025
+        rows: 75
+      - value: 'varied'
+        first_year: 2024
+        last_year: 2025
+        rows: 13
+      - value: 'not_rated'
+        first_year: 2020
+        last_year: 2025
+        rows: 33
+        missing_years:
+        - 2021
+        - 2022
+    primaryKey: true
+    primaryKeyPosition: 5
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: area_in_allowed_values
+    description: area is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE area IS NOT NULL AND area NOT IN ('academic', 'financial',
+      'operations')
+    mustBe: 0
+  - type: sql
+    name: designation_in_allowed_values
+    description: designation is one of the 6 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE designation IS NOT NULL AND designation NOT IN ('exceeds',
+      'meets', 'approaches', 'does_not_meet', 'varied', 'not_rated')
+    mustBe: 0
+  - type: sql
+    name: school_code_always_null
+    description: 'Structural fact: rows are keyed by the charter''s single-school district code, so school_code
+      (kept for the shared education key shape) is NULL on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE school_code IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: one_designation_per_school_year_area
+    description: A school has exactly one designation per year and area, so a count of rows in one year
+      and area is a count of schools.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, area FROM {object} GROUP BY year, district_code,
+      area HAVING COUNT(*) <> 1)
+    mustBe: 0
+  - type: sql
+    name: all_three_areas_per_school_year
+    description: 'Every school-year carries all three areas (academic, financial, operations): a missing
+      academic rating is the row not_rated, never an absent row.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, district_code FROM {object} GROUP BY year, district_code
+      HAVING COUNT(DISTINCT area) <> 3)
+    mustBe: 0
+  - type: sql
+    name: academic_only_designations
+    description: exceeds, varied and not_rated occur only in the academic area; financial and operations
+      designations are meets, approaches or does_not_meet every year.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE designation IN ('exceeds', 'varied', 'not_rated') AND area
+      <> 'academic'
+    mustBe: 0
+  - type: sql
+    name: exceeds_and_varied_only_from_2024
+    description: The Exceeds and Varied academic designations begin with the 2023-24 CPF framework (gold
+      2024).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE designation IN ('exceeds', 'varied') AND year < 2024
+    mustBe: 0
+  - type: sql
+    name: academic_not_rated_in_2020
+    description: In 2019-20 (gold 2020) Georgia Milestones were not given (COVID), so every academic row
+      that year is not_rated.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE year = 2020 AND area = 'academic' AND designation <> 'not_rated'
+    mustBe: 0
+customProperties:
+- property: title
+  value: State Charter Accountability Designations
+- property: summary
+  value: Whether each Georgia state charter school met SCSC's academic, financial and operations standards
+    each year, 2020-2025.
+- property: source
+  value: State Charter Schools Commission of Georgia (SCSC), via the Georgia Data Analytics Center
+- property: source_url
+  value: https://scsc.georgia.gov/state-charter-school-accountability-renewal/scsc-comprehensive-performance-framework
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2025
+- property: schema_hash
+  value: 943b7ac448d370ab3c5e83be73d3ab2b1ef91a7377979b0272928b96f858733b
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

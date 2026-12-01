@@ -1,349 +1,349 @@
 # Data Review: enrollment_demographic_shares
 
-**Date**: 2026-06-11
+**Date**: 2026-10-24
 **Reviewer**: Claude (automated data review)
-**Status**: NEEDS_JUDGMENT
+**Status**: NEEDS FIXES
 
 ## Summary
 
-Value-level review of the demographic-share side of the shared GOSA
-`enrollment_by_subgroup_programs` bronze (21 files, 2004–2024) found **no
-required fixes**. **v1 parity: MATCH — byte-identical with v1 gold**
-(`compute_gold_sha256` vs `docs/rebuild/v1-baseline.yaml`), which also
-confirms the parity-load-bearing chunk-preserving Era-A scaling kernel did
-its job. All 14 extreme/ordinary/suppression traces matched bronze exactly
-(including the 1.32 ED and 1.17 SWD ratios, the `.2` → 0.002 leading-dot
-parse, and the 2023–24 state-level TFS on native_american/migrant); the
-two-hop demographic map, both AYP maps, the drop ledger (1 junk + 1,356
-dedup rows), and the 2-row 2022 reclassification all verified. Two judgment
-items: a possibly-authorable male+female partition-sum quality check, and an
-optional caveat for the bronze-published 2022 statewide ED dip.
+This review covers the 2025 refresh: the new 2024-25 bronze file, the revised 2023-24 file, and
+the rebuilt education dimensions. The data is correct. An independent re-read of the 2025 bronze
+CSV, using its own column-to-demographic map, matches all 30,384 gold cells bit for bit
+(`value mismatches: 0`, `bit-exact mismatches: 0`). Every 2025 NULL traces to a `TFS` cell
+(5,477) or a blank cell (255), and the two add up to gold's 5,732 NULLs. The 19 DJJ Regional
+Youth Detention Center rows each carry ED = 1.0 and 11 NULLs, as published. 2004-2024 gold is
+byte-identical to the pre-refresh snapshot: 61 of 61 files, no byte differences. Hashing the
+2004-2024 subset alone gives exactly the approved baseline `cafc488d…`. The revised 2024 file
+also re-reconciles cell for cell against 2024 gold.
+
+**v1 parity: DIFFERS, fully explained.** The v1 hash `049e2616…` was already superseded by
+`cafc488d…` before this refresh. That change came from the pure-rename refactor
+`pct_of_enrollment` → `enrollment_ratio`, recorded in the previous review. The refresh only adds
+the `year=2025` partition (now `240a6294…`); the 2004-2024 part still hashes to `cafc488d…`.
+
+The contract keeps version 2.0.0 and `schema_hash` `722d179d…`, which follows the version
+policy: the refresh adds a year, no new enum value, no new column and no grain change. Every new
+2025 claim in the served prose was re-measured and holds. The one Required Fix is a LOW
+prose contradiction: a stale sentence in the `male_female_shares_sum_to_one` description, which
+the refresh edited but left in place.
 
 ## Manifest Verification
 
-Preconditions: artifacts FRESH (transform mtime 19:34:52 < shared-module
-mtime 19:45:45 < manifest 19:46:00.339 ≤ validation 19:46:00.449);
-`_validation.json` `passed: true` (21 pass / 0 fail / 0 warning);
-`read_loss` absent (zero events); `masked_values` absent (zero);
-`reclassified` = 1 event (2022, count 2).
+| column | entries | bronze seen | unmapped | status |
+|---|---|---|---|---|
+| `demographic` | 24 (12 wide columns → key, plus 12 labels → key) | 12 of 12 wide columns | 0 | PASS |
+| `met_ayp` | 2 | `No`, `Yes` | 0 | PASS |
+| `improvement_status` | 5 | `ADEQ`, `ADEQ_DNM`, `DIST`, `NI`, `NI_AYP` | 0 | PASS |
 
-### Categorical map table
+The three maps are byte-identical to the pre-refresh manifest
+(`{'demographic': True, 'improvement_status': True, 'met_ayp': True}`), and `reclassified` is
+unchanged (the two 2022 charter aggregates).
 
-| Column | Entries | Bronze seen | Unmapped | Status |
-| --- | --- | --- | --- | --- |
-| `demographic` | 24 (two-hop: 12 wide-column→key + 12 label→key) | 12 (the 12 wide columns) | 0 | PASS |
-| `met_ayp` | 2 | 2 (`Yes`, `No`) | 0 | PASS |
-| `improvement_status` | 5 | 5 (`ADEQ`, `ADEQ_DNM`, `DIST`, `NI`, `NI_AYP`) | 0 | PASS |
+**2b. Every map entry reviewed for meaning:**
 
-### Full map review — `demographic` (every entry)
+| bronze → gold | correct? |
+|---|---|
+| `pct_asian_pacific_islander` / `Asian/Pacific Islander` → `asian_pacific_islander` | YES. The §5b combined bucket (see 2e) |
+| `pct_black` / `Black` → `black` | YES |
+| `pct_hispanic` / `Hispanic` → `hispanic` | YES |
+| `pct_native_american` / `Native American` → `native_american` | YES |
+| `pct_multiracial` / `Multiracial` → `multiracial` | YES |
+| `pct_white` / `White` → `white` | YES |
+| `pct_migrant` / `Migrant` → `migrant` | YES |
+| `pct_economically_disadvantaged` / `Economically Disadvantaged` → `economically_disadvantaged` | YES |
+| `pct_students_with_disabilities` / `Students With Disabilities` → `students_with_disabilities` | YES |
+| `pct_english_learners` / `Limited English Proficient` → `english_learners` | YES. LEP is the older name for the same population |
+| `pct_male` / `Male` → `male`; `pct_female` / `Female` → `female` | YES |
+| `Yes` → `yes`; `No` → `no` | YES |
+| `ADEQ`/`ADEQ_DNM`/`DIST`/`NI`/`NI_AYP` → lowercase | YES. Codes kept, only the case changes |
 
-Column hop (mechanical, from `DEMOGRAPHIC_PCT_COLUMNS`) and label hop (the
-effective `DEMOGRAPHIC_ALIASES` slice) recorded together; both verified:
+The bronze → wide renames for Era 7 (2023-2025) are confirmed by the independent 2025
+reconciliation. It used its own map (`ENROLL_PCT_NATIVE`→`native_american`,
+`ENROLL_PCT_ED`→`economically_disadvantaged`, and so on) and matched all 30,384 cells, so no
+column is swapped.
 
-| Bronze side | Gold | Correct? |
-| --- | --- | --- |
-| `pct_asian_pacific_islander` / "Asian/Pacific Islander" | `asian_pacific_islander` | YES — §5b topic-local remap of GOSA's bare "Asian"; see 2e below |
-| `pct_black` / "Black" | `black` | YES |
-| `pct_hispanic` / "Hispanic" | `hispanic` | YES |
-| `pct_native_american` / "Native American" | `native_american` | YES (bronze "Native American Percentage of Enrollment" / `ENROLL_PCT_NATIVE`) |
-| `pct_multiracial` / "Multiracial" | `multiracial` | YES (incl. the 2004–09 "MultiracialPercentage" header typo and 2010 `U`) |
-| `pct_white` / "White" | `white` | YES |
-| `pct_migrant` / "Migrant" | `migrant` | YES (2011+ only; pre-2011 NULL-metric grid rows) |
-| `pct_economically_disadvantaged` / "Economically Disadvantaged" | `economically_disadvantaged` | YES |
-| `pct_students_with_disabilities` / "Students With Disabilities" | `students_with_disabilities` | YES (bronze "With Disabilities …" / `SWD` / 2010 `S`) |
-| `pct_english_learners` / "Limited English Proficient" | `english_learners` | YES — LEP → EL is the project-canonical nomenclature; the label hop documents the rename |
-| `pct_male` / "Male" | `male` | YES (2011, 2018+ only) |
-| `pct_female` / "Female" | `female` | YES |
+**2c.** For all three columns, `gold_values_produced` equals the contract `enum`. **2d.**
+`unmapped_count` = 0 everywhere.
 
-`met_ayp`: `Yes → yes`, `No → no` — correct. Bronze also documents `N/A`
-and blank (2004 categorical table in the structure doc); these never reach
-the map because `N/A` is nulled at read time (`SUPPRESSION_VALUES`,
-`src/utils/readers.py` line 22) and `''`/`' '`/`'.'` via
-`_clean_ayp_sentinels` — verified by trace (2004 `761:102` Met AYP `'N/A'`
-→ gold NULL), and the NULL semantics are documented in the contract's
-`null_meaning`. Not a completeness gap.
+**2e. Asian / Pacific Islander (Risk 1): PASS, positive evidence for the combined convention.**
+The bronze doc has no NHPI label. Its only hits are the line "2025 still publishes the six race
+buckets and no Pacific Islander column" and the `pct_asian_pacific_islander` mapping. The skill's
+math test hits its guard: there is no `demographic == 'all'` row, by design, because the source
+publishes no total share. The adapted test sums the six state race shares per year:
+`(2004, 1.01, 6) … (2022, 1.0, 6), (2023, 1.0, 5), (2024, 1.0, 5), (2025, 1.0, 5)`.
+2025: `asian_pacific_islander 0.05, black 0.36, hispanic 0.2, multiracial 0.05, native_american None (TFS), white 0.34`,
+summing to 1.0. Six buckets with no remainder cover all enrollment, so the bare "Asian" bucket
+must include NHPI. Mapping it to `asian_pacific_islander` is correct.
 
-`improvement_status`: `ADEQ → adeq`, `ADEQ_DNM → adeq_dnm`, `DIST → dist`,
-`NI → ni`, `NI_AYP → ni_ayp` — codes preserved lowercase exactly as the
-structure doc prescribes; `'.'` sentinel → NULL verified by trace (2008
-`705:108` below).
+**2f. Mutual exclusivity (Risk 6): PASS, single convention.** Gold has `asian_pacific_islander`
+only, never `asian` or `pacific_islander`.
 
-2c contract cross-check: `gold_values_produced` for all three columns equal
-the contract `enum`s exactly (12 / 2 / 5 values). 2d: `unmapped_count` = 0
-for all three.
+**Row-count reconciliation:**
 
-### 2e Asian/Pacific Islander (Risk 1)
+| year | bronze | ×12 | removed | gold | note |
+|---|---|---|---|---|---|
+| 2004 | 2,319 | 27,828 | 1,320 | 26,508 | 1 junk row (12 long rows) + 109 exact duplicate rows (1,308) |
+| 2005-2008, 2010-2024 | — | — | 0 | bronze × 12 | expansion factor exactly 12.0 |
+| 2009 | 2,418 | 29,016 | 48 | 28,968 | 4 duplicate-key groups |
+| **2025** | **2,532** | **30,384** | **0** | **30,384** | 2,323 school + 208 district + 1 state (bronze doc) → 27,876 + 2,496 + 12 rows |
+| total | 53,896 | 646,752 | 1,368 | **645,384** | |
 
-- `grep -icE 'pacific[ _-]?islander|native[ _-]?hawaiian|nhpi'` on the
-  structure doc → `NO_NHPI_LABEL_IN_BRONZE` (bronze publishes exactly 6 race
-  buckets in all 21 years, no separate PI column anywhere).
-- Math test (share variant, executed): state-row race-share sums per year
-  run 0.99–1.01 in every year (e.g. 2004 = 1.01, 2005 = 1.00, 2006 = 0.99,
-  2020 = 0.99, 2022 = 1.00) — integer-rounded to 1pp, so the ~0.1–0.2% NHPI
-  share is below resolution: **inconclusive**, exactly as the transform
-  docstring claims. The structural argument governs, and standards §5b
-  explicitly lists `enrollment_by_subgroup_programs` in the known
-  combined-bucket set.
-- Verdict: **PASS** — bronze "Asian" correctly remapped to the combined
-  `asian_pacific_islander` BEFORE `normalize_demographic_column` (the
-  `DEMOGRAPHIC_SOURCE_LABELS` map), and the contract `demographic`
-  description documents the §5b decision.
-
-### 2f Mutual exclusivity (Risk 6)
-
-`gold_values_produced` contains `asian_pacific_islander` and neither
-`asian` nor `pacific_islander` — **PASS, single convention**. Sex
-(`male`/`female`) and each special population are single-key axes; no
-rollup/split coexistence anywhere.
-
-### Row-count reconciliation
-
-| Year | Bronze | Filtered (explicit) | Gold | Factor | Check |
-| --- | --- | --- | --- | --- | --- |
-| 2004 | 2,319 | 1,309 (1 junk wide row + 109 dup wide rows ×12) | 26,508 | 11.43 | (2,319−1−109)×12 = 26,508 ✓ |
-| 2005–2008, 2010–2024 | 2,254–2,523 | 0 | bronze×12 | 12.00 | exact ×12 every year ✓ |
-| 2009 | 2,418 | 48 (4 dup wide rows ×12) | 28,968 | 11.98 | (2,418−4)×12 = 28,968 ✓ |
-| **Total** | **51,364** | **1,357** | **615,000** | | (51,364−1−113)×12 = 615,000 ✓ |
-
-Actual parquet row count = **615,000** = manifest `total_gold`. All 21
-expected years present; per-year bronze counts equal the structure doc's
-row-count tables exactly (2,319 / 2,254 / 2,285 / 2,345 / 2,392 / 2,418 /
-2,441 / 2,536 / 2,488 / … / 2,523). Drop ledger replayed against bronze:
-2004 junk row `ID='2'` (no colon, all other cells NULL) confirmed — exactly
-1 row; 2004 has 2,210 distinct IDs over 2,319 rows with exactly 109
-duplicated IDs; 2009's 4 duplicate `SysSchoolID` groups confirmed (see 4e).
-`filtered_explicit_by_reason`: 1 `malformed_identifier_junk_row` + 1,356
-`duplicate_long_rows_removed_by_dedup…` = 1,357 ✓.
+**3b.** Parquet rows, read directly: `total 645384`, which equals manifest `total_gold`
+(645,384). 2025 by file: `schools 27876`, `districts 2496`, `states 12`. 2004-2024 row counts
+and per-year `metric_stats` are identical to the pre-refresh manifest (no diffs printed).
 
 ## Column Coverage
 
-Versus the structure doc's Gold Schema Classification (which was written
-for the combined bronze before the two-topic split; the doc's provenance
-section names both derived topics):
+| bronze column | gold column | status |
+|---|---|---|
+| `LONG_SCHOOL_YEAR` (2011+, cross-checked against the filename; 2025 = `['2024-25']`) / filename year (2004-2010) | `year` | MAPPED |
+| `SCHOOL_DSTRCT_CD` / ID part 1 | `district_code` | MAPPED (2025: 3-digit ×2,452, 7-digit ×80) |
+| `INSTN_NUMBER` / ID part 2 | `school_code` | MAPPED (2025 school codes all 4-digit) |
+| `ENROLL_PCT_{ASIAN,NATIVE,BLACK,HISPANIC,MULTIRACIAL,WHITE,MIGRANT,ED,SWD,LEP,MALE,FEMALE}` (all era spellings) | `demographic` + `enrollment_ratio` (unpivoted) | MAPPED |
+| `Met AYP` / `ayp_status`, `Improvement Status` / `ni_status` (2004-2010) | `met_ayp`, `improvement_status` | MAPPED (NULL in 2025: `AYP non-null in 2025: 0`) |
+| `DETAIL_LVL_DESC` / sheet name / ID pattern | — (partition file) | CORRECTLY EXCLUDED |
+| `#RPT_NAME` (constant `Enrollment_by_Subgroup_Metrics`) | — | CORRECTLY EXCLUDED |
+| `SCHOOL_DSTRCT_NM`, `INSTN_NAME`, `GRADES_SERVED_DESC` (incl. the new 2025 `N/A`) | — (dimension attributes) | CORRECTLY EXCLUDED |
+| 9 program `ENROLL_COUNT_*` / `ENROLL_PCT_*` / `ENROLL_PERCENT_EIP_K_5` pairs | — (sibling `enrollment_program_participation`) | CORRECTLY EXCLUDED |
 
-| Bronze column | Gold disposition | Status |
-| --- | --- | --- |
-| `#RPT_NAME` (Era 7) | dropped (constant) | CORRECTLY EXCLUDED |
-| `LONG_SCHOOL_YEAR` / filename year | `year` (Int32, ending year; cross-checked, raises on drift) | MAPPED |
-| `DETAIL_LVL_DESC` / sheet name / ID pattern | drives detail-level split + geography nulling; not in gold | CORRECTLY EXCLUDED |
-| `ID` / `SysSchoolID` | split into `district_code` (zfill 3) + `school_code` (zfill 4), `ALL` → NULL | MAPPED |
-| `INSTN_NUMBER` / `SCHOOL_DSTRCT_CD` | `school_code` / `district_code` | MAPPED |
-| `System Name` / `SCHOOL_DSTRCT_NM`, `School Name` / `INSTN_NAME`, `Grades` / `GRADES_SERVED_DESC` | dimension attributes, dropped | CORRECTLY EXCLUDED |
-| `Met AYP` / `ayp_status` | `met_ayp` | MAPPED (deviation: doc proposed an `n_a` value; transform NULLs `N/A` — defensible, matches the `'.'` handling, documented in `null_meaning`) |
-| `Improvement Status` / `ni_status` | `improvement_status` | MAPPED |
-| 12 demographic % columns (all era spellings, incl. 2010's `A/B/H/N/U/W/L/ED/S` and Era C's `ENROLL_PCT_*`) | unpivoted to `demographic` + `pct_of_enrollment` (÷100) | MAPPED (deviation from the doc's proposed wide `pct_asian`-style layout: tidy long per standards §9, and `asian` → `asian_pacific_islander` per §5b — both deviations are standards-mandated improvements over the doc's sketch) |
-| 9 program (count, pct) pairs (2011+) | sibling topic `enrollment_program_participation` | CORRECTLY EXCLUDED here |
+No gold column lacks a bronze source. The rename maps are unchanged by the refresh; the shared
+module diff touches only docstrings and the era label `era_c_2023_2024` → `era_c_2023_2025`.
 
-Every gold column traces to bronze (no fabrication): `year`,
-`district_code`, `school_code`, `demographic` (from column identity),
-`met_ayp`, `improvement_status`, `pct_of_enrollment`. Era rename maps read
-clean: `_ERA_A_RENAME_2004_2009` carries the "MultiracialPercentage" typo
-verbatim; `_ERA_A_RENAME_2010` matches the doc's 15-column crosswalk
-letter-for-letter; `_ERA_BC_RENAME` lists both PERCENT/PCT spellings
-literally (no mechanical substitution, EIP quirk isolated to the sibling's
-columns) with leftover-`ENROLL_*` and required-demographic-set guards that
-raise.
+**Contract prose against the bronze doc and gold: no contradiction with bronze.** Each new or
+changed 2025 claim was re-measured on gold:
+
+| contract / docstring claim | measured | verdict |
+|---|---|---|
+| coverage "2003-04 through 2024-25", summary "2004-2025", `year_range 2004-2025` | 22 partitions 2004-2025, `year_gaps: []` | TRUE |
+| "0 [literal zeros] in each of 2023, 2024 and 2025" | gold zero rows by year end at `(2022, 5815)`; bronze 2025 `literal0` = 0 in all 12 columns | TRUE |
+| "19 DJJ (district 891) RYDC schools … only the ED share, 1.0" | `2025 school entities with exactly 1 non-null share: 20 by district [('891', 19), ('614', 1)] ed values [None, 1.0]` (the 614 entity is Brooks Co ELC, migrant only) | TRUE |
+| "statewide 0.68 (0.64 in 2024)" | `2024 state ED [0.64]`, `2025 state ED [0.68]` | TRUE |
+| "school median 0.83 (0.73 in 2024)" | `2024 … school median 0.73`, `2025 … school median 0.83` | TRUE |
+| "schools at exactly 1.0 … from 15% to 34%" | 2024 `15.148% of rows` / `15.253% of non-null`; 2025 `33.620%` / `33.824%` | TRUE |
+| "values above 1.0 … 2004-2010 … all other demographics stay within [0, 1.02]" | `values > 1.02`: 2004 ED/SWD, 2006 ED, 2008 ED only; 2025 max `1.0` | TRUE |
+| race check "0.93-1.02 over 46,718 entity-years" | `nonzero n 46718 min 0.93 max 1.02 >0.10 dev 0` (2025 adds 225 groups, range 0.99-1.02) | TRUE |
+| male+female "0 of 22,403 non-NULL pairs" beyond 0.03 | `male+female pairs 22403 max dev 0.01 >0.03 0` | TRUE |
+| "2023-2025 TFS extends to all demographic-share columns" | 2025 TFS counts > 0 in all 12 columns (ASIAN 675 … FEMALE 19), the same as the bronze doc table | TRUE |
+| docstring/notes "26 district codes … (16 in 2024)", "16 codes in 2023 and 2024" | `2023 … 16`, `2024 … 16`, `2025 … 26` (incl. `799`, `891`) | TRUE |
+
+The one contradiction found is internal to the contract, not against bronze (Fix 1).
 
 ## Value-Level Spot Checks
 
-Extreme rows first. Every verdict quotes the bronze cell it rests on.
+All 2025 bronze lines are quoted from `enrollment_by_subgroup_programs_2025.csv`. Bronze columns
+run ASIAN, NATIVE, BLACK, HISPANIC, MULTIRACIAL, WHITE, MIGRANT, ED, SWD, LEP, …, MALE, FEMALE.
 
-| # | Trace | Bronze (quoted) | Expected | Gold | Verdict |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Global max — 2008 `705:108` Mountain Creek Academy (Murray Co; now "Pleasant Valley Innovative School" in the dim), ED | `'132'`, Met AYP `'No'`, Improvement `'.'` | 1.32, `no`, NULL | 1.32, `no`, NULL | MATCH |
-| 2 | SWD max — 2004 `611:179` Butler Early Childhood Center (Bibb Co) | SWD `'117'`, Met AYP `'No'`, `'ADEQ_DNM'` | 1.17, `no`, `adeq_dnm` | 1.17, `no`, `adeq_dnm` | MATCH |
-| 3 | 2004 max — `721:301` Jenkins-White Elementary (Richmond Co), ED | `'121'`, Met AYP `'Yes'`, `'NI_AYP'` | 1.21 at `721`/`0301`, `yes`, `ni_ayp` | 1.21, `yes`, `ni_ayp` | MATCH |
-| 4 | Global min / leading-dot — 2023 `647:0103` Robert A. Cross Middle Magnet, SWD | `'.2'` | 0.002 | 0.002 | MATCH (Era-C leading-dot decimal parses correctly) |
-| 5 | State-level TFS — 2023 & 2024 State rows | `ENROLL_PCT_NATIVE='TFS'`, `ENROLL_PCT_MIGRANT='TFS'` (both years) | NULL native_american + migrant at state level | NULL both, both years | MATCH (explains the 5-of-6 non-null state race buckets in 2023–24) |
-| 6 | Ordinary, era_a_2004_2006 — 2004 `601:1050` Altamaha Elementary | Asian 0, Black 5, Hisp 3, Native 0, Multi 1, White 91, LEP 1, ED 41, SWD 18; `'Yes'`/`'ADEQ'` | ÷100; migrant/male/female NULL grid rows | all 9 shares + `yes`/`adeq` + 3 NULL grid rows | MATCH (12/12 rows) |
-| 7 | Ordinary + dedup, era_a_2007_2009 — 2009 `768:ALL` Ivy Prep (district) | 15/57/11/1/9/8, LEP 11, ED 36, SWD 7; `'Yes'`/`'ADEQ'` | one gold district row-set | exactly 12 rows, all values match | MATCH |
-| 8 | Ordinary, era_a_2010 — 2010 `601:103` Appling County High | A 1, B 24, H 8, N 0, U 2, W 65, L 1, ED 57, S 15; ayp `'No'`, ni `'ADEQ_DNM'` | school_code zfill → `0103` | all match, `no`/`adeq_dnm` | MATCH |
-| 9 | Ordinary, era_b — 2015 `601:0103` | ASIAN 1, NATIVE 0, BLACK 22, HISP 11, MULTI 2, WHITE 64, MIGRANT 4, ED 59, SWD `12.7`, LEP 2 | ÷100 incl. 0.127; male/female NULL (2012–17 gap) | all match | MATCH |
-| 10 | Ordinary, era_c — 2023 `647:0103` | ASIAN 2, NATIVE `TFS`, BLACK 89, HISP 4, MULTI 1, WHITE 4, MIGRANT `TFS`, ED 100, SWD `.2`, LEP 2, MALE 40, FEMALE 60 | TFS→NULL, ED→1.0, sex populated | all 12 match | MATCH |
-| 11 | Era-C state row — 2024 State | ASIAN 5, BLACK 36, HISP 19, MULTI 5, WHITE 35, ED 64, SWD `13.3`, LEP 12, MALE 51, FEMALE 49, NATIVE/MIGRANT `TFS` | NULL geography keys, ÷100 | all match (0.133 SWD etc.) | MATCH |
-| 12 | met_ayp `N/A` sentinel — 2004 `761:102` and `644:199` | Met AYP `'N/A'`, Improvement `'ADEQ'` | NULL met_ayp, `adeq` | NULL, `adeq` (both) | MATCH |
-| 13 | 2011 LEP suppression — state row | `ENROLL_PERCENT_LEP='6'`, `MIGRANT='0'`, `MALE='51'`, `FEMALE='49'` | 0.06 / 0.0 / 0.51 / 0.49 | all match; school-level EL null rate 2,034/2,536 = 80.2% (doc: 2,033 school + 1 district) | MATCH |
-| 14 | 2022 reclassification — `7830627`/`7830636` | `DETAIL_LVL_DESC='School'` + `INSTN_NUMBER='ALL'`, no District row (per structure doc, verified count=2 in manifest) | district-level rows (school_code NULL) | each charter has 12 school rows (`0627`/`0636`) + 12 district rows (NULL school_code) | MATCH |
+**Full-year reconciliation (2025, every cell).** The bronze is re-read independently
+(`infer_schema_length=0`, own map, `TFS` → NULL, /100):
+`gold rows 30384 expected 30384` · `unmatched bronze-side: 0 unmatched gold-side: 0` ·
+`value mismatches: 0` · `bit-exact mismatches: 0` ·
+`bronze TFS cells 5477 bronze blank cells 255 gold nulls 5732`. **MATCH.** The same script on
+the revised 2024 file gives `gold rows 30276 expected 30276 … value mismatches: 0 … bit-exact mismatches: 0`.
+**MATCH.**
 
-- **4c sentinel year-attribution**: every Era B/C file's
-  `LONG_SCHOOL_YEAR` is parsed to its ending year and the transform
-  **raises** on filename drift (`_transform_era_bc`); trace #10/11 confirm
-  `2022-23` → 2023, `2023-24` → 2024. Era A has no embedded year. PASS.
-- **4d aggregate feasibility screen** (aggregates COME FROM BRONZE; no
-  derivation): district share must lie within [min, max] of its school
-  shares ±0.015 → 36 violations out of 42,864 joined cells (0.084%).
-  29 are 2011 `english_learners` — the visible (non-suppressed) school rows
-  are all 0.0 while the district published a real share (e.g. `781`
-  district 0.17 vs 3 visible schools at 0.0): an artifact of the 2011
-  school-level LEP suppression, not garbling. 5 are district `891`
-  (Dept. of Juvenile Justice, a `state_agency` pseudo-district whose
-  students sit partly in non-school facilities) SWD shares above the school
-  max. Remaining 2 are ≤0.04 excess. No column-swap signature anywhere.
-  PASS.
-- **4e dedup tie-break**: one file per year — no era-overlap years (N/A for
-  the classic inversion). In-file duplicates: 2009 `796:105` and `796:ALL`
-  byte-identical pairs; `768:ALL` / `770:ALL` pairs differ ONLY in
-  School Name/Grades (one row carries the name, the other the grades — both
-  quoted above), with all 9 shares + both AYP values identical.
-  `assert_no_natural_key_collisions` (metrics + both AYP categoricals) ran
-  before dedup, so the winner is provably immaterial; `sort_col=
-  "pct_of_enrollment"` documented as safety net. PASS.
-- **4f suppression semantics**: TFS→NULL (traces 5, 10, 11), `'.'`→NULL
-  (trace 1), `'N/A'`→NULL (trace 12), blank→NULL (strict casts). PASS.
+**4a. Extreme rows**
+
+| trace | bronze | expected | gold | verdict |
+|---|---|---|---|---|
+| 2025 min (0.001) | line 569 `"School","631","Clayton County","0114","Elite Scholars Academy School",…,"15","TFS","63","17","4","1","TFS","100",".1","5",…,"47","53"` | leading-dot `.1` → 0.001; ED 100 → 1.0 | SWD **0.001**, ED 1.0, API 0.15, black 0.63, hispanic 0.17, multiracial 0.04, white 0.01, EL 0.05, male 0.47, female 0.53, native/migrant NULL | MATCH |
+| 2025 max (1.0) | 810 ED rows, plus black 3, EL 2, female 7, hispanic 1, male 9, SWD 6 at exactly 100; no bronze value > 100 (column maxima ≤ 100.0) | 1.0 | `2025 max 1.0` | MATCH |
+| global max (1.32) | 2008 `School Level` `'SysSchoolID': '705:108' … 'Mountain Creek Academy' … 'Economically Disadvantaged Percentage of Enrollment': '132', 'With Disabilities …': '32', 'Met AYP': 'No', 'Improvement Status': '.'` | ED 1.32, SWD 0.32, met_ayp no, improvement_status NULL | ED **1.32**, SWD 0.32, white 0.84, hispanic 0.16, met_ayp `['no']`, improvement_status `[None]` | MATCH |
+| global min (0.0) | 2022 state `'ENROLL_PERCENT_NATIVE': '0', 'ENROLL_PERCENT_MIGRANT': '0', … 'ENROLL_PERCENT_ED': '45', 'ENROLL_PERCENT_SWD': '12.7'` | real 0 → 0.0 | native 0.0, migrant 0.0, ED 0.45, SWD 0.127 | MATCH |
+
+**4b. Ordinary traces (2025 first, then one per earlier era)**
+
+| entity | bronze | gold | verdict |
+|---|---|---|---|
+| 2025 State | line 2533 `"State","ALL",…,"ALL",…,"5","TFS","36","20","5","34","TFS","68","13.5","12",…,"51","49"` | API 0.05, native NULL, black 0.36, hispanic 0.2, multiracial 0.05, white 0.34, migrant NULL, ED 0.68, SWD 0.135, EL 0.12, male 0.51, female 0.49; both geography keys NULL | MATCH |
+| 2025 District 601 | line 2 `"District","601","Appling County","ALL",…,"1","TFS","20","20","5","55","7","99","16.1","13",…,"51","49"` | 0.01, NULL, 0.2, 0.2, 0.05, 0.55, 0.07, 0.99, 0.161, 0.13, 0.51, 0.49; school_code NULL | MATCH |
+| 2025 School 601/0103 | line 212 `"School","601",…,"0103","Appling County High School",…,"1","TFS","24","19","4","52","7","99","17","8",…,"52","48"` | 0.01, NULL, 0.24, 0.19, 0.04, 0.52, 0.07, 0.99, 0.17, 0.08, 0.52, 0.48 | MATCH |
+| **2025 DJJ RYDC 891/1898** | line 2509 `"School","891","Department of Juvenile Justice","1898","Aaron Cohn Regional Youth Detention Center","N/A",,,,,,,,"100",,,,…` | ED **1.0**; the other 11 demographics NULL; 12 rows present | MATCH |
+| 2025 DJJ YDC 891/0104 | line 2510 `…"0104","Atlanta Youth Development Campus",…,"TFS","TFS","71","4","TFS","25","TFS","100","12.5","4",…,"100","TFS"` | API NULL, native NULL, black 0.71, hispanic 0.04, multiracial NULL, white 0.25, migrant NULL, ED 1.0, SWD 0.125, EL 0.04, male 1.0, female NULL | MATCH |
+| 2025 DJJ YDC 891/0598 | line 2522 `…"Macon Youth Development Campus",…,"TFS","TFS","89","3","TFS","8","TFS","100","25","TFS",…,"TFS","100"` | black 0.89, hispanic 0.03, white 0.08, ED 1.0, SWD 0.25, female 1.0, male NULL | MATCH |
+| 2025 blank-not-TFS small school 614/0395 | line 329 `"Brooks County Early Learning Center","PK",,,,,,,"1",,"TFS","TFS",…` | migrant 0.01; the other 11 NULL | MATCH |
+| 2010 (abbreviated headers) 601:103 | `'A': '1', 'B': '24', 'H': '8', 'N': '0', 'U': '2', 'W': '65', 'L': '1', 'ED': '57', 'S': '15', 'ayp_status': 'No', 'ni_status': 'ADEQ_DNM'` | 0.01, 0.24, 0.08, 0.0, 0.02, 0.65, EL 0.01, ED 0.57, SWD 0.15; met_ayp `no`, improvement_status `adeq_dnm`; migrant/male/female NULL | MATCH |
+| 2015 (sex-gap era) 601/0103 | `ASIAN '1', NATIVE '0', BLACK '22', HISPANIC '11', MULTIRACIAL '2', WHITE '64', MIGRANT '4', ED '59', SWD '12.7', LEP '2'` | 0.01, 0.0, 0.22, 0.11, 0.02, 0.64, 0.04, 0.59, 0.127, 0.02; male/female NULL | MATCH |
+
+2004-2009 and 2011-2023 are covered by the byte-identity proof. The 2004-2024 gold is the same
+bytes as the approved gold, which the 2026-09-03 review traced cell by cell across all five
+transform eras.
+
+**4c. Year attribution (Risk 3): PASS.** No year is parsed from a data string. 2025
+`LONG_SCHOOL_YEAR` is `['2024-25']` → 2025, cross-checked against the filename by
+`_transform_era_bc`, which raises on drift.
+
+**4d. Aggregate feasibility (Risk 4): PASS.** Aggregates come from bronze, so the check is
+whether each published district share lies within the min-max range of its fully visible school
+rows (±0.015 for integer rounding), and the state share within the district range:
+`2023 comparisons 1739 violations 0` · `2024 comparisons 1839 violations 0` ·
+`2025 comparisons 1752 violations 0`. The state share is outside the district range in no year.
+District 891 publishes no District row in 2023, 2024 or 2025, so the earlier 891 SWD anomaly
+(previous Judgment Call 1) has no 2025 instance.
+
+**4e. Dedup tie-break (Risk 5): N/A for 2025.** There is one file per year, so no overlap years.
+The 2025 bronze has `dup keys 0`, and manifest 2025 `filtered_explicit: 0`. The 2004 and 2009
+dedup is unchanged (collision guard plus byte identity).
+
+**4f. Suppression.** `TFS` → NULL: 2025 state `ENROLL_PCT_NATIVE "TFS"` → `native_american`
+NULL. Blank → NULL: RYDC 891/1898. Leading-dot decimals: 631/0114 `".1"` → 0.001. `TFS` is the
+only non-numeric token in the 2025 demographic columns (`other_nonnumeric` = 0 in all 12), so the
+`strict=False` cast dropped nothing.
 
 ## Validation Cross-Read
 
-- `_validation.json`: 21 pass / 0 fail / 0 warning, `passed: true`,
-  timestamp 2026-06-11T19:46:00Z. `contract_parquet_schema` (61/61 files),
-  `contract_quality_sql` (9/9), `grain_uniqueness`, and `foreign_keys`
-  (252 district keys, 2,913 school keys, 12 demographics — all resolve)
-  all pass. I additionally verified zero duplicates on the *tighter*
-  natural key (year, district_code, school_code, demographic) — the
-  contract grain auto-includes the two AYP categoricals, which is weaker;
-  both hold.
-- **schema_hash**:
-  `3f46dac823df881689ce386110481107ce96ffbe0e36ab759c3b7f8429fa810c`.
-- **§4b masking audit**: the transform declares "No §4b masks" — confirmed:
-  no `_null_*` metric-mask helper exists in `transform.py`; the shared
-  module's `_null_if_all` is geography-sentinel nulling (domain rule §6),
-  not a value mask; manifest has no `masked_values` section (zero events);
-  the >1.0 ratios are preserved-and-documented per §4b
-  extreme-but-conceivable, with the contract's `pct_of_enrollment`
-  description carrying the full rationale and the verified maxima.
-- **§15b coverage**: 4 authored checks — `pct_of_enrollment_sane_upper_bound`
-  (≤1.5 unscaled-regression guard; correct given `unit: ratio` only derives
-  ≥0), `ayp_columns_null_post_2010`, `era_gap_demographics_null`,
-  `twelve_demographic_rows_per_entity` (correctly written as one
-  GROUP BY scan, no self-join) — plus 5 auto-derived. The 12-row grid,
-  the era gaps, and the AYP retirement are all pinned. The documented
-  opt-out of race/sex partition-sum checks: the **race** opt-out is
-  *provably correct* — bronze publishes real all-zero race rows (2005–07
-  `667:299` T. Carl Buice School, a PK-only school, quoted: all six race
-  cells `'0'`; 18 such entity-years with race-sum 0.0), so any mustBe-0
-  sum-to-one check would fail on genuine bronze. The **sex** opt-out is
-  weaker — see Judgment Call 1.
-- **v1 parity (verbatim)**: `MATCH — byte-identical with v1 gold`.
-  The parity-load-bearing comment exists in
-  `_enrollment_subgroup_programs_shared.py` (Era-A scaling loop): "One
-  single-expression with_columns per column, applied BEFORE any
-  multi-expression with_columns: polars preserves the per-sheet chunk
-  layout … A multi-expression call rechunks the frame first, and the SIMD
-  kernel multiplies by the reciprocal instead, flipping e.g. 47/100 by
-  1 ulp (0x1.e147ae147ae15p-2 vs ...14p-2)". The rationale (scalar
-  true-division vs rechunked SIMD reciprocal-multiply kernels) is
-  plausible polars behavior, and the byte-identical hash is the proof it
-  reproduces v1's floats.
+`_validation.json`: `passed: true`, summary `pass 24, fail 0, warning 0`.
+`contract_parquet_schema` passes ("All 64 parquet file(s) match the contract"),
+`contract_quality_sql` passes ("All 13 contract quality checks pass", including the new
+`no_published_zero_shares_2023_2025`), `grain_uniqueness` passes
+(`['year', 'district_code', 'school_code', 'demographic']`), and `foreign_keys` passes
+(`district_code -> districts: all 255 keys resolve`, `school_code -> schools: all 2953 keys resolve`,
+`demographic -> demographics: all 12 keys resolve`). The new 2025 entities, including the three
+new single-school charter codes and the 19 RYDC schools, resolve against the rebuilt dimensions.
+`null_rate_spikes` passes.
+
+`schema_hash`: `722d179db8baebdb238b7d106216caf5bd9fe11d9f3f9ff1f8f35a5caccb37c3`. It is
+unchanged against HEAD, and the pre-refresh snapshot contract equals HEAD (`SNAPSHOT_EQUALS_HEAD`).
+
+**Version policy: PASS.** `version: 2.0.0` is unchanged. Comparing the snapshot with the current
+contract, no `enum` value, `version` or `schema_hash` line changed. The changes are year
+coverage, the new year in `available_years`, prose, example queries, one added quality check and
+the GOEWS source rename. None of these bumps the version under the policy: a new year alone
+does not, and quality checks and prose sit outside `schema_hash`.
+
+**5b. §4b masking: N/A.** The transform has no `_null_*` mask helper (`_null_if_all` nulls the
+`ALL` geography sentinel and is not a value mask), and the manifest has no `masked_values`
+section. The docstring's "No §4b masks" still holds for 2025: no negatives, no value above 1.0.
+
+**5c. Quality-check coverage: adequate.** The authored checks pin the race partition, the sex
+partition, the 12-row grid, the era gaps, the AYP structure (NULL after 2010, constant within an
+entity-year), the unscaled-value guard, and the zero-free 2023-2025 regime. The new check's SQL
+(`WHERE year BETWEEN 2023 AND 2025 AND enrollment_ratio = 0`) matches its description, and the
+description agrees with the bronze doc: "zeros are blank or `TFS`". No obvious invariant is
+missing. One optional addition: pin "no value above 1.0 from 2011 on", which the description
+asserts and gold satisfies (values > 1.0 exist only in 2004-2010).
+
+**5d. v1 parity, verbatim:**
+
+```
+DIFFERS from v1
+  v1:  049e261643441695d8cba851eb8378e826e3457d9efd2da83feb132f541e06a9
+  now: 240a629460e312c3fadb2b459110c85686b07a85c98e40e9cdddfdd5539a7c45
+```
+
+Explanation: the snapshot hashes to `cafc488d194c3d9f7e567c7be8190576711892811f0d260c216a16a1350b9e45`,
+which equals `topic-status.yaml` `approved_gold_sha256`. The current gold minus `year=2025`
+gives `current 2004-2024 subset hash: cafc488d…` as well. So:
+
+- **v1 → approved**: the earlier pure-rename `pct_of_enrollment` → `enrollment_ratio`, as
+  recorded in the 2026-09-03 review.
+- **approved → now**: only the three added `year=2025` files.
 
 ## Cross-Era Consistency
 
-- **Era boundaries**: state-level per-demographic series are smooth across
-  both boundaries (2010→2011 and 2022→2023): e.g. white 0.51 (2004) → 0.44
-  (2011/2012) → 0.35 (2024); hispanic 0.07 → 0.12 → 0.19; SWD 0.12 → 0.103
-  → 0.133. No 10x jumps anywhere; no scale break (all eras ÷100 once, in
-  the shared module).
-- **Cross-year NULL sweep (Risk 2)**: ≥95%-NULL cells are exactly the
-  documented era gaps — male/female in 2004–2010 + 2012–2017, migrant in
-  2004–2010 — and nothing else. Partial-NULL cells: 2011 english_learners
-  (80.2%, the documented pre-CCRPI school-level suppression) and 2023–24
-  native_american/migrant (86–89%, the documented Era-7 TFS expansion;
-  bronze TFS counts 2,235/2,183 in 2023 match the structure doc). No
-  unexplained era-localized NULL column → rename-typo hypothesis ruled out.
-- **AYP columns**: 0–2.6% NULL in 2004–2010 (sentinels), 100% NULL from
-  2011 — pinned by quality check.
-- **Known bronze anomalies preserved faithfully**: the 2022 statewide ED
-  share dips to 0.45 (bronze `ENROLL_PERCENT_ED='45'` quoted from the 2022
-  State row; 2021='56', 2023='59') — see Judgment Call 2. Migrant state
-  share prints 0.0 in 2011–2022 (bronze `'0'` — integer rounding of a
-  <0.5% population), then TFS-NULL in 2023–24.
+- **Overlap years:** none (one file per school year).
+- **Era 7 boundary (2024 → 2025):** state shares move smoothly (black 0.36→0.36, hispanic
+  0.19→0.2, white 0.35→0.34, SWD 0.133→0.135, EL 0.12→0.12, male/female 0.51/0.49). School-level
+  means change by between 0.980× and 1.067× for every demographic.
+- **Per-school panel, 2023→24 compared with 2024→25** (entities with |Δ| > 0.20): black 3→4,
+  hispanic 0→4, white 3→3, SWD 4→6, EL 1→4, sex 0-1, API/multiracial/migrant/native 0→0. No
+  column-shift signature appears. Only ED changes sharply (161 → 310 entities), which matches
+  the documented 2025 ED jump.
+- **Cross-year NULL sweep:** the only flags are `met_ayp` / `improvement_status`, ~100% NULL
+  2011-2025. That is structural and pinned by `ayp_columns_null_post_2010`. 2025 NULL rates per
+  demographic (API 0.276, migrant 0.859, native 0.878, the others 0.006-0.077) sit within or
+  just above the 2023-24 rates. The small rise in black/white/sex comes from the 19 RYDC
+  entities × 11 NULLs.
+- **Level continuity (3d):** no jump above 10× and no 1.5-2× level shift that reverts. The
+  school-mean ratios flagged > 1.5× (2023 migrant, 2023 native, 2012 EL) are the documented
+  2023 zero-suppression and 2011 LEP-suppression effects, unchanged from the approved gold.
 
 ## Transform Logic Risks
 
-| Risk | Severity | Verdict / details |
-| --- | --- | --- |
-| Silent column drops | none | PASS — only name/grades dimension attrs + constant `#RPT_NAME` dropped; rename-coverage guards raise on any leftover `ENROLL_*` or missing Era-A/required-demo column |
-| Era routing | none | PASS — `detect_era_by_columns` with 5 most-specific-first signatures; unmatched raises; manifest `files_processed` routes all 21 files to the expected eras |
-| Filter logic logged + justified | none | PASS — junk row logged + `record_filtered`; per-year dedup removals recorded; 2022 reclassification via `record_reclassified` |
-| Normalization map completeness | none | PASS — both PERCENT/PCT spellings literal; EIP-K-5 rename trap documented and irrelevant to this topic's columns; 2010 single-letter crosswalk matches the doc |
-| `strict=False` casts | none | PASS — used only after read-time TFS/N-A nulling, on `infer_schema_length=0` string reads; leading-dot decimals verified parsing correctly (trace 4) |
-| Dedup keys + tie-break | none | PASS — collision guard on metrics **and** both AYP categoricals before dedup; explicit `sort_col`; duplicates proven identical (Step 4e) |
-| Year extraction | none | PASS — strict filename parse (raises); Era B/C LONG_SCHOOL_YEAR cross-check (raises on drift) |
-| §4b/§5b masking (Step 5b) | none | PASS — zero masks, none needed; >1.0 ratios preserved + documented + guarded at ≤1.5 |
+| risk | severity | details |
+|---|---|---|
+| Silent column drops | PASS | Rename coverage guard (`leftover ENROLL_*`, `_ERA_BC_REQUIRED_DEMO`) ran on 2025; all 12 demographic columns populated |
+| Era routing | PASS | 2025 → `era_c_2023_2025` (manifest `files_processed`); its header is byte-identical to 2023-24 |
+| Filter logic | PASS | No 2025 filters; the 2004 junk row and 2004/2009 dedup are recorded on the manifest |
+| Normalization map completeness | PASS | 12/12 wide columns, `unmapped_count` 0 |
+| `strict=False` casts | PASS | 2025 demographic columns have 0 non-numeric tokens besides `TFS` (nulled at read) |
+| Dedup keys + tie-break | PASS / N/A | 2025 has 0 duplicate keys; the collision guard ran |
+| Year extraction | PASS | `LONG_SCHOOL_YEAR` `2024-25` → 2025, filename cross-check |
+| §4b masking (5b) | N/A | No masks; none needed |
+
+## Required Fixes
+
+### Fix 1: `male_female_shares_sum_to_one` description still says the race partition has no check
+
+- **Severity**: LOW
+- **Issue**: The served contract contradicts itself. The `male_female_shares_sum_to_one`
+  quality description ends: "The race partition carries no analogous check: six
+  integer-rounded buckets plus real all-zero race rows make no tolerance provable (see the
+  transform docstring)." The same contract defines `race_shares_sum_to_one`, and the transform
+  docstring now says the race check is "authored at a loose tolerance". This sentence is left
+  over from before the race check was added. The refresh edited this description (19,921 →
+  22,403 pairs) and kept the sentence. The text reaches consumers through MCP `get_contract`.
+- **Evidence**: `contracts/education/enrollment_demographic_shares.odcs.yaml` contains both
+  `name: race_shares_sum_to_one` ("they sum to 1 within a loose 0.10 tolerance … observed range
+  0.93-1.02 over 46,718 entity-years, 0 violations") and, under `male_female_shares_sum_to_one`,
+  "The race partition carries no analogous check". Measured: `race: … nonzero n 46718 min 0.93 max 1.02 >0.10 dev 0`.
+- **Location**: `_emit_contract_and_readme()` in `transform.py`, the
+  `male_female_shares_sum_to_one` entry of `quality_checks=`.
+- **Suggested fix**: Replace the last sentence with one that matches the race check, for
+  example: "The race partition is pinned separately by race_shares_sum_to_one at a looser 0.10
+  tolerance (six integer-rounded buckets)." Re-run the transform; the change is prose only, with
+  no version bump and no `schema_hash` change.
 
 ## NEEDS_JUDGMENT
 
-### Judgment Call 1: male+female partition-sum quality check is authorable
-- **Severity if confirmed**: MEDIUM
-- **Suspicion**: The transform docstring opts out of BOTH race and sex
-  partition-sum checks on the grounds that "no tolerance is provable from
-  bronze without also masking real data errors." For race that is proven
-  correct (real all-zero race rows, e.g. 2005–07 `667:299`). For the sex
-  pair the claim looks too conservative: a NULL-guarded
-  `male_female_shares_sum_to_one` check (both non-null, |sum − 1| ≤ 0.03)
-  passes on 100% of current gold.
-- **Evidence available**: executed sweep — 19,921 (year, entity) pairs with
-  both sex shares non-null; 0 pairs outside [0.97, 1.03]; state-level
-  male+female sums are exactly 1.0 in all 8 published years. 1pp integer
-  rounding bounds the pair sum to ~1±0.02 when the true values sum to 1.
-- **Why uncertain**: the opt-out is a deliberate, documented §15b decision,
-  and a future GOSA file could legitimately break the ±0.03 envelope
-  (decimal-precision changes, partial suppression of one sex but not the
-  other would be caught by the NULL guard, but a publication quirk like the
-  all-zero race rows could recur on the sex pair). Reasonable reviewers can
-  accept the documented opt-out as-is.
-- **Location**: `quality_checks=` in `_emit_contract_and_readme()`
-  (`src/etl/education/gosa/enrollment_demographic_shares/transform.py`);
-  docstring "No race/sex partition-sum quality check" bullet.
-- **If confirmed, suggested fix**: author a NULL-guarded pivoted check
-  (one GROUP BY scan per §15b, no self-join): both sex shares non-null ⇒
-  `ABS(male + female − 1.0) <= 0.03`, `mustBe: 0`; update the docstring
-  bullet to scope the opt-out to race only. Note this re-emits the contract
-  (quality-check count 9 → 10) but cannot change gold bytes — v1 parity is
-  unaffected.
+### Judgment Call 1: The new district-coverage paragraph never reaches consumers
 
-### Judgment Call 2: 2022 statewide ED dip deserves a one-line caveat
 - **Severity if confirmed**: LOW
-- **Suspicion**: the state economically_disadvantaged share drops from 0.56
-  (2021) to 0.45 (2022) and reverts to 0.59 (2023) — a one-year level shift
-  that propagates through district/school rows (2022 gold mean 0.229 vs
-  0.238/0.298 neighbors). Analysts trending ED will hit it.
-- **Evidence available**: bronze-confirmed — 2022 State row
-  `ENROLL_PERCENT_ED='45'`, 2021 `'56'`, 2023 `'59'` (quoted). The
-  transform is a faithful passthrough; nothing to fix in code. The dip
-  coincides with pandemic-era direct-certification/P-EBT changes to ED
-  identification, but that cause is not provable from bronze.
-- **Why uncertain**: it is real published GOSA data, already served
-  correctly; whether it merits contract/README prose (vs. being ordinary
-  source-data history that documentation should not editorialize) is a
-  policy call.
-- **Location**: `notes=[...]` and/or the `pct_of_enrollment` description in
-  `_emit_contract_and_readme()`.
-- **If confirmed, suggested fix**: add one sentence to the topic notes:
-  "The 2022 statewide economically_disadvantaged share (0.45) is a
-  bronze-published one-year dip (0.56 in 2021, 0.59 in 2023), likely from
-  pandemic-era changes to ED identification; values are GOSA's as
-  published." Doc-only; no gold change.
+- **Suspicion**: The refresh added a `notes=` paragraph: "Some district codes have School rows
+  but no District row … 16 codes in 2023 and 2024, 26 in 2025 … district-level coverage of
+  these codes varies by year." It reads as consumer guidance. But `write_data_dictionary` ignores
+  `notes`: `src/utils/metadata.py` says "notes: Accepted for backward compatibility; unused since
+  the gold README was retired". So the paragraph appears in no served text. A district-level
+  question about `891` or a single-school charter code in 2025 finds no row, and nothing in the
+  contract says why.
+- **Evidence available**: the counts in the paragraph are correct (`2025 codes with schools but
+  no district row: 26 [... '799', '891']`, 16 in 2023 and 16 in 2024). The contract has no text
+  about missing District rows; `limitations` is the auto-derived two sentences.
+- **Why uncertain**: this is publisher layout, not a data error, and a missing row is already
+  an honest answer ("no data"). Whether it deserves a served caveat is a product call. The same
+  is true of the existing, also-unused note on the 2009/2010 missing state rows.
+- **Location**: `_emit_contract_and_readme()` in `transform.py` (`notes=` vs a `limitations=`
+  override or the `enrollment_ratio` description).
+- **If confirmed, suggested fix**: Move one sentence into a `limitations=` override, keeping the
+  auto-derived sentences. For example: "Some district codes (799 state schools, 891 Department
+  of Juvenile Justice, and single-school state charters) have School rows but no District row in
+  some years, and no district rows are synthesized; 2009 and 2010 have no state row."
 
 ## Notes
 
-- schema_hash
-  `3f46dac823df881689ce386110481107ce96ffbe0e36ab759c3b7f8429fa810c`;
-  validation 21 pass / 0 fail / 0 warning; 61 parquet files (21 years × 3
-  detail levels − 2: no states.parquet in 2009/2010, matching the bronze's
-  missing state rows — correctly not synthesized).
-- v1 parity MATCH means every numeric, dedup, and convention decision is
-  byte-identical with the approved v1 gold; both judgment items are
-  contract/doc-layer only and would not perturb parity of the fact data.
-- The contract grain auto-includes `met_ayp`/`improvement_status`
-  (emitter derives the key from all categoricals). Harmless — uniqueness
-  also holds on the true (year, geography, demographic) key (verified,
-  0 duplicate groups) — but consumers should treat the AYP columns as
-  denormalized attributes, not key parts; the contract's
-  `dataGranularityDescription` makes this readable.
-- Bronze quirks verified and handled: 2006 XLS-with-.csv-extension read by
-  magic bytes; 2007 lowercase "School level" sheet; 2005–2008 three-sheet
-  workbooks read sheet-by-sheet (default first-sheet reads would have
-  dropped district+state rows — manifest per-year counts prove all sheets
-  landed); 2010 single `Sheet3`.
-- All-zero race rows (18 entity-years, Era A, e.g. T. Carl Buice PK school)
-  are bronze-published zeros, preserved per `zero_is_real` — they are why a
-  race partition-sum quality check is correctly absent.
+- **Preconditions.** The skill snippet printed
+  `transform mtime : 2026-10-25T01:20:05.628272+00:00` ·
+  `manifest gen : 2026-10-25T01:20:30.462750+00:00` ·
+  `validation ts : 2026-10-25T01:21:55.485551+00:00` · `validation pass : True` · `FRESH` ·
+  `read_loss events: 0 (0 unacknowledged)`. The shared module
+  `_enrollment_subgroup_programs_shared.py` was modified at 2026-10-25 01:00 UTC, before the
+  manifest. Bronze freshness:
+  `PASS: all 22 bronze file checksums match; no unanalyzed files`.
+- **Contract**: version 2.0.0; `schema_hash 722d179db8baebdb238b7d106216caf5bd9fe11d9f3f9ff1f8f35a5caccb37c3`;
+  13 quality checks; 64 parquet files; `available_years` 2004-2025, `year_gaps: []`.
+- **Re-approval needed.** The current full gold hash is `240a6294…`, so `topic-status.yaml`
+  (`cafc488d…`) will show drift until `/approve-topic` captures the new baseline. The education
+  dimension rebuild will also show as dimension-baseline drift; that is outside this topic's
+  review.
+- **`zero_is_real: true` is still accurate.** No 0 is published in 2023-2025, so every published
+  0 in the series is real. Switching to `zero_is_real_until_year=2022` would not change Data
+  Talk's `zeros:` line, which fires only on a published 0. The NULL-means-near-zero caveat
+  correctly lives in the `enrollment_ratio` description.
+- **2025 entities with all 12 shares NULL**: 640/5050, 781/0408, 652/0113 and 714/0111 (Pre-K
+  centers and GA Baptist Children's Home, blank rather than `TFS`; the bronze doc reports the
+  same 5-row pattern in 2024, with 614/0395 carrying only migrant). The description's "usually
+  means 'at or near zero'" covers this as an exception. It is not a contradiction.
+- **Carried over from the 2026-09-03 review and unchanged by the refresh** (not re-raised):
+  `demographic` has no `value_coverage`, so era-bound `male`/`female`/`migrant` can be pinned in
+  years they do not cover. That is a shared-emitter matter.
+- Scratch scripts for this review are in
+  `<scratchpad>/review_eds/`.

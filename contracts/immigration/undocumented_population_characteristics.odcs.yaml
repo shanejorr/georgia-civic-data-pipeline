@@ -1,0 +1,892 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.undocumented_population_characteristics
+name: undocumented_population_characteristics
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: 'Characteristics of Georgia''s undocumented immigrant population from the Center for Migration
+    Studies of New York (CMS), data year 2024: CMS''s modeled estimate of 502,000 broken down, one breakdown
+    at a time, by sex, age bracket, world region of birth, country of birth (31 countries) and years in
+    the United States. For the size of the population and how Pew, MPI, CMS and DHS compare, use undocumented_population_estimates.'
+  usage: Star-schema fact table of Georgia statewide rows (county_fips always NULL). Keep every breakdown
+    column at 'all' for the total; to break down, set ONE of demographic, age_bracket, region_of_birth,
+    country_of_birth or years_in_us and keep the others at 'all' - never two at once. Sum only within
+    one breakdown. Read directly with DuckDB over Parquet.
+  limitations: 'A MODELED ESTIMATE, not a count of people: the Center for Migration Studies of New York
+    (CMS) estimates the undocumented population from American Community Survey microdata (logical edits
+    that remove likely legal residents, population controls by country, and an undercount adjustment;
+    method: Robert Warren, Journal on Migration and Human Security, 2021). CMS labels the release data
+    year 2024 and does not state the underlying ACS vintage. CMS publishes no margin of error; the figures
+    are uncertain by an unquantified amount. The ''all'' row (502,000) is the same CMS figure served as
+    estimator = ''cms'', year = 2024 in undocumented_population_estimates, which compares CMS with Pew,
+    MPI and DHS. Of the four estimators'' files collected here, only CMS''s state file carries breakdowns,
+    so this topic has CMS alone; MPI publishes state profiles with differently banded breakdowns on its
+    website, which are not collected. For the size of Georgia''s undocumented population, and how the
+    estimators differ (340,000-502,000 for the latest years), use undocumented_population_estimates. BREAKDOWNS
+    ARE NEVER CROSSED: CMS publishes each one separately (sex, age, region of birth, country of birth,
+    years in the U.S.). A breakdown row carries ''all'' in the other four columns, so filter one breakdown
+    at a time, keep the rest at ''all'', and never sum across two breakdowns (there is no ''women from
+    Mexico'' cell). Rounding: CMS rounds every cell to the nearest 1,000, so each value is within 500
+    of CMS''s unrounded estimate, and a breakdown''s parts need not add to the total: the age brackets
+    sum to 501,000 against 502,000. On birthplace rows CMS also withholds values under 1,000 (below),
+    and it does not say whether it applies that rule before or after rounding, so a published birthplace
+    1,000 means roughly 500-1,499 or 1,000-1,499. region_of_birth uses CMS''s eight regions. CMS''s north_america
+    is Mexico and Canada, with central_america and caribbean as separate regions - unlike the DHS OHSS
+    north_america in the naturalizations and new_permanent_residents topics (which includes Central America
+    and the Caribbean) and the ACS regions in the census topics. country_of_birth lists the 31 countries
+    CMS publishes, chosen by CMS nationally; it is NOT exhaustive: the listed countries sum to 472,000
+    of 502,000, and there is no ''other'' row (a residual would carry up to +/-16,000 of rounding). ''korea''
+    is CMS''s unsplit ''Korea''; ''china'' is CMS''s ''China'' (CMS does not say whether Hong Kong and
+    Taiwan are included). CMS does not show a country or region with fewer than 1,000 undocumented residents
+    in a state (''--'' in its file, NULL here); no Georgia cell is withheld in the 2024 release. years_in_us
+    is years since arrival in the United States at the data year: under_5 (184,000) matches CMS''s own
+    ''arrived 2020 onward'' count. demographic carries sex (female, male) as the ACS records it; age_bracket
+    follows CMS''s eight age bands. Not included: CMS''s race and Hispanic-origin breakdown (CMS does
+    not say whether Pacific Islanders fall in ''Asian non-Hispanic'' or ''Other non-Hispanic''); its liminal-status
+    flags (DACA, TPS, parole, SIJS, U/T visa, pending asylum), whose categories overlap (Georgia''s sum
+    to 253,000 against 193,000 people with any liminal status) and so cannot be one breakdown; its period-of-entry
+    table (an undefined smaller universe); its year-of-immigration table (the same information as years_in_us);
+    and its socio-economic tables (marital status, English ability, language, school enrollment, education,
+    computer access, health insurance, employment, occupation, poverty, family size, income). Georgia
+    statewide only: CMS publishes states, not counties, and the other states and the national row are
+    not included. Every value is CMS''s published aggregate; this platform applies no suppression or adjustment.
+    CMS''s term is ''undocumented''.'
+tags:
+- immigration
+- center for migration studies of new york, state and national data tool
+- undocumented_population_characteristics
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/undocumented_population_characteristics/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/undocumented_population_characteristics/**/*.parquet
+  format: parquet
+schema:
+- name: undocumented_population_characteristics
+  logicalType: object
+  physicalType: parquet
+  physicalName: undocumented_population_characteristics
+  description: undocumented_population_characteristics fact table, year-partitioned Parquet (split by
+    detail level where present).
+  dataGranularityDescription: One row per year, county_fips, demographic, estimator, region_of_birth,
+    country_of_birth, years_in_us, age_bracket.
+  customProperties:
+  - property: sub_topic
+    value: population_estimates
+  - property: detail_levels
+    value:
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - demographic
+    - estimator
+    - region_of_birth
+    - country_of_birth
+    - years_in_us
+    - age_bracket
+  - property: key_metric
+    value: estimated_population
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/undocumented_population_characteristics/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), states detail
+      query: SELECT * FROM undocumented_population_characteristics WHERE year = 2024 LIMIT 100
+    - description: Filter by estimator = cms
+      query: SELECT * FROM undocumented_population_characteristics WHERE estimator = 'cms' AND year =
+        2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - unauthorized immigrants
+      - undocumented migrants
+      - undocumented demographics
+      - undocumented by age
+      - birthplace of undocumented
+      - length of residence
+      - CMS estimates
+      - unauthorized population profile
+      es:
+      - inmigrantes sin papeles
+      - indocumentados
+      - migrantes indocumentados
+      - perfil de indocumentados
+      - indocumentados por edad
+      - años de residencia
+      - estimaciones del CMS
+      - población sin papeles
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: CMS's data year as labeled by its State and National Data Tool (2024); the underlying
+      ACS vintage is not stated. Not a federal fiscal year.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: CMS publishes states only. Kept for the immigration domain''s shared key
+      shape.'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Sex as the ACS records it: female or male; ''all'' = total. A margin: never crossed
+      with another breakdown, so on these rows every other breakdown column is ''all''.'
+    examples:
+    - 'female'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'female'
+    - value: 'male'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: short_description
+      value: Sex (female, male); 'all' = everyone.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2024
+        last_year: 2024
+        rows: 53
+      - value: 'female'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'male'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+    - property: total_row_years
+      value:
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: estimator
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The organization whose model produced the estimate: cms = Center for Migration Studies
+      of New York, the only one of the four estimators in undocumented_population_estimates whose collected
+      state file carries breakdowns. No ''all'' total: estimators are never summed.'
+    examples:
+    - 'cms'
+    enum:
+    - value: 'cms'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Estimator
+    - property: short_description
+      value: Who produced the estimate (cms).
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'cms'
+        first_year: 2024
+        last_year: 2024
+        rows: 55
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: region_of_birth
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'CMS''s region of birth: africa, asia, caribbean, central_america, europe, north_america
+      (Mexico and Canada), oceania, south_america; ''all'' = total. Not the DHS OHSS or ACS regions. A
+      margin: never crossed with another breakdown, so on these rows every other breakdown column is ''all''.'
+    examples:
+    - 'central_america'
+    enum:
+    - value: 'all'
+    - value: 'africa'
+    - value: 'asia'
+    - value: 'caribbean'
+    - value: 'central_america'
+    - value: 'europe'
+    - value: 'north_america'
+    - value: 'oceania'
+    - value: 'south_america'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Region of Birth
+    - property: short_description
+      value: CMS world region of birth; 'all' = everyone.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2024
+        last_year: 2024
+        rows: 47
+      - value: 'africa'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'asia'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'caribbean'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'central_america'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'europe'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'north_america'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'oceania'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'south_america'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+    - property: total_row_years
+      value:
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: country_of_birth
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Country of birth, for the 31 countries CMS lists (not exhaustive; no ''other''); ''all''
+      = total. korea is CMS''s unsplit ''Korea''. A margin: never crossed with another breakdown, so on
+      these rows every other breakdown column is ''all''.'
+    examples:
+    - 'mexico'
+    enum:
+    - value: 'all'
+    - value: 'afghanistan'
+    - value: 'argentina'
+    - value: 'bangladesh'
+    - value: 'brazil'
+    - value: 'canada'
+    - value: 'chile'
+    - value: 'china'
+    - value: 'colombia'
+    - value: 'dominican_republic'
+    - value: 'ecuador'
+    - value: 'el_salvador'
+    - value: 'ethiopia'
+    - value: 'ghana'
+    - value: 'guatemala'
+    - value: 'haiti'
+    - value: 'honduras'
+    - value: 'india'
+    - value: 'jamaica'
+    - value: 'korea'
+    - value: 'mexico'
+    - value: 'nepal'
+    - value: 'nicaragua'
+    - value: 'nigeria'
+    - value: 'pakistan'
+    - value: 'peru'
+    - value: 'philippines'
+    - value: 'poland'
+    - value: 'russia'
+    - value: 'ukraine'
+    - value: 'venezuela'
+    - value: 'vietnam'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Country of Birth
+    - property: short_description
+      value: Country of birth (31 CMS-listed); 'all' = everyone.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2024
+        last_year: 2024
+        rows: 24
+      - value: 'afghanistan'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'argentina'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'bangladesh'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'brazil'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'canada'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'chile'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'china'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'colombia'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'dominican_republic'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'ecuador'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'el_salvador'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'ethiopia'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'ghana'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'guatemala'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'haiti'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'honduras'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'india'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'jamaica'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'korea'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'mexico'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'nepal'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'nicaragua'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'nigeria'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'pakistan'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'peru'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'philippines'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'poland'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'russia'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'ukraine'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'venezuela'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'vietnam'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+    - property: total_row_years
+      value:
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: years_in_us
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Years since arrival in the United States: under_5, 5_9, 10_14, 15_19, 20_plus; ''all''
+      = total. A margin: never crossed with another breakdown, so on these rows every other breakdown
+      column is ''all''.'
+    examples:
+    - 'under_5'
+    enum:
+    - value: 'all'
+    - value: '10_14'
+    - value: '15_19'
+    - value: '20_plus'
+    - value: '5_9'
+    - value: 'under_5'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Years in US
+    - property: short_description
+      value: Years lived in the U.S.; 'all' = everyone.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2024
+        last_year: 2024
+        rows: 50
+      - value: '10_14'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: '15_19'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: '20_plus'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: '5_9'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'under_5'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+    - property: total_row_years
+      value:
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 7
+  - name: age_bracket
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Age: under_5, 5_17, 18_20, 21_24, 25_34, 35_44, 45_64, 65_plus; ''all'' = total. A margin:
+      never crossed with another breakdown, so on these rows every other breakdown column is ''all''.'
+    examples:
+    - '25_34'
+    enum:
+    - value: 'all'
+    - value: '18_20'
+    - value: '21_24'
+    - value: '25_34'
+    - value: '35_44'
+    - value: '45_64'
+    - value: '5_17'
+    - value: '65_plus'
+    - value: 'under_5'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Age Bracket
+    - property: short_description
+      value: Age group; 'all' = everyone.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2024
+        last_year: 2024
+        rows: 47
+      - value: '18_20'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: '21_24'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: '25_34'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: '35_44'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: '45_64'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: '5_17'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: '65_plus'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+      - value: 'under_5'
+        first_year: 2024
+        last_year: 2024
+        rows: 1
+    - property: total_row_years
+      value:
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 8
+  - name: estimated_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: CMS's estimate of the undocumented residents of Georgia in the row's group (every breakdown
+      'all' = the whole population), rounded to the nearest 1,000. A modeled stock, not a count.
+    examples:
+    - 168000
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Estimated Undocumented Population
+    - property: short_description
+      value: CMS's modeled estimate of undocumented Georgia residents in the group.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'withheld by CMS (''--''): fewer than 1,000 people, not shown - birthplace rows only; none
+        in the 2024 Georgia release'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'female', 'male')
+    mustBe: 0
+  - type: sql
+    name: estimator_in_allowed_values
+    description: estimator is one of the 1 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE estimator IS NOT NULL AND estimator NOT IN ('cms')
+    mustBe: 0
+  - type: sql
+    name: region_of_birth_in_allowed_values
+    description: region_of_birth is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE region_of_birth IS NOT NULL AND region_of_birth NOT IN
+      ('all', 'africa', 'asia', 'caribbean', 'central_america', 'europe', 'north_america', 'oceania',
+      'south_america')
+    mustBe: 0
+  - type: sql
+    name: country_of_birth_in_allowed_values
+    description: country_of_birth is one of the 32 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE country_of_birth IS NOT NULL AND country_of_birth NOT IN
+      ('all', 'afghanistan', 'argentina', 'bangladesh', 'brazil', 'canada', 'chile', 'china', 'colombia',
+      'dominican_republic', 'ecuador', 'el_salvador', 'ethiopia', 'ghana', 'guatemala', 'haiti', 'honduras',
+      'india', 'jamaica', 'korea', 'mexico', 'nepal', 'nicaragua', 'nigeria', 'pakistan', 'peru', 'philippines',
+      'poland', 'russia', 'ukraine', 'venezuela', 'vietnam')
+    mustBe: 0
+  - type: sql
+    name: years_in_us_in_allowed_values
+    description: years_in_us is one of the 6 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE years_in_us IS NOT NULL AND years_in_us NOT IN ('all',
+      '10_14', '15_19', '20_plus', '5_9', 'under_5')
+    mustBe: 0
+  - type: sql
+    name: age_bracket_in_allowed_values
+    description: age_bracket is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE age_bracket IS NOT NULL AND age_bracket NOT IN ('all',
+      '18_20', '21_24', '25_34', '35_44', '45_64', '5_17', '65_plus', 'under_5')
+    mustBe: 0
+  - type: sql
+    name: estimated_population_non_negative
+    description: estimated_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE estimated_population IS NOT NULL AND estimated_population
+      < 0
+    mustBe: 0
+  - type: sql
+    name: county_fips_always_null
+    description: 'Structural: CMS publishes states only; every row is Georgia.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: breakdowns_never_crossed
+    description: 'CMS publishes each breakdown as a margin: a row sets at most one of demographic, region_of_birth,
+      country_of_birth, years_in_us and age_bracket to a value other than ''all''.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (CASE WHEN demographic <> 'all' THEN 1 ELSE 0 END + CASE
+      WHEN age_bracket <> 'all' THEN 1 ELSE 0 END + CASE WHEN region_of_birth <> 'all' THEN 1 ELSE 0 END
+      + CASE WHEN country_of_birth <> 'all' THEN 1 ELSE 0 END + CASE WHEN years_in_us <> 'all' THEN 1
+      ELSE 0 END) > 1
+    mustBe: 0
+  - type: sql
+    name: one_total_row_per_estimator_year
+    description: Each (estimator, year) has exactly one row with every breakdown 'all' - the estimator's
+      published total.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT estimator, year, SUM(CASE WHEN demographic = 'all' AND age_bracket
+      = 'all' AND region_of_birth = 'all' AND country_of_birth = 'all' AND years_in_us = 'all' THEN 1
+      ELSE 0 END) AS n FROM {object} GROUP BY estimator, year) WHERE n <> 1
+    mustBe: 0
+  - type: sql
+    name: every_breakdown_complete
+    description: 'Each (estimator, year) carries every published category of every breakdown: 2 sexes,
+      8 regions, 31 countries, 5 years-in-U.S. bands and 8 age brackets.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT estimator, year, COUNT(DISTINCT CASE WHEN demographic <> 'all'
+      THEN demographic END) AS n_demographic, COUNT(DISTINCT CASE WHEN age_bracket <> 'all' THEN age_bracket
+      END) AS n_age_bracket, COUNT(DISTINCT CASE WHEN region_of_birth <> 'all' THEN region_of_birth END)
+      AS n_region_of_birth, COUNT(DISTINCT CASE WHEN country_of_birth <> 'all' THEN country_of_birth END)
+      AS n_country_of_birth, COUNT(DISTINCT CASE WHEN years_in_us <> 'all' THEN years_in_us END) AS n_years_in_us
+      FROM {object} GROUP BY estimator, year) WHERE n_demographic <> 2 OR n_age_bracket <> 8 OR n_region_of_birth
+      <> 8 OR n_country_of_birth <> 31 OR n_years_in_us <> 5
+    mustBe: 0
+  - type: sql
+    name: demographic_parts_reconcile_to_total
+    description: 'The 2 demographic rows sum to the total row within CMS''s rounding (each cell is rounded
+      to 1,000, so up to 500 per cell, the total included: 1,500). The total is CMS''s published figure,
+      never a recomputed sum.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT estimator, year, MAX(CASE WHEN demographic = 'all' THEN estimated_population
+      END) AS t, SUM(CASE WHEN demographic <> 'all' THEN estimated_population END) AS p, COUNT(CASE WHEN
+      demographic <> 'all' THEN estimated_population END) AS n FROM {object} WHERE age_bracket = 'all'
+      AND region_of_birth = 'all' AND country_of_birth = 'all' AND years_in_us = 'all' GROUP BY estimator,
+      year) WHERE t IS NULL OR (n = 2 AND ABS(p - t) > 1500)
+    mustBe: 0
+  - type: sql
+    name: age_bracket_parts_reconcile_to_total
+    description: 'The 8 age_bracket rows sum to the total row within CMS''s rounding (each cell is rounded
+      to 1,000, so up to 500 per cell, the total included: 4,500). The total is CMS''s published figure,
+      never a recomputed sum.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT estimator, year, MAX(CASE WHEN age_bracket = 'all' THEN estimated_population
+      END) AS t, SUM(CASE WHEN age_bracket <> 'all' THEN estimated_population END) AS p, COUNT(CASE WHEN
+      age_bracket <> 'all' THEN estimated_population END) AS n FROM {object} WHERE demographic = 'all'
+      AND region_of_birth = 'all' AND country_of_birth = 'all' AND years_in_us = 'all' GROUP BY estimator,
+      year) WHERE t IS NULL OR (n = 8 AND ABS(p - t) > 4500)
+    mustBe: 0
+  - type: sql
+    name: region_of_birth_parts_reconcile_to_total
+    description: 'The 8 region_of_birth rows sum to the total row within CMS''s rounding (each cell is
+      rounded to 1,000, so up to 500 per cell, the total included: 4,500). The total is CMS''s published
+      figure, never a recomputed sum.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT estimator, year, MAX(CASE WHEN region_of_birth = 'all' THEN estimated_population
+      END) AS t, SUM(CASE WHEN region_of_birth <> 'all' THEN estimated_population END) AS p, COUNT(CASE
+      WHEN region_of_birth <> 'all' THEN estimated_population END) AS n FROM {object} WHERE demographic
+      = 'all' AND age_bracket = 'all' AND country_of_birth = 'all' AND years_in_us = 'all' GROUP BY estimator,
+      year) WHERE t IS NULL OR (n = 8 AND ABS(p - t) > 4500)
+    mustBe: 0
+  - type: sql
+    name: years_in_us_parts_reconcile_to_total
+    description: 'The 5 years_in_us rows sum to the total row within CMS''s rounding (each cell is rounded
+      to 1,000, so up to 500 per cell, the total included: 3,000). The total is CMS''s published figure,
+      never a recomputed sum.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT estimator, year, MAX(CASE WHEN years_in_us = 'all' THEN estimated_population
+      END) AS t, SUM(CASE WHEN years_in_us <> 'all' THEN estimated_population END) AS p, COUNT(CASE WHEN
+      years_in_us <> 'all' THEN estimated_population END) AS n FROM {object} WHERE demographic = 'all'
+      AND age_bracket = 'all' AND region_of_birth = 'all' AND country_of_birth = 'all' GROUP BY estimator,
+      year) WHERE t IS NULL OR (n = 5 AND ABS(p - t) > 3000)
+    mustBe: 0
+  - type: sql
+    name: countries_within_total
+    description: The 31 listed countries are a subset of the population (CMS lists no 'other'), so they
+      sum to no more than the total plus rounding.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT estimator, year, MAX(CASE WHEN demographic = 'all' AND age_bracket
+      = 'all' AND region_of_birth = 'all' AND country_of_birth = 'all' AND years_in_us = 'all' THEN estimated_population
+      END) AS t, SUM(CASE WHEN country_of_birth <> 'all' THEN estimated_population END) AS c FROM {object}
+      GROUP BY estimator, year) WHERE c > t + 16000
+    mustBe: 0
+  - type: sql
+    name: countries_within_their_region
+    description: Each listed country lies in one CMS region (North America is Mexico and Canada; Central
+      America and the Caribbean are separate), so a region's countries sum to no more than the region
+      plus rounding.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT g.estimator, g.year, m.region, SUM(g.estimated_population) AS
+      c, COUNT(*) AS k FROM {object} g JOIN (VALUES ('afghanistan', 'asia'), ('argentina', 'south_america'),
+      ('bangladesh', 'asia'), ('brazil', 'south_america'), ('canada', 'north_america'), ('chile', 'south_america'),
+      ('china', 'asia'), ('colombia', 'south_america'), ('dominican_republic', 'caribbean'), ('ecuador',
+      'south_america'), ('el_salvador', 'central_america'), ('ethiopia', 'africa'), ('ghana', 'africa'),
+      ('guatemala', 'central_america'), ('haiti', 'caribbean'), ('honduras', 'central_america'), ('india',
+      'asia'), ('jamaica', 'caribbean'), ('korea', 'asia'), ('mexico', 'north_america'), ('nepal', 'asia'),
+      ('nicaragua', 'central_america'), ('nigeria', 'africa'), ('pakistan', 'asia'), ('peru', 'south_america'),
+      ('philippines', 'asia'), ('poland', 'europe'), ('russia', 'europe'), ('ukraine', 'europe'), ('venezuela',
+      'south_america'), ('vietnam', 'asia')) AS m(country, region) ON g.country_of_birth = m.country GROUP
+      BY g.estimator, g.year, m.region) AS c JOIN (SELECT estimator, year, region_of_birth AS region,
+      estimated_population AS r FROM {object} WHERE region_of_birth <> 'all') AS r ON c.estimator = r.estimator
+      AND c.year = r.year AND c.region = r.region WHERE c.c > r.r + 500 * (c.k + 1)
+    mustBe: 0
+  - type: sql
+    name: rounded_to_thousand
+    description: CMS rounds every published cell to the nearest 1,000; a value off that grid is a misread
+      cell.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE estimated_population IS NOT NULL AND estimated_population
+      % 1000 <> 0
+    mustBe: 0
+  - type: sql
+    name: null_only_on_birthplace_rows
+    description: CMS withholds ('--', fewer than 1,000) only birthplace cells, so a NULL may appear only
+      on a region_of_birth or country_of_birth row; the total and the other breakdowns are never NULL.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE estimated_population IS NULL AND region_of_birth = 'all'
+      AND country_of_birth = 'all'
+    mustBe: 0
+customProperties:
+- property: title
+  value: Undocumented Immigrant Population Characteristics
+- property: summary
+  value: The Center for Migration Studies' 2024 profile of Georgia's undocumented population by sex, age,
+    birthplace and years in the U.S.
+- property: source
+  value: Center for Migration Studies of New York, State and National Data Tool (undocumented population,
+    data year 2024)
+- property: source_url
+  value: https://data.cmsny.org/
+- property: update_frequency
+  value: irregular
+- property: year_range
+  value: 2024-2024
+- property: schema_hash
+  value: 8bef27a49d9fbd3708ec8dcf02d72163335f8e2c64cb2114fd347f5bd529d22d
+- property: available_years
+  value:
+  - 2024
+- property: year_gaps
+  value: []

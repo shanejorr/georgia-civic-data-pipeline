@@ -22,6 +22,12 @@ The contract emitter writes the result of this helper onto each enum column as
 downstream consumer) reads an authoritative marker instead of re-running the
 heuristic. The registry also calls this directly as a fallback for contracts
 emitted before the marker existed.
+
+Also exposes :func:`enum_values`, the one place that knows the on-disk shape of a
+property's ODCS ``enum``. ODCS 3.2 (RFC 0033) models each allowed value as an
+``EnumValue`` OBJECT (``{value, label?, description?, ...}``) rather than a bare
+scalar, so every reader goes through this accessor instead of iterating ``enum``
+directly — it composes with :func:`find_sentinel`, which wants the scalars.
 """
 
 from __future__ import annotations
@@ -42,6 +48,20 @@ SENTINEL_TOKENS = frozenset(
         "all_categories",
     }
 )
+
+
+def enum_values(prop: dict) -> list:
+    """Scalar allowed values of a property's ODCS ``enum`` (``[]`` when absent).
+
+    ODCS 3.2 stores the enum as a list of ``EnumValue`` objects, each carrying a
+    required ``value``. Readers want the scalars, so unwrap here rather than at
+    every call site. Anything that is not an object is passed through unchanged,
+    so a contract still in the pre-3.2 scalar form reads correctly.
+    """
+    return [
+        entry["value"] if isinstance(entry, dict) else entry
+        for entry in prop.get("enum") or []
+    ]
 
 
 def _norm(value: str) -> str:

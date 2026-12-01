@@ -1,0 +1,586 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.school_attendance_zone_tracts
+name: school_attendance_zone_tracts
+version: 1.0.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'A crosswalk between Georgia public school attendance zones (the school_attendance_zones geometry
+    topic: the area whose residents a school serves for a run of grades) and 2020 census tracts. One row
+    per school, grade and tract its zone covers at that grade. Population weights are 2020 Census P.L.
+    94-171 block populations: each 2020 block counts toward the zone holding its interior point; a block
+    that a zone line crosses (two or more schools'' zones, or a zone and an unzoned gap, each covering
+    over 1% of it) is split by area, in whole persons; a block whose interior point lies just outside
+    today''s district line goes to the zone covering most of it; any other block outside every zone is
+    a gap. Use pct_of_tract_population to answer ''which zones cover this tract at this grade, and how
+    much of it'', and pct_of_zone_population to roll tract data (the census topics) up to a zone. year
+    is the school year the zones are in effect for (2027 = 2026-27); the population is the 2020 census.
+    Zones are not official enrollment determinations; each zone''s source, method, vintage and accuracy
+    are on the zones topic.'
+  usage: 'Pin one grade_level: each row holds for that grade only, and a tract''s zones at one grade split
+    its people without overlap (across levels and districts). zone_level follows from the grade (k-05
+    elementary, 06-08 middle, 09-12 high in most districts; some districts differ), so to list a tract''s
+    middle-school zones pin a middle grade such as 07 rather than zone_level alone. To roll a tract count
+    up to a zone at that grade, multiply each tract''s count by pct_of_tract_population and add over the
+    zone''s rows; to roll up a tract rate, weight it by pct_of_zone_population. Never add num_tract_population
+    across rows.'
+  limitations: 'A zone is a school''s default assignment area, not its enrollment: students living in
+    it can attend elsewhere by transfer or at charter, magnet and other choice schools, so these shares
+    describe residents. Covers the districts whose zones were collected: a tract in a district without
+    zones at a grade, or in a gap, has no rows there or rows whose population shares add to less than
+    1. Gaps include areas the zones topic leaves unassigned on purpose: new schools not yet in the schools
+    dimension (their zones are withheld), placement areas whose students are placed among several schools,
+    and closed schools'' former areas that no published map reassigns; see the zones topic''s coverage
+    table. Some zones are known to predate an adopted boundary change (currency_status stale_known_changes
+    on the zones topic) and carry that error here. Weights are the 2020 census: the share of a tract in
+    each zone is frozen at April 2020, so it misses growth since then, which is largest where new schools
+    and rezonings are. A block that a zone line or a gap''s edge crosses is split by area, assuming its
+    people are spread evenly over its land. A block counts toward the district whose current TIGER/Line
+    outline holds its 2020 interior point (the 2020 Block Assignment File where no outline does), as a
+    point lookup answers. Rows are school rows: every row has a district, school and tract.'
+tags:
+- education
+- school attendance zones
+- school_attendance_zone_tracts
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/school_attendance_zone_tracts/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/school_attendance_zone_tracts/**/*.parquet
+  format: parquet
+schema:
+- name: school_attendance_zone_tracts
+  logicalType: object
+  physicalType: parquet
+  physicalName: school_attendance_zone_tracts
+  description: school_attendance_zone_tracts fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, district_code, school_code, grade_level, tract_geoid.
+  customProperties:
+  - property: sub_topic
+    value: school_zones
+  - property: detail_levels
+    value:
+    - schools
+  - property: default_detail
+    value: schools
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - grade_level
+    - tract_geoid
+  - property: key_metric
+    value: pct_of_tract_population
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/school_attendance_zone_tracts/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2027), schools detail
+      query: SELECT * FROM school_attendance_zone_tracts WHERE year = 2027 LIMIT 100
+    - description: District 667 in 2027
+      query: SELECT * FROM school_attendance_zone_tracts WHERE district_code = '667' AND year = 2027 LIMIT
+        100
+    - description: Filter by zone_level = elementary
+      query: SELECT * FROM school_attendance_zone_tracts WHERE zone_level = 'elementary' AND year = 2027
+        LIMIT 100
+  - property: dependent_filter
+    value:
+    - primary: grade_level
+      dependent: zone_level
+      note: 'zone_level follows from grade_level: a level''s rows exist only at that level''s grades (middle
+        at 06-08 in most districts), so pin a grade of the level wanted.'
+  - property: non_additive
+    value:
+    - column: grade_level
+      reason: Every grade's rows assign the same 2020 residents again (a tract's people are counted once
+        per grade), so a count summed across grade_level counts them up to 13 times. Pin one grade.
+    - column: school_code
+      reason: num_tract_population is the tract's whole 2020 population, repeated on each zone's row for
+        the tract, so summed across schools or districts it counts the tract again for every zone that
+        touches it.
+      metrics:
+      - num_tract_population
+    - column: district_code
+      reason: num_tract_population is the tract's whole 2020 population, repeated on each zone's row for
+        the tract, so summed across schools or districts it counts the tract again for every zone that
+        touches it.
+      metrics:
+      - num_tract_population
+  - property: year_meaning
+    value: 'Year 2027 is the 2026-27 school year these attendance zones are in effect for, not when the
+      people were counted: the populations and shares come from the 2020 Census and its 2020 blocks.'
+  - property: search_aliases
+    value:
+      en:
+      - census tract crosswalk
+      - census data by zone
+      - neighborhoods in zone
+      - zone population share
+      - zone tract overlap
+      - census geography
+      - catchment census
+      - roll up census data
+      es:
+      - tractos censales
+      - censo por zona
+      - barrios de la zona
+      - población de la zona
+      - correspondencia censal
+      - datos del censo
+      - geografía censal
+      - zonas y tractos
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: School year the zones are in effect for, as its ending calendar year (2027 = 2026-27).
+      The weights are 2020 census counts.
+    examples:
+    - 2027
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: GOSA district code (FK to the districts dimension).
+    examples:
+    - '667'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '4-digit GOSA school code (composite FK to the schools dimension with district_code):
+      the zone''s school.'
+    examples:
+    - '0177'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: zone_level
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The level of the school''s zone at this grade on the zones topic: elementary, middle
+      or high. It follows from the grade and the school (a 6-8 middle school''s grade 6, a K-6 school''s
+      grade 6 at elementary), so pin grade_level first.'
+    examples:
+    - 'elementary'
+    enum:
+    - value: 'elementary'
+    - value: 'high'
+    - value: 'middle'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Zone Level
+    - property: short_description
+      value: Elementary, middle or high zone.
+    - property: has_total
+      value: false
+  - name: grade_level
+    logicalType: string
+    physicalType: string
+    required: true
+    description: The grade the row's shares hold for (k, 01-12; pre-K is not zoned). A school's zone usually
+      covers the same tracts at every grade it assigns; it differs where the zone differs by grade (a
+      phased-in rezoning) or a neighbour exists at only some grades.
+    examples:
+    - 'k'
+    enum:
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    - value: 'k'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Grade Level
+    - property: short_description
+      value: Grade (k, 01-12).
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: '01'
+        first_year: 2027
+        last_year: 2027
+        rows: 6138
+      - value: '02'
+        first_year: 2027
+        last_year: 2027
+        rows: 6137
+      - value: '03'
+        first_year: 2027
+        last_year: 2027
+        rows: 6131
+      - value: '04'
+        first_year: 2027
+        last_year: 2027
+        rows: 6131
+      - value: '05'
+        first_year: 2027
+        last_year: 2027
+        rows: 6115
+      - value: '06'
+        first_year: 2027
+        last_year: 2027
+        rows: 4483
+      - value: '07'
+        first_year: 2027
+        last_year: 2027
+        rows: 4480
+      - value: '08'
+        first_year: 2027
+        last_year: 2027
+        rows: 4480
+      - value: '09'
+        first_year: 2027
+        last_year: 2027
+        rows: 4124
+      - value: '10'
+        first_year: 2027
+        last_year: 2027
+        rows: 4124
+      - value: '11'
+        first_year: 2027
+        last_year: 2027
+        rows: 4124
+      - value: '12'
+        first_year: 2027
+        last_year: 2027
+        rows: 4124
+      - value: 'k'
+        first_year: 2027
+        last_year: 2027
+        rows: 6138
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 11-digit 2020 census tract GEOID (FK to the tracts dimension), as used by the census
+      topics.
+    examples:
+    - '13121001100'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: '2020 census population of the tract living in the zone: whole blocks by interior point,
+      plus the zone''s area-weighted part of blocks a zone line crosses (in whole persons).'
+    examples:
+    - 1840
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population
+    - property: unit
+      value: count
+    - property: metric_component
+      value: numerator
+  - name: num_tract_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'The tract''s 2020 census population (all of its blocks), repeated on each of its rows:
+      never add it across rows.'
+    examples:
+    - 4312
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Tract Population
+    - property: unit
+      value: count
+    - property: metric_component
+      value: denominator
+  - name: pct_of_tract_population
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Share of the tract's 2020 population living in this zone at this grade (num_population
+      / num_tract_population). Across a tract's zones at one grade it adds to 1 when the tract is fully
+      zoned.
+    examples:
+    - 0.4267
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent of Tract Population
+    - property: short_description
+      value: Share of the tract's 2020 population living in this zone.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: The tract had no 2020 census population.
+    - property: key_metric
+      value: true
+  - name: pct_of_tract_area
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Share of the tract's 2020 land area in this zone, from the same block weights as the
+      population.
+    examples:
+    - 0.3811
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent of Tract Area
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: The tract has no land area (water only).
+  - name: pct_of_zone_population
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Share of the zone's 2020 population at this grade living in this tract (adds to 1 over
+      the zone's tracts at the grade). Multiply a tract count by pct_of_tract_population, or weight tract
+      rates by this share, to roll tract data up to the zone.
+    examples:
+    - 0.2104
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent of Zone Population
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: The zone had no 2020 census population.
+  - name: is_largest_zone_for_tract
+    logicalType: boolean
+    physicalType: boolean
+    required: false
+    description: 'True for the zone holding the most of the tract''s 2020 population at this grade (ties
+      go to more land area, then the lower district and school code): exactly one row per tract and grade.'
+    examples:
+    - true
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Is Largest Zone for Tract
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: zone_level_in_allowed_values
+    description: zone_level is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE zone_level IS NOT NULL AND zone_level NOT IN ('elementary',
+      'high', 'middle')
+    mustBe: 0
+  - type: sql
+    name: grade_level_in_allowed_values
+    description: grade_level is one of the 13 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE grade_level IS NOT NULL AND grade_level NOT IN ('01', '02',
+      '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', 'k')
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: num_tract_population_non_negative
+    description: num_tract_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_tract_population IS NOT NULL AND num_tract_population
+      < 0
+    mustBe: 0
+  - type: sql
+    name: pct_of_tract_population_within_unit_interval
+    description: pct_of_tract_population is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_tract_population IS NOT NULL AND (pct_of_tract_population
+      < 0 OR pct_of_tract_population > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_of_tract_area_within_unit_interval
+    description: pct_of_tract_area is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_tract_area IS NOT NULL AND (pct_of_tract_area <
+      0 OR pct_of_tract_area > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_of_zone_population_within_unit_interval
+    description: pct_of_zone_population is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_zone_population IS NOT NULL AND (pct_of_zone_population
+      < 0 OR pct_of_zone_population > 1)
+    mustBe: 0
+  - type: sql
+    name: tract_population_shares_sum_to_one
+    description: 'Check 9: where a tract''s zones cover all of its 2020 population at a grade (its rows''
+      num_population add up to num_tract_population), pct_of_tract_population adds to 1 (tolerance 1e-6),
+      counted per (tract, grade_level).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT tract_geoid, grade_level, SUM(num_population) AS pop, MAX(num_tract_population)
+      AS total, SUM(pct_of_tract_population) AS share FROM {object} GROUP BY tract_geoid, grade_level)
+      WHERE total > 0 AND pop = total AND ABS(share - 1) > 1e-6
+    mustBe: 0
+  - type: sql
+    name: tract_population_never_exceeded
+    description: 'No (tract, grade_level) assigns more people than the tract has: each block''s people
+      go to at most one zone per grade, across levels and districts.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT tract_geoid, grade_level FROM {object} GROUP BY tract_geoid, grade_level
+      HAVING SUM(num_population) > MAX(num_tract_population))
+    mustBe: 0
+  - type: sql
+    name: zone_population_shares_sum_to_one
+    description: 'Check 9: pct_of_zone_population adds to 1 over each populated zone''s tracts at a grade
+      (tolerance 1e-6).'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT district_code, school_code, grade_level, SUM(pct_of_zone_population)
+      AS s, SUM(num_population) AS p FROM {object} GROUP BY district_code, school_code, grade_level) WHERE
+      p > 0 AND ABS(s - 1) > 1e-6
+    mustBe: 0
+  - type: sql
+    name: tract_share_identity
+    description: pct_of_tract_population is num_population / num_tract_population wherever the tract has
+      people, and NULL where it has none.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE (num_tract_population > 0 AND (pct_of_tract_population
+      IS NULL OR ABS(pct_of_tract_population - num_population::DOUBLE / num_tract_population) > 1e-9))
+      OR (num_tract_population = 0 AND pct_of_tract_population IS NOT NULL) OR num_tract_population IS
+      NULL OR num_population IS NULL
+    mustBe: 0
+  - type: sql
+    name: zone_share_identity
+    description: pct_of_zone_population is num_population over the zone's total at the row's grade (its
+      rows summed) wherever the zone has people, and NULL where it has none.
+    dimension: accuracy
+    query: WITH z AS (SELECT district_code, school_code, grade_level, SUM(num_population) AS zp FROM {object}
+      GROUP BY district_code, school_code, grade_level) SELECT COUNT(*) FROM {object} o JOIN z USING (district_code,
+      school_code, grade_level) WHERE (z.zp > 0 AND (o.pct_of_zone_population IS NULL OR ABS(o.pct_of_zone_population
+      - o.num_population::DOUBLE / z.zp) > 1e-9)) OR (z.zp = 0 AND o.pct_of_zone_population IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: one_largest_zone_per_tract_grade
+    description: Exactly one row per (tract, grade_level) has is_largest_zone_for_tract true.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT tract_geoid, grade_level, SUM(CASE WHEN is_largest_zone_for_tract
+      THEN 1 ELSE 0 END) AS n FROM {object} GROUP BY tract_geoid, grade_level) WHERE n <> 1
+    mustBe: 0
+customProperties:
+- property: title
+  value: School Attendance Zone Tracts
+- property: summary
+  value: Which 2020 census tracts each Georgia school attendance zone covers at each grade, with population
+    and land-area shares.
+- property: source
+  value: School attendance zones (this platform's school_attendance_zones topic, built from district and
+    vendor sources); U.S. Census Bureau 2020 Census P.L. 94-171 block populations, TIGER/Line 2020 blocks
+    and tracts, and TIGER/Line school district outlines.
+- property: source_url
+  value: https://www.census.gov/programs-surveys/decennial-census/about/rdo/summary-files.html
+- property: update_frequency
+  value: as zones change
+- property: year_range
+  value: 2027-2027
+- property: schema_hash
+  value: 122ef0833a4de865c83c1bf2eb5923a1dae32d5677f8ef36e9a6257272409379
+- property: available_years
+  value:
+  - 2027
+- property: year_gaps
+  value: []

@@ -1,209 +1,311 @@
 # Data Review: graduation_rate_4_year_cohort
 
-**Date**: 2026-06-11
+**Date**: 2026-10-24
 **Reviewer**: Claude (automated data review)
 **Status**: NEEDS FIXES
 
 ## Summary
 
-Gold data is value-accurate: **v1 parity MATCH (byte-identical)**, every bronze-to-gold trace matched (extremes, all six eras, all four suppression conventions, the 2010 migrant defect rows, the 2023/24 partial-suppression rows), the 781-row drop accounting replays exactly, and the §5b combined Asian/Pacific Islander convention is proven by an exact race-partition sum at the state row in all 21 years. Two **documentation** inaccuracies in the emitted contract require fixes (no parquet change, parity preserved): (1) 2007-2009 bronze uses Era-1-style literal-zero suppression — zero "Too few Students" cells and zero NULLs exist in those files — yet the contract claims "Suppressed cells are NULL (not zero) from 2007 onward"; (2) the 2023/24 partial-suppression rows are described as "district rows" but are mostly school rows (295/369 in 2023, 271/339 in 2024). Two judgment items: a probable pre-2011 methodology break (leaver-style rate vs federal ACGR) that the contract description papers over, and 49 district-years where the bronze-published district graduate_count is below its visible school sum.
+Refresh review (adds 2025 = school year 2024-25; the 2023-24 bronze file was
+replaced with the publisher's revised copy). **The gold data is correct.** An
+independent stdlib-`csv` re-derivation of all 12,494 rows of the 2025 file and all
+13,256 rows of the revised 2024 file matches gold exactly: zero key differences and
+zero value mismatches on all three metrics. All 63 parquet files for 2004-2024 are
+**byte-identical** to the pre-refresh snapshot, and that snapshot hashes to the
+approved baseline in `topic-status.yaml` (`7f9b45af…`). The 2025-specific claims all
+hold: there are no 782/783 parent-coded rows; `english_learners` is absent; 7820620
+has school rows only; the three low-rate charters are as published. v1 parity:
+**DIFFERS**, fully explained. The approved baseline already differed from v1 (the
+2026-06-24 column rename, value-identical), and the only change since that baseline
+is the 3 new `year=2025` files.
+
+There are three required fixes, all contract text (no gold change). (1) MEDIUM,
+carried over and still open from the 2026-09-03 review: `null_semantics.zero_is_real:
+true` is wrong for 2004-2009. (2) LOW: the `district_code` description understates
+when code 799 rows exist and when school rows lack a district row. (3) LOW: the
+low-rate charter range omits Mountain Education's 2010 row.
 
 ## Manifest Verification
 
-Preconditions: FRESH (transform mtime 01:35:12 < manifest 01:35:21 ≤ validation 01:35:21); `passed: true`; `read_loss`/`masked_values`/`reclassified` sections absent (zero events — 2004's malformed chunk is in-band: raw=parsed=2271).
+### Categorical map summary
 
-### Categorical maps
+| column | map entries | bronze values seen | gold values produced | unmapped | status |
+|---|---|---|---|---|---|
+| `demographic` | 23 | 26 raw labels (same set as pre-refresh) | 18 | 0 | PASS |
+| `detail_level` | 3 | 3 (`District`/`School`/`State`) | 3 | 0 | PASS (dropped at export) |
 
-| Column | Map entries | Bronze values seen | Unmapped | Status |
-|---|---|---|---|---|
-| demographic | 23 (effective `DEMOGRAPHIC_ALIASES` slice) | 26 raw labels | 0 | PASS |
-| detail_level | 3 | 3 | 0 | PASS |
+The `categorical_mappings` block is identical to the pre-refresh manifest. The 2025
+file has no label that is new to this file (bronze doc: "17 (no value new to this
+file; one value dropped)"). Executed: the raw labels of the 2025 file are exactly the
+17 below, and every one landed on the expected gold key (the independent
+re-derivation's label table reproduced gold row for row).
 
-**demographic — all 23 entries verified semantically against `src/utils/demographics.py`** (each confirmed identical to the alias table; the 26 seen labels collapse to 23 keys after case-folding):
+### 2b: every `demographic` map entry, checked for meaning
 
-| Bronze (upper) | Gold | Correct? |
+| bronze key (upper) | gold | correct? |
 |---|---|---|
-| ALL STUDENTS | all | YES (covers "ALL Students" + "All Students") |
-| ASIAN/PACIFIC ISLANDER | asian_pacific_islander | YES — explicit combined label (tidy era) and the wide-era relabel target; see §2e below |
-| BLACK / HISPANIC / WHITE | black / hispanic / white | YES |
-| MULTIRACIAL, MULTI-RACIAL | multiracial | YES (Era-1 vs tidy spelling variants) |
-| NATIVE AMER/ALASKAN NATIVE, AMERICAN INDIAN/ALASKAN | native_american | YES (Era-1/2 vs tidy labels, same population per structure doc §5) |
-| MALE / FEMALE | male / female | YES |
-| ECONOMICALLY DISADVANTAGED | economically_disadvantaged | YES (flag=Y semantics — it is the label of the subgroup itself) |
-| NOT ECONOMICALLY DISADV, NOT ECONOMICALLY DISADVANTAGED | not_economically_disadvantaged | YES (canonical `not_` prefix) |
-| STUDENTS WITH DISABILITIES, STUDENTS WITH DISABILITY | students_with_disabilities | YES (plural/singular era variants) |
-| STUDENTS WITHOUT DISABILITIES, STUDENTS WITHOUT DISABILITY | students_without_disabilities | YES (Era-2 suffix `RL` "Regular Learners" mapped via label, matches structure-doc legend) |
-| LIMITED ENGLISH PROFICIENT | english_learners | YES (canonical key for LEP) |
-| MIGRANT | migrant | YES |
-| HOMELESS / FOSTER / ACTIVE DUTY | homeless / foster_care / active_duty | YES (2018+ expansion labels) |
+| ALL STUDENTS | all | yes (total row) |
+| ASIAN/PACIFIC ISLANDER | asian_pacific_islander | yes (explicit combined bucket; the 2004-2010 bare "Asian" is relabeled into it in the triplet maps, proven by the 2e math test) |
+| BLACK | black | yes |
+| HISPANIC | hispanic | yes |
+| WHITE | white | yes |
+| MULTIRACIAL | multiracial | yes (wide era) |
+| MULTI-RACIAL | multiracial | yes (tidy era) |
+| NATIVE AMER/ALASKAN NATIVE | native_american | yes (wide era) |
+| AMERICAN INDIAN/ALASKAN | native_american | yes (tidy era) |
+| MALE | male | yes |
+| FEMALE | female | yes |
+| ECONOMICALLY DISADVANTAGED | economically_disadvantaged | yes |
+| NOT ECONOMICALLY DISADV | not_economically_disadvantaged | yes (wide_v1 truncation) |
+| NOT ECONOMICALLY DISADVANTAGED | not_economically_disadvantaged | yes |
+| STUDENTS WITH DISABILITIES | students_with_disabilities | yes |
+| STUDENTS WITH DISABILITY | students_with_disabilities | yes (tidy era) |
+| STUDENTS WITHOUT DISABILITIES | students_without_disabilities | yes (wide; v2 suffix `RL` = regular learners) |
+| STUDENTS WITHOUT DISABILITY | students_without_disabilities | yes (tidy era) |
+| LIMITED ENGLISH PROFICIENT | english_learners | yes |
+| MIGRANT | migrant | yes |
+| HOMELESS | homeless | yes |
+| FOSTER | foster_care | yes |
+| ACTIVE DUTY | active_duty | yes (military-connected students) |
 
-Completeness note: bare bronze "Asian" (wide eras 2004-2010) intentionally never reaches `_demographic_raw` — the triplet maps relabel it to "Asian/Pacific Islander" *before* normalization (topic-local §5b override; the global `ASIAN → asian` alias untouched). Every label documented in the structure doc appears in `bronze_values_seen`; no documented label is missing.
+The 2025 file uses 17 labels, each with its row count: `ALL Students` 758, `Active
+Duty` 702, `American Indian/Alaskan` 758, `Asian/Pacific Islander` 758, `Black` 758,
+`Economically Disadvantaged` 758, `Female` 702, `Foster` 758, `Hispanic` 758,
+`Homeless` 702, `Male` 702, `Migrant` 702, `Multi-Racial` 758, `Not Economically
+Disadvantaged` 702, `Students With Disability` 758, `Students Without Disability`
+702, `White` 758. These counts match the bronze doc exactly. The wide-era
+pre-normalization maps (`WIDE_V1_DEMO_TRIPLETS`, `WIDE_V2_DEMO_SUFFIXES`) are
+unchanged from the reviewed transform. Their output for 2004-2010 is byte-identical
+to the approved snapshot, and the four state partition quality checks (race, gender,
+disability, economic) would catch an inverted `RL`/`S` or `_ed`/`_ned` suffix.
+**2c**: the 18 values in `gold_values_produced` equal the contract `enum` (18). PASS.
+**2d**: `unmapped_count = 0` for both columns. PASS.
 
-**detail_level**: State→state, District→district, School→school — trivially correct; `replace_strict(default=None)` + manifest unmapped guard.
+### 2e: Asian / Pacific Islander (Risk 1)
 
-**2c contract cross-check**: `gold_values_produced` (18 values) equals the contract `enum` exactly. **2d**: `unmapped_count` = 0 for both columns.
+The skill's math test (executed): `Race buckets present: ['asian_pacific_islander',
+'black', 'hispanic', 'multiracial', 'native_american', 'white']` →
+`num_graduates: year=2025 total=123911 race_sum=123911 ratio=1.0000 -> CONFLATED`.
+Gold already uses the combined key, built from bronze's explicit label (2025 state
+line 12482: `"Grad Rate -Asian/Pacific Islander","6656","95.36","6980"`), and no
+Pacific Islander label appears in any era. The ratio of 1.0000 is therefore
+**positive evidence for the combined convention**: **PASS**. The 2025 state cohort
+sums are exact too (race S 142,070 = all S 142,070).
 
-### §2e Asian/Pacific Islander conflation (Risk 1) — PASS (combined convention, positive evidence)
+### 2f: Mutual exclusivity (Risk 6)
 
-Gold emits `asian_pacific_islander` from the tidy era's explicit "Asian/Pacific Islander" label; the wide-era relabel of bare "Asian" is proven by the math test, run for **every** year at the state row (executed):
+Gold has `asian_pacific_islander` only (no `asian`/`pacific_islander`), so there is
+one convention. **PASS.**
 
-```
-2005: all_N=67547 race_N=67547 ratio=1.000000 | all_S=97359 race_S=97359
-2010: all_N=91561 race_N=91561 ratio=1.000000 | all_S=113364 race_S=113364
-2024: all_N=117661 race_N=117661 ratio=1.000000 | all_S=137710 race_S=137710
-```
+### 3a/3b: Row-count reconciliation
 
-All 21 years: ratio exactly 1.000000 for graduate_count, and cohort_size where published (2012-2016 publish no S). Pacific Islanders are folded in, not dropped — `asian_pacific_islander` is correct. Gender partition (male+female = all) also exact in all 21 years. Pinned as contract quality checks `state_race_partition_sums_to_all` / `state_gender_partition_sums_to_all`, both passing.
+| year | bronze | gold | explicit filters | note |
+|---|---|---|---|---|
+| 2004 | 2,271 | 33,300 | 751 | (2,271 − 1 malformed) × 15 − 750 twin rows |
+| 2005-2008 | 522 / 530 / 535 / 550 | ×15 exactly | 0 | wide unpivot |
+| 2009 | 561 | 8,385 | 30 | 561 × 15 − 30 (2 twins × 15) |
+| 2010 | 576 | 8,640 | 0 | ×15 |
+| 2011-2024 | 9,675 … 13,256 | = bronze | 0 | tidy, 1:1 |
+| **2025** | **12,494** | **12,494** | **0** | tidy, 1:1 (8,758 school / 3,719 district / 17 state) |
 
-### §2f Mutual exclusivity (Risk 6) — PASS, single convention
-
-Gold contains 0 `asian` and 0 `pacific_islander` rows (executed). Only the combined key exists; no synthesized rollups.
-
-### Row-count reconciliation
-
-| Year(s) | Bronze | Expansion | Drops | Expected gold | Manifest gold | Match |
-|---|---|---|---|---|---|---|
-| 2004 | 2,271 | ×15 after −1 malformed | 1 malformed + 750 twin rows | (2271−1)×15−750 = 33,300 | 33,300 | ✓ |
-| 2005-2008, 2010 | 522/530/535/550/576 | ×15 | 0 | ×15 exact | ✓ all | ✓ |
-| 2009 | 561 | ×15 | 30 twin rows (2 entities) | 561×15−30 = 8,385 | 8,385 | ✓ |
-| 2011-2024 | various | ×1 | 0 | 1:1 | ✓ all | ✓ |
-
-Total: bronze 165,204 → gold 242,039; `total_filtered_explicit` 781 = 1 `malformed_sysschoolid_row` + 780 `duplicate_bronze_twin_rows_deduplicated`. **Replayed independently** (executed): 2004 has exactly 1 row lacking ':' (`SysSchoolID='0"'`, `SchoolName='10'`), 50 duplicate SysSchoolIDs (100 rows → 50 removed), 2009 has 2 (`768:ALL` Ivy Prep, `770:ALL` Scholars Academy, one twin per pair NULL-named); **0 twin groups have divergent metrics after casting** in either year; 1 + 50×15 + 2×15 = 781. Actual parquet rows: 242,039 = manifest `total_gold`.
+Gold parquet total = 254,533 = manifest `total_gold`, which is 242,039 pre-refresh
+rows + 12,494 for 2025. Per-year bronze/gold/filtered counts for 2004-2024 are
+identical to the pre-refresh manifest. The only `files_processed` change is the era
+label `tidy_2023_2024` → `tidy_2023_2025` on the 2023/2024 entries. No `read_loss`,
+`masked_values`, or `reclassified` section exists, which means zero events. 2025
+non-null counts match the bronze numeric cells exactly: num_graduates 6,295 =
+`PROGRAM_TOTAL` numeric n 6,295; num_cohort 6,573 = `TOTAL_COUNT` numeric n 6,573;
+graduation_rate 6,295. No cell was lost to the `strict=False` casts.
 
 ## Column Coverage
 
-Per the structure doc's Gold Schema Classification:
-
-| Bronze column | Gold column | Status |
+| bronze column (Era 6, 2023-2025) | gold column | status |
 |---|---|---|
-| SysSchoolID (Eras 1-2) | district_code + school_code (split on ':', ALL→NULL, zfill 3/4) | MAPPED |
-| SchoolName / SchoolNme (Eras 1-2) | — (dimension attribute) | CORRECTLY EXCLUDED |
-| SCHOOL_DSTRCT_CD (Eras 3+) | district_code (ALL→NULL, zfill(3)) | MAPPED |
-| SCHOOL_DSTRCT_NM / INSTN_NAME (Eras 3+) | — (dimension attributes) | CORRECTLY EXCLUDED |
-| INSTN_NUMBER (Eras 3+) | school_code (ALL→NULL, zfill(4)) | MAPPED |
-| DETAIL_LVL_DESC (Eras 3+) | detail_level (drives file split, dropped at export) | MAPPED |
-| LONG_SCHOOL_YEAR (Eras 3+) / filename (Eras 1-2) | year | MAPPED |
-| LABEL_LVL_1_DESC (Eras 3+) | demographic (prefix-stripped, normalized) | MAPPED |
-| Graduation Rate {demo} / GradRate_P* / PROGRAM_PERCENT | graduation_rate (÷100, canonical `…_rate` name on 0-1 scale) | MAPPED |
-| Number Taken {demo} / GradRate_N* / PROGRAM_TOTAL | graduate_count | MAPPED |
-| Approximate Class Size {demo} / GradRate_S* / TOTAL_COUNT | cohort_size (NULL 2012-2016, absent in source) | MAPPED |
-| GRADES_SERVED_DESC | — (dimension attribute) | CORRECTLY EXCLUDED |
-| #RPT_NAME (Era 6) | — (constant; guarded by `_validate_era6_constants`) | CORRECTLY EXCLUDED |
+| `#RPT_NAME` | — | CORRECTLY EXCLUDED (constant `Graduation Rate`, guarded by `_validate_era6_constants`) |
+| `LONG_SCHOOL_YEAR` | `year` | MAPPED (`2024-25` → 2025, cross-checked with filename) |
+| `DETAIL_LVL_DESC` | (`detail_level`, then the file split) | MAPPED |
+| `SCHOOL_DSTRCT_CD` | `district_code` | MAPPED (`ALL` → NULL; 3- and 7-digit codes pass `zfill(3)` unchanged) |
+| `SCHOOL_DSTRCT_NM` / `INSTN_NAME` / `GRADES_SERVED_DESC` | — | CORRECTLY EXCLUDED (dimension attributes) |
+| `INSTN_NUMBER` | `school_code` | MAPPED (`ALL` → NULL; 4 characters) |
+| `LABEL_LVL_1_DESC` | `demographic` | MAPPED |
+| `PROGRAM_TOTAL` | `num_graduates` | MAPPED |
+| `TOTAL_COUNT` | `num_cohort` | MAPPED |
+| `PROGRAM_PERCENT` | `graduation_rate` | MAPPED (÷100) |
 
-No gold column lacks a bronze source (no fabrication). The Era-1 "Approximate Class Size Amer/Alaskan Native" name quirk (drops "Native") is handled by the literal triplet entry; `_require_columns` fails loudly on any missing triplet column.
+The 2025 file has the same 12 columns as 2023-2024 (manifest `bronze_columns`), so
+the column map for earlier eras is unchanged. No gold column lacks a bronze source.
+The `schema_hash` is unchanged (`d58fde77…`), so there is no new column or enum value
+and no version bump is needed.
+
+**Contract prose audit (contradictions only).** I checked the year range
+(2004-2025), the suppression markers by era, the 0-1 scale, the combined race
+convention, the 15/18/17 subgroup sets, and the partial-suppression counts
+(369/339/278; 295/74, 271/68, 213/65). All agree with the bronze doc and with gold
+(2025 executed: `partial suppression rows: 278 {'districts': 65, 'schools': 213}`).
+One served assertion is refuted by the bronze doc: `null_semantics.zero_is_real:
+true` (Fix 1). Two descriptions are incomplete against gold (Fixes 2 and 3).
 
 ## Value-Level Spot Checks
 
-All MATCH; bronze quoted from executed reads.
+### Exhaustive 2025 reconciliation (all rows, all metrics)
 
-**Extreme rows (per-metric global max/min):**
+The script parses the 2025 CSV with Python's stdlib `csv` module (not the project
+reader), maps the 17 labels by hand, and treats `TFS` as NULL, rates ÷100. Executed:
 
-| Trace | Bronze | Gold | Verdict |
+```
+bronze rows: 12494
+gold rows: 12494 by lvl: {'schools': 8758, 'states': 17, 'districts': 3719}
+gold year values: [2025]
+expected-not-in-gold: 0 gold-not-expected: 0
+num_graduates mismatches: 0
+num_cohort mismatches: 0
+graduation_rate mismatches: 0
+dup gold keys: 0
+```
+
+The same script run on the **revised 2024 file** gives the same result: 13,256
+bronze = 13,256 gold, 0 anti-join rows, and 0 mismatches on every metric. This also
+independently confirms the bronze doc's claim that the revision changed only
+`GRADES_SERVED_DESC`.
+
+### 4a: Extreme-row traces (2025)
+
+| metric / extreme | bronze (2025 file, line) | gold | verdict |
 |---|---|---|---|
-| graduate_count + cohort_size global max — 2024 state all | `('ALL','ALL','117661','85.44','137710')` | (117661, 137710, 0.8544) | MATCH |
-| 2004 (Era-1 max) state all | `('ALL:ALL','65.4','65124','99535')` | (65124, 99535, 0.654) | MATCH |
-| graduation_rate tidy min — 2012 school 761/2664 Black | `('16','3.98')`, no TOTAL_COUNT | (16, None, 0.0398) | MATCH |
-| graduate_count threshold min — 2011 district 606 Asian/PI | `('10','100','10')` | (10, 10, 1.0) | MATCH |
-| graduation_rate max 1.0 — 2005 792:273 Native Am. | `('100','2','2')` (via the "Class Size Amer/Alaskan Native" column) | (2, 2, 1.0) | MATCH |
-| graduation_rate min 0.0 (wide eras) | 2007 zero-triplets, e.g. 601:103 `Pa=0, Na=0, Sa=0` | (0, 0, 0.0) pattern preserved | MATCH (see Fix 1: zeros are Era-1-style suppression) |
+| num_graduates & num_cohort max (state all) | l.12479 `"State","ALL",…,"Grad Rate -ALL Students","123911","87.22","142070"` | 123911 / 142070 / 0.8722 | MATCH |
+| graduation_rate min (file min 6.28%) | l.2944 `"District","7820108",…,"Grad Rate -Hispanic","14","6.28","223"` and l.11886 (school 0108, same values) | district + school rows 14 / 223 / 0.0628 | MATCH |
+| graduation_rate max / num_graduates min (10) | l.14 `"District","601","Appling County",…,"Grad Rate -Multi-Racial","10","100","10"` | 10 / 10 / 1.0 | MATCH |
+| num_cohort min (10), partial suppression | l.801 `"District","648","Douglas County",…,"Grad Rate -Foster","TFS","TFS","10"` | NULL / 10 / NULL | MATCH |
 
-**Ordinary traces (one per era, all metric columns):**
+### 4b: Ordinary traces
 
-| Era | Entity | Bronze | Gold | Verdict |
-|---|---|---|---|---|
-| 1 (2005) | Valdosta 792:273, all / asian | `65.0/360/554`; Asian `84.6/11/13` | (360,554,0.65); as_pi (11,13,0.846) | MATCH |
-| 2 (2010) | Appling 601:103, all / black | `80.2/202/252`; `80.3/49/61` | (202,252,0.802); (49,61,0.803) | MATCH |
-| 3 (2011) | District 601, all / black | `161/60.98/264`; `37/50/74` | (161,264,0.6098); (37,74,0.5) | MATCH |
-| 4 (2014) | District 601, all | `206/82.4` (no TOTAL_COUNT) | (206, None, 0.824) | MATCH |
-| 5 (2020) | District 601, all | `205/92.76/221` | (205, 221, 0.9276) | MATCH |
-| 6 (2024) | District 601, all | `225/93.75/240` | (225, 240, 0.9375) | MATCH |
+- **2025** Henry County 675 all-students (bronze doc sample: `3773  89.77  4203`) → gold 3773 / 4203 / 0.8977. Appling 601 all (bronze l.2 `"235","99.16","237"`) → 235 / 237 / 0.9916. Discovery Regional 7820620/0620 all (l.11990 `"20","28.57","70"`) → 20 / 70 / 0.2857. State Foster (l.12486 `"221","50.11","441"`) → 221 / 441 / 0.5011. All MATCH.
+- **Earlier eras** (confirmation only; their gold is byte-identical to the approved snapshot, which the 2026-09-03 review traced exhaustively). 2005 wide_v1 (an XLS file named .csv) `601:ALL` Black `56.9 / 37 / 65` → 37 / 65 / 0.569. 2010 wide_v2 state `GradRate_P_mig 65.5, N 110, S 110` → 110 / 110 / 0.655 (the documented defect, preserved); `PRL 84.7, NRL 86689, SRL 102386` → students_without_disabilities 86689 / 102386 / 0.847. 2014 Era 4, 601 all `206, 82.4` (no TOTAL_COUNT) → 206 / NULL / 0.824. 2020, 601 Black `32, 84.21, 38` → 32 / 38 / 0.8421. All MATCH.
 
-**Suppression traces (every marker type):** 2010 "Too few Students" (601:103 Asian, all three cells) → all-NULL gold row ✓; 2014 blank cells (district 601 Am. Indian) → all-NULL ✓; 2024 TFS (district 601 Active Duty: raw CSV `('TFS','TFS','TFS')`, nulled by `read_bronze_file`) → all-NULL ✓; Era-1/2007-2009 zeros pass through as published (0,0,0.0) ✓.
+### 2025 known-issue checks (requested)
 
-**2010 migrant defect rows (preserved per §4b):** bronze `ALL:ALL P_mig=65.5/N=110/S=110`, `635:ALL 69.6/23/23`, `635:1554 69.6/23/23` → gold (110,110,0.655), (23,23,0.696), (23,23,0.696). Exactly these 3 rows violate rate-reconciliation in all of gold (executed: 3 rows with |rate − N/S| > 0.001, all year=2010 demographic='migrant'; max deviation elsewhere **0.0005000**) — the transform's claims (tight exclusion, 0.0005 measured max, 0.001 tolerance) verified exactly.
+- **782/783 parent codes.** Raw grep of the 2025 file for a 3-digit `782`/`783` district code returns `0` lines. The re-derivation printed `782/783 parent-coded rows in bronze: 0`; `782/783 in gold 2025: 0`. The three charters the 2025 HOPE file mis-keyed are under their own codes with district and school rows: `7820108 {'schools': 17, 'districts': 17}`, `7830103 {'districts': 17, 'schools': 17}`, `7830210 {'districts': 17, 'schools': 17}` (bronze names e.g. `"7820108","State Charter Schools- Mountain Education Center School"`). The quality check `no_rows_keyed_under_charter_parent_codes` passes over all 22 years. **No re-keying is needed. PASS.**
+- **english_learners absent in 2025.** `grep -c 'Limited English'` on the 2025 file returns `0`. The file has no new label, so the subgroup was dropped, not renamed. Gold 2025 has 0 `english_learners` rows. Contract `value_coverage`: `english_learners first_year 2004, last_year 2024, missing_years [2021]`. The quality check `english_learners_absent_2021_2025` passes. The `demographic` description and the check's prose ("absent in 2021 and 2025") are accurate. **PASS.**
+- **7820620 has no district row.** `grep -c '"7820620"'` returns `17` lines, all `"School"` (l.11990-12006). Gold: `7820620 gold rows by lvl: {'schools': 17}`, and `school districts with no district row: ['7820620']` for 2025. Nothing was synthesized. **PASS.** One context note feeds Fix 2: the pattern is not new to this topic. Gold also has school rows without a district row in 2013 (7830110), 2014 (630, 7820212, 7830110, 7830210, 7830310) and 2018 (7820618), all source-published. Example: 2014 bronze `"2013-14","School","630","Clay County","0114",…` (3 rows), with no `"District","630"` row. The bronze doc's "(new pattern)" label is accurate only relative to 2024. On the "state charter" label: bronze names 7820620's district `"State Specialty Schools I- Discovery Regional High School"`. That prefix is the NCES spelling for the 782 family (NCES CCD names 7820108 `State Specialty Schools I- Mountain Education High School`), and the districts dimension types it `state_charter`. The label is correct.
+- **Low-rate state-charter alternative schools.** All-students rates per year (gold = bronze):
+  - 7820108: 2011 0.2479 (district) / 0.2507 (school); 2012-2025 between 0.1243 (2021) and 0.2020 (2014); 2025 0.1350 (`"153","13.5","1133"`, l.2936).
+  - 7820613: 2016-2025, 0.0700 (2022) to 0.1337 (2016); 2025 0.1143.
+  - 7820618: school rows 2018-2025, district rows 2019-2025, 0.0756 (2020) to 0.1845 (2025).
 
-**2023/24 partial suppression:** bronze rows with numeric TOTAL_COUNT + TFS PROGRAM_TOTAL: **369 (2023) and 339 (2024)** — equal to gold rows with cohort_size present and graduate_count NULL. Trace: 2023 district 604 Female `TFS/TFS/10` → gold (None, 10, None) ✓; 2024 district 602 SWD `TFS/TFS/12` → gold (None, 12, None) ✓. **However** bronze detail levels are 2023: School 295 + District 74; 2024: School 271 + District 68 — the contract's "district rows" wording is wrong (Fix 2).
+  **Within 2011-2025 the claim "about 0.07-0.25" holds** (min 0.0700, max 0.2507). It does not cover every year 7820108 appears: the code also has a **2010 district row at 0.448** (2010.xls `7820108:ALL "Mountain Education Center" 44.8 / 209 / 466`, pre-ACGR method). See Fix 3. The 2025 file minimum (6.28%, Mountain Education Hispanic) is correctly identified in the transform docstring. The values are preserved and unmasked, which is right per §4b (extreme but possible, and stable across years).
+- **Revised 2024 file.** Re-derivation of the replaced file gives 0 mismatches, and the 2024 gold files are byte-identical to the snapshot. **PASS.**
 
-**Cast-loss screens (executed):** 0 cells in any of the 21 files fail the Float64 cast outside suppression markers; 0 count cells are Float-castable-but-Int64-uncastable in surviving rows (4 such cells exist in 2004, all inside the single dropped corrupt row `SysSchoolID='0"'` — no data impact; docstring claim holds for surviving rows).
+### 4c: Sentinel year-attribution (Risk 3)
+
+The only year parsing is `LONG_SCHOOL_YEAR` (`2024-25` → 2025, checked against the
+filename year) and the filename year for the wide eras. The 2025 gold holds only
+`year` 2025. No data cell carries an embedded year. **PASS / N/A for sentinels.**
+
+### 4d: Aggregate feasibility screen (Risk 4; aggregates come from bronze)
+
+- **State vs district sum, 2025**: districts sum to 123,876 graduates / 140,045 cohort, against the state row's 123,911 / 142,070 (ratio 0.9997). This is the same small positive state remainder as 2020-2024 (0.9997-0.9999). Feasible.
+- **District all-students vs visible school sum, 2025**: 0 of 201 district-years have a district row below the school sum. The ratio range is 1.0 to 1.64 (799 State Schools: 18 vs 11, which is feasible because it is ≥). The limitation "49 of ~4,040 district-years" still holds exactly. Executed: `low 49` of 4,039-4,044 district-years with a published district count and visible school rows. 2025 adds none.
+- **All demographics, 2025**: 17 district rows fall below the visible school sum, all `students_without_disabilities`. In 2 of them the district row is below a single school: Colquitt 635 (l.588 `"485","90.5","536"` vs school 1554 l.5653 `"490","92.1","532"`) and Lee 688 (l.1489 `"377","94.3","400"` vs school 0193 l.9042 `"379","95.5","397"`). Both are source-published, and the district cohort is ≥ the school cohort in each. This is the same pattern as earlier years (Judgment Call 1). Cohort direction: 0 district rows have a cohort below a single school's cohort in 2025.
+- No derived aggregation in the transform, so the `.mean()`-on-percent risk is N/A.
+
+### 4e: Dedup tie-break (Risk 5)
+
+There is one file per school year, so years never overlap. 2025 has zero duplicate
+`(DETAIL_LVL_DESC, SCHOOL_DSTRCT_CD, INSTN_NUMBER, LABEL_LVL_1_DESC)` keys (bronze
+doc, and `dup gold keys: 0` executed). The wide-era twins are unchanged
+(2004 = 750, 2009 = 30). **N/A for 2025.**
+
+### 4f: Suppression semantics (2025)
+
+- `TFS` → NULL: Appling 601 Active Duty, bronze l.3 `"TFS","TFS","TFS"` → gold NULL / NULL / NULL.
+- Partial suppression (`TOTAL_COUNT` published, others `TFS`): Douglas 648 Foster l.801 → NULL / 10 / NULL.
+- Co-suppression: `co-suppression violations: 0`.
+- Reverse case (graduates published, cohort NULL outside 2012-2016): 0 rows in any year.
+- 2025 max |rate − N/S| is 0.0005.
+- **PASS.**
 
 ## Validation Cross-Read
 
-`_validation.json`: **20 pass / 0 fail / 1 warning** — `contract_parquet_schema` (63 files), `contract_quality_sql` (all 14), `grain_uniqueness` (year, district_code, school_code, demographic), `foreign_keys` (248 district + 2,325 school + 18 demographic keys resolve) all pass. Warning: `null_rate_spikes` (8 details) — graduate_count/graduation_rate 2004 at 85.8% and cohort_size 2004 at 76.7% (2004 enumerates every Georgia school incl. non-graduating elementary/middle, blanks in-band — structure doc §19, documented in contract notes), and cohort_size 100% NULL 2012-2016 (source publishes no TOTAL_COUNT — pinned by the `cohort_size_unpublished_2012_2016` quality check). Both explained; no escalation.
+- `_validation.json`: `passed: true`, 23 pass / 0 fail / 1 warning. `contract_parquet_schema` (66 files), `contract_quality_sql` (all 17), `grain_uniqueness`, and `foreign_keys` all pass. FK detail: 249 district keys, 2,330 school keys, and 18 demographics all resolve in the rebuilt dimensions. The 5 new 2025 school entities (675/0805, 682/0202, 714/0111, 776/0212, 7820620/0620) and the district 7820620 are in the dims.
+- The only warning is `null_rate_spikes`. It lists the same 8 known spikes as before (2004 num_graduates/graduation_rate 85.8%, 2004 num_cohort 76.7%, num_cohort 100% in 2012-2016) and none for 2025.
+- `schema_hash`: `d58fde7781dfaec406fb52e58bc8fafc339d6eaac0cb222f1d580e3a1010e568`, unchanged by the refresh.
+- `scripts/check_bronze_freshness.py education gosa graduation_rate_4_year_cohort`: `PASS: all 22 bronze file checksums match; no unanalyzed files`. The 2024/2025 SHA-256 values match the structure doc (`688f5634…`, `a9eeb661…`).
+- **§4b masking audit (5b)**: there are no `_null_*` helpers and no `masked_values` section. The 2010 migrant defect stays preserved, with a 3-row carve-out from the reconciliation check. **PASS.**
+- **§15b coverage (5c)**: the contract enforces four exact state partitions (race, gender, disability, economic), N ≤ S, rate reconciliation, co-suppression, the n ≥ 10 threshold from 2011, num_cohort NULL in 2012-2016, the subgroup-era checks (no new subgroups before 2018; LEP absent in 2021 and 2025), and the new no-782/783 check. The new 2025 facts are pinned. I see no missing obvious invariant. **PASS.**
+- **v1 parity (5d)**, executed verbatim:
 
-`schema_hash`: `ab4fd4139e172bfa89f3b0877a4a57c821a7ab5bfeed23ba27b7cfe2e5ef426c`.
+  ```
+  DIFFERS from v1
+    v1:  5cba9857deb7d5f43dbbbfe6ee9bb25bba17579cef721beee10d9e56d63fafac
+    now: 6e3f3e5abd9b6331610a46a12bc9f1d1e03acd0adf1deeca4f6ffb55738573c5
+  ```
 
-**§4b masking audit**: no `_null_*` helpers in transform.py, no `record_masked` calls, no `masked_values` manifest section — consistent with the "No §4b masks" claim; the only anomaly (2010 migrant) is extreme-but-conceivable, preserved, documented in the contract, and excluded precisely from the reconciliation check. PASS.
-
-**§15b coverage judgment**: 9 authored checks (numerator≤denominator, rate↔counts reconciliation with the tight 2010-migrant exclusion, co-suppression, cohort-NULL 2012-2016, race partition, gender partition, n≥10 threshold 2011+, expanded subgroups <2018, EL absent 2021) + 5 derived. This covers the topic's real invariants comprehensively — partition sums, co-null structure, era-structural facts, and the threshold. No missing obvious invariant. PASS.
-
-**v1 parity** (executed, verbatim):
-
-```
-MATCH — byte-identical with v1 gold
-```
+  **Explained.** The pre-refresh snapshot hashes to `7f9b45af274d1f81f1b27eb39597885612981e8ad577e0dee8a019ac1db3ab9b`, which is exactly the `approved_gold_sha256` in `topic-status.yaml`. That baseline already differed from v1 because of the 2026-06-24 rename of `graduate_count`/`cohort_size` to `num_graduates`/`num_cohort` (commit 38f21e24; value-identical, per the 2026-09-03 review). The current hash differs from the approved baseline only by the 3 added `year=2025` files: the regression run gives `file byte-identical: 63 differ: 0`.
 
 ## Cross-Era Consistency
 
-- **Overlap years**: none — 21 files, one year each, year sets disjoint (manifest `files_processed`). Dedup tie-break inversion (Risk 5): N/A; the only key duplicates were the 52 value-identical wide-era twin pairs (replayed above), guarded by `assert_no_natural_key_collisions` *before* dedup.
-- **Era boundaries**: 2006→2007 (wide_v1→wide_v2) and 2010→2011 (wide→tidy) state all-students series: 0.654, 0.694, 0.708, 0.723, 0.754, 0.789, 0.808 | 0.6747, 0.6973, 0.718, ... 0.8544. Smooth within 2004-2010 and within 2011-2024; the **13.3-point drop at 2010→2011** coincides with Georgia's adoption of the federal adjusted-cohort rate — a source methodology break, not a transform bug (Judgment Call 1). No >10x jumps; no cumulative-publication signature.
-- **Cross-year NULL sweep (Risk 2)**: one flag — `cohort_size` ~100% NULL only in [2012, 2013, 2014, 2015, 2016] — matches the bronze (TOTAL_COUNT column absent in those files per manifest `bronze_columns`), is logged by the transform, documented in the contract, and pinned by a quality check. Not a rename bug. No column is NULL in every year.
-- **Demographic sets per year (gold, executed)**: 15 (2004-2017), 18 (2018-2020), 17 (2021, `english_learners` absent), 18 (2022-2024); 2018−2017 = {active_duty, foster_care, homeless}; 2022−2021 = {english_learners}. Confirms the structure-doc *corrections* (expansion starts 2018, not 2020; 2021 has 17 labels).
-- **Detail-level counts vs structure doc**: 2011 = 6900/2760/15, 2023 = 9250/3807/18, 2024 = 9285/3953/18 — all match (confirming the doc's corrected Era-6 row-count attribution).
-- **799:ALL** ("State Schools") present as a district-level row in every wide year 2004-2010 (and as district 799 in 2020-2024 tidy files); only ALL:ALL became the state row.
-- **Aggregate feasibility screen (4d — aggregates come from bronze)**: district `all` graduate_count < max school: **0 violations** in 3,847 district-years. State vs district-sum: ratio 0.9988-1.0000 every year (districts slightly under state — suppressed/zero district rows; tolerated composition drift). District < *visible school sum* in 49 district-years — verified faithful bronze passthrough (Judgment Call 2).
+- **Earlier years (2004-2024) vs the pre-refresh snapshot.** All 63 parquet files are byte-identical. Value join: `rows old 242039 new<=2024 242039`, `keys only in old: 0 only in new: 0`, `num_graduates/num_cohort/graduation_rate mismatches: 0`. The manifest's categorical maps, per-year row counts and per-year metric stats for 2004-2024 are identical.
+- **2024→2025 state continuity.** All-students graduates 117,661 → 123,911 (×1.053), cohort 137,710 → 142,070 (×1.032), rate 0.8544 → 0.8722. Every subgroup moves by 0.90-1.16×, with no >1.5× shift and no scale break. The largest moves continue the 2023-2024 trends: economically_disadvantaged ×1.16 and not_economically_disadvantaged ×0.90. `english_learners` drops out because it is not published. `foster_care` reappears at the state level (TFS in 2023-2024; 221 / 441 in 2025).
+- **Cross-year NULL sweep.** The only flag is `FLAG num_cohort: ~100% NULL only in [2012, 2013, 2014, 2015, 2016]`. This is the documented Era 4 absence of `TOTAL_COUNT`, pinned by `num_cohort_unpublished_2012_2016`. Nothing new for 2025.
+- **Methodology break.** 2010→2011 is unchanged and caveated.
 
 ## Transform Logic Risks
 
-| Risk | Severity | Verdict / details |
+| risk | severity | details |
 |---|---|---|
-| Silent column drops | — | PASS — `_require_columns` guards all 47 wide columns and 7 required tidy columns; exclusions are dimension attributes/constants |
-| Era routing | — | PASS — ordered first-match signatures, most-specific (`tidy_2023_2024`) first; manifest confirms expected era per file |
-| Filter logic logged + justified | — | PASS — malformed row + twin dedup recorded via `record_filtered`; replayed to 781 exactly |
-| Normalization map completeness | — | PASS — all structure-doc labels covered; 0 unmapped |
-| `strict=False` casts | — | PASS — cast-loss screens found 0 silent losses outside suppression markers (4 decimal count cells confined to the dropped corrupt row) |
-| Dedup keys + tie-break | — | PASS — collision guard before dedup; twins value-identical; `sort_col="cohort_size"` safety net value-irrelevant here |
-| Year extraction | — | PASS — wide: filename (no year column in bronze); tidy: `LONG_SCHOOL_YEAR` parsed (`parse_school_year('2023-24')=2024`) and cross-checked against filename, raising on mismatch (Risk 3 N/A — no other year-bearing strings) |
-| §4b masking (5b) | — | PASS — no masks; 2010 migrant preserve+document decision conforms to §4b extreme-but-conceivable |
-| Suppression-era documentation | MEDIUM | FLAG — 2007-2009 misdescribed as marker-suppressed/NULL (Fix 1) |
-| Partial-suppression wording | LOW | FLAG — "district rows" wrong (Fix 2) |
+| Silent column drops | PASS | Only `#RPT_NAME` (guarded constant), names and `GRADES_SERVED_DESC` are dropped, all by design. `_require_columns` guards the 7 tidy columns. |
+| Era routing | PASS | 2025 → `tidy_2023_2025` (manifest), `#RPT_NAME` constant validated, single `LONG_SCHOOL_YEAR` `2024-25`. |
+| Filter logic | PASS | No 2025 filters (bronze = gold = 12,494). Wide-era filters are recorded with reasons. |
+| Normalization map completeness | PASS | 17/17 of the 2025 labels map; `unmapped_count 0`. |
+| `strict=False` casts | PASS | 2025 numeric-cell counts equal gold non-null counts exactly (6,295 / 6,573 / 6,295), so no hidden casualties. |
+| Dedup keys + tie-break | PASS / N/A | No overlaps; 0 duplicate keys in 2025. |
+| Year extraction | PASS | `2024-25` → 2025, filename cross-check enforced. |
+| Geography keys | PASS | 7-digit charter codes pass through unchanged; no 782/783; 7820620 school rows are kept and no district row is invented. |
+| §4b masking (5b) | PASS | No masks. The low-rate charters and the 2010 migrant rows are preserved and documented. |
 
 ## Required Fixes
 
-### Fix 1: Contract and docstring misstate the 2007-2009 suppression convention (zeros, not "Too few Students"/NULL)
-- **Severity**: MEDIUM
-- **Issue**: The contract tells consumers "Suppressed cells are NULL (not zero) from 2007 onward, but 2004-2006 sources use literal ZEROS" and scopes the 'Too few Students' marker to "2007-2010". In reality the 2007, 2008, and 2009 bronze files contain **zero** "Too few Students" cells and **zero** blank cells — they use Era-1-style literal-zero suppression (rate=0, N=0, S=0-2 triplets) — and gold for those years has **zero NULLs** in all three metrics. Only 2010 uses the marker. Consumers following the contract will treat 2007-2009 zeros as real values when they are indistinguishable-from-suppressed, biasing any mean/min computed over those years.
-- **Evidence**: Executed scan of bronze: `2007: too_few_students_cells=0 empty_or_null_cells=0 zero_rate_cells=1818`, `2008: 0/0/1805`, `2009: 0/0/1774`, `2010: too_few=9573 empty=0 zero_rate=15`. Zero-pattern sample (2007 `601:103` Appling Co HS): `GradRate_Pa='0', GradRate_Na='0', GradRate_Sa='0'` — identical to the documented Era-1 suppression signature. Manifest `metric_stats`: 2007-2009 `null_pct: 0.0` for graduation_rate/graduate_count/cohort_size; 2010 `null_pct: 0.3693` (3,191 = 9,573/3 marker triplets, exact). Contract limitations (contracts/education/graduation_rate_4_year_cohort.odcs.yaml): "Suppressed cells are NULL (not zero) from 2007 onward…"; `graduate_count` null_meaning: "…'Too few Students' 2007-2010"; notes[0]: "2007-2010 'Too few Students' literals".
-- **Location**: `_emit_contract_and_readme()` in transform.py — `limitations=`, the `null_meaning`/`description` of `graduate_count`/`cohort_size`/`graduation_rate`, and `notes[0]`; also the module docstring "Suppression differs per era" bullet (lines ~40-48).
-- **Suggested fix**: Re-scope the zero-suppression caveat to **2004-2009** ("a zero rate/count in 2004-2009 may be real or suppressed; treat very small cohorts with caution") and the 'Too few Students' marker to **2010 only**; null_meaning becomes "blank cells 2011-2020, TFS literals 2021-2024, 'Too few Students' 2010; 2004-2009 have no suppression NULLs (literal zeros instead)". Text-only change — re-running the transform re-emits the contract/README without touching parquet, so v1 parity is preserved.
+### Fix 1: Served `null_semantics.zero_is_real: true` is false for 2004-2009 (still open from the 2026-09-03 review)
 
-### Fix 2: Partial-suppression rows misdescribed as "district rows"
+- **Severity**: MEDIUM
+- **Issue**: The contract declares `null_semantics: {suppressed_to_null: true, zero_is_real: true}`. The REST schema description renders this as "zero is a real value" (`src/api/router_factory.py:219-220`). Data Talk's `zeros:` narrator line (`src/datatalk/answerer.py:113`) returns nothing when `zero_is_real` is true, so a grounded answer never warns that a 2004-2009 zero may be a suppressed cell. The contract's own `limitations` says the opposite ("2004-2009 sources use literal ZEROS for suppressed cells"), so the served surface contradicts itself. This was Fix 1 of the 2026-09-03 review. The fix loop of 2026-09-05 applied that review's other fixes; the emitter override (`zero_is_real_from_year`, commit ef8702a2) landed a minute after the fix loop and was never applied to this topic. The refresh carries the stale value forward.
+- **Evidence**: The bronze doc, ETL consideration 8, says: "2004–2009 (Era 1 AND the first three Era-2 files): **zero values** — `Number Taken Asian = 0`, `Graduation Rate Asian = 0`. Indistinguishable from real zeros." Gold rows with a zero metric, executed per year: 2004 1,648; 2005 1,860; 2006 1,852; 2007 1,818; 2008 1,805; 2009 1,744; 2010 15 (all with cohort 10-33, real zeros under the `Too few Students` marker regime); 2011+ none (every count ≥ 10). Concrete row: 2007.xls `616:5052 "Southeast Bulloch High School"` Asian triplet `GradRate_Pa '0', GradRate_Na '0', GradRate_Sa '1'` → gold `2007 / 616 / 5052 / asian_pacific_islander / N=0, S=1, rate=0.0`. This is the suppression pattern the transform docstring itself describes ("rate 0.0 / 0 graduates / cohort 1").
+- **Location**: the `write_data_dictionary(...)` call in `_emit_contract_and_readme()`, `src/etl/education/gosa/graduation_rate_4_year_cohort/transform.py`.
+- **Suggested fix**: Pass `zero_is_real_from_year=2010` to `write_data_dictionary()`. The emitter then writes `zero_is_real: false, zero_is_real_from_year: 2010`, REST renders "zero is a real value from 2010 onward (earlier zeros may be suppressed cells)", and Data Talk gets its `zeros:` line for 2004-2009 rows. `null_semantics` is outside `schema_hash`, so there is no version bump and no gold change. Re-run the transform (it re-emits the contract and re-validates).
+
+### Fix 2: `district_code` description understates two coverage facts (799 rows; school rows with no district row)
+
 - **Severity**: LOW
-- **Issue**: The contract says cohort_size is published on partially suppressed "district rows" in 2023-2024 ("2023-2024 publish it on 369/339 district rows whose other metrics are TFS-suppressed"). The majority of those rows are **school**-level.
-- **Evidence**: Executed bronze count of rows with numeric TOTAL_COUNT + TFS PROGRAM_TOTAL: 2023 → `[('School', 295), ('District', 74)]` (= 369); 2024 → `[('School', 271), ('District', 68)]` (= 339). (The structure doc's consideration 18 "all district-level" is wrong on the same point.) Totals and gold behavior are correct; only the level attribution is wrong.
-- **Location**: `_emit_contract_and_readme()` in transform.py — `cohort_size` description ("In 2023-2024 some district rows publish cohort_size…") and `notes[1]` ("…on 369/339 district rows…").
-- **Suggested fix**: Change to "district and school rows" (or "rows, mostly school-level"). Text-only; parquet unchanged.
+- **Issue**: The served `district_code` description makes two statements that gold shows are incomplete. (a) "Code 799 is the state-school virtual district ('State Schools'), published as a district-level aggregate in 2004-2010." In fact 799 also has district (and school) rows in every year 2020-2025. (b) "In 2025 the state charter 7820620 (Discovery Regional High School) has school rows but no district-level row in the source; none is synthesized." This is true, but it reads as a one-off. The same source pattern occurs in 7 earlier district-years, so a consumer who assumes every school row has a district parent will be wrong there too.
+- **Evidence**: Executed: 799 rows exist at the `districts` and `schools` levels in years `[2004 … 2010, 2020, 2021, 2022, 2023, 2024, 2025]`. 2025 bronze: `"District","799","State Schools","ALL",…,"Grad Rate -ALL Students","18","48.65","37"`. School rows without a district row: `(2013, '7830110')`, `(2014, '630')`, `(2014, '7820212')`, `(2014, '7830110')`, `(2014, '7830210')`, `(2014, '7830310')`, `(2018, '7820618')`, `(2025, '7820620')`. Bronze confirms, e.g. 2014: `"2013-14","School","630","Clay County","0114",…` ×3 with no `"District","630"` line; 2018: 18 lines for 7820618, all `"School"`. The bronze doc's 2025 bullet labels 7820620 a "new pattern", which holds only relative to 2024.
+- **Location**: the `district_code` column `description` in `_emit_contract_and_readme()`, `src/etl/education/gosa/graduation_rate_4_year_cohort/transform.py`. Also correct the "(new pattern)" wording in `bronze-data-structure.md` → "2025 file" → "School row without a district row".
+- **Suggested fix**: Reword to: "Code 799 is the state-school virtual district ('State Schools'), published as a district-level aggregate in 2004-2010 and 2020-2025. In 8 district-years the source publishes school rows with no district-level row (2013: 7830110; 2014: 630, 7820212, 7830110, 7830210, 7830310; 2018: 7820618; 2025: 7820620, Discovery Regional High School); none is synthesized." No gold change.
+
+### Fix 3: Low-rate charter range in the `graduation_rate` description omits Mountain Education's 2010 row
+
+- **Severity**: LOW
+- **Issue**: The served `graduation_rate` description says the three alternative charters run "about 0.07-0.25 for all students in every year each appears, 2011-2025". Within 2011-2025 this is accurate. But 7820108 (Mountain Education) also appears in 2010, as a district row at 0.448. A reader can take "every year each appears" as complete and be surprised by the 2010 figure, or take it as a 2010 error. The transform docstring repeats the claim ("7-25%% all-students in every year they appear 2011-2025").
+- **Evidence**: Executed, all-students rows: 7820108 district `y0 2010 … rmin 0.1243 rmax 0.448`, school `y0 2011 … rmax 0.2507`. 7820613 `0.07-0.1337` (2016-2025). 7820618 `0.0756-0.1845` (school 2018-2025, district 2019-2025). Bronze 2010.xls: `7820108:ALL "Mountain Education Center" GradRate_P0 44.8, N0 209, S0 466`.
+- **Location**: the `graduation_rate` column `description` and the module docstring's "No §4b masks" bullet, `src/etl/education/gosa/graduation_rate_4_year_cohort/transform.py`.
+- **Suggested fix**: Reword to: "about 0.07-0.25 for all students in every ACGR year each appears (7820108 from 2011, 7820613 from 2016, 7820618 from 2018, through 2025); Mountain Education's single pre-ACGR 2010 district row is 0.448". No gold change.
 
 ## NEEDS_JUDGMENT
 
-### Judgment Call 1: 2004-2010 rates predate the federal adjusted-cohort methodology — contract describes the whole series as federal ACGR
-- **Severity if confirmed**: MEDIUM
-- **Suspicion**: The contract's purpose statement and column descriptions present all of 2004-2024 as the "Federal four-year adjusted-cohort graduation rate" with cohort_size as "the adjusted four-year cohort… plus transfers in, minus transfers out". The 2004-2010 figures are very likely Georgia's earlier (leaver-style/NGA) graduation rate, not the federal ACGR, making the two halves of the series non-comparable without a caveat.
-- **Evidence available**: State all-students rate drops from 0.808 (2010) to 0.6747 (2011) — a 13.3-point one-year break exactly at Georgia's first federal-ACGR reporting year, then resumes a smooth trend; the wide-era denominator column is literally named "Approximate Class Size" (an adjusted cohort would not be "approximate"); the metric-name/format reset (Eras 1-2 → 3) coincides.
-- **Why uncertain**: The bronze files carry no methodology metadata, and GOSA ships all 21 years under one "graduation_rate_4_year_cohort" download — I cannot prove the pre-2011 formula from the artifacts alone. Preserving the published values is correct either way; only the description is at stake.
-- **Location**: `_emit_contract_and_readme()` — `description`, `limitations`, and the `graduation_rate`/`cohort_size` column descriptions.
-- **If confirmed, suggested fix**: Add a limitations sentence: "2004-2010 figures predate Georgia's adoption of the federal four-year adjusted-cohort methodology (first reported 2011); the 2010→2011 state rate drop (~81%→67%) is a methodology break, not a real decline — do not trend across it." Text-only; parity preserved.
+### Judgment Call 1: district-below-school-sum caveat counts only the `all` row (carried from 2026-09-03, updated with 2025)
 
-### Judgment Call 2: 49 district-years where the published district graduate_count is below the visible school sum
 - **Severity if confirmed**: LOW
-- **Suspicion**: In 49 of 3,847 district-years (1.3%) the bronze-published district `all` graduate_count is smaller than the sum of its published school rows (it is never below the max single school). A handful of districts recur (e.g., 755 Whitfield in 2010-2016, 675/676 in 2005-2007), suggesting a systematic source-side cohort-assignment difference (students counted at a school but excluded/deduplicated at the district level).
-- **Evidence available**: Executed screen: 0/3,847 district < max-school violations; 49 district < visible-school-sum cases, max gap 103. Faithful passthrough verified: 2016 bronze itself publishes Whitfield district `PROGRAM_TOTAL='709'` while its four school rows sum to 810 (`187+255+101+267`); gold matches bronze exactly.
-- **Why uncertain**: This is the source's own internal inconsistency, not a transform defect; whether it merits a consumer-facing caveat (vs. accepting that school rows don't necessarily roll up) is a publication-policy call.
-- **Location**: n/a (data correct as published); optional caveat in `_emit_contract_and_readme()` `limitations=` or notes.
-- **If confirmed, suggested fix**: Add a note: "School rows do not always sum to the published district row (49 district-years have district < school sum, source-published); use the official district/state rows for rollups rather than summing school rows."
+- **Suspicion**: The `limitations` sentence "49 of ~4,040 district-years publish a district num_graduates below the visible school sum" is correct for `demographic = 'all'`. The table is keyed on demographic, though, and the pattern is about 10× more common across all subgroups. 2025 adds 17 such rows, all `students_without_disabilities`, two of them below a single school.
+- **Evidence available**: Executed across all demographics: `compared 42815`, `below sum 468 in 2025 17`, `below single school 31 in 2025 2`. By subgroup: students_without_disabilities 226, all 49, economically_disadvantaged 47, female 31, … The 31 below-a-single-school rows are 22 students_without_disabilities plus 9 economically_disadvantaged, all in 2014 (e.g. 725: 26 vs a school's 90). In 2025: Colquitt 635 SWOD district `"485","90.5","536"` vs school 1554 `"490","92.1","532"`, and Lee 688 district `"377","94.3","400"` vs school 0193 `"379","95.5","397"`. All are source-published.
+- **Why uncertain**: "District-years" is a defensible reading that scopes the sentence to the `all` row. The operative advice ("use the official district/state rows for rollups") is already right. Broadening the numbers adds precision at the cost of length in the longest served field.
+- **Location**: `limitations=` in `_emit_contract_and_readme()`, `src/etl/education/gosa/graduation_rate_4_year_cohort/transform.py`.
+- **If confirmed, suggested fix**: Append: "across all subgroups 468 of ~42,800 district rows fall below the visible school sum (mostly students_without_disabilities); in 31 the district value is below a single school's (2025 example: Colquitt County students without disabilities, 485 vs 490)". No gold change.
 
 ## Notes
 
-- schema_hash `ab4fd4139e172bfa89f3b0877a4a57c821a7ab5bfeed23ba27b7cfe2e5ef426c`; validation 20 pass / 0 fail / 1 explained warning; 14/14 contract quality SQL checks pass.
-- v1 parity: **MATCH — byte-identical with v1 gold** (`docs/rebuild/v1-baseline.yaml` key `education/gosa/graduation_rate_4_year_cohort`). Both Required Fixes and both judgment items are contract/README text changes only — re-emitting them does not alter parquet, so parity and any future approval hash are unaffected.
-- Transform-agent claims all verified: 781 drops replayed exactly; §5b exact partition 21/21 years (N and S); 2010 migrant rows are the only 3 reconciliation violations with measured max legit deviation 0.0005; cohort_size genuinely absent from 2012-2016 bronze and not derived; the structure-doc corrections (2018 expansion start, 17 labels in 2021, Era-6 row-count attribution, 799:ALL in every wide year) all measured true in bronze/gold.
-- Read-loss: no `read_loss` section in the manifest (zero events); the 2004 malformed chunk is in-band (raw=parsed=2271) with the 1 corrupt row dropped explicitly and recorded.
+- **Contract**: `schema_hash` `d58fde7781dfaec406fb52e58bc8fafc339d6eaac0cb222f1d580e3a1010e568`; `version 1.0.0`; grain `(year, district_code, school_code, demographic)`; `key_metric = graduation_rate` (proportion), with `num_graduates` as numerator and `num_cohort` as denominator.
+- **Validation**: passed; 23 pass / 0 fail / 1 warning (known null-rate spikes).
+- **Precondition output**: `transform mtime 2026-10-25T03:35:31Z`, `manifest gen 2026-10-25T03:37:45Z`, `validation ts 2026-10-25T03:38:37Z`, `validation pass True`, `FRESH`, `read_loss events: 0 (0 unacknowledged)`.
+- **Hashes**: approved baseline = pre-refresh snapshot = `7f9b45af…`; current `6e3f3e5a…`, which differs only by the 2025 files. `/approve-topic` will need to re-capture the baseline after the fixes.
+- **Not re-raised**: Judgment Calls 2 and 3 of the 2026-09-03 review (the 2018 `homeless` first-year undercount signature, and the manifest never recording the literal wide-era token `Asian`). The refresh does not touch them; both remain open, unchanged, and LOW.
+- **Out of scope, per the brief**: the GOEWS 5-year cohort file (a different topic). `scripts/check_contracts.py` fails locally on every contract because the installed datacontract-cli is too old for apiVersion v3.2.0; that is an environment issue and was not run here.
+- **Scratch scripts** (re-runnable) are in `<scratchpad>/grad4cr/`: `indep2025.py` (2025 bronze→gold re-derivation and the known-issue checks), `indep2024.py` (revised 2024 file), `regress.py` (2004-2024 vs snapshot), `feas.py` (feasibility screen), `lowrate.py`, `eratrace.py`.

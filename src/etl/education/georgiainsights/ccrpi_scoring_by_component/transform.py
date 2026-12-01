@@ -761,6 +761,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     check) follow it.
     """
     write_data_dictionary(
+        # 1.2.0: key metric moved from ccrpi_single_score (discontinued at
+        # source after 2019 — NULL 2022+) to content_mastery (published
+        # through 2025). Additive metadata change; no column/grain changes.
+        version="1.2.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -834,8 +838,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "type": "string",
                 "example": "0103",
                 "description": (
-                    "4-digit GOSA school code (zero-padded; 2017 and 2024 "
-                    "bronze ship un-padded values that zfill repairs). NULL "
+                    "4-digit GOSA school code (zero-padded; 2017 and "
+                    "2022-2025 bronze ship un-padded 3-digit values that "
+                    "zfill repairs). NULL "
                     "for district- and state-level rows. FK to the schools "
                     "dimension (composite key with district_code)."
                 ),
@@ -861,6 +866,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "achievement_points",
                 "type": "float64",
                 "unit": "score",
+                "value_min": 0,
                 "example": 45.3,
                 "null_meaning": (
                     "Suppressed at source (`NA`), or a score-era row "
@@ -878,6 +884,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "progress_points",
                 "type": "float64",
                 "unit": "score",
+                "value_min": 0,
                 "example": 17.3,
                 "null_meaning": (
                     "Suppressed at source (`NA`) or true-null (entities "
@@ -897,6 +904,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "achievement_gap_points",
                 "type": "float64",
                 "unit": "score",
+                "value_min": 0,
                 "example": 11.3,
                 "null_meaning": (
                     "Suppressed at source (`NA`) or true-null, or a "
@@ -913,10 +921,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "ed_el_swd_performance",
                 "type": "float64",
                 "unit": "score",
+                "value_min": 0,
                 "example": 3.5,
                 "null_meaning": (
-                    "Suppressed at source (`NA`) or true-null (2013 ships "
-                    "82 blank cells), or a score-era row (2018+)."
+                    "Suppressed at source (`NA`) or true-null (every "
+                    "2012-2017 file ships ~80-110 blank cells, e.g. 82 in "
+                    "2013), or a score-era row (2018+)."
                 ),
                 "description": (
                     "Economically Disadvantaged / English Learner / "
@@ -931,6 +941,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "etb_points",
                 "type": "float64",
                 "unit": "score",
+                "value_min": 0,
                 "example": 1.0,
                 "null_meaning": (
                     "Suppressed at source (`NA`), or a score-era row (2018+)."
@@ -946,6 +957,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "challenge_points",
                 "type": "float64",
                 "unit": "score",
+                "value_min": 0,
                 "example": 3.5,
                 "null_meaning": (
                     "Suppressed at source (`NA`), or a score-era row (2018+)."
@@ -953,8 +965,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Challenge bonus points (points era 2012-2017 only; "
                     "range 0-10): the bonus bucket added on top of the "
-                    "three base components, predominantly ED/EL/SWD "
-                    "performance + ETB points. Participates in the exact "
+                    "three base components: exactly ED/EL/SWD performance "
+                    "+ ETB points, capped at 10 (0 violations source-wide; "
+                    "enforced as a quality check). Participates in the exact "
                     "identity achievement_points + progress_points + "
                     "achievement_gap_points + challenge_points = "
                     "ccrpi_score (0 violations source-wide; enforced as a "
@@ -967,17 +980,33 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "score",
                 "value_min": 0,
                 "value_max": 100,
+                # Key metric since 2026-07 (was ccrpi_single_score): the
+                # official rollup was discontinued at source after 2019, so
+                # it charts nothing recent; Content Mastery is the
+                # headline achievement component and is published through
+                # 2025 (including 2022, when progress/closing_gaps were
+                # suspended).
+                "key_metric": True,
                 "example": 68.4,
                 "null_meaning": (
                     "Suppressed at source (`NA`, `TFS`, `Too Few "
                     "Students`), or a points-era row (2012-2017)."
+                ),
+                "short_description": (
+                    "CCRPI Content Mastery component score (0-100) — the "
+                    "achievement component, published 2018-2025."
                 ),
                 "description": (
                     "CCRPI Content Mastery component score, 0-100 scale "
                     "(score columns are exempt from the 0-1 percentage "
                     "convention; components are capped at 100 by GaDOE "
                     "rules — verified [0, 100] in every year). Score era "
-                    "(2018+) only; NULL for all 2012-2017 rows."
+                    "(2018+) only; NULL for all 2012-2017 rows. The "
+                    "headline metric for this topic: the official "
+                    "cross-component rollup (ccrpi_single_score) was "
+                    "discontinued at source after 2019, so Content Mastery "
+                    "— the achievement component — is the most recent, "
+                    "most complete headline series."
                 ),
             },
             {
@@ -1035,9 +1064,11 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "description": (
                     "CCRPI Readiness component score, 0-100 scale. Score "
-                    "era (2018+) only; NULL for all 2012-2017 rows. The "
-                    "only score component published for every cluster in "
-                    "2022."
+                    "era (2018+) only; NULL for all 2012-2017 rows. "
+                    "Published for every cluster in 2022 alongside "
+                    "content_mastery (progress and closing_gaps were "
+                    "suspended that year; graduation_rate is high-cluster "
+                    "only)."
                 ),
             },
             {
@@ -1063,6 +1094,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "ccrpi_score",
                 "type": "float64",
                 "unit": "score",
+                "value_min": 0,
                 "example": 74.2,
                 "null_meaning": (
                     "Suppressed at source (`NA`), the 2022 COVID "
@@ -1085,7 +1117,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "ccrpi_single_score",
                 "type": "float64",
                 "unit": "score",
-                "key_metric": True,
+                "value_min": 0,
+                # No longer the key metric (2026-07): discontinued at
+                # source after 2019 — structurally NULL 2022+, so every
+                # serving default charted nothing recent.
                 "example": 74.2,
                 "short_description": (
                     "The entity's overall CCRPI accountability score on a "
@@ -1112,80 +1147,27 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Year coverage: 2012-2019 and 2022-2025. 2020 and 2021 are "
-                "absent because Georgia paused CCRPI calculation during "
-                "the COVID pandemic — do not interpolate them."
-            ),
-            (
-                "Four source eras, two metric families. 2012-2017 publish "
-                "component POINTS (per-component scales); 2018+ publish "
-                "component SCORES (0-100). The families measure different "
-                "things on different scales and are NOT comparable; each "
-                "column is populated only in its source era, and the "
-                "era-scoped NULL structure is enforced by contract quality "
-                "checks."
-            ),
-            (
-                "2022 partial publication: Progress, Closing Gaps, CCRPI "
-                "Score, and Single Score are 100% NULL (bronze ships "
-                "blanket `NA` under a federally-approved one-year COVID "
-                "modification, described in the 2022 file's disclaimer "
-                "row). Rows are retained — Content Mastery, Readiness, "
-                "and high-cluster Graduation Rate carry real numbers."
-            ),
-            (
-                "Points-era sub-era scale changes under unchanged column "
-                "names: progress_points max ~22 (2012-2014) vs 40 "
-                "(2015-2017); achievement_gap_points max 15 (2012-2014) "
-                "vs 10 (2015-2017); etb_points max 2.0 / 3.0 / 2.5 "
-                "(2012-2013 / 2014 / 2015-2017). Values preserved "
-                "verbatim — stay within one framework sub-era for trends."
-            ),
-            (
-                "The `RTC` (Residential Treatment Center) pseudo-district "
-                "aggregates state RTC facilities as district-level rows "
-                "(3 per year, one per grade cluster) in 2015-2017 and is "
-                "an allowlisted district_code in the districts dimension "
-                "(district_type `state_special`), consistent with the "
-                "ccrpi_content_mastery and ccrpi_graduation_rate topics. "
-                "The previous pipeline generation dropped these 9 rows; "
-                "they are now preserved."
-            ),
-            (
-                "ccrpi_score vs ccrpi_single_score: ccrpi_score is the "
-                "per-grade-cluster score; ccrpi_single_score is the "
-                "entity's overall (cross-cluster) score repeated on each "
-                "of its cluster rows. They coincide for single-cluster "
-                "entities. Both legitimately exceed 100 in the points era "
-                "(bonus points; observed max 110.3 in 2016) — preserved, "
-                "not capped."
-            ),
-            (
-                "graduation_rate is the only column rescaled to the 0-1 "
-                "proportion convention (bronze 0-100 / 100). All other "
-                "metrics keep their natural CCRPI point / 0-100 score "
-                "scales per the education-domain percentage-scale "
-                "exceptions."
-            ),
-            (
-                "Suppression markers `NA` (all eras), `TFS` (2019, "
-                "2022-2025), and `Too Few Students` (2018 — in Content "
-                "Mastery, Readiness, AND Graduation Rate) become NULL. "
-                "2023-2025 ship Closing Gaps suppression as literal `NA` "
-                "markers (196/228/207 cells; zero blank cells — a "
-                "'blank cells' reading is a schema-inference artifact). "
-                "No `100.00+` top-cap sentinel exists anywhere in this "
-                "topic's bronze (unlike ccrpi_content_mastery)."
-            ),
-            (
-                "`Grade Configuration` (the school's grade-offering list, "
-                "2014+) is a school attribute, not a fact of this topic — "
-                "it is not carried to gold."
-            ),
-        ],
         quality_checks=[
+            {
+                "name": "points_era_and_aggregate_scores_non_negative",
+                "description": (
+                    "CCRPI points and aggregate scores are non-negative by "
+                    "definition. The six points-era components and the two "
+                    "aggregates declare value_min 0 without a value_max "
+                    "(caps drift by era and aggregates may exceed 100), so "
+                    "the emitter derives no range check - the lower bound "
+                    "is authored here (observed minima all >= 0)."
+                ),
+                "dimension": "accuracy",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE "
+                    "achievement_points < 0 OR progress_points < 0 OR "
+                    "achievement_gap_points < 0 OR ed_el_swd_performance < 0 "
+                    "OR etb_points < 0 OR challenge_points < 0 OR "
+                    "ccrpi_score < 0 OR ccrpi_single_score < 0"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "points_metrics_null_in_score_era",
                 "description": (
@@ -1318,6 +1300,24 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
             {
+                "name": "points_era_challenge_equals_capped_ed_el_swd_plus_etb",
+                "description": (
+                    "Points-era identity: challenge_points = min(10, "
+                    "ed_el_swd_performance + etb_points) exactly (0 violations on "
+                    "17,209 tested rows; the uncapped sum fails only at the 10-point "
+                    "cap). NULL-guarded on all three inputs; 0.05 tolerance for "
+                    "one-decimal publication rounding."
+                ),
+                "dimension": "accuracy",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE year <= 2017 AND "
+                    "challenge_points IS NOT NULL AND ed_el_swd_performance IS NOT "
+                    "NULL AND etb_points IS NOT NULL AND ABS(challenge_points - "
+                    "LEAST(10, ed_el_swd_performance + etb_points)) > 0.05"
+                ),
+                "mustBe": 0,
+            },
+            {
                 "name": "graduation_rate_high_cluster_only",
                 "description": (
                     "Structural: GaDOE publishes the CCRPI Graduation "
@@ -1334,6 +1334,28 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "accountability score",
+                "school report card",
+                "school quality score",
+                "overall school score",
+                "performance index",
+                "closing gaps",
+                "component scores",
+                "achievement gap points",
+            ],
+            "es": [
+                "boletín de calificaciones",
+                "puntaje de la escuela",
+                "calificación general",
+                "índice de desempeño",
+                "puntajes por componente",
+                "rendición de cuentas",
+                "cerrar brechas",
+                "calidad escolar",
+            ],
+        },
     )
 
 

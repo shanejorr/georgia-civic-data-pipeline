@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.georgia_milestones_end_of_grade_lexile
 name: georgia_milestones_end_of_grade_lexile
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -12,7 +12,7 @@ description:
     cell reporting students tested, students who received a Lexile measure, students whose Lexile met
     or exceeded the grade-band stretch midpoint (a national reading-level benchmark), students without
     a Lexile score, and the average Lexile measure. State, district, and school detail levels; no demographic
-    breakdown (every row is implicitly All Students). School years 2014-15 through 2023-24; 2019-20 is
+    breakdown (every row is implicitly All Students). School years 2014-15 through 2024-25; 2019-20 is
     absent (EOG testing suspended, COVID-19).
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code. Read directly with DuckDB over Parquet.
@@ -20,8 +20,10 @@ description:
     District rows have NULL school_code.
 tags:
 - education
-- governor's office of student achievement
+- governor's office of education and workforce strategy
 - georgia_milestones_end_of_grade_lexile
+- goews
+- gosa
 servers:
 - server: s3_gold
   type: s3
@@ -89,14 +91,44 @@ schema:
       scope: domain
   - property: example_queries
     value:
-    - description: Latest year (2024), schools detail
-      query: SELECT * FROM georgia_milestones_end_of_grade_lexile WHERE year = 2024 LIMIT 100
-    - description: District 601 in 2024
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM georgia_milestones_end_of_grade_lexile WHERE year = 2025 LIMIT 100
+    - description: District 601 in 2025
       query: SELECT * FROM georgia_milestones_end_of_grade_lexile WHERE district_code = '601' AND year
-        = 2024 LIMIT 100
+        = 2025 LIMIT 100
     - description: Filter by grade_level = 04
       query: SELECT * FROM georgia_milestones_end_of_grade_lexile WHERE grade_level = '04' AND year =
-        2024 LIMIT 100
+        2025 LIMIT 100
+  - property: series_breaks
+    value:
+    - year: 2025
+      reason: 'From 2025 num_tested counts English Language Arts test-takers: it equals the ELA tested
+        count in the publisher''s EOG by-grade achievement file in every published cell. Through 2024
+        it ran above that count in 17-38% of cells each year, so the 2024-to-2025 drop (state grade 05:
+        139,030 to 126,572; grade 08: 142,381 to 129,546) is a change in counting, not fewer students.
+        num_with_lexile, which tracks ELA test-takers in every year, and avg_lexile_score are not affected.'
+      metrics:
+      - num_tested
+  - property: search_aliases
+    value:
+      en:
+      - lexile score
+      - lexile measure
+      - reading level
+      - elementary reading level
+      - third grade reading level
+      - grade-level readers
+      - reading ability
+      - on-track readers
+      es:
+      - nivel de lectura
+      - puntaje lexile
+      - capacidad lectora
+      - lectura en primaria
+      - lectores en su grado
+      - nivel lexile
+      - comprensión lectora
+      - medida lexile
   properties:
   - name: year
     logicalType: integer
@@ -158,12 +190,12 @@ schema:
     examples:
     - '04'
     enum:
-    - '03'
-    - '04'
-    - '05'
-    - '06'
-    - '07'
-    - '08'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
     customProperties:
     - property: column_role
       value: categorical
@@ -175,6 +207,32 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: '03'
+        first_year: 2015
+        last_year: 2025
+        rows: 14470
+      - value: '04'
+        first_year: 2015
+        last_year: 2025
+        rows: 14445
+      - value: '05'
+        first_year: 2015
+        last_year: 2025
+        rows: 14387
+      - value: '06'
+        first_year: 2015
+        last_year: 2025
+        rows: 7824
+      - value: '07'
+        first_year: 2015
+        last_year: 2025
+        rows: 7663
+      - value: '08'
+        first_year: 2015
+        last_year: 2025
+        rows: 7674
     primaryKey: true
     primaryKeyPosition: 4
   - name: subject
@@ -187,7 +245,7 @@ schema:
     examples:
     - 'english_language_arts'
     enum:
-    - 'english_language_arts'
+    - value: 'english_language_arts'
     customProperties:
     - property: column_role
       value: categorical
@@ -200,15 +258,31 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'english_language_arts'
+        first_year: 2015
+        last_year: 2025
+        rows: 66463
     primaryKey: true
     primaryKeyPosition: 5
   - name: num_tested
     logicalType: integer
     physicalType: bigint
     required: false
-    description: Count of students who took the EOG ELA assessment in this cell. Bronze TOTAL_STUDENTS_TESTED.
-      NULL when suppressed (TFS, 2021+) or genuinely empty in the source (every 2015-2019 file, 126-141
-      cells per year).
+    description: 'Published TOTAL_STUDENTS_TESTED for the cell. Through 2024 NOT reliably the ELA test-taker
+      count: in grade 08 in 2018, 2019, 2021, 2023 and 2024 and in grade 05 in 2023-2024 it exceeds the
+      ELA tested count in GOSA''s EOG achievement file (georgia_milestones_end_of_grade) by 4-17% at state
+      level (2021 grade 08: 96,991 vs 83,232; 2023 grade 08: 148,592 vs 133,668). From 2025 it is counted
+      on a new basis: it equals the ELA tested count (All Students) in the EOG by-grade achievement file
+      (georgia_milestones_end_of_grade_by_grade_level) in every published cell (2024: 4,600 of 6,808 cells),
+      so the surplus applies through 2024 only. The 2024-to-2025 drop at grades 05 and 08 (state grade
+      05: 139,030 to 126,572; grade 08: 142,381 to 129,546) reflects this counting change, not enrollment
+      — do not compare num_tested across 2024 and 2025 at those grades. In 18 cells of 2025 it is 1-3
+      below num_with_lexile (see that column). num_with_lexile tracks the ELA tested count within 1% in
+      every year and is the denominator for share-of-readers calculations. Values are preserved as published.
+      NULL when suppressed (TFS, 2021+) or blank in the source (every 2015-2019 file, 126-141 cells per
+      year; see null_meaning).'
     examples:
     - 132
     customProperties:
@@ -219,13 +293,22 @@ schema:
     - property: unit
       value: count
     - property: null_meaning
-      value: '2015-2019: genuinely empty source cell; 2021+: GOSA TFS (too few students) suppression.'
+      value: '2015-2019: blank in the source file, consistent with GOSA''s small-cell suppression before
+        it began writing TFS in 2021 (no published 2015-2019 tested or with-Lexile count is below 10,
+        and every blank that other published counts can check is a group of fewer than 10 students). 2021+:
+        GOSA TFS (too few students) suppression.'
   - name: num_with_lexile
     logicalType: integer
     physicalType: bigint
     required: false
-    description: Count of tested students who received a usable Lexile measure; never exceeds num_tested
-      (verified, authored as a quality check). Bronze STUDENTS_WITH_LEXILE. NULL when suppressed.
+    description: 'Count of tested students who received a usable Lexile measure. Bronze STUDENTS_WITH_LEXILE.
+      Never exceeds num_tested in 2015-2024 (0 exceptions). In 18 cells of 2025 it exceeds num_tested
+      by 1-3 students (8 school rows and the 8 district rows containing them, each +1; state grade 04
+      +3 and grade 08 +1). 2025 num_tested equals the ELA test-taker count exactly, so the extra students
+      are in this count — most plausibly students with a Lexile measure who are not counted as ELA test-takers.
+      Both published values are preserved. Enforced as a quality check: at most num_tested through 2024;
+      from 2025 at most num_tested + 1 on school and district rows and num_tested + 3 on state rows. NULL
+      when suppressed.'
     examples:
     - 132
     customProperties:
@@ -236,7 +319,10 @@ schema:
     - property: unit
       value: count
     - property: null_meaning
-      value: '2015-2019: genuinely empty source cell; 2021+: GOSA TFS (too few students) suppression.'
+      value: '2015-2019: blank in the source file, consistent with GOSA''s small-cell suppression before
+        it began writing TFS in 2021 (no published 2015-2019 tested or with-Lexile count is below 10,
+        and every blank that other published counts can check is a group of fewer than 10 students). 2021+:
+        GOSA TFS (too few students) suppression.'
     - property: metric_component
       value: denominator
   - name: num_at_or_above_lexile_midpoint
@@ -257,17 +343,21 @@ schema:
     - property: unit
       value: count
     - property: null_meaning
-      value: '2015-2019: genuinely empty source cell; 2021+: GOSA TFS (too few students) suppression.'
+      value: '2015-2019: blank in the source file only where num_with_lexile is blank, consistent with
+        GOSA''s small-cell suppression before TFS (see num_tested); smaller counts (0-9 students) were
+        printed then. 2021+: GOSA TFS (too few students) suppression; no published 2021+ count is below
+        10.'
   - name: num_without_lexile
     logicalType: integer
     physicalType: bigint
     required: false
-    description: 'Count of tested students who did not receive a Lexile measure. Bronze NO_LEXILE_SCORE.
-      From 2021 onward ~99% of cells are TFS-suppressed (few students at any school lack a Lexile), so
-      the column is ~99% NULL post-COVID; retained for pre-2020 comparability. CAVEAT: num_with_lexile
-      + num_without_lexile does NOT reliably equal num_tested — small +/- discrepancies exist in every
-      year, and 2023/2024 state- and district-level rows fall short by thousands (the published aggregate
-      does not reconcile); published values are preserved exactly.'
+    description: Count of tested students who did not receive a Lexile measure. Bronze NO_LEXILE_SCORE.
+      From 2021 onward 94-99% of cells per year are TFS-suppressed (few students at any school lack a
+      Lexile); in 2025 all but 2 cells are (only state grades 03 and 04 are published; state grades 05-08
+      are the first state-level suppression in any year), so the column is almost entirely NULL post-COVID;
+      retained for pre-2020 comparability. num_with_lexile + num_without_lexile does not exactly equal
+      num_tested — small +/- discrepancies exist in every year (the larger 2023/2024 grade 05/08 gaps
+      are a num_tested surplus, see that column); published values are preserved exactly.
     examples:
     - 3
     customProperties:
@@ -278,8 +368,10 @@ schema:
     - property: unit
       value: count
     - property: null_meaning
-      value: '2015-2019: genuinely empty source cell; 2021+: GOSA TFS suppression (~99%% of rows from
-        2021 onward).'
+      value: '2015-2019: blank in the source file only where num_tested is blank, consistent with GOSA''s
+        small-cell suppression before TFS (see num_tested); smaller counts (0-9 students) were printed
+        then. 2021+: GOSA TFS suppression; no published 2021+ count is below 10 (94-99% of rows per year
+        in 2021-2024; 99.97% in 2025, all but state grades 03 and 04).'
   - name: avg_lexile_score
     logicalType: number
     physicalType: double
@@ -305,7 +397,10 @@ schema:
     - property: value_max
       value: 2000
     - property: null_meaning
-      value: '2015-2019: genuinely empty source cell; 2021+: GOSA TFS (too few students) suppression.'
+      value: '2015-2019: blank in the source file, consistent with GOSA''s small-cell suppression before
+        it began writing TFS in 2021 (no published 2015-2019 tested or with-Lexile count is below 10,
+        and every blank that other published counts can check is a group of fewer than 10 students). 2021+:
+        GOSA TFS (too few students) suppression.'
     - property: key_metric
       value: true
   quality:
@@ -362,14 +457,35 @@ schema:
       OR avg_lexile_score > 2000)
     mustBe: 0
   - type: sql
-    name: lexile_counts_subset_chain
-    description: 'Count nesting holds wherever both endpoints of a pair are non-NULL: num_at_or_above_lexile_midpoint
-      <= num_with_lexile <= num_tested. Verified 0 violations in every bronze year; NULLs are exempt because
-      TFS suppression can hit either endpoint independently.'
+    name: avg_lexile_score_co_null_with_num_with_lexile
+    description: 'The average Lexile and its population count are published together: avg_lexile_score
+      is NULL iff num_with_lexile is NULL (0 exceptions in every bronze year; identical blank/TFS counts
+      per year in bronze).'
     dimension: consistency
-    query: SELECT COUNT(*) FROM {object} WHERE (num_at_or_above_lexile_midpoint IS NOT NULL AND num_with_lexile
-      IS NOT NULL AND num_at_or_above_lexile_midpoint > num_with_lexile) OR (num_with_lexile IS NOT NULL
-      AND num_tested IS NOT NULL AND num_with_lexile > num_tested)
+    query: SELECT COUNT(*) FROM {object} WHERE (avg_lexile_score IS NULL) <> (num_with_lexile IS NULL)
+    mustBe: 0
+  - type: sql
+    name: num_at_or_above_lexile_midpoint_never_exceeds_num_with_lexile
+    description: 'Students at or above the stretch midpoint are a subset of students with a Lexile measure:
+      num_at_or_above_lexile_midpoint <= num_with_lexile wherever both are non-NULL. Verified 0 violations
+      in every bronze year (2015-2025); NULLs are exempt because TFS suppression can hit either count
+      independently.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_at_or_above_lexile_midpoint IS NOT NULL AND num_with_lexile
+      IS NOT NULL AND num_at_or_above_lexile_midpoint > num_with_lexile
+    mustBe: 0
+  - type: sql
+    name: num_with_lexile_excess_over_num_tested_bounded
+    description: 'Students with a Lexile measure are a subset of students tested, strictly through 2024:
+      num_with_lexile <= num_tested wherever both are non-NULL (0 violations 2015-2024). From 2025, when
+      num_tested became the ELA test-taker count, the source publishes num_with_lexile above num_tested
+      in 18 cells (preserved as published): 16 school and district cells by 1 student and 2 state cells
+      by 1 and 3. From that year the check allows at most +1 on school and district rows and +3 on state
+      rows (district_code NULL); a larger excess, or any excess before it, fails.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_with_lexile IS NOT NULL AND num_tested IS NOT NULL
+      AND num_with_lexile > num_tested + CASE WHEN year >= 2025 THEN (CASE WHEN district_code IS NULL
+      THEN 3 ELSE 1 END) ELSE 0 END
     mustBe: 0
   - type: sql
     name: num_without_lexile_never_exceeds_num_tested
@@ -385,15 +501,15 @@ customProperties:
 - property: title
   value: Georgia Milestones End-of-Grade Lexile Reading Scores
 - property: summary
-  value: Lexile reading-measure distributions by grade at school, district, and state level, 2015-2024.
+  value: Lexile reading-measure distributions by grade at school, district, and state level, 2015-2025.
 - property: source
-  value: Governor's Office of Student Achievement (GOSA)
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - property: source_url
-  value: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2015-2024
+  value: 2015-2025
 - property: schema_hash
   value: 971f8f1c82d6b245c78083940fd83a5c5f13c30c86c1051d6cc24a1426f20420
 - property: available_years
@@ -407,6 +523,7 @@ customProperties:
   - 2022
   - 2023
   - 2024
+  - 2025
 - property: year_gaps
   value:
   - 2020

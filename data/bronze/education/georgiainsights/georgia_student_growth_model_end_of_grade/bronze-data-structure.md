@@ -474,6 +474,22 @@ System Code  School Code  System Name      School Name                       Num
    code 799), no per-school disambiguation is needed at the district level;
    school-level rows already carry distinct codes (`7991893`-`7991895`-style
    keys split to `799` + school code).
+   **Update 2026-09-05 (data review):** the school-level sentence above was
+   wrong in effect. The 2015-2017 school files' 7-digit `KEY` is
+   `7991893`/`7991894`/`7991895`, but splitting it yields system `799` +
+   school `1893`/`1894`/`1895` — the bare umbrella code, not the campus code.
+   The 2018-2019 school files publish the 7-digit campus codes directly
+   (`System Code` `7991893` + `School Code` `1893`, ...), and the 2023 school
+   file publishes bare `799` + `1893`/`1894`/`1895`. So the state schools
+   have the same umbrella-vs-campus split as the 782/783 charters
+   (Correction 2). The transform now promotes the 2015-2017 school-level rows
+   to `district_code = '799' + school_code` (`_promote_state_school_rows`;
+   174 rows: 72/68/34 in 2015/2016/2017, ledgered as manifest `reclassified`
+   events) so 2015-2019 agree with each other and with every sibling topic
+   (Milestones EOG, SGM EOC, attendance, enrollment by grade). 2023 stays on
+   bare `799` per the repo-wide 2020+ convention. The district-level `799`
+   umbrella row in 2015-2017 is retained unchanged (a genuinely different
+   aggregate from the 2018-2019 per-campus district rows).
 5. **Gold column names in the "Gold Schema Classification" table are
    superseded by the §16 canonical vocabulary**: `num_received_sgp` (not
    `number_received_sgp`), `sgp_median` (not `median_sgp`),

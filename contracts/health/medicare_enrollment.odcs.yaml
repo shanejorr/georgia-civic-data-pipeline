@@ -1,0 +1,586 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.medicare_enrollment
+name: medicare_enrollment
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How many people on Medicare live in Georgia and each of its 159 counties, and how they get
+    their Medicare: Original Medicare (fee-for-service) or Medicare Advantage and other private health
+    plans. The headline is the Medicare Advantage share, the share of beneficiaries in Medicare Advantage
+    and other health plans: statewide 26.4% in 2013, past half from 2022 (50.3%) and 55.4% in 2025. Monthly
+    counts from January 2013 to July 2026 and CMS''s annual figures (person-years, i.e. average monthly
+    enrollment) for 2013-2025, from CMS''s Medicare Monthly Enrollment data.'
+  usage: 'Star-schema fact table at state and county grain: state rows have county_fips NULL, county rows
+    join the counties dimension on county_fips; tract_geoid is always NULL. Pin month = ''all'' for annual
+    figures (person-year averages) or one month ''01''-''12''; never sum months (the same people are counted
+    every month) and never sum the monthly rows to get ''all''. 2026 is only available by month (no ''all''
+    row). For several counties, pool the key metric as SUM(num_beneficiaries_ma) / SUM(num_beneficiaries)
+    within one year and month, never an average of county shares; for a trend use month = ''all'' (or
+    the same month each year). num_beneficiaries_original_medicare and num_beneficiaries_ma split num_beneficiaries,
+    so never add the total to either. Read directly with DuckDB over Parquet.'
+  limitations: 'Georgia and its 159 counties (where beneficiaries live), monthly from January 2013 to
+    July 2026. The annual row (month = ''all'', 2013-2025) is CMS''s person-year figure, average monthly
+    enrollment: not everyone enrolled during the year, and not December''s count. 2026 is partial (January-July):
+    monthly rows only, no ''all'' row. pct_medicare_advantage is our calculation, num_beneficiaries_ma
+    / num_beneficiaries, from CMS''s published counts. Person-years are the months each beneficiary was
+    enrolled during the calendar year, summed and divided by 12, so the annual row is never a sum of months,
+    and someone enrolled part of the year can count partly in more than one category; never treat 2026''s
+    latest month or an average of its months as the year''s figure. ''Medicare Advantage and other health
+    plans'' is CMS''s category: Medicare Advantage plus other private health plans that CMS''s data dictionary
+    does not list (in CMS enrollment reporting the term usually covers plans such as Medicare cost plans
+    and PACE), so it is not Medicare Advantage alone and can differ from Medicare Advantage-only counts.
+    Original Medicare plus Medicare Advantage equals the total exactly on monthly rows and within 1 on
+    annual rows (CMS rounds each person-year count). The total counts everyone with Medicare Part A, Part
+    B or both, aged and disabled. CMS publishes sex, race, age and entitlement counts only for all beneficiaries,
+    never split by Original Medicare and Medicare Advantage, so they are not in this table. From the July
+    2026 release. CMS publishes a new release each month that restates the whole series from January 2013,
+    so earlier months can be revised and the figures here are replaced when the data is refreshed. CMS
+    suppresses counts of 1-10 beneficiaries and counter-suppresses others so a suppressed count can''t
+    be recovered (shown as ''*''); those cells are NULL here and are never filled in from other figures.
+    A 0 is a real count. No served row has a suppressed count in this release. CMS''s Unknown county (13999)
+    is left out: it is not a county and CMS suppresses all of it, so the county rows need not add up to
+    Georgia''s state row (state minus the sum of counties: 0 to 3 on monthly rows and -13 to -1 on annual
+    rows, from that and from rounding each place''s person-years on its own). A county''s change from
+    December to January can partly reflect CMS reassigning beneficiaries'' county of residence, not a
+    change in enrollment (inferred, since CMS does not document it: the state total moves smoothly while
+    neighboring counties step in opposite directions; from December 2023 to January 2024, for example,
+    Catoosa lost 739 beneficiaries while Walker gained 709). Counts are of people enrolled, not events:
+    the same people are counted in every month, so months never add up. tract_geoid is always NULL.'
+tags:
+- health
+- centers for medicare & medicaid services
+- medicare_enrollment
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/medicare_enrollment/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/medicare_enrollment/**/*.parquet
+  format: parquet
+schema:
+- name: medicare_enrollment
+  logicalType: object
+  physicalType: parquet
+  physicalName: medicare_enrollment
+  description: medicare_enrollment fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, month (geography columns are
+    NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: cms
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - month
+  - property: key_metric
+    value: pct_medicare_advantage
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/medicare_enrollment/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), counties detail
+      query: SELECT * FROM medicare_enrollment WHERE year = 2026 LIMIT 100
+    - description: Filter by month = all
+      query: SELECT * FROM medicare_enrollment WHERE month = 'all' AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: month
+      reason: 'Enrollment is a count of people enrolled, not of events: the same beneficiaries are counted
+        again in every month, so months never add up to a year. The ''all'' row is CMS''s person-year
+        figure (average monthly enrollment), not the sum of the months.'
+    - column: num_beneficiaries
+      reason: 'The total is Original Medicare plus Medicare Advantage and other health plans: adding it
+        to either counts those beneficiaries twice.'
+      with:
+      - num_beneficiaries_original_medicare
+      - num_beneficiaries_ma
+  - property: search_aliases
+    value:
+      en:
+      - medicare part C
+      - medicare enrollees
+      - seniors on medicare
+      - original medicare
+      - medicare beneficiaries
+      - private medicare plans
+      - fee-for-service medicare
+      - MA plans
+      - medicare insurance
+      - medicare health plans
+      es:
+      - afiliados a medicare
+      - personas mayores con medicare
+      - medicare original
+      - beneficiarios de medicare
+      - planes privados de medicare
+      - medicare advantage
+      - parte C de medicare
+      - seguro de medicare
+      - planes de salud medicare
+      - asegurados de medicare
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Calendar year of Medicare enrollment, 2013-2026 (CMS''s series starts January 2013).
+      2026 is partial (January-July in the July 2026 release): monthly rows only, no month = ''all'' row.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code of the beneficiaries' residence (CMS BENE_FIPS_CD); NULL on
+      the Georgia state row. CMS's Unknown county (13999) is left out.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: CMS publishes state and county figures only. Kept for the health domain''s
+      standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: month
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Calendar month, ''01''-''12'': beneficiaries enrolled in that month. ''all'' is CMS''s
+      annual figure for the year, in person-years (months enrolled during the year / 12, i.e. average
+      monthly enrollment): not December and not a sum of the months, which never add up (the same people
+      are counted every month). 2026 has months ''01''-''07'' only and no ''all'' row. Pin ''all'' for
+      annual figures.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Month
+    - property: short_description
+      value: '''01''-''12'' = enrolled in that month; ''all'' = the year''s person-year average.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2013
+        last_year: 2025
+        rows: 2080
+      - value: '01'
+        first_year: 2013
+        last_year: 2026
+        rows: 2240
+      - value: '02'
+        first_year: 2013
+        last_year: 2026
+        rows: 2240
+      - value: '03'
+        first_year: 2013
+        last_year: 2026
+        rows: 2240
+      - value: '04'
+        first_year: 2013
+        last_year: 2026
+        rows: 2240
+      - value: '05'
+        first_year: 2013
+        last_year: 2026
+        rows: 2240
+      - value: '06'
+        first_year: 2013
+        last_year: 2026
+        rows: 2240
+      - value: '07'
+        first_year: 2013
+        last_year: 2026
+        rows: 2240
+      - value: '08'
+        first_year: 2013
+        last_year: 2025
+        rows: 2080
+      - value: '09'
+        first_year: 2013
+        last_year: 2025
+        rows: 2080
+      - value: '10'
+        first_year: 2013
+        last_year: 2025
+        rows: 2080
+      - value: '11'
+        first_year: 2013
+        last_year: 2025
+        rows: 2080
+      - value: '12'
+        first_year: 2013
+        last_year: 2025
+        rows: 2080
+    - property: total_row_years
+      value:
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: pct_medicare_advantage
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Share of the place''s Medicare beneficiaries enrolled in Medicare Advantage and other
+      health plans rather than Original Medicare: our calculation, num_beneficiaries_ma / num_beneficiaries,
+      on the 0-1 scale (0.55 = 55%). On month = ''all'' rows it is a share of person-years (average monthly
+      enrollment). ''Other health plans'' are other private plans CMS counts with Medicare Advantage,
+      so this is not Medicare Advantage alone. For several counties, pool as SUM(num_beneficiaries_ma)
+      / SUM(num_beneficiaries) within one year and month.'
+    examples:
+    - 0.5536
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share in Medicare Advantage and Other Health Plans
+    - property: short_description
+      value: Share of Medicare beneficiaries in Medicare Advantage and other health plans rather than
+        Original Medicare.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: NULL only where CMS suppresses the Medicare Advantage count or the total (none in the current
+        release).
+    - property: key_metric
+      value: true
+  - name: num_beneficiaries
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'All Medicare beneficiaries living in the place (CMS TOT_BENES): enrolled in the month,
+      or person-years on the month = ''all'' row. A count of people, so never sum it across months. The
+      denominator of pct_medicare_advantage; equals num_beneficiaries_original_medicare + num_beneficiaries_ma
+      (within 1 on annual rows).'
+    examples:
+    - 2033942
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Medicare Beneficiaries
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Suppressed by CMS (1-10 beneficiaries, or counter-suppressed). Not seen on any state or county
+        row in the current release.
+    - property: metric_component
+      value: denominator
+  - name: num_beneficiaries_original_medicare
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Beneficiaries in Original Medicare (fee-for-service; CMS ORGNL_MDCR_BENES): enrolled
+      in the month, or person-years on the month = ''all'' row. With num_beneficiaries_ma it splits num_beneficiaries
+      (exactly on monthly rows, within 1 on annual rows). Never sum across months.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Original Medicare Beneficiaries
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Suppressed by CMS (1-10 beneficiaries, or counter-suppressed so a suppressed count can't
+        be recovered). No served row has one in the current release.
+  - name: num_beneficiaries_ma
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Beneficiaries in Medicare Advantage and other health plans (CMS MA_AND_OTH_BENES): enrolled
+      in the month, or person-years on the month = ''all'' row. The numerator of pct_medicare_advantage.
+      Never sum across months.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Medicare Advantage and Other Health Plan Beneficiaries
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Suppressed by CMS (1-10 beneficiaries, or counter-suppressed so a suppressed count can't
+        be recovered). No served row has one in the current release.
+    - property: metric_component
+      value: numerator
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: month_in_allowed_values
+    description: month is one of the 13 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NOT NULL AND month NOT IN ('all', '01', '02',
+      '03', '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: pct_medicare_advantage_within_unit_interval
+    description: pct_medicare_advantage is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_medicare_advantage IS NOT NULL AND (pct_medicare_advantage
+      < 0 OR pct_medicare_advantage > 1)
+    mustBe: 0
+  - type: sql
+    name: num_beneficiaries_non_negative
+    description: num_beneficiaries is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_beneficiaries IS NOT NULL AND num_beneficiaries < 0
+    mustBe: 0
+  - type: sql
+    name: num_beneficiaries_original_medicare_non_negative
+    description: num_beneficiaries_original_medicare is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_beneficiaries_original_medicare IS NOT NULL AND num_beneficiaries_original_medicare
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_beneficiaries_ma_non_negative
+    description: num_beneficiaries_ma is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_beneficiaries_ma IS NOT NULL AND num_beneficiaries_ma
+      < 0
+    mustBe: 0
+  - type: sql
+    name: delivery_systems_sum_to_total
+    description: 'num_beneficiaries_original_medicare + num_beneficiaries_ma = num_beneficiaries: every
+      beneficiary is in Original Medicare or in Medicare Advantage and other health plans. Exact on monthly
+      rows; within 1 on month = ''all'' rows, where CMS rounds each person-year count on its own.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_beneficiaries IS NOT NULL AND num_beneficiaries_original_medicare
+      IS NOT NULL AND num_beneficiaries_ma IS NOT NULL AND ABS(num_beneficiaries - (num_beneficiaries_original_medicare
+      + num_beneficiaries_ma)) > CASE WHEN month = 'all' THEN 1 ELSE 0 END
+    mustBe: 0
+  - type: sql
+    name: key_metric_is_ma_over_total
+    description: pct_medicare_advantage equals num_beneficiaries_ma / num_beneficiaries (within 1e-09).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_medicare_advantage IS NOT NULL AND num_beneficiaries_ma
+      IS NOT NULL AND num_beneficiaries IS NOT NULL AND (num_beneficiaries <= 0 OR ABS(pct_medicare_advantage
+      - num_beneficiaries_ma::DOUBLE / num_beneficiaries) > 1e-09)
+    mustBe: 0
+  - type: sql
+    name: key_metric_null_only_when_components_missing
+    description: 'pct_medicare_advantage is NULL exactly when num_beneficiaries_ma or num_beneficiaries
+      is NULL (CMS suppression) or the total is 0: it is never left blank where both counts are published,
+      and never filled in where one is suppressed.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (pct_medicare_advantage IS NULL) <> (num_beneficiaries_ma
+      IS NULL OR num_beneficiaries IS NULL OR num_beneficiaries = 0)
+    mustBe: 0
+  - type: sql
+    name: delivery_system_counts_never_null
+    description: CMS publishes the Original Medicare and Medicare Advantage counts on every state and
+      county row of the current release (only the dropped Unknown county is suppressed).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_beneficiaries_original_medicare IS NULL OR num_beneficiaries_ma
+      IS NULL
+    mustBe: 0
+  - type: sql
+    name: num_beneficiaries_annual_is_average_of_months
+    description: 'The month = ''all'' num_beneficiaries is CMS''s person-year count, which equals the
+      average of the year''s twelve monthly counts: within 0.5 (CMS rounds to whole numbers) for every
+      place and complete year where all thirteen are published.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN month = 'all' THEN num_beneficiaries
+      END) AS annual, AVG(CASE WHEN month <> 'all' THEN num_beneficiaries END) AS month_avg, COUNT(CASE
+      WHEN month <> 'all' THEN num_beneficiaries END) AS months FROM {object} GROUP BY year, county_fips)
+      WHERE annual IS NOT NULL AND months = 12 AND ABS(annual - month_avg) > 0.500001
+    mustBe: 0
+  - type: sql
+    name: num_beneficiaries_original_medicare_annual_is_average_of_months
+    description: 'The month = ''all'' num_beneficiaries_original_medicare is CMS''s person-year count,
+      which equals the average of the year''s twelve monthly counts: within 0.5 (CMS rounds to whole numbers)
+      for every place and complete year where all thirteen are published.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN month = 'all' THEN num_beneficiaries_original_medicare
+      END) AS annual, AVG(CASE WHEN month <> 'all' THEN num_beneficiaries_original_medicare END) AS month_avg,
+      COUNT(CASE WHEN month <> 'all' THEN num_beneficiaries_original_medicare END) AS months FROM {object}
+      GROUP BY year, county_fips) WHERE annual IS NOT NULL AND months = 12 AND ABS(annual - month_avg)
+      > 0.500001
+    mustBe: 0
+  - type: sql
+    name: num_beneficiaries_ma_annual_is_average_of_months
+    description: 'The month = ''all'' num_beneficiaries_ma is CMS''s person-year count, which equals the
+      average of the year''s twelve monthly counts: within 0.5 (CMS rounds to whole numbers) for every
+      place and complete year where all thirteen are published.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN month = 'all' THEN num_beneficiaries_ma
+      END) AS annual, AVG(CASE WHEN month <> 'all' THEN num_beneficiaries_ma END) AS month_avg, COUNT(CASE
+      WHEN month <> 'all' THEN num_beneficiaries_ma END) AS months FROM {object} GROUP BY year, county_fips)
+      WHERE annual IS NOT NULL AND months = 12 AND ABS(annual - month_avg) > 0.500001
+    mustBe: 0
+  - type: sql
+    name: year_from_2013
+    description: CMS's series starts in 2013 (after the health domain's 2000 floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2013
+    mustBe: 0
+  - type: sql
+    name: state_and_county_rows_only
+    description: 'Structural fact: CMS publishes Georgia and its counties, so tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: every_month_has_state_and_all_counties
+    description: Each year x month has exactly one state row and one row for each of the 159 counties.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, month, COUNT(*) FILTER (WHERE county_fips IS NULL) AS states,
+      COUNT(DISTINCT county_fips) AS counties FROM {object} GROUP BY year, month) WHERE states <> 1 OR
+      counties <> 159
+    mustBe: 0
+  - type: sql
+    name: annual_row_only_in_complete_years
+    description: 'A month = ''all'' (person-year) row exists only in a year with all twelve monthly rows:
+      it is CMS''s published annual figure, never built from part of a year (2026 has months ''01''-''07''
+      and no ''all'' row).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} t WHERE t.month = 'all' AND (SELECT COUNT(DISTINCT u.month) FROM
+      {object} u WHERE u.year = t.year AND u.month <> 'all') <> 12
+    mustBe: 0
+  - type: sql
+    name: complete_years_have_months_and_annual_row
+    description: Every year 2013-2025 has its twelve monthly rows and the annual ('all') row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT month) AS n FROM {object} WHERE year <= 2025
+      GROUP BY year) WHERE n <> 13
+    mustBe: 0
+  - type: sql
+    name: num_beneficiaries_never_null
+    description: CMS publishes the total on every state and county row (only the dropped Unknown county
+      is suppressed).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_beneficiaries IS NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Medicare Enrollment and Medicare Advantage Share (CMS)
+- property: summary
+  value: Medicare beneficiaries in Georgia and its counties by month, and the share in Medicare Advantage
+    and other health plans.
+- property: source
+  value: Centers for Medicare & Medicaid Services (CMS), Medicare Monthly Enrollment, data.cms.gov dataset
+    d7fabe1e-d19b-4333-9eff-e80e0643f2fd, July 2026 release
+- property: source_url
+  value: https://data.cms.gov/summary-statistics-on-beneficiary-enrollment/medicare-and-medicaid-reports/medicare-monthly-enrollment
+- property: update_frequency
+  value: monthly
+- property: year_range
+  value: 2013-2026
+- property: schema_hash
+  value: ae77c8f05bbab961343e3054bcc673fef45e82d5c6cfedbe925489e3b72e5831
+- property: available_years
+  value:
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

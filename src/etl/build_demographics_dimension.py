@@ -26,10 +26,10 @@ OUTPUT_FILE = OUTPUT_DIR / "demographics.parquet"
 LABEL_OVERRIDES: dict[str, str] = {
     "asian_pacific_islander": "Asian/Pacific Islander",
     # IDEA disability categories whose natural label is not plain Title Case
-    "blind_low_vision": "Blind/Low Vision",
+    # (`blind` — GaDOE legend "BL = Blind" — needs none: .title() gives "Blind")
     "deaf_blind": "Deaf-Blind",
     "emotional_behavioral_disorder": "Emotional/Behavioral Disorder",
-    "hospital_homebound": "Hospital/Homebound",
+    "hard_of_hearing": "Hard of Hearing",  # .title() would give "Hard Of Hearing"
     "speech_language_impairment": "Speech-Language Impairment",
 }
 

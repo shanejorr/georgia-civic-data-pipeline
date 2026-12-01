@@ -5,134 +5,122 @@
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: contract, manifest, validation, bronze traces, and gold parquet all support the current transform; no bronze-to-gold accuracy fixes are required.
+Summary: The 2025 refresh preserves every source school row and all distinct published district and state rollups; its keys, component recodes, suppression, counts, and scores match bronze exactly. No transformation accuracy defect was found.
 
 ## Summary
 
-- Review date: 2026-06-10
-- Review mode: Contract-and-manifest-first
-- Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH - bronze checksum gate passed for all 22 files; transform mtime 2026-06-10T22:07:52Z is older than manifest generated_at 2026-06-10T22:09:08Z; validation timestamp 2026-06-10T22:09:08Z is newer than the manifest and passed.
+- Review date: 2026-10-25
+- Review mode: Contract-and-manifest-first, with priority on the 2025 (2024-25 school year) file
+- Scope: bronze -> `transform.py` -> contract -> validator -> gold accuracy review
+- Artifact freshness: FRESH — all 23 bronze checksums match the current bronze structure inventory; the transform predates the generated gold, manifest, contract, and passing validation report. The 2025 bronze file predates the run.
 
 ## Files Reviewed
 
 - Transform: `src/etl/education/gosa/sat_scores_highest/transform.py`
 - Contract: `contracts/education/sat_scores_highest.odcs.yaml`
-- Bronze files: 22 files under `data/bronze/education/gosa/sat_scores_highest/`, spanning `sat_scores_highest_2004.csv` through `sat_scores_highest_2024.csv`, including both 2016 old/new format files
-- Gold files: 63 parquet files under `data/gold/education/sat_scores_highest/year=*/` (schools, districts, states for each year 2004-2024)
+- Bronze files: all 23 source files under `data/bronze/education/gosa/sat_scores_highest/` (2004-2025, with two complementary 2016 files); direct value reconciliation used every file
+- Gold files: all 66 Parquet files under `data/gold/education/sat_scores_highest/year=*/` (22 years x schools/districts/states)
 - Manifest: `data/gold/education/sat_scores_highest/_transform_manifest.json`
 - Validation report: `data/gold/education/sat_scores_highest/_validation.json`
-- Supporting docs: `docs/codex-review-contract.md`, `docs/contract-creation.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `.claude/skills/bronze-data-structure/SKILL.md`, `.claude/skills/transform-topic/SKILL.md`, `.claude/skills/data-review-claude/SKILL.md`, `.claude/skills/fix-from-reviews/SKILL.md`, `.claude/skills/full-pipeline/SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `src/etl/education/CLAUDE.md`, and selected sibling context from `src/etl/education/gosa/sat_scores_recent/transform.py`
+- Supporting docs: `data/bronze/education/gosa/sat_scores_highest/bronze-data-structure.md`, `docs/codex-review-contract.md`, `docs/contract-creation.md`, the education ETL rules and data cleaning standards
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS - contract properties and every sampled parquet use `year`, `district_code`, `school_code`, `demographic`, `test_component`, `num_tested`, `avg_score` in that order.
-- Column roles and grain: PASS - roles are `year`, `fk_district`, `fk_school`, `fk_demographic`, `categorical`, `metric`, `metric`; primary key grain is year plus geography, demographic, and test_component.
-- Metric units and derived quality checks: PASS - `num_tested` is `unit: count` with a non-negative check; `avg_score` is `unit: score` with component-specific quality SQL because SAT component scales differ.
-- Categorical enums: PASS - contract enums match manifest and actual gold values for 10 demographics and 14 test components.
-- Detail levels and layout metadata: PASS - contract lists `schools`, `districts`, `states`, path template `education/sat_scores_highest/year={year}/{detail}.parquet`, and available years 2004-2024.
-- Foreign-key descriptors: PASS - district, composite school, and demographic FK descriptors match the dimension contracts; validator reports all populated FK keys resolve.
-- Schema hash/version consistency: PASS - contract is `version: 1.0.0` with schema_hash `54310a68e15a2192a2cc29d30867e593e87667bc641b53c7e54127633abfa3e7`, coherent with the current schema and gold layout.
+- Schema/parquet column match: PASS — all 66 files have the contract's seven columns, types, and order: `year`, `district_code`, `school_code`, `demographic`, `test_component`, `num_tested`, `avg_score`.
+- Column roles and grain: PASS — five natural-key fields are declared; all 176,246 gold rows are unique on that key. `avg_score` is the sole key metric; `num_tested` is its denominator component. Nullable geography keys match state/district/school levels.
+- Metric units and derived quality checks: PASS — `num_tested` is a nonnegative `count` stored as Float64 because source combined-component counts can be fractional; `avg_score` is `score`, with component-specific scale SQL. The 2025 two-section score and count invariants are authored SQL checks.
+- Categorical enums: PASS — the 10 demographic and 14 component values equal manifest mappings and gold distinct values. The returned 2025 EBRW label uses an existing enum value; Reading Test and WritLang Test end in 2024.
+- Detail levels and layout metadata: PASS — schools/districts/states, year partitioning, default schools, local/S3 locations, and `year_range: 2004-2025` match disk.
+- Foreign-key descriptors: PASS — district, composite `(district_code, school_code)` school, and demographic descriptors match their dimension keys.
+- Schema hash/version consistency: PASS — recomputed `schema_hash` matches the contract; both hash and version `1.2.0` are unchanged from the pre-refresh contract, consistent with no new columns or enum values.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS - `passed: true`; validation timestamp 2026-06-10T22:09:08.259696 is newer than manifest generated_at 2026-06-10T22:09:08.172049.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS - 20 checks passed, including `contract_parquet_schema`, `grain_uniqueness`, `contract_quality_sql`, `foreign_keys`, `canonical_vocabulary`, and geography nulling.
-- Validator warnings explained: PASS - the single warning is null-rate spikes. Bronze TFS counts explain the 2021-2023 `num_tested`/`avg_score` spikes, and 2005-2010 `avg_score` nulls are structural count-only subgroup rows or blank wide cells.
-- Quality-check coverage (cross-column invariants authored): PASS - contract quality SQL covers component score ranges, verbal_math equals reading plus mathematics, component year coverage, post-2010 demographic restriction, subgroup score years, avg_score requiring positive num_tested, state count completeness, and fractional counts only on `combined_test_score`.
+- `_validation.json` fresh + passing: PASS — manifest generated 2026-10-25 13:43:25 UTC; validation timestamp 13:44:23 UTC; `passed: true`.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — 23 pass, 0 fail; all specified checks passed.
+- Validator warnings explained: PASS — one `null_rate_spikes` warning covers count-only subgroup score rows in 2005-2010 and source `TFS` count suppression in 2021-2023. For example, 2021/2022/2023 bronze has 904/960/656 school `TFS` count cells. No 2025 spike was reported.
+- §15b quality-check coverage: PASS — the 16 SQL checks include component ranges, historical and digital-SAT total formulas, 2025 two-section count mean, component-year coverage, subgroup-era rules, and count/score consistency.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS - manifest lists all 22 current bronze data files and no extras; bronze freshness reports all checksums match and no unanalyzed files.
-- Categorical and recode coverage: PASS - `demographic` and `test_component` both have `unmapped_count: 0`; manifest records `Asian -> asian_pacific_islander`, `O -> other`, `R -> race_unknown`, old/new SAT components, and the double-space Reading/WritLang source labels.
-- Row-count reconciliation: PASS - manifest totals are 44,424 bronze rows and 174,263 gold rows. Explicit filter accounting records 59,057 wide-era non-observations: 59,052 empty demographic/component cells, 3 Era 3 sub-header rows, and 2 corrupted partial duplicate fragments.
-- Metric stats sanity: PASS - `num_tested` is non-negative; `avg_score` has no remaining values outside authored component ranges; manifest records 20 `avg_score` masks for impossible SAT values while preserving row and count metrics.
+- Files processed coverage: PASS — 23/23 current source files listed with the correct years, including both 2016 files and the 1,389-row 2025 Era 5 file. All 23 current source hashes match the bronze structure report. No unacknowledged `read_loss` event exists.
+- Categorical and recode coverage: PASS — both manifest categoricals have `unmapped_count: 0`. The 2025 source's seven component labels all map exactly; all 2025 rows are `All Students -> all`. Historical bare `Asian -> asian_pacific_islander` reflects the source's combined bucket; no split Asian or Pacific Islander rows were introduced.
+- Row-count reconciliation: PASS — manifest totals 45,813 bronze records and 176,246 gold rows over 22 years; all per-year manifest gold counts match Parquet. The 2025 ledger is 1,389 bronze school/component rows -> 1,389 schools + 587 distinct district/component groups + 7 state components = 1,983 gold rows, with no source filter or deduplication.
+- Metric stats sanity: PASS — 2025 manifest reports 1,711 non-null and 272 null values for each metric, with `avg_score` 3.2-1342.5 and `num_tested` 9-44,722. These agree with the Parquet files and the source's essay and SAT scales.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS - every current bronze file is processed; filename years match `LONG_SCHOOL_YEAR` for 2011-2024; both 2016 files are retained because old-SAT and redesigned-SAT component vocabularies are disjoint.
-- Filter accounting: PASS - wide blank cells are explicitly elided as non-observations; the three 2008-2010 sub-header rows and two corrupted 2004 fragments are recorded. National columns are intentionally out of scope under education detail-level rules.
-- Join accounting: N/A - the transform does not join external lookup tables; FK integrity is checked post-export by the validator against dimension tables.
-- Deduplication accounting: PASS - manual duplicate-key audit found 72 duplicate 2004 generated cell rows, all metric-identical and collapsing to 13,089 unique 2004 gold rows. No divergent duplicate key groups were found.
-- Aggregation/unpivot accounting: PASS - 2004-2010 wide cells unpivot as expected; 2011-2024 school rows are 1:1 and district/state rows equal unique district-component and component counts. 2024 modal-pair rollups choose source-backed official context pairs and avoid the three mixed-up Combined rows.
+- Bronze file/year disposition: PASS — each of the 23 files feeds its reporting year; 2016 old and redesigned files have disjoint component keys. `Recent *` measures belong to the sibling topic; national context, names, and constant assessment/indicator columns are intentionally excluded from this Georgia fact table.
+- Filter accounting: PASS — the manifest's 59,129 explicit elisions are 59,052 entirely blank wide-format demographic/component cells, 72 byte-identical 2004 duplicate gold-grain rows, three 2008-2010 annotation rows, and two partial 2004 fragments duplicated by complete source records. These are cell/record dispositions, not lost observations. The 2025 file has zero filtered rows.
+- Join accounting: PASS — the transform makes no dimension join. In modal rollup construction, the candidate-group anti join retains all-null groups; each winner key is unique and joins only to its own source group. In 2025 all 587 district and seven state context groups are unanimous: no unmatched group, row multiplication, or out-vote. The only divergent context groups in 2011-2025 are three 2024 district groups and one 2024 state group; the evidence-backed modal pairs are the gold values.
+- Deduplication accounting: PASS — the 2004 source has 25 repeated entity IDs with byte-identical complete records, producing exactly 72 duplicate long-form keys. No other year has duplicate gold natural keys. The pre-dedup collision guard and deterministic `num_tested` tie-break retain identical values; 2025 has zero repeated school/component keys.
+- Aggregation/unpivot accounting: PASS — independent reconstruction of all 2004-2010 wide cells yields exactly 118,344 gold keys and values after blank-cell elision, 72 identical duplicates, and documented invalid-score masks. For 2011-2025, all 40,234 school rows match source keys/counts/scores except seven published writing scores below 200 that are deliberately masked; 17,558 unanimous district-context groups and 106 unanimous state-context groups match exactly except three similarly masked district writing scores. The four divergent 2024 context groups use the supported modal pairs. No source rows are combined to calculate an average; district/state figures come from published context.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS - bronze, manifest, validation, contract, and gold are current relative to each other.
-- Contract freshness: PASS - contract is emitted from the transform and matches the current parquet; no `_metadata.json` dependency was used.
-- Year coverage: PASS - gold has exactly years 2004-2024 with no gaps; 2016 contains both old and redesigned SAT components.
-- Row preservation: PASS - wide-era expansions and tidy-era district/state materialization reconcile to gold counts; dedup only removes identical 2004 repeats.
-- Column coverage: PASS - fact keys, `demographic`, `test_component`, `num_tested`, and `avg_score` have source-backed lineage; name, school-year, national, and constant assessment fields are validly excluded.
-- Recode accuracy: PASS - old `High Total` maps to `verbal_math` based on the source identity `High Total = High Verbal + High Math`; 2011-2016 `Combined` remains the 600-2400 old-SAT total; redesigned components stay distinct.
-- Asian-family demographic recodes: PASS - actual bronze/profile search found no Pacific Islander/NHPI label; sibling SAT source uses the same combined convention; gold emits `asian_pacific_islander` only.
-- Demographic mutual exclusivity: PASS - representative groups contain one combined Asian/Pacific Islander bucket and never also contain `asian` or `pacific_islander`; 2011+ rows are `all` only.
-- Demographic collision aggregation before dedup: N/A - each raw demographic token maps to a distinct canonical key; no alias collision was observed.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics): PASS - parquet order is `year`, `district_code`, `school_code`, `demographic`, `test_component`, `num_tested`, `avg_score`.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs): PASS - exported parquet contains no forbidden fact-table columns.
-- Canonical column vocabulary: PASS - uses `test_component`, `num_tested`, and `avg_score`; `num_tested` is Float64 under the documented SAT exception.
-- Shared categorical utilities applied: N/A - no `grade_level` or academic `subject` column exists; demographics use the canonical alias table with a topic-local Asian/Pacific Islander remap.
-- Tidy long format: PASS - demographics and test components are rows, not metric column names; no year-keyed or component-wide columns remain in gold.
-- FK keys present in dimension tables: PASS - validator reports all 193 district keys, all 578 composite school keys, and all 10 demographic keys resolve.
-- Contract-driven API semantics: PASS - every categorical is filterable by contract; FK joins and row grain derive from the ODCS metadata.
-- Standards compliance: PASS - suppression markers become NULL, aggregate geography is nulled, IDs preserve leading zeros, metric units are authored, range defects are NULLed rather than row-dropped, and manifest/validation outputs are present.
+- Artifact freshness: PASS — source hashes, run timestamps, 22 gold partitions, and manifest file/year coverage agree.
+- Contract freshness: PASS — emitted contract matches the current transform and gold, with no legacy metadata dependency.
+- Year coverage: PASS — 2004-2025, with both 2016 publications. The 2025 EBRW return and Reading Test/WritLang absence match actual bronze labels and contract value coverage.
+- Row preservation: PASS — the full 2025 source-to-gold comparison found zero missing, extra, or mismatched school, district, or state rows; 2025 source/gold counts are 1,389/1,983 because rollup context is materialized once per group.
+- Column coverage: PASS — source year, district/school codes, demographic, test component, three detail-level count/score pairs have traced gold destinations. National figures and names have documented out-of-scope/dimension dispositions.
+- Recode accuracy: PASS — all observed raw component labels use explicit mappings, and 2025 has no fallback or unmapped value.
+- Asian-family demographic recodes (§5b): PASS — 2004-2010 source offers no separate Pacific Islander category; historical `Asian` is the combined bucket and maps to `asian_pacific_islander`.
+- Demographic mutual exclusivity (§5a): PASS — gold has no `asian` or `pacific_islander` rows alongside the combined category, and no synthesized subgroup rollup. The source's `all` lane is the only expected overlap.
+- Demographic collision aggregation before dedup (§5): N/A — the source's distinct raw demographic headers map to distinct canonical categories; observed duplicate keys are byte-identical source records, not alias collisions.
+- Fact-table column order (§1): PASS — year, geography, demographic, component, metrics in every Parquet file.
+- Forbidden columns absent (§11/§12): PASS — no `topic`, `detail_level`, names, national benchmark, or crosswalk attributes in gold.
+- Canonical column vocabulary (§16): PASS — `num_tested`, `test_component`, and `avg_score` are used consistently; the Float64 count exception is documented and preserves source fractions.
+- Shared categorical utilities (§10a): N/A — this topic has neither `grade_level` nor `subject`.
+- Tidy long format (§9): PASS — one component and demographic per row.
+- FK keys present in dimension tables (§13): PASS — zero unmatched district, composite school, or demographic keys over all 176,246 rows; the three right-side dimension key sets are unique.
+- Contract-driven API semantics: PASS — categorical filter and three FK joins are coherent with the actual natural grain; count non-additivity across components is declared.
+- Standards compliance (§1-§16): PASS — year/ID/metric types, aggregate-key nulling, suppression-to-null handling, component scale, validation, and year-partitioned files align with source and contract.
 
 ## Spot Checks
 
-### Check 1
+### Check 1: 2025 fractional count and digital SAT score
 
-- Bronze: `data/bronze/education/gosa/sat_scores_highest/sat_scores_highest_2004.csv`, `ALL:ALL` has High Total All Students 999, High Verbal All Students 499, High Math All Students 500, Number Taken All Students 46828; Asian fields are 1068/503/565 with count 1926.
-- Transform path: `_transform_era1()` and `_unpivot_era123()` in `src/etl/education/gosa/sat_scores_highest/transform.py:617` and `src/etl/education/gosa/sat_scores_highest/transform.py:532`, with `_raw_demographic_label()` at `src/etl/education/gosa/sat_scores_highest/transform.py:358`.
-- Gold: 2004 state rows preserve all-student `verbal_math=999`, `reading=499`, `mathematics=500`, `num_tested=46828`; Asian maps to `asian_pacific_islander` with 1068/503/565 and count 1926.
+- Bronze: `sat_scores_highest_2025.csv`, school 628/0197, Combined 247.5 and 1078.2; Math 248 and 526.8; EBRW 247 and 551.4.
+- Transform path: `_transform_era45` selects the three school rows, maps components, preserves decimal counts; `_modal_pair_rollup` emits the published district context.
+- Gold: 628/0197 has those three exact values. Independent formula: `(248 + 247) / 2 = 247.5` and `526.8 + 551.4 = 1078.2`.
 - Result: MATCH
 
-### Check 2
+### Check 2: 2025 suppressed essay and published state rollup
 
-- Bronze: `data/bronze/education/gosa/sat_scores_highest/sat_scores_highest_2007.xls`, `601:103` has `High Total0=944`, `High Verbal0=474`, `High Math0=470`, `Number Taken0=58`, and Asian high-score cells are `NULL` with `Number TakenA=0`.
-- Transform path: `_transform_era23()` in `src/etl/education/gosa/sat_scores_highest/transform.py:656`.
-- Gold: 2007 `district_code=601`, `school_code=0103`, `demographic=all` has verbal_math/reading/mathematics scores 944/474/470 and count 58; `demographic=asian_pacific_islander` has three count rows with `num_tested=0` and `avg_score=NULL`.
+- Bronze: `sat_scores_highest_2025.csv`, 660/0205 Essay Writing has school/district `TFS` and state count 9, average 5.0.
+- Transform path: `_to_float_expr` maps `TFS` to NULL; `_modal_pair_rollup` retains the null district group and the published state pair.
+- Gold: school and district essay rows are present with NULL metrics; the state Essay Writing row is `(9, 5.0)`. Across all 2025 components, source has 198 suppressed school rows and 78 suppressed district context rows; gold has the corresponding 198 school and 74 distinct district/component NULL-metric rows.
 - Result: MATCH
 
-### Check 3
+### Check 3: 2004 wide-source demographic and total
 
-- Bronze: `data/bronze/education/gosa/sat_scores_highest/sat_scores_highest_2008.xls` first row is the secondary header/null-ID row; next `601:103` row has `High Total0=981`, `High Verbal0=484`, `High Math0=497`, `High Writing0=473`, `Number Taken0=60`.
-- Transform path: `_split_compound_id()` records/drops null IDs at `src/etl/education/gosa/sat_scores_highest/transform.py:462`, then `_transform_era23()`.
-- Gold: 2008 `601/0103/all` has verbal_math 981, reading 484, mathematics 497, writing 473, each with `num_tested=60`.
+- Bronze: `sat_scores_highest_2004.csv`, 692:5050 has All Students count 285, High Verbal 506, High Math 497, High Total 1003; Asian count 10 and High Verbal 500.
+- Transform path: `_transform_era1` resolves the double-space Asian score header, `_unpivot_era123` emits component rows, and the topic-local demographic override maps Asian to the combined category.
+- Gold: 692/5050 has `all` reading 506, mathematics 497, verbal_math 1003, each count 285; `asian_pacific_islander` reading 500, count 10. The total formula is `506 + 497 = 1003`.
 - Result: MATCH
 
-### Check 4
+### Check 4: 2007 and 2008 XLS schema eras
 
-- Bronze: `data/bronze/education/gosa/sat_scores_highest/sat_scores_highest_2011.csv`, `601/103` Combined row has school and district count/score 85/1268 and state count/score 84240/1338.
-- Transform path: `_transform_era45()` and `_modal_pair_rollup()` in `src/etl/education/gosa/sat_scores_highest/transform.py:862` and `src/etl/education/gosa/sat_scores_highest/transform.py:726`.
-- Gold: 2011 `combined` rows preserve school `601/0103` 85/1268, district `601` 85/1268, and state 84240/1338.
+- Bronze: 2007 `ALL:ALL` has High Total0 996, Verbal0 497, Math0 499, Number Taken0 50,139; Asian count 2,744 with literal `NULL` High score. In 2008 `ALL:ALL` has High Total0 991, Verbal0 494, Math0 497, Writing0 486, Number Taken0 51,591.
+- Transform path: `_transform_era23` unpivots the suffixes, interprets the 2007 literal `NULL` score as missing, and drops the 2008 annotation row.
+- Gold: 2007 state all/verbal_math is `(50,139, 996)` and Asian count-only rows have NULL scores; 2008 state all/verbal_math is `(51,591, 991)` with writing 486. Both totals equal their verbal-plus-math sections.
 - Result: MATCH
 
-### Check 5
+### Check 5: 2016 overlapping publications and 2024 context correction
 
-- Bronze: `data/bronze/education/gosa/sat_scores_highest/sat_scores_highest_2016_new_format.csv`, `601/103` Combined Test Score has state `num_tested=28212.33333`, state `avg_score=1084`, and school/district 34/1055.
-- Transform path: `TEST_COMPONENT_MAP` and `_transform_era45()` in `src/etl/education/gosa/sat_scores_highest/transform.py:191` and `src/etl/education/gosa/sat_scores_highest/transform.py:862`.
-- Gold: 2016 `combined_test_score` preserves school and district 34/1055 and state 28212.33333/1084; `num_tested` remains Float64.
+- Bronze: 2016 601/0103 publishes old-SAT Combined `(77, 1311)` and redesigned Combined Test Score `(34, 1055)` in separate files. In 2024, 675/4050 Combined carries a mistaken district `(1011, 470)` and state `(37143, 505.4)` pair with no school metrics; 12 other district rows carry `(809.7, 987.8)`, 10 with school evidence, and 435 state rows carry `(32979, 1043.6)`.
+- Transform path: both 2016 files flow through `_transform_era45` with distinct components. The 2024 `_modal_pair_rollup` excludes the evidence-free erroneous pair and selects the supported pair.
+- Gold: both 2016 school components are present with their respective values; the 2024 district is `(809.7, 987.8)` and state Combined is `(32979, 1043.6)`.
 - Result: MATCH
 
-### Check 6
+### Check 6: intentionally absent wide cell
 
-- Bronze: `data/bronze/education/gosa/sat_scores_highest/sat_scores_highest_2024.csv`, three Combined Test Score rows without school metrics carry Math-scale context pairs: `675:4050` district 1011/470 and state 37143/505.4; `705:0108` district 63/469.4; `736:0100` district 83/473.6.
-- Transform path: evidence-restricted modal pair vote in `_modal_pair_rollup()` at `src/etl/education/gosa/sat_scores_highest/transform.py:726`.
-- Gold: 2024 `combined_test_score` state is 32979/1043.6, and affected district rows use the modal school-supported pairs: 675 -> 809.7/987.8, 705 -> 41.7/997.4, 736 -> 63.7/1019.7.
+- Bronze: the 2004 file includes many elementary/middle-school records whose High-score and Number Taken cells are all blank; its 2,245 complete records expand to 67,350 possible demographic/component cells, 54,189 of them empty.
+- Transform path: `_unpivot_era123` elides a cell only when both metrics are NULL; the manifest records the elision.
+- Gold: independent wide-cell reconstruction matches all 13,089 2004 gold rows after removing those empty cells and 72 identical duplicates; no empty observation is fabricated.
 - Result: MATCH
-
-### Check 7
-
-- Bronze: 2009 Heritage High `722:176` publishes impossible SAT averages reading 1022, mathematics 995, writing 976, and verbal_math 2017; 2011-2015 old-SAT writing includes 10 values below the 200 floor.
-- Transform path: `_null_invalid_sat_scores()` in `src/etl/education/gosa/sat_scores_highest/transform.py:1032`.
-- Gold: affected rows keep `num_tested` but set `avg_score=NULL`; no gold row remains outside the authored component ranges.
-- Result: MATCH
-
-## Needs Follow-up
-
-- Auditability only: the 2004 file has 72 non-empty duplicate generated cell rows from 25 repeated complete IDs; manual audit proved all duplicate metrics are identical and gold dedup is value-preserving, but the dedup count is not surfaced in `_transform_manifest.json`.
-- Auditability only: the 2024 modal-pair repair is correct by manual vote checks, but the three excluded no-school-evidence Combined rows are not recorded in the manifest's `reclassified` section because the evidence restriction removes them before loser counting.
 
 ## Notes
 
-- No required fixes were found. The two follow-up items above do not change served gold values under the inspected bronze inventory; they would make future manifest-based audits easier.
-- I did not read any prior `data-review-claude.md` or existing `data-review-codex.md` before forming the findings.
+- The 2025 source is the class of 2025 / 2024-25 school-year file. Its EBRW label is reused for the digital SAT Reading and Writing section, while the former Reading Test and WritLang Test rows are absent. The contract documents the resulting trend gap and cross-era limits.
+- The 2025 source reports the combined count as the mean of the two section counts. The state `(44,722)` is the source's rounded form of `(44,722 + 44,721) / 2 = 44,721.5`; the authored quality check allows that 0.5 rounding difference.

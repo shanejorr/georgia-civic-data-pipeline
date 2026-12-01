@@ -1,0 +1,830 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.disability_by_type
+name: disability_by_type
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'People with each of the six ACS disability types - hearing, vision, cognitive, ambulatory,
+    self-care and independent-living difficulty - by sex and age, from the American Community Survey 5-year
+    estimates (detailed tables B18102-B18107; both-sexes figures carry the Census''s own published margins,
+    from subject table S1810 and the B-table totals), for Georgia at state, county, school district, and
+    census tract geography, vintages 2020-2024: the share of each group with the difficulty, with the
+    underlying counts and 90 percent margins of error. The types overlap and never add up.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the counties dimension
+    on county_fips; the tracts dimension on tract_geoid; the demographics dimension on demographic. Read
+    directly with DuckDB over Parquet.
+  limitations: 'The six difficulty types overlap - one person can report several - so counts never add
+    across disability_type (people with any disability: census/acs/disability_status). Universes differ
+    by type: hearing and vision cover all ages, cognitive, ambulatory and self_care ages 5 and over, independent_living
+    18 and over, so age_bracket ''all'' rates compare different populations across types; compare a type
+    across places or an age band across types. The universe is the civilian noninstitutionalized population:
+    nursing-home, prison and other institutional residents, and active-duty military, are excluded. Difficulties
+    are self-reported (or reported by a household respondent) functional limitations from six survey questions
+    - not a diagnosis, a benefit determination, or the school ''students with disabilities'' (IDEA) count.
+    A NULL difficulty_rate means the group''s universe estimate is 0 in the geography: no one in the group
+    was sampled there, which is not proof there are none (and not suppression). Margins: on demographic
+    ''all'' rows every margin is the Census''s own published margin - subject table S1810''s for the with-difficulty
+    count, the rate and each age band''s universe, and the B-table total cell''s for the all-ages universe
+    (S1810 publishes none there); the transform asserts S1810''s counts equal the B18102-B18107 sums and
+    its rounded percent equals the derived rate; rate margins there are rounded to 0.1 percentage point.
+    Male and female rows carry the published B-table cell margins, except the all-ages with-difficulty
+    count, summed over age bands, whose margin is the sqrt-sum-of-squares approximation (conservative);
+    their rate margins are derived with the Census ratio formula (a 0 or 100 percent rate takes the Census''s
+    own model margin), and a degenerate small-sample margin above 1.0 is set to NULL. ACS 5-year period
+    estimates: the year column is the vintage END year and each estimate pools five years of survey responses
+    (2024 = 2020-2024). Consecutive vintages share about 80% of their sample, so the series is heavily
+    smoothed - never difference overlapping vintages as if they were annual change. Estimates are survey-based
+    and carry 90% margins of error (the *_moe columns); tract-level margins can be large relative to the
+    estimate. All levels serve vintages 2020-2024 only, on 2020-vintage tract boundaries. State rows have
+    NULL county_fips, district_code, and tract_geoid; county rows carry only county_fips, district rows
+    only district_code, tract rows only tract_geoid. District rows cover the ~180 standard (city/county)
+    districts only: the Census publishes school-district estimates at unified school district geography,
+    which has no codes for charter schools, RESAs, or state agencies, and its few Census-only districts
+    (e.g. the Fort Stewart military district) have no GCD district code and are dropped.'
+tags:
+- census
+- u.s. census bureau, american community survey 5-year estimates
+- disability_by_type
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/disability_by_type/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/disability_by_type/**/*.parquet
+  format: parquet
+schema:
+- name: disability_by_type
+  logicalType: object
+  physicalType: parquet
+  physicalName: disability_by_type
+  description: disability_by_type fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid, demographic,
+    disability_type, age_bracket (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: acs
+  - property: detail_levels
+    value:
+    - districts
+    - counties
+    - tracts
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+    - demographic
+    - disability_type
+    - age_bracket
+  - property: key_metric
+    value: difficulty_rate
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/disability_by_type/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM disability_by_type WHERE year = 2024 LIMIT 100
+    - description: District 660 in 2024
+      query: SELECT * FROM disability_by_type WHERE district_code = '660' AND year = 2024 LIMIT 100
+    - description: Filter by disability_type = ambulatory
+      query: SELECT * FROM disability_by_type WHERE disability_type = 'ambulatory' AND year = 2024 LIMIT
+        100
+  - property: non_additive
+    value:
+    - column: disability_type
+      reason: A person can report several of the six difficulties, so counts summed across disability
+        types count people more than once and are not the number of people with a disability (that is
+        census/acs/disability_status); the types also cover different ages (all ages; 5 and over; 18 and
+        over).
+  - property: search_aliases
+    value:
+      en:
+      - hearing loss
+      - deaf
+      - vision impairment
+      - blind
+      - difficulty walking
+      - mobility limitations
+      - cognitive disability
+      - independent living
+      - self-care difficulty
+      - types of disability
+      es:
+      - discapacidad auditiva
+      - sordera
+      - discapacidad visual
+      - ceguera
+      - dificultad para caminar
+      - movilidad reducida
+      - discapacidad cognitiva
+      - vida independiente
+      - cuidado personal
+      - tipos de discapacidad
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'ACS 5-year vintage END year: 2024 covers the pooled 2020-2024 survey period. Consecutive
+      vintages overlap.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county-level rows.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: GCD school district code (FK to the education districts dimension). Populated only on
+      district-level rows - Census unified-school-district estimates mapped onto the ~180 standard districts.
+    examples:
+    - '660'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 11-digit census tract GEOID (2020 boundaries). Populated only on tract-level rows.
+    examples:
+    - '13121011100'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Sex as the ACS records it (FK to the demographics dimension): ''male'' or ''female''
+      (the B-table sex blocks); ''all'' = both sexes, their exact sum.'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'female'
+    - value: 'male'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: short_description
+      value: Sex (female, male); 'all' = everyone.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 574414
+      - value: 'female'
+        first_year: 2020
+        last_year: 2024
+        rows: 570664
+      - value: 'male'
+        first_year: 2020
+        last_year: 2024
+        rows: 567638
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: disability_type
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The ACS difficulty question: ''hearing'' (deaf or serious difficulty hearing; B18102),
+      ''vision'' (blind or serious difficulty seeing even with glasses; B18103), ''cognitive'' (serious
+      difficulty concentrating, remembering or making decisions; B18104; ages 5+), ''ambulatory'' (serious
+      difficulty walking or climbing stairs; B18105; 5+), ''self_care'' (difficulty dressing or bathing;
+      B18106; 5+), ''independent_living'' (difficulty doing errands alone; B18107; 18+). The types OVERLAP
+      - one person can report several - so counts never add across this column, and there is no ''all''
+      value (people with any disability: census/acs/disability_status).'
+    examples:
+    - 'ambulatory'
+    enum:
+    - value: 'ambulatory'
+    - value: 'cognitive'
+    - value: 'hearing'
+    - value: 'independent_living'
+    - value: 'self_care'
+    - value: 'vision'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Disability Type
+    - property: short_description
+      value: Which difficulty; types overlap, so never add them - pick one.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'ambulatory'
+        first_year: 2020
+        last_year: 2024
+        rows: 278234
+      - value: 'cognitive'
+        first_year: 2020
+        last_year: 2024
+        rows: 278234
+      - value: 'hearing'
+        first_year: 2020
+        last_year: 2024
+        rows: 323133
+      - value: 'independent_living'
+        first_year: 2020
+        last_year: 2024
+        rows: 231748
+      - value: 'self_care'
+        first_year: 2020
+        last_year: 2024
+        rows: 278234
+      - value: 'vision'
+        first_year: 2020
+        last_year: 2024
+        rows: 323133
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: age_bracket
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Age band from the B-table cells: under_5, 5_17, 18_34, 35_64, 65_74, 75_plus (mutually
+      exclusive; they sum exactly to ''all''). ''all'' = every age the type''s question covers: all ages
+      for hearing and vision, 5 and over for cognitive, ambulatory and self_care, 18 and over for independent_living.
+      A type has no row for a band below its floor.'
+    examples:
+    - '65_74'
+    enum:
+    - value: '18_34'
+    - value: '35_64'
+    - value: '5_17'
+    - value: '65_74'
+    - value: '75_plus'
+    - value: 'all'
+    - value: 'under_5'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Age Bracket
+    - property: short_description
+      value: Age band; 'all' = every age the type covers.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: '18_34'
+        first_year: 2020
+        last_year: 2024
+        rows: 280674
+      - value: '35_64'
+        first_year: 2020
+        last_year: 2024
+        rows: 280866
+      - value: '5_17'
+        first_year: 2020
+        last_year: 2024
+        rows: 232430
+      - value: '65_74'
+        first_year: 2020
+        last_year: 2024
+        rows: 277650
+      - value: '75_plus'
+        first_year: 2020
+        last_year: 2024
+        rows: 270270
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 281028
+      - value: 'under_5'
+        first_year: 2020
+        last_year: 2024
+        rows: 89798
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 7
+  - name: difficulty_rate
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'People with the difficulty as a share of the group''s civilian noninstitutionalized
+      population (0-1), derived as num_with_difficulty / num_population. On demographic ''all'' rows it
+      equals S1810''s published percent to its 0.1-point rounding (asserted). NULL when the group''s universe
+      estimate is 0 in the geography: no one in the group was sampled there, which is not proof there
+      are none (and not suppression).'
+    examples:
+    - 0.0669
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Difficulty Rate
+    - property: short_description
+      value: Share of the group with this difficulty.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'NULL when the group''s universe estimate is 0 in the geography: no one in the group was
+        sampled there, which is not proof there are none (and not suppression).'
+    - property: key_metric
+      value: true
+  - name: difficulty_rate_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for difficulty_rate. demographic ''all'' rows: the Census''s
+      published S1810 margin (percent / 100, rounded to 0.1 percentage point; the Census caps it at 100
+      points, so a universe of about 12 people or fewer carries 1.0 there, served as published). male/female
+      rows: derived from the served count margins with the Census ratio formula (subtraction form, addition-form
+      fallback whenever the radicand is not positive); a rate of exactly 0 or 1 takes the Census''s own
+      model margin, 1.645 * sqrt(R * (1 - R) * AW / N) with R = min(2.3 * AW / N, 0.5), N the universe
+      and AW Georgia''s average survey weight for the vintage (18 in 2020, 19 in 2021-2024). Never the
+      headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Difficulty Rate Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'No margin: the rate is NULL (zero universe), or on a male or female row the derived margin
+        exceeded 1.0 (degenerate small-sample cell; a 0 or 100 percent rate''s model margin exceeds 1.0
+        only on a universe of 12 people or fewer).'
+  - name: num_with_difficulty
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: People in the group with the difficulty (ACS estimate) - the rate's numerator. A published
+      B-table cell on male/female x age-band rows; otherwise the exact sum of those cells (on demographic
+      'all' rows it equals S1810's published count, asserted).
+    examples:
+    - 676576
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number with Difficulty
+    - property: unit
+      value: count
+    - property: metric_component
+      value: numerator
+  - name: num_with_difficulty_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for num_with_difficulty: the published B-table margin on
+      male/female x age-band rows; S1810''s published margin on demographic ''all'' rows; on male/female
+      x age_bracket ''all'' rows (summed over age bands, not published) the Census sqrt-sum-of-squares
+      approximation with the zero-estimate rule (non-integer; conservative).'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number with Difficulty Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: The source published no margin (annotation sentinel).
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'The group''s civilian noninstitutionalized population that the type''s question covers
+      - the rate''s denominator: the age band''s population, or on age_bracket ''all'' all ages (hearing,
+      vision), 5 and over (cognitive, ambulatory, self_care) or 18 and over (independent_living). A published
+      B-table cell, except demographic ''all'' x one age band (male + female cells, equal to S1810''s
+      published universe, asserted).'
+    examples:
+    - 10110238
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population
+    - property: unit
+      value: count
+    - property: metric_component
+      value: denominator
+  - name: num_population_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: '90 percent margin of error for num_population, as published: the B-table cell''s margin,
+      or S1810''s margin on demographic ''all'' x one age band.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: The source published no margin (annotation sentinel).
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'female', 'male')
+    mustBe: 0
+  - type: sql
+    name: disability_type_in_allowed_values
+    description: disability_type is one of the 6 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE disability_type IS NOT NULL AND disability_type NOT IN
+      ('ambulatory', 'cognitive', 'hearing', 'independent_living', 'self_care', 'vision')
+    mustBe: 0
+  - type: sql
+    name: age_bracket_in_allowed_values
+    description: age_bracket is one of the 7 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE age_bracket IS NOT NULL AND age_bracket NOT IN ('18_34',
+      '35_64', '5_17', '65_74', '75_plus', 'all', 'under_5')
+    mustBe: 0
+  - type: sql
+    name: difficulty_rate_within_unit_interval
+    description: difficulty_rate is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE difficulty_rate IS NOT NULL AND (difficulty_rate < 0 OR
+      difficulty_rate > 1)
+    mustBe: 0
+  - type: sql
+    name: difficulty_rate_moe_within_unit_interval
+    description: difficulty_rate_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE difficulty_rate_moe IS NOT NULL AND (difficulty_rate_moe
+      < 0 OR difficulty_rate_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: num_with_difficulty_non_negative
+    description: num_with_difficulty is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_with_difficulty IS NOT NULL AND num_with_difficulty
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_with_difficulty_moe_non_negative
+    description: num_with_difficulty_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_with_difficulty_moe IS NOT NULL AND num_with_difficulty_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_moe_non_negative
+    description: num_population_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_moe IS NOT NULL AND num_population_moe <
+      0
+    mustBe: 0
+  - type: sql
+    name: rate_reconciles_with_components
+    description: difficulty_rate equals num_with_difficulty / num_population (tolerance 1e-6; NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE difficulty_rate IS NOT NULL AND num_with_difficulty IS
+      NOT NULL AND num_population > 0 AND ABS(difficulty_rate - CAST(num_with_difficulty AS DOUBLE) /
+      num_population) > 0.000001
+    mustBe: 0
+  - type: sql
+    name: difficulty_rate_null_without_valid_components
+    description: 'Co-null rule: a rate never exists without valid components - difficulty_rate is NULL
+      wherever the universe is zero/NULL or the with-difficulty count is NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_population IS NULL OR num_population = 0 OR num_with_difficulty
+      IS NULL) AND difficulty_rate IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: difficulty_rate_present_with_valid_components
+    description: 'Completeness direction of the co-null rule (together a biconditional): a row with a
+      positive universe and a present with-difficulty count always carries a rate.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_population > 0 AND num_with_difficulty IS NOT NULL
+      AND difficulty_rate IS NULL
+    mustBe: 0
+  - type: sql
+    name: with_difficulty_within_population
+    description: The with-difficulty count never exceeds its universe (strict subset invariant).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_with_difficulty IS NOT NULL AND num_population IS NOT
+      NULL AND num_with_difficulty > num_population
+    mustBe: 0
+  - type: sql
+    name: difficulty_rate_moe_positive_when_present
+    description: 'A served difficulty_rate_moe is strictly positive: S1810''s published margins are at
+      least 0.1 point, and the derived male/female margins use the 0%/100% model at the boundaries and
+      the addition-form fallback on any non-positive radicand.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE difficulty_rate_moe IS NOT NULL AND difficulty_rate_moe
+      <= 0
+    mustBe: 0
+  - type: sql
+    name: difficulty_rate_moe_null_when_rate_null
+    description: 'A margin never exists without its rate. The converse is not an invariant: a derived
+      male/female margin above 1.0 is NULLed (known-bad) while its rate is served.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE difficulty_rate IS NULL AND difficulty_rate_moe IS NOT
+      NULL
+    mustBe: 0
+  - type: sql
+    name: published_rate_margin_present_with_rate
+    description: 'On demographic ''all'' rows the rate margin is S1810''s published margin, which the
+      Census publishes for every row with a nonzero universe: a served rate there always carries a margin.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'all' AND difficulty_rate IS NOT NULL AND
+      difficulty_rate_moe IS NULL
+    mustBe: 0
+  - type: sql
+    name: difficulty_rate_moe_reconciles_with_components
+    description: 'On male/female rows difficulty_rate_moe equals the Census ratio formula recomputed from
+      the served components (_acs.moe_ratio): with p = num_with_difficulty / num_population, a rate of
+      exactly 0 or 1 takes the Census 0%/100% model 1.645 * sqrt(R * (1 - R) * AW / N) with R = min(2.3
+      * AW / N, 0.5), N the universe and AW the vintage''s pinned Georgia average weight; otherwise the
+      addition form when MOE_with * N <= with * MOE_N (radicand not positive), else the subtraction form.
+      A served margin matches within 1e-9; a NULL margin on a rateable row is allowed only where the recomputed
+      value exceeds 1.0 (the known-bad mask). demographic ''all'' rows carry S1810''s published margin
+      instead (see published_rate_margins_are_whole_tenths). Mirrors the shared helper: if _acs.moe_ratio''s
+      branch rule changes, re-author this check in the same change.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (  SELECT difficulty_rate_moe,    CASE WHEN num_with_difficulty = 0              OR
+      num_with_difficulty = num_population     THEN (1.645 * SQRT(LEAST(2.3 * (CASE year WHEN 2020 THEN
+      18 WHEN 2021 THEN 19 WHEN 2022 THEN 19 WHEN 2023 THEN 19 WHEN 2024 THEN 19 END) / CAST(num_population
+      AS DOUBLE), 0.5) * (1 - LEAST(2.3 * (CASE year WHEN 2020 THEN 18 WHEN 2021 THEN 19 WHEN 2022 THEN
+      19 WHEN 2023 THEN 19 WHEN 2024 THEN 19 END) / CAST(num_population AS DOUBLE), 0.5)) * (CASE year
+      WHEN 2020 THEN 18 WHEN 2021 THEN 19 WHEN 2022 THEN 19 WHEN 2023 THEN 19 WHEN 2024 THEN 19 END) /
+      CAST(num_population AS DOUBLE)))      WHEN num_with_difficulty_moe * num_population              <=
+      CAST(num_with_difficulty AS DOUBLE) * num_population_moe      THEN SQRT(POWER(num_with_difficulty_moe,
+      2)        + POWER(CAST(num_with_difficulty AS DOUBLE) / num_population, 2)        * POWER(num_population_moe,
+      2)) / num_population      ELSE SQRT(GREATEST(POWER(num_with_difficulty_moe, 2)        - POWER(CAST(num_with_difficulty
+      AS DOUBLE) / num_population, 2)        * POWER(num_population_moe, 2), 0)) / num_population    END
+      AS expected_moe  FROM {object}  WHERE demographic IN ('male', 'female') AND num_population > 0    AND
+      num_with_difficulty IS NOT NULL    AND num_with_difficulty_moe IS NOT NULL    AND num_population_moe
+      IS NOT NULL) WHERE (difficulty_rate_moe IS NOT NULL         AND ABS(difficulty_rate_moe - expected_moe)
+      > 0.000000001)    OR (difficulty_rate_moe IS NULL AND expected_moe <= 0.999999999)
+    mustBe: 0
+  - type: sql
+    name: published_rate_margins_are_whole_tenths
+    description: 'demographic ''all'' rows carry S1810''s published percent margin / 100, which the Census
+      rounds to 0.1 percentage point: a margin that is not a whole multiple of 0.001 there would mean
+      the derived formula leaked in.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'all' AND difficulty_rate_moe IS NOT NULL
+      AND ABS(difficulty_rate_moe * 1000 - ROUND(difficulty_rate_moe * 1000)) > 0.000001
+    mustBe: 0
+  - type: sql
+    name: with_difficulty_margins_whole_where_published
+    description: num_with_difficulty_moe is a published margin (a whole number) on every row except male/female
+      x age_bracket 'all', whose count is summed over age bands and carries the sqrt-sum-of-squares approximation.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE NOT (demographic <> 'all' AND age_bracket = 'all') AND
+      num_with_difficulty_moe IS NOT NULL AND num_with_difficulty_moe <> ROUND(num_with_difficulty_moe)
+    mustBe: 0
+  - type: sql
+    name: age_brackets_sum_to_all
+    description: 'The age bands partition each type''s universe: per year x geography x demographic x
+      disability_type, the non-''all'' rows'' num_population and num_with_difficulty sum exactly to the
+      ''all'' row (NULL-guarded; exact - every value is a published cell or an exact sum of cells).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, demographic,
+      disability_type,    MAX(CASE WHEN age_bracket = 'all' THEN num_population END) AS pop_total,    SUM(CASE
+      WHEN age_bracket <> 'all' THEN num_population END) AS pop_parts,    MAX(CASE WHEN age_bracket =
+      'all' THEN num_with_difficulty END) AS w_total,    SUM(CASE WHEN age_bracket <> 'all' THEN num_with_difficulty
+      END) AS w_parts,    COUNT(CASE WHEN age_bracket <> 'all' AND (num_population IS NULL          OR
+      num_with_difficulty IS NULL) THEN 1 END) AS null_parts  FROM {object}  GROUP BY year, county_fips,
+      district_code, tract_geoid, demographic, disability_type) WHERE null_parts = 0  AND ((pop_total
+      IS NOT NULL AND pop_parts <> pop_total)   OR (w_total IS NOT NULL AND w_parts <> w_total))
+    mustBe: 0
+  - type: sql
+    name: sexes_sum_to_all
+    description: 'Sex partitions every cell: per year x geography x disability_type x age_bracket, the
+      male and female rows'' num_population and num_with_difficulty sum exactly to the ''all'' row (NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, disability_type,
+      age_bracket,    MAX(CASE WHEN demographic = 'all' THEN num_population END) AS pop_all,    MAX(CASE
+      WHEN demographic = 'male' THEN num_population END) AS pop_m,    MAX(CASE WHEN demographic = 'female'
+      THEN num_population END) AS pop_f,    MAX(CASE WHEN demographic = 'all' THEN num_with_difficulty
+      END) AS w_all,    MAX(CASE WHEN demographic = 'male' THEN num_with_difficulty END) AS w_m,    MAX(CASE
+      WHEN demographic = 'female' THEN num_with_difficulty END) AS w_f  FROM {object}  GROUP BY year,
+      county_fips, district_code, tract_geoid, disability_type, age_bracket) WHERE (pop_all IS NOT NULL
+      AND pop_m IS NOT NULL AND pop_f IS NOT NULL         AND pop_m + pop_f <> pop_all)    OR (w_all IS
+      NOT NULL AND w_m IS NOT NULL AND w_f IS NOT NULL         AND w_m + w_f <> w_all)
+    mustBe: 0
+  - type: sql
+    name: universe_shared_across_types
+    description: 'The six tables tabulate the same civilian noninstitutionalized population: per year
+      x geography x demographic, every type''s universe for one age band is identical, and the ''all''
+      universes agree within an age floor (hearing = vision for all ages; cognitive = ambulatory = self_care
+      for 5 and over). A mismatch means a cell was read from the wrong position.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, demographic,    CASE
+      WHEN age_bracket <> 'all' THEN age_bracket         WHEN disability_type IN ('hearing', 'vision')
+      THEN 'all_ages'         WHEN disability_type = 'independent_living' THEN 'ages_18_plus'         ELSE
+      'ages_5_plus' END AS universe_group,    MIN(num_population) AS lo, MAX(num_population) AS hi  FROM
+      {object}  GROUP BY year, county_fips, district_code, tract_geoid, demographic, universe_group) WHERE
+      lo <> hi
+    mustBe: 0
+  - type: sql
+    name: age_brackets_match_type_universe
+    description: 'Structural fact: under_5 rows exist only for hearing and vision (the other questions
+      start at age 5), and 5_17 rows never for independent_living (asked from age 18).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (age_bracket = 'under_5'  AND disability_type NOT IN ('hearing',
+      'vision')) OR (age_bracket = '5_17' AND disability_type = 'independent_living')
+    mustBe: 0
+  - type: sql
+    name: entity_has_six_types_with_total_rows
+    description: Every (year, geography) entity carries all six disability types, each with exactly one
+      demographic 'all' x age_bracket 'all' row (the pinned default).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, district_code, tract_geoid FROM {object} GROUP
+      BY year, county_fips, district_code, tract_geoid HAVING COUNT(DISTINCT disability_type) <> 6 OR
+      SUM(CASE WHEN demographic = 'all' AND age_bracket = 'all' THEN 1 ELSE 0 END) <> 6) AS bad
+    mustBe: 0
+  - type: sql
+    name: county_rows_sum_to_state
+    description: 'Geographic additivity: per year x demographic x disability_type x age_bracket the 159
+      county rows'' num_population and num_with_difficulty sum exactly to the state row (ACS counts at
+      nested geographies of one vintage come from the same weighted microdata). District rows are excluded:
+      two Census-only SDUs are dropped.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, demographic, disability_type, age_bracket,    MAX(CASE
+      WHEN county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_population END)
+      AS st_pop,    SUM(CASE WHEN county_fips IS NOT NULL THEN num_population END) AS co_pop,    MAX(CASE
+      WHEN county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_with_difficulty
+      END) AS st_w,    SUM(CASE WHEN county_fips IS NOT NULL THEN num_with_difficulty END) AS co_w  FROM
+      {object} WHERE county_fips IS NOT NULL OR    (county_fips IS NULL AND district_code IS NULL AND
+      tract_geoid IS NULL)  GROUP BY year, demographic, disability_type, age_bracket) WHERE (st_pop IS
+      NOT NULL AND co_pop IS NOT NULL AND st_pop <> co_pop)    OR (st_w IS NOT NULL AND co_w IS NOT NULL
+      AND st_w <> co_w)
+    mustBe: 0
+  - type: sql
+    name: county_equals_tract_sum
+    description: 'Geographic additivity at tract grain: per year x demographic x disability_type x age_bracket
+      x county, the county row equals the sum of its tract rows (tract_geoid prefix = county_fips) for
+      num_population and num_with_difficulty (NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, demographic, disability_type, age_bracket,    COALESCE(county_fips,
+      SUBSTR(tract_geoid, 1, 5)) AS cf,    MAX(CASE WHEN county_fips IS NOT NULL THEN num_population END)
+      AS co_pop,    SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_population END) AS tr_pop,    MAX(CASE
+      WHEN county_fips IS NOT NULL THEN num_with_difficulty END) AS co_w,    SUM(CASE WHEN tract_geoid
+      IS NOT NULL THEN num_with_difficulty END) AS tr_w  FROM {object} WHERE county_fips IS NOT NULL OR
+      tract_geoid IS NOT NULL  GROUP BY year, demographic, disability_type, age_bracket,    COALESCE(county_fips,
+      SUBSTR(tract_geoid, 1, 5))) WHERE (co_pop IS NOT NULL AND tr_pop IS NOT NULL AND co_pop <> tr_pop)    OR
+      (co_w IS NOT NULL AND tr_w IS NOT NULL AND co_w <> tr_w)
+    mustBe: 0
+  - type: sql
+    name: at_most_one_geography_fk_per_row
+    description: 'Structural fact: a row carries at most one geography FK (state rows none; county/district/tract
+      rows exactly their own).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (CASE WHEN county_fips IS NOT NULL THEN 1 ELSE 0 END  +
+      CASE WHEN district_code IS NOT NULL THEN 1 ELSE 0 END  + CASE WHEN tract_geoid IS NOT NULL THEN
+      1 ELSE 0 END) > 1
+    mustBe: 0
+customProperties:
+- property: title
+  value: Disability by Type (ACS)
+- property: summary
+  value: The share of people with hearing, vision, cognitive, walking, self-care or independent-living
+    difficulty in each Georgia community, by sex and age - ACS 5-year estimates.
+- property: source
+  value: U.S. Census Bureau, American Community Survey 5-Year Estimates (tables B18102-B18107 and S1810)
+- property: source_url
+  value: https://data.census.gov/table/ACSDT5Y2024.B18102?g=040XX00US13
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2024
+- property: schema_hash
+  value: 3a04454cf59745dac8700f5269ead3b2f94f2938f043c0de9801bf3d67162919
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

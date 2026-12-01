@@ -1,4 +1,4 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.educator_qualifications_out_of_field_teachers
 name: educator_qualifications_out_of_field_teachers
@@ -7,21 +7,25 @@ status: active
 domain: education
 tenant: georgia-public-data
 description:
-  purpose: Georgia Office of Student Achievement (GOSA) Out-of-Field teacher FTE report. For every Georgia
-    public school, school district, and the state as a whole, reports the total teacher full-time equivalent
-    (`total_fte`), the FTE of teachers assigned to a subject for which they are not certified (`out_of_field_fte`),
-    and the out-of-field FTE as a percentage of total FTE (`out_of_field_fte_rate`, on a 0-1 decimal scale).
-    Each entity has three rows — Total, High Poverty, and Low Poverty — reporting the same three metrics
-    across poverty strata of schools. Coverage spans the 2017-2018 school year through 2023-2024.
+  purpose: 'Governor''s Office of Education and Workforce Strategy (GOEWS, formerly GOSA) Out-of-Field
+    teacher FTE report. For every Georgia public school, school district, and the state as a whole, reports
+    the total teacher full-time equivalent (`total_fte`), the FTE of teachers assigned to a subject for
+    which they are not certified (`out_of_field_fte`), and the out-of-field FTE as a percentage of total
+    FTE (`out_of_field_fte_rate`, on a 0-1 decimal scale). Each entity reports the same three metrics
+    across poverty strata of schools: a `total` row covering all of the entity''s schools, plus (where
+    the entity has schools in the quartile) a `high_poverty` and/or `low_poverty` row covering only that
+    quartile''s schools. State rows always carry all three strata; a school-level entity carries its `total`
+    row plus the one stratum it belongs to. Coverage spans the 2017-2018 school year through 2024-2025.'
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code. Read directly with DuckDB over Parquet.
   limitations: 'Cross-topic lineage caveat: the sibling emergency-credentials topic''s 2018-2021 bronze
     files re-use the column headers OUTOFFIELD_FTE / OUTOFFIELD_FTE_PCT for Emergency-credential values
     (its 2021 state total is 9,796.9). THIS topic''s bronze is the genuine out-of-field report (2021 state
     total 6,281.9) — do not reconcile the two by column name. Suppression is era-asymmetric: 2018-2021
-    files contain no TFS markers at all, while 2022 onward suppress values below 10 with TFS (treat NULL
-    as ''value < 10'' for 2022+; NULL does not occur before 2022). KNOWN ANOMALY: 2018-2021 out_of_field_fte
-    carries implausibly many literal zeros (48% of 2020 school rows) that almost certainly encode suppression
+    files contain no TFS markers at all, while 2022 onward suppress a cell whose published value is below
+    10 with TFS — below 10 FTE for total_fte / out_of_field_fte, and below 10 percent (i.e. out_of_field_fte_rate
+    < 0.10) for the rate; NULL does not occur before 2022. KNOWN ANOMALY: 2018-2021 out_of_field_fte carries
+    implausibly many literal zeros (48% of 2020 school rows) that almost certainly encode suppression
     as 0; all zeros are preserved per bronze fidelity and consumers must handle 2018-2021 zeros explicitly.
     The FTE denominator has scope shifts: the 2019 file reports a ~37% broader teacher population at every
     detail level, and the 2018 file mixes scopes ACROSS levels (school rows broad — statewide school-row
@@ -29,13 +33,30 @@ description:
     school rows do NOT sum to their district or state aggregates. The source publishes only district/school
     NAMES, so codes are resolved by name against the education dimensions via the shared educator-topic
     resolver (year-aware certified_personnel lookups, curated code pins, guarded matching); rows that
-    cannot be resolved are dropped only under documented predicates — redundant 2023 truncated charter-container
-    aggregates and cataloged source gaps — with per-year counts in the transform manifest. State rows
+    cannot be resolved are dropped only under documented predicates — redundant 2023 and 2025 truncated
+    charter-container aggregates and cataloged source gaps — with per-year counts in the transform manifest.
+    The 2025 high-poverty stratum is wider than in earlier years: 747 schools (about a third of schools)
+    carry high_poverty rows against 553-575 (about a quarter) in 2018-2024, and the state high-poverty
+    total_fte is 29,612.3 against 22,884.2 in 2024, while the total and low-poverty strata are steady.
+    High-poverty total_fte and out_of_field_fte are therefore not comparable from 2024 to 2025; the high-poverty
+    out_of_field_fte_rate is still a valid share within the stratum but describes a wider set of schools.
+    Stratum membership is GOEWS''s assignment each year and swings sharply for some districts, identically
+    in all three educator reports: Atlanta Public Schools has 63 high-poverty and 17 low-poverty schools
+    in 2021, 1 and 85 in 2022 (61 schools moved from high to low poverty) and 62 and 19 in 2023 (60 moved
+    back), and only 13 schools in either quartile in 2020 (69 left their quartile that year); Bibb County
+    has 33-36 of its 34-36 schools in the high-poverty stratum in 2018-2023, 3 in 2024 (14 moved to low
+    poverty and 17 to neither) and none in 2025. A district''s high- or low-poverty series is not a reliable
+    trend across those years. The 2024 file publishes no state-charter schools: they are absent at every
+    level, and the 2024 state rows exclude them (about 2,000 teacher FTE, about 1.8% of the statewide
+    total in 2023 and 2025), so statewide totals are not like-for-like across 2023, 2024 and 2025. In
+    2023 and 2025 state charters appear only as school rows, with no charter district rows. State rows
     have NULL district_code and school_code; district rows have NULL school_code.'
 tags:
 - education
-- governor's office of student achievement
+- governor's office of education and workforce strategy
 - educator_qualifications_out_of_field_teachers
+- goews
+- gosa
 servers:
 - server: s3_gold
   type: s3
@@ -75,7 +96,8 @@ schema:
   - property: null_semantics
     value:
       suppressed_to_null: true
-      zero_is_real: true
+      zero_is_real: false
+      zero_is_real_from_year: 2022
   - property: partition_columns
     value:
     - year
@@ -102,14 +124,32 @@ schema:
       scope: domain
   - property: example_queries
     value:
-    - description: Latest year (2024), schools detail
-      query: SELECT * FROM educator_qualifications_out_of_field_teachers WHERE year = 2024 LIMIT 100
-    - description: District 601 in 2024
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM educator_qualifications_out_of_field_teachers WHERE year = 2025 LIMIT 100
+    - description: District 601 in 2025
       query: SELECT * FROM educator_qualifications_out_of_field_teachers WHERE district_code = '601' AND
-        year = 2024 LIMIT 100
+        year = 2025 LIMIT 100
     - description: Filter by poverty_subgroup = total
       query: SELECT * FROM educator_qualifications_out_of_field_teachers WHERE poverty_subgroup = 'total'
-        AND year = 2024 LIMIT 100
+        AND year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - out-of-field teaching
+      - teaching outside certification
+      - wrong subject teachers
+      - teachers outside their subject
+      - misassigned teachers
+      - teacher qualifications
+      - high-poverty school teachers
+      es:
+      - docentes fuera de área
+      - maestros fuera de materia
+      - enseñar fuera de especialidad
+      - docentes mal asignados
+      - calificaciones de docentes
+      - materia no certificada
+      - maestros en escuelas pobres
   properties:
   - name: year
     logicalType: integer
@@ -172,20 +212,23 @@ schema:
     logicalType: string
     physicalType: string
     required: true
-    description: Poverty stratum of the schools whose FTE this row aggregates. `total` covers all schools
-      in the entity; `high_poverty` covers only the entity's schools in the state's highest-poverty quartile;
-      `low_poverty` only those in the lowest-poverty quartile. Per GOSA's K-12 Teacher & Leader Workforce
-      Reports, a school's poverty level is defined by its direct-certification rate (the share of students
-      directly certified for free/reduced-price meals) — higher direct certification means higher poverty.
-      For a school-level row the stratum describes the school itself, so `high_poverty`/`low_poverty`
-      rows duplicate that school's `total` row (enforced by a quality check). This is a SCHOOL-poverty
-      stratum, NOT a student demographic — it does not map to the global demographics dimension.
+    description: 'Poverty stratum of the schools whose FTE this row aggregates. `total` covers all schools
+      in the entity; `high_poverty` covers only the entity''s schools in the state''s highest-poverty
+      quartile; `low_poverty` only those in the lowest-poverty quartile. Per GOSA''s K-12 Teacher & Leader
+      Workforce Reports, a school''s poverty level is defined by its direct-certification rate (the share
+      of students directly certified for free/reduced-price meals) — higher direct certification means
+      higher poverty. For a school-level row the stratum describes the school itself, so `high_poverty`/`low_poverty`
+      rows duplicate that school''s `total` row (enforced by a quality check). This is a SCHOOL-poverty
+      stratum, NOT a student demographic — it does not map to the global demographics dimension. In 2025
+      the high-poverty stratum is wider: 747 schools (about a third) carry high_poverty rows against 553-575
+      (about a quarter) in 2018-2024, so high-poverty FTE counts are not comparable from 2024 to 2025
+      (the low-poverty stratum is unchanged).'
     examples:
     - 'total'
     enum:
-    - 'high_poverty'
-    - 'low_poverty'
-    - 'total'
+    - value: 'high_poverty'
+    - value: 'low_poverty'
+    - value: 'total'
     customProperties:
     - property: column_role
       value: categorical
@@ -200,6 +243,30 @@ schema:
       value: 'total'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'high_poverty'
+        first_year: 2018
+        last_year: 2025
+        rows: 4115
+      - value: 'low_poverty'
+        first_year: 2018
+        last_year: 2025
+        rows: 3200
+      - value: 'total'
+        first_year: 2018
+        last_year: 2025
+        rows: 13683
+    - property: total_row_years
+      value:
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
     primaryKey: true
     primaryKeyPosition: 4
   - name: total_fte
@@ -258,14 +325,17 @@ schema:
     logicalType: number
     physicalType: double
     required: false
-    description: '`out_of_field_fte` / `total_fte` on a 0-1 decimal scale. Bronze publishes an integer
-      0-100 percent (verified range 0-100 across all years); divided by 100 per data-cleaning-standards
-      §4. Because GOSA rounds the percent to an integer computed from unrounded FTE values, the published
-      rate deviates from out_of_field_fte/total_fte by up to 0.0124 at entities with total_fte >= 3 (enforced
-      within 0.015 by a quality check scoped to total_fte >= 3). At 26 tiny-FTE rows (total_fte < 3, 2018-2021
-      alternative programs) the published percent deviates by up to 0.57 from the rounded-FTE quotient
-      (e.g. 1.0/1.0 published as 50%) — GOSA evidently computed those percents from unrounded FTE values;
-      the published rate is preserved per §4b (extreme-but-conceivable, not impossible).'
+    description: '`out_of_field_fte` / `total_fte` on a 0-1 decimal scale. From 2022 the published rate
+      is left-censored at 0.10 (55-74 percent of rows NULL), so means or medians of this column over 2022+
+      are biased upward; the unbiased entity-level rate is SUM(out_of_field_fte) / SUM(total_fte) where
+      both components survive. Bronze publishes an integer 0-100 percent (verified range 0-100 across
+      all years); divided by 100 per data-cleaning-standards §4. Because GOSA rounds the percent to an
+      integer computed from unrounded FTE values, the published rate deviates from out_of_field_fte/total_fte
+      by up to 0.0124 at entities with total_fte >= 3 (enforced within 0.015 by a quality check scoped
+      to total_fte >= 3). At 26 tiny-FTE rows (total_fte < 3, 2018-2021 alternative programs) the published
+      percent deviates by up to 0.57 from the rounded-FTE quotient (e.g. 1.0/1.0 published as 50%) — GOSA
+      evidently computed those percents from unrounded FTE values; the published rate is preserved per
+      §4b (extreme-but-conceivable, not impossible).'
     examples:
     - 0.11
     customProperties:
@@ -278,8 +348,11 @@ schema:
     - property: unit
       value: proportion
     - property: null_meaning
-      value: The bronze percentage itself was suppressed (`TFS`) — 2022 onward. The rate can be non-NULL
-        while `out_of_field_fte` is suppressed, and vice versa — GOSA suppresses each cell independently.
+      value: 'NULL from 2022 on means GOSA suppressed the published integer percent because it was below
+        10 — i.e. the true rate is below 0.10 (a left-censoring with a known bound, independent of entity
+        size: 430 rows publish both out_of_field_fte and total_fte while the rate is NULL, all with computed
+        rates between 0.008 and 0.095). NULL does not occur before 2022. The rate can be non-NULL while
+        `out_of_field_fte` is suppressed, and vice versa — GOSA suppresses each cell independently.'
     - property: key_metric
       value: true
   quality:
@@ -314,6 +387,17 @@ schema:
     dimension: accuracy
     query: SELECT COUNT(*) FROM {object} WHERE out_of_field_fte_rate IS NOT NULL AND (out_of_field_fte_rate
       < 0 OR out_of_field_fte_rate > 1)
+    mustBe: 0
+  - type: sql
+    name: entity_always_has_total_row
+    description: poverty_subgroup declares total_value 'total', so every (year, district_code, school_code)
+      entity must carry exactly one total row (verified 19,836 of 19,836 entity-years; every bronze file
+      publishes a Total row per entity). The strata checks compare against this row and would silently
+      pass if it vanished.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code FROM {object} GROUP BY year,
+      district_code, school_code HAVING SUM(CASE WHEN poverty_subgroup = 'total' THEN 1 ELSE 0 END) <>
+      1) AS bad
     mustBe: 0
   - type: sql
     name: out_of_field_fte_within_total_fte
@@ -390,20 +474,32 @@ schema:
     query: SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE district_code IS NULL GROUP BY year HAVING
       COUNT(*) <> 3 OR COUNT(DISTINCT poverty_subgroup) <> 3) AS bad
     mustBe: 0
+  - type: sql
+    name: district_fte_within_state_row
+    description: 'Districts partition the state, so a district row''s total_fte and out_of_field_fte never
+      exceed the state row for the same year and poverty stratum (verified across all 8 bronze years:
+      zero violations). Guards against a mislabelled district population, the fault the inexperienced-teachers
+      sibling topic''s 2025 file shows on its district Leaders rows.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} d JOIN {object} s ON d.year = s.year AND d.poverty_subgroup =
+      s.poverty_subgroup AND s.district_code IS NULL WHERE d.district_code IS NOT NULL AND d.school_code
+      IS NULL AND ((d.total_fte IS NOT NULL AND s.total_fte IS NOT NULL AND d.total_fte > s.total_fte)
+      OR (d.out_of_field_fte IS NOT NULL AND s.out_of_field_fte IS NOT NULL AND d.out_of_field_fte > s.out_of_field_fte))
+    mustBe: 0
 customProperties:
 - property: title
   value: Out-of-Field Teachers
 - property: summary
   value: Share of Georgia teachers assigned to a subject they are not certified in, by school, district,
-    and poverty stratum, 2018-2024.
+    and poverty stratum, 2018-2025.
 - property: source
-  value: Governor's Office of Student Achievement (GOSA)
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - property: source_url
-  value: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2018-2024
+  value: 2018-2025
 - property: schema_hash
   value: 35a0950217777a14172f8158bc092343fe305e6e0558fd83a6ce487a3203db8f
 - property: available_years
@@ -415,5 +511,6 @@ customProperties:
   - 2022
   - 2023
   - 2024
+  - 2025
 - property: year_gaps
   value: []

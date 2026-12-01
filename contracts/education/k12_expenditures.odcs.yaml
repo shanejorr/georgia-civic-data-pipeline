@@ -1,0 +1,494 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.k12_expenditures
+name: k12_expenditures
+version: 1.0.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'K-12 expenditures for every Georgia public school, school district, and the state as a whole,
+    by spending function, published by the Governor''s Office of Education and Workforce Strategy (GOEWS,
+    formerly GOSA). Each row reports the total dollar amount and the per-FTE (full-time-equivalent student)
+    dollar amount for one of 11 expenditure functions — instruction, pupil services, instructional support,
+    school administration, general administration, maintenance and operations, transportation, media,
+    school food services, debt services, and renovation and capital projects — covering school years 2010-11
+    through 2024-25. This is the full function-level spending ledger: all expenditures, broken out by
+    function. The revenue side of the same report lives in the sibling topic `k12_revenues` (K-12 revenues
+    by funding source, district/state detail); the two topics split the retired combined `revenues_and_expenditures`
+    topic (one measure family per fact table) and share one bronze source, so they join cleanly on year
+    and district_code. Distinct from the `per_pupil_expenditure` topic (FESR methodology), which is an
+    included-cost per-pupil spending series whose totals intentionally differ from this full ledger.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
+    on district_code + school_code. Read directly with DuckDB over Parquet.
+  limitations: 'State rows have NULL district_code and school_code; district rows have NULL school_code.
+    The school detail level includes non-traditional entities (central offices, GNETS programs, Pre-K
+    centers, maintenance/transportation facilities — school codes 6xxx-8xxx) only in 2011-2012, 2017 and
+    2019-2025 (~650 central-office/facility and ~200 program entities per year); the 2013-2016 and 2018
+    files publish traditional schools only (~2,260 entities), so school-level totals in those five years
+    cover roughly 74-80% of the state total, do not sum to district totals, and are not comparable with
+    the other years (state rows are complete in every year; district rows cover every entity with school
+    rows except Talbot County (730), which is absent from the 2018 file entirely, so the 2018 state row
+    excludes it too, three charters with school rows but no district row in 2018-2019 (7820618 in 2018;
+    7830620 and 7830621 in 2019), and the 2025 coverage change below). District detail includes the 16
+    RESA service-agency rollups (district codes 850-888) in 2011-2024 only (the 2025 file has none) —
+    exclude the non-traditional school entities and the RESA rows when analyzing traditional schools/districts
+    only. The 2025 file (2024-25) publishes fewer district rows: 203 district entities (180 standard districts
+    + 23 single-school charters; 2024: 180 + 52 charters + 16 RESAs). 29 charters in the 2025 file (26
+    carried over from 2024, 3 new) and 34 RESA-coded entities (16 RESA central offices, 6 auxiliary facilities,
+    12 GNETS or academy programs) have school rows but no district row, and 3 of 2024''s charters are
+    absent from the file, so a charter''s district-level series may end in 2024 and 2025 school-level
+    sums exceed district sums (by 0.1-52% per function, 1.7% overall); no district rows are synthesized.
+    expenditure_per_pupil is not a true per-pupil amount everywhere: the 2024 file publishes it equal
+    to expenditure_amount on every school-detail row (traditional schools included — 2024 school-level
+    per-FTE values are totals, not per-pupil amounts), the 2023 file does so on all DOE OTHER school rows
+    plus 151 other nonzero school rows, the 2012 file on its missing-FTE rows, the 2025 file on 3,375
+    of its 18,228 nonzero school rows (890 entities, mostly non-traditional), the other years on most
+    non-traditional school rows (school codes 6xxx-8xxx), and every year on the RESA district rows that
+    carry a value (2011-2012, 2015-2024) — for a reliable school-level per-pupil spending series use the
+    per_pupil_expenditure topic (FESR methodology) instead. State rows do not always equal the sum of
+    all district rows within a function: in 2011-2013 the state row equals the sum of all district rows
+    (within $0.47), but from 2014 on it equals the sum of the standard districts only, excluding the charter
+    and RESA district rows, so a sum over all district rows overstates the state total (e.g. the 2014
+    renovation_and_capital_projects district sum runs about 5x the published state total, all of the excess
+    charter spending; 2025 debt_services 1.34x) — exclude charters and RESAs to reconcile to the state
+    row from 2014 on, and otherwise treat each detail level as its own published series. This topic is
+    the full function-level ledger; its totals intentionally differ from the FESR included-cost figures
+    in per_pupil_expenditure. No suppression exists in this topic — NULL never means suppressed; the only
+    NULL metric values are 475 expenditure_per_pupil rows in 2012-2014 with a missing/zero FTE denominator.
+    Negative dollar values are legitimate budget adjustments and are preserved.'
+tags:
+- education
+- governor's office of education and workforce strategy
+- k12_expenditures
+- goews
+- gosa
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/k12_expenditures/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/k12_expenditures/**/*.parquet
+  format: parquet
+schema:
+- name: k12_expenditures
+  logicalType: object
+  physicalType: parquet
+  physicalName: k12_expenditures
+  description: k12_expenditures fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, district_code, school_code, expenditure_function (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: gosa
+  - property: detail_levels
+    value:
+    - schools
+    - districts
+    - states
+  - property: default_detail
+    value: schools
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - expenditure_function
+  - property: key_metric
+    value: expenditure_amount
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/k12_expenditures/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+  - property: example_queries
+    value:
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM k12_expenditures WHERE year = 2025 LIMIT 100
+    - description: District 644 in 2025
+      query: SELECT * FROM k12_expenditures WHERE district_code = '644' AND year = 2025 LIMIT 100
+    - description: Filter by expenditure_function = instruction
+      query: SELECT * FROM k12_expenditures WHERE expenditure_function = 'instruction' AND year = 2025
+        LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - school spending
+      - money spent
+      - school budget
+      - instruction spending
+      - transportation costs
+      - administrative costs
+      - cafeteria costs
+      - capital projects spending
+      - spending by category
+      - debt payments
+      es:
+      - gasto escolar
+      - gastos de instrucción
+      - dinero gastado
+      - presupuesto escolar
+      - costos de transporte
+      - gastos administrativos
+      - gastos de cafetería
+      - gasto por categoría
+      - gasto en construcción
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Ending (spring) calendar year of the school year (e.g. 2024 for 2023-24), parsed from
+      the source's SCHOOL_YEAR / LONG_SCHOOL_YEAR column and cross-checked against the filename year.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'GOSA district code (FK to districts dimension): 3-digit zero-padded county/city codes
+      or 7-digit compound codes for commission / state charter schools. Codes 850-888 are RESA service
+      agencies (typed ''resa'' in the dimension): their district-level rollup rows are published 2011-2024
+      only (none in 2025); RESA codes also appear on school-detail rows for GNETS and other programs (2012,
+      2017, 2019-2025; in 2025 only there). NULL on state-level rows — the bronze sentinel ''ALL'' is
+      mapped to NULL.'
+    examples:
+    - '644'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 4-digit zero-padded GOSA school code (composite FK to schools dimension with district_code).
+      NULL on district- and state-level rows (bronze sentinel 'ALL' mapped to NULL). The 2012 file publishes
+      a minority of codes as 3-digit; they are zero-padded to match the other years. 2023-2024 'DOE OTHER'
+      rows (GNETS programs, alternative schools, Pre-K centers, central offices) carry real institution
+      numbers and appear under the school detail level, matching where the pre-2023 files placed the same
+      entities in the years that publish them (2011-2012, 2017, 2019-2022; the 2013-2016 and 2018 files
+      publish traditional schools only). The 2025 file has no DOE OTHER level and labels the same entities
+      School directly.
+    examples:
+    - '0189'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: expenditure_function
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Spending function of the expenditure (11 values): instruction, pupil_services, instructional_support,
+      school_administration, general_administration, maintenance_and_operations, transportation, media,
+      school_food_services, debt_services, and renovation_and_capital_projects. Every school, district
+      and state row set carries all 11 functions in every year it appears (enforced by quality checks),
+      so summing expenditure_amount over the 11 functions gives the entity''s total expenditure. The bronze
+      spelling ''School food Services'' (lowercase food) is an upstream-report typo normalized to school_food_services.'
+    examples:
+    - 'instruction'
+    enum:
+    - value: 'debt_services'
+    - value: 'general_administration'
+    - value: 'instruction'
+    - value: 'instructional_support'
+    - value: 'maintenance_and_operations'
+    - value: 'media'
+    - value: 'pupil_services'
+    - value: 'renovation_and_capital_projects'
+    - value: 'school_administration'
+    - value: 'school_food_services'
+    - value: 'transportation'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Expenditure Function
+    - property: short_description
+      value: 'Spending function of the expenditure: instruction, pupil_services, transportation, school_administration,
+        and 7 more.'
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'debt_services'
+        first_year: 2011
+        last_year: 2025
+        rows: 47155
+      - value: 'general_administration'
+        first_year: 2011
+        last_year: 2025
+        rows: 47155
+      - value: 'instruction'
+        first_year: 2011
+        last_year: 2025
+        rows: 47155
+      - value: 'instructional_support'
+        first_year: 2011
+        last_year: 2025
+        rows: 47155
+      - value: 'maintenance_and_operations'
+        first_year: 2011
+        last_year: 2025
+        rows: 47155
+      - value: 'media'
+        first_year: 2011
+        last_year: 2025
+        rows: 47155
+      - value: 'pupil_services'
+        first_year: 2011
+        last_year: 2025
+        rows: 47155
+      - value: 'renovation_and_capital_projects'
+        first_year: 2011
+        last_year: 2025
+        rows: 47155
+      - value: 'school_administration'
+        first_year: 2011
+        last_year: 2025
+        rows: 47155
+      - value: 'school_food_services'
+        first_year: 2011
+        last_year: 2025
+        rows: 47155
+      - value: 'transportation'
+        first_year: 2011
+        last_year: 2025
+        rows: 47155
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: expenditure_amount
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Total dollar amount spent on this expenditure function at the row's detail level. Never
+      NULL (enforced by a quality check — the source publishes no suppression). Negative values are legitimate
+      budget adjustments / corrections and are preserved; no range check applies. This is the full-ledger
+      figure; it is NOT comparable to the FESR-methodology totals in the per_pupil_expenditure topic,
+      which count only included costs.
+    examples:
+    - 3960000.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Expenditure Amount
+    - property: short_description
+      value: Total dollars spent on this function at the row's level; negatives are real budget adjustments.
+    - property: unit
+      value: currency
+    - property: key_metric
+      value: true
+  - name: expenditure_per_pupil
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Per-FTE (full-time-equivalent student) dollar amount spent on this function. Can be
+      negative (budget adjustments). NULL only in 2012-2014 where the bronze FTE denominator was missing
+      or zero (475 rows; enforced by a quality check). Caution — not always a true per-pupil amount: in
+      the 2024 file the source publishes expenditure_per_pupil equal to expenditure_amount verbatim on
+      EVERY school-detail row (all 35,398 rows, traditional schools included), so 2024 school-level values
+      carry no per-pupil information at all; in 2023 the same artifact covers all 9,526 DOE OTHER school
+      rows plus 151 other nonzero school rows; in 2012 it covers the rows with a missing FTE_COUNT; in
+      2025 it covers 3,375 of the 18,228 nonzero school rows (890 entities: 825 non-traditional entities
+      such as the former DOE OTHER programs, central offices and facilities, plus 65 schools with a grade
+      span, e.g. Cass High School), while the other 14,853 nonzero 2025 school rows carry true per-FTE
+      values; and in the other years that publish non-traditional entities it covers about 3,000 school
+      rows a year, 90-95% of them on the non-traditional entities (school codes 6xxx-8xxx: central offices,
+      facilities, programs), which carry it on nearly every nonzero row. On district and state rows the
+      artifact is confined to the 16 RESA rollup district rows (codes 850-888; every nonzero RESA row
+      in 2011-2012 and 2015-2024, NULL in 2013-2014, no RESA rows in 2025): standard-district, charter
+      and state rows carry true per-FTE values in every year (enforced by a quality check). For a reliable
+      school-level per-pupil spending series, use the per_pupil_expenditure topic (FESR methodology) instead;
+      here, verify expenditure_per_pupil <> expenditure_amount (or sanity-check the magnitude) before
+      treating a school-level value as per-pupil spending.'
+    examples:
+    - 6696.37
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Expenditure per Pupil
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: NULL = the entity has no FTE denominator (district central offices, zero-FTE programs) in
+        the 2012-2014 source files — the only years whose bronze carried an FTE_COUNT column (475 rows),
+        NOT suppression.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: expenditure_function_in_allowed_values
+    description: expenditure_function is one of the 11 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE expenditure_function IS NOT NULL AND expenditure_function
+      NOT IN ('debt_services', 'general_administration', 'instruction', 'instructional_support', 'maintenance_and_operations',
+      'media', 'pupil_services', 'renovation_and_capital_projects', 'school_administration', 'school_food_services',
+      'transportation')
+    mustBe: 0
+  - type: sql
+    name: state_rows_complete_every_year
+    description: Every year publishes exactly 11 state rows — one per expenditure_function value, covering
+      all 11 functions (verified across all 15 bronze files). State rows self-scope via NULL geography
+      keys.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE district_code IS NULL AND school_code
+      IS NULL GROUP BY year HAVING COUNT(*) <> 11 OR COUNT(DISTINCT expenditure_function) <> 11) AS bad_years
+    mustBe: 0
+  - type: sql
+    name: district_entities_carry_all_11_functions
+    description: Every district-detail entity (districts, RESA rollups through 2024, charters) carries
+      exactly 11 rows covering all 11 expenditure_function values in every year it appears (verified across
+      all 15 bronze files; the retired combined topic's 17-pair check restricted to the expenditure family).
+      The check scopes to district rows via geography NULL-ness; school entities have their own check.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, district_code FROM {object} WHERE district_code IS NOT NULL
+      AND school_code IS NULL GROUP BY year, district_code HAVING COUNT(*) <> 11 OR COUNT(DISTINCT expenditure_function)
+      <> 11) AS bad_entities
+    mustBe: 0
+  - type: sql
+    name: school_entities_carry_all_11_functions
+    description: 'Every school-detail entity carries exactly 11 rows covering all 11 expenditure_function
+      values in every year it appears (verified on all 15 bronze files: 43,834 school entity-years, none
+      partial; this corrects earlier prose that said some school entities publish partial function sets).
+      The served expenditure_function prose relies on it: summing the 11 functions gives a school''s total
+      expenditure. Scoped to school rows via a non-NULL school_code.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code FROM {object} WHERE school_code
+      IS NOT NULL GROUP BY year, district_code, school_code HAVING COUNT(*) <> 11 OR COUNT(DISTINCT expenditure_function)
+      <> 11) AS bad_entities
+    mustBe: 0
+  - type: sql
+    name: state_equals_district_sum_by_era
+    description: 'Within each year and expenditure_function, the state row equals the sum of ALL district
+      rows in 2011-2013 (within $0.50: to the cent in 2011 and 2013, at most $0.47 off in 2012) and the
+      sum of the standard districts only in 2014-2025 (within $0.01), excluding the charter (7-character
+      codes) and RESA (codes 850-888) district rows (verified on gold). The served limitations rely on
+      it; a violation means a revised file changed how the state total is built. One scan with conditional
+      aggregation; state and district rows self-scope via geography NULL-ness.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, expenditure_function, MAX(CASE WHEN district_code IS NULL
+      THEN expenditure_amount END) AS state_amount, SUM(CASE WHEN district_code IS NOT NULL THEN expenditure_amount
+      END) AS all_district_sum, SUM(CASE WHEN district_code IS NOT NULL AND LENGTH(district_code) = 3
+      AND district_code NOT BETWEEN '850' AND '888' THEN expenditure_amount END) AS standard_district_sum
+      FROM {object} WHERE school_code IS NULL GROUP BY year, expenditure_function) AS t WHERE state_amount
+      IS NOT NULL AND ((year <= 2013 AND ABS(state_amount - COALESCE(all_district_sum, 0)) > 0.5) OR (year
+      >= 2014 AND ABS(state_amount - COALESCE(standard_district_sum, 0)) > 0.01))
+    mustBe: 0
+  - type: sql
+    name: per_pupil_verbatim_aggregate_rows_only_resa
+    description: 'On district and state rows, the report artifact expenditure_per_pupil = expenditure_amount
+      (on a nonzero amount) occurs only on the RESA service-agency rows (district codes 850-888; every
+      nonzero RESA row in 2011-2012 and 2015-2024, NULL in 2013-2014, no RESA rows in 2025). Standard
+      districts, charters and the state rows carry true per-FTE values in every year (verified on gold).
+      The served expenditure_per_pupil prose relies on it. School rows are out of scope: the artifact
+      covers many school rows (all of 2024''s).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE school_code IS NULL AND expenditure_amount <> 0 AND expenditure_per_pupil
+      = expenditure_amount AND NOT (district_code IS NOT NULL AND LENGTH(district_code) = 3 AND district_code
+      BETWEEN '850' AND '888')
+    mustBe: 0
+  - type: sql
+    name: expenditure_amount_never_null
+    description: 'The source publishes no suppression and no missing dollar amounts: the total-dollars
+      column is populated on every row of all 15 bronze files (verified). A NULL means a parsing regression
+      or a new suppression regime — either must be analyzed, not silently passed.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE expenditure_amount IS NULL
+    mustBe: 0
+  - type: sql
+    name: expenditure_per_pupil_null_only_in_2012_2014
+    description: 'expenditure_per_pupil NULLs are confined to 2012-2014 — the only years whose bronze
+      carried an FTE_COUNT column (475 rows with a missing/zero FTE denominator: 13 in 2012, 286 in 2013,
+      176 in 2014). Every other year, 2025 included, is fully populated (verified). A NULL elsewhere means
+      a parsing regression or a source change.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE expenditure_per_pupil IS NULL AND year NOT IN (2012, 2013,
+      2014)
+    mustBe: 0
+customProperties:
+- property: title
+  value: K-12 Expenditures by Spending Function
+- property: summary
+  value: K-12 dollars spent by Georgia public schools and districts, broken out by spending function (instruction,
+    transportation, administration, ...), 2011-2025.
+- property: source
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
+- property: source_url
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2011-2025
+- property: schema_hash
+  value: f87003f1c86b66a23d9bbff2d9be52e9cc0d51ab3dc8843636c6532f81ebee6c
+- property: available_years
+  value:
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

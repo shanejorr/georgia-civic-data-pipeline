@@ -88,6 +88,19 @@ class TestDemographicAliases:
         )
         assert DEMOGRAPHIC_ALIASES["ENGLISH LEARNERS"] == "english_learners"
 
+    def test_military_connected_spellings(self):
+        """Every military-connected spelling maps to one key (never `military`)."""
+        for label in (
+            "MILITARY CONNECTED",
+            "MILITARY CONNECTED STUDENTS",
+            "MILITARY CONNECTED YOUTH",
+            "MILITARY FAMILY",
+        ):
+            assert DEMOGRAPHIC_ALIASES[label] == "military_connected", label
+        df = pl.DataFrame({"raw": ["Military Connected Students"]})
+        result = df.select(normalize_demographic_column("raw").alias("d"))
+        assert result["d"][0] == "military_connected"
+
     def test_no_alias_maps_to_sentinel(self):
         """No alias should map to the sentinel value '99999999'."""
         for key, value in DEMOGRAPHIC_ALIASES.items():

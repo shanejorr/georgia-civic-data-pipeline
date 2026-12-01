@@ -10,8 +10,15 @@ merges both snapshots into one fact table, folding the snapshot period into an
 one (year, geography, period, grade) cell — matching the period vocabulary of
 the GOSA ``enrollment_by_grade_level`` topic.
 
-The fall half spans fiscal years 2010-2026 (34 CSVs); the spring half spans
-2010-2025 (32 CSVs); 66 CSVs total. Grade is the primary row axis, so per the
+The fall half spans fiscal years 2010-2027 (36 CSVs); the spring half spans
+2010-2026 (34 CSVs); 70 CSVs total. The FY2026 spring pair (``Fiscal
+Year2026-3``, the March 5, 2026 count) was added 2026-10-24; it shares the
+single layout (header lines byte-identical to every earlier file), maps to
+``spring`` via the existing cycle map, and lands in ``year = 2026`` beside the
+FY2026 fall rows. The FY2027 fall pair (``Fiscal Year2027-1``, the October 6,
+2026 count) was added 2026-11-11; it shares the same layout, maps to ``fall``,
+and opens ``year = 2027`` with fall rows only, since GaDOE has not yet taken
+the March 2027 count. Grade is the primary row axis, so per the
 education domain grade-in-demographic policy it lives in ``grade_level``
 (canonical codes ``pk``/``k``/``01``..``12``/``all``) and there is no
 ``demographic`` column.
@@ -30,7 +37,7 @@ during the prior single-period transforms — see bronze-data-structure.md):
 - **Read loss is measured, not assumed.** The local CSV reader counts the raw
   data lines (total lines minus 4 preamble minus 1 header — no quoted
   multi-line fields exist in this source) and records raw vs parsed per file.
-  Verified raw == parsed for all 66 files.
+  Verified raw == parsed for all 70 files.
 
 - **The bronze ``Total`` column survives as ``grade_level = 'all'``.** It
   equals the row-wise sum of the 14 grade columns bit-exact on every bronze
@@ -54,7 +61,7 @@ during the prior single-period transforms — see bronze-data-structure.md):
   rows are distinct keys (different ``enrollment_period``), so the two periods
   never collide with each other.
 
-- **No suppression.** Every grade/Total cell in all 66 files parses as a
+- **No suppression.** Every grade/Total cell in all 70 files parses as a
   non-negative integer — there are no ``*``/``TFS``-style markers anywhere
   (verified cell-by-cell). A 0 is a real reported value (grade not offered at
   the entity). The contract is emitted with ``suppressed_to_null=False``,
@@ -215,23 +222,23 @@ NATURAL_KEYS: list[str] = [
 # =============================================================================
 
 
-def _read_bronze_csv(path: Path, year: int) -> tuple[pl.DataFrame, dict]:
+def _read_bronze_csv(path: Path, year: int, cycle: str) -> tuple[pl.DataFrame, dict]:
     """Read one bronze CSV: verify the preamble, strip headers, count loss.
 
     The shared ``read_bronze_file`` cannot skip the 4-line GaDOE preamble, so
     this local reader handles it: it verifies the line-2 title and cross-checks
-    the preamble year against the filename year (a mismatch means a misnamed or
-    mis-filled file — fail loudly), then reads everything as Utf8
+    the preamble year and cycle against the filename's (a mismatch means a
+    misnamed or mis-filled file — fail loudly), then reads everything as Utf8
     (``infer_schema_length=0`` — preserves the whitespace state sentinel and
     any zero-padded codes). No ``null_values`` list is registered: this source
-    has no suppression markers anywhere (verified cell-by-cell across all 66
+    has no suppression markers anywhere (verified cell-by-cell across all 70
     files), so every count cell must parse as an integer downstream.
 
     Returns:
         ``(df, loss)`` — the all-Utf8 frame with stripped headers and a
         read-loss dict. Raw rows are counted from the file's data lines (total
         lines minus preamble minus header); this source has no quoted
-        multi-line fields, so raw == parsed is expected (verified all 66 files).
+        multi-line fields, so raw == parsed is expected (verified all 70 files).
     """
     raw_bytes = path.read_bytes()
     lines = raw_bytes.decode("utf-8").splitlines()
@@ -246,6 +253,13 @@ def _read_bronze_csv(path: Path, year: int) -> tuple[pl.DataFrame, dict]:
         raise ValueError(
             f"{path.name}: preamble year disagrees with filename year "
             f"{year}: {title_line[:100]!r}"
+        )
+    # One period per file: the filename cycle suffix must match the preamble's
+    # (checked here, on the bytes already read, so each file is read once).
+    if preamble_match.group(2) != cycle:
+        raise ValueError(
+            f"{path.name}: filename cycle -{cycle} disagrees with preamble "
+            f"cycle -{preamble_match.group(2)}: {title_line[:100]!r}"
         )
 
     # Parse from the bytes already in memory — one physical read per file.
@@ -274,7 +288,7 @@ def _transform_file_frame(
 ) -> pl.DataFrame:
     """Transform one bronze file (District or School) for one year/period.
 
-    All 66 files share one post-strip column set; the only structural
+    All 70 files share one post-strip column set; the only structural
     difference is the School files' extra ``SChool Name`` column (and their
     per-district ``System Total`` rows). The period is a constant per file,
     parsed from the filename and threaded onto every row.
@@ -435,22 +449,23 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame | No
     period = CYCLE_TO_PERIOD[cycle]
     detail_level_source = match.group(3).lower()
 
-    df, loss = _read_bronze_csv(path, year)
-    # Cross-check the filename cycle against the preamble cycle (one period per
-    # file) — a mismatch means a misnamed file, not a parse choice.
-    title_line = path.read_bytes().decode("utf-8").splitlines()[1]
-    preamble_match = PREAMBLE_YEAR_PATTERN.search(title_line)
-    if preamble_match is not None and preamble_match.group(2) != cycle:
-        raise ValueError(
-            f"{path.name}: filename cycle -{cycle} disagrees with preamble "
-            f"cycle -{preamble_match.group(2)}: {title_line[:100]!r}"
-        )
+    df, loss = _read_bronze_csv(path, year, cycle)
+
+    # The filename cycle suffix is the bronze value behind enrollment_period
+    # (one per file, cross-checked against the preamble above); record the
+    # recode so the manifest shows every suffix seen and the period it maps to.
+    manifest.record_categorical(
+        column="enrollment_period",
+        map_dict=CYCLE_TO_PERIOD,
+        bronze_series=pl.Series("cycle", [cycle]),
+        gold_series=pl.Series("enrollment_period", [period]),
+    )
 
     manifest.record_read_loss(year, path.name, loss["raw_rows"], loss["parsed_rows"])
     # Single layout, two periods; the era name documents why there is no
     # per-period dispatch beyond the constant column.
     manifest.record_file(
-        path, year, f"era_1_2010_2026_fte_{period}_grade", df.height, df.columns
+        path, year, f"era_1_single_layout_fte_{period}_grade", df.height, df.columns
     )
     manifest.record_bronze(year, df.height)
 
@@ -477,8 +492,8 @@ def main() -> None:
     """Run the full bronze-to-gold pipeline for this topic."""
     manifest = TransformManifest(topic=TOPIC, bronze_dir=BRONZE_DIR, gold_dir=GOLD_DIR)
 
-    # 1. Read + transform every bronze file (four per year: fall/spring x
-    # District/School, except the spring half stops at 2025).
+    # 1. Read + transform every bronze file (a District and a School file per
+    # year and period: fall 2010-2027, spring 2010-2026 — 70 files).
     all_dfs: list[pl.DataFrame] = []
     for path in list_bronze_files(BRONZE_DIR, extensions=[".csv"]):
         result = transform_file(path, manifest)
@@ -602,6 +617,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     check) follow it.
     """
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -612,15 +628,16 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "counts enrollment twice per school year: the October Cycle 1 "
             "(fall) snapshot and the March Cycle 3 (spring) snapshot; both are "
             "preserved as distinct rows via the enrollment_period column. The "
-            "fall half spans fiscal years 2010-2026 and the spring half "
-            "2010-2025. Grade is the row axis and lives in grade_level — there "
-            "are no demographic breakouts in this topic."
+            "fall counts span fiscal years 2010-2027 and the spring counts "
+            "2010-2026, so 2027 has fall rows only until GaDOE publishes the "
+            "March 2027 count. Grade is the row axis and lives in grade_level "
+            "— there are no demographic breakouts in this topic."
         ),
         title="Enrollment by Grade Level (Fall and Spring)",
         summary=(
             "Public school student headcounts by grade level (PK-12) from the "
             "October (fall) and March (spring) FTE counts, per school, "
-            "district, and state, 2010-2026."
+            "district, and state: fall 2010-2027, spring 2010-2026."
         ),
         columns=[
             {
@@ -632,8 +649,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "Fiscal year of the FTE count (school year ending in this "
                     "year; e.g. 2026 = the 2025-2026 school year). Sourced "
                     "from the bronze filename, cross-checked against each "
-                    "file's preamble. The spring (March) snapshot is present "
-                    "through 2025; the fall (October) snapshot through 2026."
+                    "file's preamble. Both the fall (October) and spring "
+                    "(March) snapshots are present for every year 2010-2026; "
+                    "2027 has the fall snapshot only."
                 ),
             },
             {
@@ -642,11 +660,18 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": "601",
                 "description": (
                     "3-digit GOSA district code (zero-padded) for standard "
-                    "districts; 7-digit code for state charters and specialty "
-                    "schools, including the pseudo-districts "
+                    "districts; 7-digit code for single-school charters (782xxxx state "
+                    "charters, 783xxxx State Charter Schools Commission "
+                    "charters) and the 799xxxx state schools, including the "
+                    "pseudo-districts "
                     "7991893/7991894/7991895 for the three state schools "
-                    "(reported under district 799 in other years). NULL for "
-                    "state-level rows. FK to districts dimension."
+                    "(Atlanta Area School for the Deaf, Georgia Academy for "
+                    "the Blind, Georgia School for the Deaf) in spring "
+                    "2011-2019 and fall 2012-2019, and together under "
+                    "district 799 in other years, so a trend for the state "
+                    "schools must add the three pseudo-districts together "
+                    "in 2011-2019. NULL for state-level rows. FK to "
+                    "districts dimension."
                 ),
             },
             {
@@ -673,8 +698,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Enrollment-count snapshot within the school year: 'fall' "
                     "(GaDOE October Cycle 1 count, first Tuesday of October) "
-                    "or 'spring' (March Cycle 3 count, third Tuesday of "
-                    "March). Both snapshots exist for nearly every entity — "
+                    "or 'spring' (March Cycle 3 count, taken in the first "
+                    "week of March - the first Thursday in most years, per "
+                    "the bronze preamble captions). Both snapshots exist "
+                    "for nearly every entity — "
                     "queries wanting one headline count per year must filter "
                     "to a single period, never sum across them."
                 ),
@@ -694,7 +721,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "section 16: 'pk' (pre-kindergarten), 'k' (kindergarten), "
                     "zero-padded '01'..'12', and 'all' for the entity's "
                     "pre-aggregated total row (the bronze `Total` column, "
-                    "which equals the sum of the 14 grade rows bit-exact)."
+                    "which equals the sum of the 14 grade rows bit-exact), "
+                    "so leave 'all' out when adding grades together."
                 ),
             },
             {
@@ -724,41 +752,6 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         year_range=year_range,
         partitioned_by=["year"],
         suppressed_to_null=False,
-        notes=[
-            (
-                "Two snapshots per school year: 'fall' is the October Cycle 1 "
-                "FTE count and 'spring' is the March Cycle 3 count. Both are "
-                "preserved as distinct rows via enrollment_period — filter to "
-                "one period for a single headline count per year; never sum "
-                "across periods."
-            ),
-            (
-                "No suppression: every count cell in all 66 bronze files is a "
-                "clean non-negative integer — zeros are real values (grade "
-                "not offered), not masked cells."
-            ),
-            (
-                "The grade_level='all' row is the bronze `Total` column, "
-                "verified bit-exact equal to the sum of the 14 grade rows on "
-                "every bronze row. Filter grade_level != 'all' when summing "
-                "across grades to avoid double-counting."
-            ),
-            (
-                "Per-district `System Total` rows in the School bronze file "
-                "are dropped — bit-equal duplicates of the District file rows, "
-                "which are the canonical district layer. Both files publish an "
-                "identical State-Wide Total row per period; the transform "
-                "keeps one copy."
-            ),
-            (
-                "State-schools era split: the three state schools (Atlanta "
-                "Area School for the Deaf, GA Academy for the Blind, GA School "
-                "for the Deaf) report as 7-digit pseudo-districts "
-                "7991893/7991894/7991895 instead of under district 799 in the "
-                "split era (spring 2011-2019; fall 2012-2019); bronze "
-                "identifiers are preserved as-is."
-            ),
-        ],
         quality_checks=[
             {
                 "name": "all_equals_sum_of_grades",
@@ -802,17 +795,18 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
             {
-                "name": "enrollment_period_in_allowed_values",
+                # The emitter derives `enrollment_period_in_allowed_values`
+                # from the enum (non-NULL values only), so this check covers
+                # just the NULL case it skips.
+                "name": "enrollment_period_never_null",
                 "description": (
-                    "enrollment_period is exactly one of the two canonical "
-                    "snapshot codes (fall, spring) — any other value means a "
-                    "cycle-suffix parse or mapping regression."
+                    "enrollment_period is never NULL: every row carries a "
+                    "snapshot code (a NULL means a cycle-suffix parse "
+                    "regression)."
                 ),
-                "dimension": "conformity",
+                "dimension": "completeness",
                 "query": (
-                    "SELECT COUNT(*) FROM {object} "
-                    "WHERE enrollment_period IS NULL "
-                    "OR enrollment_period NOT IN ('fall', 'spring')"
+                    "SELECT COUNT(*) FROM {object} WHERE enrollment_period IS NULL"
                 ),
                 "mustBe": 0,
             },
@@ -837,7 +831,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "num_students is never NULL: this source has no "
                     "suppression — every count cell in every bronze file "
                     "parses as a non-negative integer (verified cell-by-cell "
-                    "across all 66 files)."
+                    "across all 70 files)."
                 ),
                 "dimension": "completeness",
                 "query": ("SELECT COUNT(*) FROM {object} WHERE num_students IS NULL"),
@@ -894,6 +888,37 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        non_additive=[
+            {
+                "column": "enrollment_period",
+                "reason": (
+                    "Fall (October) and spring (March) are two snapshots of largely "
+                    "the same students, so adding them counts most students twice."
+                ),
+            }
+        ],
+        search_aliases={
+            "en": [
+                "student headcount",
+                "students per grade",
+                "kindergarten enrollment",
+                "pre-K enrollment",
+                "FTE count",
+                "october count",
+                "number of students",
+                "school size",
+            ],
+            "es": [
+                "matrícula por grado",
+                "número de estudiantes",
+                "estudiantes por grado",
+                "matrícula de kínder",
+                "matrícula de pre-kínder",
+                "inscripción escolar",
+                "conteo de octubre",
+                "conteo de estudiantes",
+            ],
+        },
     )
 
 

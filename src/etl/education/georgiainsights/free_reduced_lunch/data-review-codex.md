@@ -5,108 +5,58 @@
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: Current gold output is fresh, validator-passing, and reconciles 1:1 to all 28 bronze CSV data rows with no row loss, extra rows, rate mismatches, or recode defects found.
-
 ## Summary
 
-- Review date: 2026-06-12
-- Review mode: Contract-and-manifest-first
-- Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH - transform mtime `2026-06-12T17:36:07.942622+00:00`; manifest generated `2026-06-12T17:36:16.016159+00:00`; validation timestamp `2026-06-12T17:36:16.069327+00:00`, passed true.
+All 28 source files reconcile one-to-one to 35,141 gold rows. The transform cleanly excludes the known four-line footers, preserves all entity rows, rescales numeric rates, and retains the essential distinction between privacy-band suppression and FRL-program non-participation. The elevated recent suppression is present in bronze and is not a transformation artifact.
 
 ## Files Reviewed
 
-- Transform: `src/etl/education/georgiainsights/free_reduced_lunch/transform.py`
-- Contract: `contracts/education/free_reduced_lunch.odcs.yaml`
-- Bronze files: 28 CSVs, `Free Reduced Lunch (FRL) Fiscal Year2013 District.csv` through `Free Reduced Lunch (FRL) Fiscal Year2026 School.csv`
-- Gold files: 42 parquet files, three detail files (`districts.parquet`, `schools.parquet`, `states.parquet`) for each year 2013-2026
-- Manifest: `data/gold/education/free_reduced_lunch/_transform_manifest.json`
-- Validation report: `data/gold/education/free_reduced_lunch/_validation.json`
-- Supporting docs: `docs/contract-creation.md`, `docs/codex-review-contract.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `.claude/skills/bronze-data-structure/SKILL.md`, `.claude/skills/transform-topic/SKILL.md`, `.claude/skills/data-review-claude/SKILL.md`, `.claude/skills/fix-from-reviews/SKILL.md`, `.claude/skills/full-pipeline/SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `src/etl/education/CLAUDE.md`
+- `bronze-data-structure.md` and all 28 district/school CSVs for fiscal years 2013-2026
+- `transform.py`, contract, manifest, validation, and all 42 gold Parquet files
+- applicable repository ETL, education, contract, suppression, percentage, and demographic standards
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS - all parquet files use `year`, `district_code`, `school_code`, `reporting_status`, `free_reduced_lunch_rate` in contract order.
-- Column roles and grain: PASS - roles are year, fk_district, fk_school, categorical, metric; validator confirmed one row per `year`, `district_code`, `school_code`, `reporting_status`.
-- Metric units and derived quality checks: PASS - `free_reduced_lunch_rate` has `unit: proportion`; contract includes unit interval and publication-band checks plus status/rate co-null checks.
-- Categorical enums: PASS - contract enum and manifest/gold values are `not_participating`, `reported`, `suppressed_privacy_band`.
-- Detail levels and layout metadata: PASS - contract detail levels are `schools`, `districts`, `states`; gold layout has exactly those files for each year.
-- Foreign-key descriptors: PASS - contract declares `district_code -> districts` and composite `school_code -> schools`; validator resolved 250 district keys and 2,568 school key pairs.
-- Schema hash/version consistency: PASS - contract version is `1.0.0`; schema hash is `3a1e4394f33288dc91c72a06d9977bce94215412ce53a5277dab6094a4047f42`; year range and available years are 2013-2026.
+- Contract version `1.1.0`; schema hash `3a1e4394f33288dc91c72a06d9977bce94215412ce53a5277dab6094a4047f42`.
+- Five-column schema/order match Parquet. Grain is one row per year and geography entity; omission of an all-valued demographic column is correct.
+- `free_reduced_lunch_rate` is the sole key metric, correctly typed as a 0-1 `proportion`.
+- `reporting_status` correctly distinguishes `reported`, `suppressed_privacy_band`, and `not_participating`. Contract prose warns that `*` may mean above 95% or below 5%, and that `#`/`NA` non-participation does not mean low poverty.
+- Quality checks enforce status/rate consistency, status completeness, the [0.05, 0.95] publication band, state completeness, and one-to-one source/gold preservation.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS - validation timestamp is after manifest generation and reports `passed: true`.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS - 21 checks passed, 0 failed, 0 warnings.
-- Validator warnings explained: N/A - validation emitted no warnings.
-- §15b quality-check coverage (cross-column invariants authored): PASS - contract includes status/rate co-null checks, reporting_status non-null, publication band, and one state row per year.
+- Manifest `2026-09-05T00:40:49.646886+00:00`; validation `2026-09-05T00:40:49.760221+00:00`.
+- Recorded result: 21 passes, 0 failures, 0 warnings.
+- Schema, types, percentage scale, suppression removal, tidy shape, null rates, categorical vocabulary, grain uniqueness, contract SQL, FKs, and all geography-level checks pass.
+- All 250 district keys and 2,568 school keys resolve.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS - manifest lists all 28 current CSVs; current bronze inventory matches; `scripts/check_bronze_freshness.py education georgiainsights free_reduced_lunch` passed all checksums and found no unanalyzed files.
-- Categorical and recode coverage: PASS - `reporting_status` maps `* -> suppressed_privacy_band`, `# -> not_participating`, `NA -> not_participating`; `unmapped_count` is 0.
-- Row-count reconciliation: PASS - manifest reports 35,141 bronze rows and 35,141 gold rows, `filtered: 0`, expansion factor 1.0 for every year; actual parquet row count is 35,141.
-- Metric stats sanity: PASS - non-null rates are on 0-1 scale with observed range 0.05-0.95; null rates correspond to suppression/non-participation markers.
+- All 28 source checksums pass; no unanalyzed file is present.
+- Each file's footer-stripped raw count equals its parsed count. Preamble title/year and footer shape are explicitly guarded.
+- Marker mapping is exhaustive with `unmapped_count: 0`: `*` to privacy-band suppression, `#` and `NA` to non-participation; numeric cells derive `reported`.
+- The 35,141 bronze rows equal 35,141 gold rows, with no filter, deduplication, mask, or reclassification loss.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS - every CSV is processed; two files per year for 2013-2026.
-- Filter accounting: PASS - zero rows filtered; footer lines are excluded before CSV parsing and are not source data rows.
-- Join accounting: N/A - transform performs no data joins; FK resolution is validated after export against dimension tables.
-- Deduplication accounting: PASS - collision guard runs on `year`, `district_code`, `school_code`, `detail_level`; duplicate natural keys in gold are 0, so dedup is a no-op.
-- Aggregation/unpivot accounting: N/A - no aggregation or unpivoting; each footer-stripped bronze data row maps to exactly one gold row.
+Every year has exact 1.000 expansion: annual rows range from 2,459 to 2,554, and the overall identity is `35,141 bronze = 35,141 gold`. District files provide one state row each; school files provide no state copy. There is no join or legitimate fan-out.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS - transform, manifest, validation, bronze checksums, and gold files are consistent.
-- Contract freshness: PASS - contract is emitted from the current transform/gold path with no `_metadata.json` dependency.
-- Year coverage: PASS - gold years are exactly 2013-2026.
-- Row preservation: PASS - independent all-row comparison produced 35,141 expected rows vs 35,141 actual rows, 0 missing, 0 extra, 0 rate mismatches.
-- Column coverage: PASS - filename year, `System ID`, `School ID - School Name`, and `KK-12 % FRL` have clear gold lineage; name columns are correctly excluded as dimensions.
-- Recode accuracy: PASS - numeric FRL cells become `reported` with rate divided by 100; `*`, `#`, and `NA` become null rates with distinct reporting status semantics.
-- Asian-family demographic recodes (§5b): N/A - source has no demographic or race axis.
-- Demographic mutual exclusivity (§5a - no rollup row alongside split source rows in the same category): N/A - no demographic column.
-- Demographic collision aggregation before dedup (§5): N/A - no demographic recoding.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, §1): PASS - parquet order is `year`, `district_code`, `school_code`, `reporting_status`, `free_reduced_lunch_rate`.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS - actual gold contains none of those columns.
-- Canonical column vocabulary (§16 - `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS - `free_reduced_lunch_rate` follows the rate naming convention; no grade/subject/proficiency columns apply.
-- Shared categorical utilities applied (§10a - `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): N/A - no grade or subject columns.
-- Tidy long format (§9 - no demographics/years/components as column names): PASS - no wide categorical columns.
-- FK keys present in dimension tables (§13 - `district_code`, `school_code`, `demographic`): PASS - validator confirmed all district keys and composite school keys resolve.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS - row grain, `reporting_status` enum, and FK descriptors are contract-backed and validator-passing.
-- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS - IDs are strings, aggregate geography nulling is correct, suppression markers do not survive as string fact values, and rate scaling is correct.
+- Exhaustive raw-token scan found only numerics, `*`, `#`, and `NA`; no empty or unknown metric cell exists.
+- Raw counts are 26,561 numeric rates, 7,952 `*`, 622 `#`, and 6 `NA`. Gold has 26,561 `reported`, 7,952 `suppressed_privacy_band`, and 628 `not_participating`, with exactly 8,580 NULL rates.
+- Every numeric bronze value lies in the published 5.0-95.0 band; gold minimum/maximum are 0.05/0.95.
+- FY2016 is the only year with `NA` (two district and four school rows), and all six correctly retain non-participation semantics.
+- Recent NULL counts rise to 997 in 2025 and 1,073 in 2026; direct bronze scans show the same marker increase.
 
 ## Spot Checks
 
-### Check 1
-
-- Bronze: `Free Reduced Lunch (FRL) Fiscal Year2024 District.csv`, Camden County: `System ID=620`, `KK-12 % FRL=53.31`
-- Transform path: `_transform_district_frame` and `_with_rate_and_status`, lines 326-383 and 270-318
-- Gold: `year=2024/districts.parquet` row `district_code=620`, `school_code=NULL`, `reporting_status=reported`, `free_reduced_lunch_rate=0.5331`
-- Result: MATCH
-
-### Check 2
-
-- Bronze: `Free Reduced Lunch (FRL) Fiscal Year2024 School.csv`, Muscogee County / Wynnton Elementary School: `System ID=706`, `School ID - School Name=' 4070 - Wynnton Elementary School'`, `KK-12 % FRL=*`
-- Transform path: `_transform_school_frame` and `_with_rate_and_status`, lines 386-438 and 270-318
-- Gold: `year=2024/schools.parquet` row `district_code=706`, `school_code=4070`, `reporting_status=suppressed_privacy_band`, `free_reduced_lunch_rate=NULL`
-- Result: MATCH
-
-### Check 3
-
-- Bronze: `Free Reduced Lunch (FRL) Fiscal Year2016 District.csv`, state specialty school row `System ID=7820613`, `KK-12 % FRL=NA`
-- Transform path: `FRL_STATUS_MAP` and `_with_rate_and_status`, lines 148-152 and 270-318
-- Gold: `year=2016/districts.parquet` row `district_code=7820613`, `reporting_status=not_participating`, `free_reduced_lunch_rate=NULL`
-- Result: MATCH
-
-### Check 4
-
-- Bronze: `Free Reduced Lunch (FRL) Fiscal Year2026 District.csv`, statewide row `System ID` blank, `System Name=State-Wide Total`, `KK-12 % FRL=68.6`
-- Transform path: `_transform_district_frame`, lines 338-383, then `null_aggregate_geography`, lines 530-534
-- Gold: `year=2026/states.parquet` row `district_code=NULL`, `school_code=NULL`, `reporting_status=reported`, `free_reduced_lunch_rate=0.686`
-- Result: MATCH
+1. 2013 Appling County High (`601/0103`): bronze `59.04` becomes gold `0.5904` with `reporting_status=reported`.
+2. 2026 same school: bronze `*` becomes NULL with `suppressed_privacy_band`, preserving the dual-ended privacy-band meaning.
+3. 2016 Foothills Regional High School district and Forsyth Virtual Academy school provide direct `NA` examples; both map to `not_participating`, not generic suppression.
+4. Source `#` examples in both district and school files map to the same non-participation status, while their rate remains NULL.
+5. Published boundary examples, including a 2026 school rate of `95`, remain reported as `0.95` rather than being incorrectly masked.
 
 ## Notes
 
-- No collapsed-row formula trace applies because the transform does not aggregate, roll up, or unpivot; state rows are source rows from District CSVs.
-- No prior `data-review-claude.md` or `data-review-codex.md` was used as evidence for this review.
+This topic is an eligibility/program-participation measure. The report and contract correctly avoid interpreting `not_participating` or privacy suppression as a numeric poverty estimate.

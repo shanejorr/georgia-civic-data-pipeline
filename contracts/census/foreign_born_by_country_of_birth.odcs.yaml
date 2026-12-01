@@ -1,0 +1,1672 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.foreign_born_by_country_of_birth
+name: foreign_born_by_country_of_birth
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'The foreign-born population by place of birth from the American Community Survey 5-year estimates
+    (detailed table B05006, Place of Birth for the Foreign-Born Population in the United States), for
+    Georgia at state, county, school district, and census tract geography, vintages 2020-2024: the total,
+    six world regions, 17 sub-regions, and every country or residual area of birth the Census tabulates
+    (146 from 2022, 136 before), with the United Kingdom, China, and Portugal detail, each with its 90
+    percent margin of error.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the counties dimension
+    on county_fips; the tracts dimension on tract_geoid. Read directly with DuckDB over Parquet.
+  limitations: 'Place of birth is a hierarchy on four categoricals and only ''all'' rows overlap, so never
+    sum across more than one axis: region_of_birth partitions the total; country_of_birth values exist
+    only under their own region (with sub_region_of_birth = ''all'') and partition it; sub_region_of_birth
+    subtotals exist only with country_of_birth = ''all''; country_of_birth_detail splits united_kingdom
+    and china exactly, while portugal''s only detail, azores_islands, is a subset of portugal. The sub-regions
+    of a region do not always cover it: europe_nec, asia_nec, africa_nec, fiji, marshall_islands, micronesia,
+    and oceania_nec are published directly under their region, and northern_america (canada, other_northern_america)
+    has no sub-regions. Ten countries were first tabulated in vintage 2022 (bhutan, azerbaijan, georgia_country,
+    united_arab_emirates, tanzania, algeria, ivory_coast, togo, marshall_islands, st_lucia); before that
+    they were counted inside other_south_central_asia, other_western_asia, other_eastern_africa, other_northern_africa,
+    other_western_africa, oceania_nec, other_caribbean, so those residual buckets are not comparable across
+    2021-2022 and must never be summed with a later split-out country to rebuild the old bucket. Region
+    and sub-region subtotals are unaffected. The universe excludes people born at sea: the total equals
+    the foreign-born count of foreign_born_population through 2022 and is 32 (2023) or 29 (2024) people
+    lower from 2023 (one Cobb County tract and its county and school-district parents), so compare the
+    two topics with <=, not equality. B05006''s Americas subtotal is not served; it equals latin_america
+    + northern_america, which are served as regions to match foreign_born_population. Names: georgia_country
+    is the nation of Georgia in Western Asia, not the U.S. state; korea is undivided; czechoslovakia includes
+    the Czech Republic and Slovakia; united_kingdom includes the Crown Dependencies; china includes Hong
+    Kong and Taiwan; west_indies and the other_* and *_nec values are residual buckets, not countries.
+    Most country cells are 0 at tract and small-county grain, with margins far larger than the estimate.
+    ACS 5-year period estimates: the year column is the vintage END year and each estimate pools five
+    years of survey responses (2024 = 2020-2024). Consecutive vintages share about 80% of their sample,
+    so the series is heavily smoothed - never difference overlapping vintages as if they were annual change.
+    Estimates are survey-based and carry 90% margins of error (the *_moe columns); tract-level margins
+    can be large relative to the estimate. All levels serve vintages 2020-2024 only, on 2020-vintage tract
+    boundaries. State rows have NULL county_fips, district_code, and tract_geoid; county rows carry only
+    county_fips, district rows only district_code, tract rows only tract_geoid. District rows cover the
+    ~180 standard (city/county) districts only: the Census publishes school-district estimates at unified
+    school district geography, which has no codes for charter schools, RESAs, or state agencies, and its
+    few Census-only districts (e.g. the Fort Stewart military district) have no GCD district code and
+    are dropped.'
+tags:
+- census
+- u.s. census bureau, american community survey 5-year estimates
+- foreign_born_by_country_of_birth
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/foreign_born_by_country_of_birth/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/foreign_born_by_country_of_birth/**/*.parquet
+  format: parquet
+schema:
+- name: foreign_born_by_country_of_birth
+  logicalType: object
+  physicalType: parquet
+  physicalName: foreign_born_by_country_of_birth
+  description: foreign_born_by_country_of_birth fact table, year-partitioned Parquet (split by detail
+    level where present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid, region_of_birth,
+    sub_region_of_birth, country_of_birth, country_of_birth_detail (geography columns are NULL at higher
+    aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: acs
+  - property: detail_levels
+    value:
+    - districts
+    - counties
+    - tracts
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+    - region_of_birth
+    - sub_region_of_birth
+    - country_of_birth
+    - country_of_birth_detail
+  - property: key_metric
+    value: population_count
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/foreign_born_by_country_of_birth/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM foreign_born_by_country_of_birth WHERE year = 2024 LIMIT 100
+    - description: District 667 in 2024
+      query: SELECT * FROM foreign_born_by_country_of_birth WHERE district_code = '667' AND year = 2024
+        LIMIT 100
+    - description: Filter by region_of_birth = latin_america
+      query: SELECT * FROM foreign_born_by_country_of_birth WHERE region_of_birth = 'latin_america' AND
+        year = 2024 LIMIT 100
+  - property: dependent_filter
+    value:
+    - primary: region_of_birth
+      dependent: country_of_birth
+      note: 'country_of_birth values other than ''all'' exist only under their own region_of_birth (with
+        sub_region_of_birth = ''all''): pin region_of_birth to the country''s region first - e.g. mexico
+        is under latin_america (Central America), not northern_america (Canada and other Northern America
+        only). Under the default ''all'' region pin the only country row is ''all''.'
+    - primary: region_of_birth
+      dependent: sub_region_of_birth
+      note: sub_region_of_birth values other than 'all' exist only under their own region_of_birth and
+        with country_of_birth = 'all'.
+    - primary: country_of_birth
+      dependent: country_of_birth_detail
+      note: country_of_birth_detail values other than 'all' exist only under country_of_birth united_kingdom
+        or china (region europe / asia) or portugal (azores_islands, a subset of portugal).
+  - property: search_aliases
+    value:
+      en:
+      - country of origin
+      - origin country
+      - birthplace
+      - immigrants by country
+      - where immigrants come from
+      - immigrant origins
+      - world region
+      - immigrants
+      - immigration
+      es:
+      - país de origen
+      - país de nacimiento
+      - lugar de nacimiento
+      - inmigrantes por país
+      - de dónde vienen
+      - origen de inmigrantes
+      - región de origen
+      - inmigrantes
+      - inmigrante
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'ACS 5-year vintage END year: 2024 covers the pooled 2020-2024 survey period. Consecutive
+      vintages overlap.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county-level rows.
+    examples:
+    - '13135'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: GCD school district code (FK to the education districts dimension). Populated only on
+      district-level rows - Census unified-school-district estimates mapped onto the ~180 standard districts
+      via the dimension's district_census_id.
+    examples:
+    - '667'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 11-digit census tract GEOID (2020 boundaries). Populated only on tract-level rows.
+    examples:
+    - '13067030245'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: region_of_birth
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'World region of birth, with the same six values as foreign_born_population''s region_of_birth:
+      europe, asia, africa, oceania, latin_america (the Caribbean, Central America including Mexico, and
+      South America), northern_america (Canada and other Northern America). ''all'' is the whole foreign-born
+      population (excluding people born at sea). With the other three columns at ''all'' the six regions
+      partition the total exactly. B05006 groups latin_america and northern_america under an Americas
+      subtotal, which is not served (it is exactly their sum). Every sub-region and country row carries
+      its region here, so pin region_of_birth before breaking down by sub_region_of_birth or country_of_birth.'
+    examples:
+    - 'latin_america'
+    enum:
+    - value: 'all'
+    - value: 'europe'
+    - value: 'asia'
+    - value: 'africa'
+    - value: 'oceania'
+    - value: 'latin_america'
+    - value: 'northern_america'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Region of Birth
+    - property: short_description
+      value: World region the foreign born were born in; pin it to reach its sub-regions and countries.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'europe'
+        first_year: 2020
+        last_year: 2024
+        rows: 705600
+      - value: 'asia'
+        first_year: 2020
+        last_year: 2024
+        rows: 727552
+      - value: 'africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 523712
+      - value: 'oceania'
+        first_year: 2020
+        last_year: 2024
+        rows: 119168
+      - value: 'latin_america'
+        first_year: 2020
+        last_year: 2024
+        rows: 573888
+      - value: 'northern_america'
+        first_year: 2020
+        last_year: 2024
+        rows: 47040
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: sub_region_of_birth
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Census sub-region subtotal within region_of_birth (e.g. northern_europe, eastern_asia,
+      western_africa, caribbean, central_america - which includes Mexico - and south_america). Served
+      only with country_of_birth = ''all'': the countries of a sub-region are served at sub_region_of_birth
+      = ''all'' under their region, so a country row does not name its sub-region. The sub-regions do
+      not always cover their region: europe_nec, asia_nec, africa_nec, fiji, marshall_islands, micronesia,
+      and oceania_nec sit directly under their region, and northern_america has no sub-regions, so the
+      sub-regions of a region sum to at most the region (exactly, for latin_america).'
+    examples:
+    - 'central_america'
+    enum:
+    - value: 'all'
+    - value: 'northern_europe'
+    - value: 'western_europe'
+    - value: 'southern_europe'
+    - value: 'eastern_europe'
+    - value: 'eastern_asia'
+    - value: 'south_central_asia'
+    - value: 'south_eastern_asia'
+    - value: 'western_asia'
+    - value: 'eastern_africa'
+    - value: 'middle_africa'
+    - value: 'northern_africa'
+    - value: 'southern_africa'
+    - value: 'western_africa'
+    - value: 'australia_and_new_zealand'
+    - value: 'caribbean'
+    - value: 'central_america'
+    - value: 'south_america'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Sub Region of Birth
+    - property: short_description
+      value: Census sub-region subtotal; served only with country_of_birth = 'all'.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 2446080
+      - value: 'northern_europe'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'western_europe'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'southern_europe'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'eastern_europe'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'eastern_asia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'south_central_asia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'south_eastern_asia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'western_asia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'eastern_africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'middle_africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'northern_africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'southern_africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'western_africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'australia_and_new_zealand'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'caribbean'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'central_america'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'south_america'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: country_of_birth
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Country of birth, or a Census residual bucket, exactly as B05006 lists them (146 values
+      from vintage 2022, 136 before). Each value appears only under its own region_of_birth with sub_region_of_birth
+      = ''all''; with country_of_birth_detail = ''all'' the values of one region partition it exactly.
+      Residual buckets are not countries: other_<sub-region> (the rest of a sub-region), <region>_nec
+      (not elsewhere classified), and west_indies (West Indies, country not specified). Naming: georgia_country
+      is the nation of Georgia (Western Asia), never the U.S. state; micronesia is the Federated States
+      of Micronesia, a country; burma_myanmar is labeled Burma before 2022; korea is undivided (North
+      and South); czechoslovakia includes the Czech Republic and Slovakia; congo is the Republic of the
+      Congo, distinct from democratic_republic_of_congo (formerly Zaire); united_kingdom includes the
+      Crown Dependencies and china includes Hong Kong and Taiwan (their parts are on country_of_birth_detail).
+      First tabulated in vintage 2022, absent before: bhutan, azerbaijan, georgia_country, united_arab_emirates,
+      tanzania, algeria, ivory_coast, togo, marshall_islands, st_lucia. Not comparable across 2021-2022
+      (they held those countries before): other_south_central_asia, other_western_asia, other_eastern_africa,
+      other_northern_africa, other_western_africa, oceania_nec, other_caribbean.'
+    examples:
+    - 'mexico'
+    enum:
+    - value: 'all'
+    - value: 'denmark'
+    - value: 'ireland'
+    - value: 'norway'
+    - value: 'sweden'
+    - value: 'united_kingdom'
+    - value: 'other_northern_europe'
+    - value: 'austria'
+    - value: 'belgium'
+    - value: 'france'
+    - value: 'germany'
+    - value: 'netherlands'
+    - value: 'switzerland'
+    - value: 'other_western_europe'
+    - value: 'greece'
+    - value: 'italy'
+    - value: 'portugal'
+    - value: 'spain'
+    - value: 'other_southern_europe'
+    - value: 'albania'
+    - value: 'belarus'
+    - value: 'bosnia_and_herzegovina'
+    - value: 'bulgaria'
+    - value: 'croatia'
+    - value: 'czechoslovakia'
+    - value: 'hungary'
+    - value: 'latvia'
+    - value: 'lithuania'
+    - value: 'moldova'
+    - value: 'north_macedonia'
+    - value: 'poland'
+    - value: 'romania'
+    - value: 'russia'
+    - value: 'serbia'
+    - value: 'ukraine'
+    - value: 'other_eastern_europe'
+    - value: 'europe_nec'
+    - value: 'china'
+    - value: 'japan'
+    - value: 'korea'
+    - value: 'other_eastern_asia'
+    - value: 'afghanistan'
+    - value: 'bangladesh'
+    - value: 'bhutan'
+    - value: 'india'
+    - value: 'iran'
+    - value: 'kazakhstan'
+    - value: 'nepal'
+    - value: 'pakistan'
+    - value: 'sri_lanka'
+    - value: 'uzbekistan'
+    - value: 'other_south_central_asia'
+    - value: 'burma_myanmar'
+    - value: 'cambodia'
+    - value: 'indonesia'
+    - value: 'laos'
+    - value: 'malaysia'
+    - value: 'philippines'
+    - value: 'singapore'
+    - value: 'thailand'
+    - value: 'vietnam'
+    - value: 'other_south_eastern_asia'
+    - value: 'armenia'
+    - value: 'azerbaijan'
+    - value: 'georgia_country'
+    - value: 'iraq'
+    - value: 'israel'
+    - value: 'jordan'
+    - value: 'kuwait'
+    - value: 'lebanon'
+    - value: 'saudi_arabia'
+    - value: 'syria'
+    - value: 'turkey'
+    - value: 'united_arab_emirates'
+    - value: 'yemen'
+    - value: 'other_western_asia'
+    - value: 'asia_nec'
+    - value: 'eritrea'
+    - value: 'ethiopia'
+    - value: 'kenya'
+    - value: 'somalia'
+    - value: 'tanzania'
+    - value: 'uganda'
+    - value: 'zimbabwe'
+    - value: 'other_eastern_africa'
+    - value: 'cameroon'
+    - value: 'congo'
+    - value: 'democratic_republic_of_congo'
+    - value: 'other_middle_africa'
+    - value: 'algeria'
+    - value: 'egypt'
+    - value: 'morocco'
+    - value: 'sudan'
+    - value: 'other_northern_africa'
+    - value: 'south_africa'
+    - value: 'other_southern_africa'
+    - value: 'cabo_verde'
+    - value: 'ghana'
+    - value: 'ivory_coast'
+    - value: 'liberia'
+    - value: 'nigeria'
+    - value: 'senegal'
+    - value: 'sierra_leone'
+    - value: 'togo'
+    - value: 'other_western_africa'
+    - value: 'africa_nec'
+    - value: 'australia'
+    - value: 'other_australia_and_new_zealand'
+    - value: 'fiji'
+    - value: 'marshall_islands'
+    - value: 'micronesia'
+    - value: 'oceania_nec'
+    - value: 'bahamas'
+    - value: 'barbados'
+    - value: 'cuba'
+    - value: 'dominica'
+    - value: 'dominican_republic'
+    - value: 'grenada'
+    - value: 'haiti'
+    - value: 'jamaica'
+    - value: 'st_lucia'
+    - value: 'st_vincent_and_the_grenadines'
+    - value: 'trinidad_and_tobago'
+    - value: 'west_indies'
+    - value: 'other_caribbean'
+    - value: 'belize'
+    - value: 'costa_rica'
+    - value: 'el_salvador'
+    - value: 'guatemala'
+    - value: 'honduras'
+    - value: 'mexico'
+    - value: 'nicaragua'
+    - value: 'panama'
+    - value: 'other_central_america'
+    - value: 'argentina'
+    - value: 'bolivia'
+    - value: 'brazil'
+    - value: 'chile'
+    - value: 'colombia'
+    - value: 'ecuador'
+    - value: 'guyana'
+    - value: 'peru'
+    - value: 'uruguay'
+    - value: 'venezuela'
+    - value: 'other_south_america'
+    - value: 'canada'
+    - value: 'other_northern_america'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Country of Birth
+    - property: short_description
+      value: Country of birth (or residual bucket); pin region_of_birth to the country's region first.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 376320
+      - value: 'denmark'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'ireland'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'norway'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'sweden'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'united_kingdom'
+        first_year: 2020
+        last_year: 2024
+        rows: 62720
+      - value: 'other_northern_europe'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'austria'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'belgium'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'france'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'germany'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'netherlands'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'switzerland'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_western_europe'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'greece'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'italy'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'portugal'
+        first_year: 2020
+        last_year: 2024
+        rows: 31360
+      - value: 'spain'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_southern_europe'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'albania'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'belarus'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'bosnia_and_herzegovina'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'bulgaria'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'croatia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'czechoslovakia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'hungary'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'latvia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'lithuania'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'moldova'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'north_macedonia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'poland'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'romania'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'russia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'serbia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'ukraine'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_eastern_europe'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'europe_nec'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'china'
+        first_year: 2020
+        last_year: 2024
+        rows: 62720
+      - value: 'japan'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'korea'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_eastern_asia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'afghanistan'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'bangladesh'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'bhutan'
+        first_year: 2022
+        last_year: 2024
+        rows: 9408
+      - value: 'india'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'iran'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'kazakhstan'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'nepal'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'pakistan'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'sri_lanka'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'uzbekistan'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_south_central_asia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'burma_myanmar'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'cambodia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'indonesia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'laos'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'malaysia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'philippines'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'singapore'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'thailand'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'vietnam'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_south_eastern_asia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'armenia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'azerbaijan'
+        first_year: 2022
+        last_year: 2024
+        rows: 9408
+      - value: 'georgia_country'
+        first_year: 2022
+        last_year: 2024
+        rows: 9408
+      - value: 'iraq'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'israel'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'jordan'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'kuwait'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'lebanon'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'saudi_arabia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'syria'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'turkey'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'united_arab_emirates'
+        first_year: 2022
+        last_year: 2024
+        rows: 9408
+      - value: 'yemen'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_western_asia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'asia_nec'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'eritrea'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'ethiopia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'kenya'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'somalia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'tanzania'
+        first_year: 2022
+        last_year: 2024
+        rows: 9408
+      - value: 'uganda'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'zimbabwe'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_eastern_africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'cameroon'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'congo'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'democratic_republic_of_congo'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_middle_africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'algeria'
+        first_year: 2022
+        last_year: 2024
+        rows: 9408
+      - value: 'egypt'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'morocco'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'sudan'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_northern_africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'south_africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_southern_africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'cabo_verde'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'ghana'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'ivory_coast'
+        first_year: 2022
+        last_year: 2024
+        rows: 9408
+      - value: 'liberia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'nigeria'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'senegal'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'sierra_leone'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'togo'
+        first_year: 2022
+        last_year: 2024
+        rows: 9408
+      - value: 'other_western_africa'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'africa_nec'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'australia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_australia_and_new_zealand'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'fiji'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'marshall_islands'
+        first_year: 2022
+        last_year: 2024
+        rows: 9408
+      - value: 'micronesia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'oceania_nec'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'bahamas'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'barbados'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'cuba'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'dominica'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'dominican_republic'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'grenada'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'haiti'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'jamaica'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'st_lucia'
+        first_year: 2022
+        last_year: 2024
+        rows: 9408
+      - value: 'st_vincent_and_the_grenadines'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'trinidad_and_tobago'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'west_indies'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_caribbean'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'belize'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'costa_rica'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'el_salvador'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'guatemala'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'honduras'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'mexico'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'nicaragua'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'panama'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_central_america'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'argentina'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'bolivia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'brazil'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'chile'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'colombia'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'ecuador'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'guyana'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'peru'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'uruguay'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'venezuela'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_south_america'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'canada'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'other_northern_america'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 7
+  - name: country_of_birth_detail
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Finer place of birth the Census publishes inside three country_of_birth entries, served
+      only under that country (''all'' everywhere else): united_kingdom = united_kingdom_excluding_england_and_scotland
+      + england + scotland, and china = china_excluding_hong_kong_and_taiwan + hong_kong + taiwan (exact
+      partitions); portugal''s only detail is azores_islands, a SUBSET of portugal (the Census publishes
+      no ''rest of Portugal'' cell), so the portugal details never sum to portugal.'
+    examples:
+    - 'hong_kong'
+    enum:
+    - value: 'all'
+    - value: 'united_kingdom_excluding_england_and_scotland'
+    - value: 'england'
+    - value: 'scotland'
+    - value: 'azores_islands'
+    - value: 'china_excluding_hong_kong_and_taiwan'
+    - value: 'hong_kong'
+    - value: 'taiwan'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Country of Birth Detail
+    - property: short_description
+      value: Parts of united_kingdom and china, and portugal's Azores.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 2602880
+      - value: 'united_kingdom_excluding_england_and_scotland'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'england'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'scotland'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'azores_islands'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'china_excluding_hong_kong_and_taiwan'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'hong_kong'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+      - value: 'taiwan'
+        first_year: 2020
+        last_year: 2024
+        rows: 15680
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 8
+  - name: population_count
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'ACS 5-year estimate of the number of foreign-born residents (excluding people born at
+      sea) in the (region_of_birth, sub_region_of_birth, country_of_birth, country_of_birth_detail) cell
+      - always one published B05006 cell, never derived. A survey estimate, not a full count: most country
+      cells are 0 at tract and small-county grain - see population_count_moe.'
+    examples:
+    - 233808
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population Count
+    - property: short_description
+      value: Estimated foreign-born residents born in the region, sub-region, or country.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL in vintages 2020-2024: B05006 publishes no annotation codes. A NULL in a future
+        vintage would mean the Census published an annotation code (suppressed or inapplicable) instead
+        of an estimate.'
+    - property: key_metric
+      value: true
+  - name: population_count_moe
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 90 percent margin of error for population_count, as published by the Census for the same
+      cell (never recomputed). Zero-estimate cells carry the standard small-cell margin, often larger
+      than nearby non-zero estimates. Never the headline metric.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population Count Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Never NULL in vintages 2020-2024. A NULL margin next to a present estimate would be a controlled
+        estimate (fixed to official totals, so no sampling error is published) - never suppression.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: region_of_birth_in_allowed_values
+    description: region_of_birth is one of the 7 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE region_of_birth IS NOT NULL AND region_of_birth NOT IN
+      ('all', 'europe', 'asia', 'africa', 'oceania', 'latin_america', 'northern_america')
+    mustBe: 0
+  - type: sql
+    name: sub_region_of_birth_in_allowed_values
+    description: sub_region_of_birth is one of the 18 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE sub_region_of_birth IS NOT NULL AND sub_region_of_birth
+      NOT IN ('all', 'northern_europe', 'western_europe', 'southern_europe', 'eastern_europe', 'eastern_asia',
+      'south_central_asia', 'south_eastern_asia', 'western_asia', 'eastern_africa', 'middle_africa', 'northern_africa',
+      'southern_africa', 'western_africa', 'australia_and_new_zealand', 'caribbean', 'central_america',
+      'south_america')
+    mustBe: 0
+  - type: sql
+    name: country_of_birth_in_allowed_values
+    description: country_of_birth is one of the 147 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE country_of_birth IS NOT NULL AND country_of_birth NOT IN
+      ('all', 'denmark', 'ireland', 'norway', 'sweden', 'united_kingdom', 'other_northern_europe', 'austria',
+      'belgium', 'france', 'germany', 'netherlands', 'switzerland', 'other_western_europe', 'greece',
+      'italy', 'portugal', 'spain', 'other_southern_europe', 'albania', 'belarus', 'bosnia_and_herzegovina',
+      'bulgaria', 'croatia', 'czechoslovakia', 'hungary', 'latvia', 'lithuania', 'moldova', 'north_macedonia',
+      'poland', 'romania', 'russia', 'serbia', 'ukraine', 'other_eastern_europe', 'europe_nec', 'china',
+      'japan', 'korea', 'other_eastern_asia', 'afghanistan', 'bangladesh', 'bhutan', 'india', 'iran',
+      'kazakhstan', 'nepal', 'pakistan', 'sri_lanka', 'uzbekistan', 'other_south_central_asia', 'burma_myanmar',
+      'cambodia', 'indonesia', 'laos', 'malaysia', 'philippines', 'singapore', 'thailand', 'vietnam',
+      'other_south_eastern_asia', 'armenia', 'azerbaijan', 'georgia_country', 'iraq', 'israel', 'jordan',
+      'kuwait', 'lebanon', 'saudi_arabia', 'syria', 'turkey', 'united_arab_emirates', 'yemen', 'other_western_asia',
+      'asia_nec', 'eritrea', 'ethiopia', 'kenya', 'somalia', 'tanzania', 'uganda', 'zimbabwe', 'other_eastern_africa',
+      'cameroon', 'congo', 'democratic_republic_of_congo', 'other_middle_africa', 'algeria', 'egypt',
+      'morocco', 'sudan', 'other_northern_africa', 'south_africa', 'other_southern_africa', 'cabo_verde',
+      'ghana', 'ivory_coast', 'liberia', 'nigeria', 'senegal', 'sierra_leone', 'togo', 'other_western_africa',
+      'africa_nec', 'australia', 'other_australia_and_new_zealand', 'fiji', 'marshall_islands', 'micronesia',
+      'oceania_nec', 'bahamas', 'barbados', 'cuba', 'dominica', 'dominican_republic', 'grenada', 'haiti',
+      'jamaica', 'st_lucia', 'st_vincent_and_the_grenadines', 'trinidad_and_tobago', 'west_indies', 'other_caribbean',
+      'belize', 'costa_rica', 'el_salvador', 'guatemala', 'honduras', 'mexico', 'nicaragua', 'panama',
+      'other_central_america', 'argentina', 'bolivia', 'brazil', 'chile', 'colombia', 'ecuador', 'guyana',
+      'peru', 'uruguay', 'venezuela', 'other_south_america', 'canada', 'other_northern_america')
+    mustBe: 0
+  - type: sql
+    name: country_of_birth_detail_in_allowed_values
+    description: country_of_birth_detail is one of the 8 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE country_of_birth_detail IS NOT NULL AND country_of_birth_detail
+      NOT IN ('all', 'united_kingdom_excluding_england_and_scotland', 'england', 'scotland', 'azores_islands',
+      'china_excluding_hong_kong_and_taiwan', 'hong_kong', 'taiwan')
+    mustBe: 0
+  - type: sql
+    name: population_count_non_negative
+    description: population_count is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE population_count IS NOT NULL AND population_count < 0
+    mustBe: 0
+  - type: sql
+    name: population_count_moe_non_negative
+    description: population_count_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE population_count_moe IS NOT NULL AND population_count_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: regions_partition_the_total
+    description: At sub_region_of_birth = country_of_birth = country_of_birth_detail = 'all', the six
+      region_of_birth counts sum exactly to the 'all' total per year x geography (the universe excludes
+      people born at sea, so the partition is exact; B05006's Americas subtotal is served as latin_america
+      + northern_america). NULL-guarded.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid,    MAX(CASE WHEN
+      region_of_birth = 'all' THEN population_count END)      AS total,    SUM(CASE WHEN region_of_birth
+      <> 'all' THEN population_count END)      AS parts,    COUNT(CASE WHEN region_of_birth <> 'all'          AND
+      population_count IS NULL THEN 1 END) AS null_parts,    COUNT(CASE WHEN region_of_birth <> 'all'
+      THEN 1 END) AS n_parts  FROM {object}  WHERE sub_region_of_birth = 'all' AND country_of_birth =
+      'all'    AND country_of_birth_detail = 'all'  GROUP BY year, county_fips, district_code, tract_geoid)
+      WHERE total IS NOT NULL AND null_parts = 0  AND n_parts = 6 AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: countries_partition_their_region
+    description: At sub_region_of_birth = country_of_birth_detail = 'all', the country_of_birth values
+      of one region (countries plus the other_* / *_nec / west_indies residuals; united_kingdom and china
+      as their published subtotals) sum exactly to the region's 'all' row per year x geography x region.
+      NULL-guarded, no tolerance.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, region_of_birth,    MAX(CASE
+      WHEN country_of_birth = 'all' THEN population_count END)      AS total,    SUM(CASE WHEN country_of_birth
+      <> 'all' THEN population_count END)      AS parts,    COUNT(CASE WHEN country_of_birth <> 'all'          AND
+      population_count IS NULL THEN 1 END) AS null_parts  FROM {object}  WHERE region_of_birth <> 'all'
+      AND sub_region_of_birth = 'all'    AND country_of_birth_detail = 'all'  GROUP BY year, county_fips,
+      district_code, tract_geoid, region_of_birth) WHERE total IS NOT NULL AND null_parts = 0  AND parts
+      IS NOT NULL AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: sub_regions_equal_their_member_countries
+    description: Each sub_region_of_birth subtotal (country_of_birth = 'all') equals the sum of its member
+      countries (served at sub_region_of_birth = 'all', country_of_birth_detail = 'all') per year x geography,
+      with membership per the B05006 table layout inlined as a VALUES map - this is what ties the country
+      rows to their sub-region. NULL-guarded, no tolerance.
+    dimension: consistency
+    query: WITH m(country_of_birth, sub_region) AS (VALUES ('denmark', 'northern_europe'), ('ireland',
+      'northern_europe'), ('norway', 'northern_europe'), ('sweden', 'northern_europe'), ('united_kingdom',
+      'northern_europe'), ('other_northern_europe', 'northern_europe'), ('austria', 'western_europe'),
+      ('belgium', 'western_europe'), ('france', 'western_europe'), ('germany', 'western_europe'), ('netherlands',
+      'western_europe'), ('switzerland', 'western_europe'), ('other_western_europe', 'western_europe'),
+      ('greece', 'southern_europe'), ('italy', 'southern_europe'), ('portugal', 'southern_europe'), ('spain',
+      'southern_europe'), ('other_southern_europe', 'southern_europe'), ('albania', 'eastern_europe'),
+      ('belarus', 'eastern_europe'), ('bosnia_and_herzegovina', 'eastern_europe'), ('bulgaria', 'eastern_europe'),
+      ('croatia', 'eastern_europe'), ('czechoslovakia', 'eastern_europe'), ('hungary', 'eastern_europe'),
+      ('latvia', 'eastern_europe'), ('lithuania', 'eastern_europe'), ('moldova', 'eastern_europe'), ('north_macedonia',
+      'eastern_europe'), ('poland', 'eastern_europe'), ('romania', 'eastern_europe'), ('russia', 'eastern_europe'),
+      ('serbia', 'eastern_europe'), ('ukraine', 'eastern_europe'), ('other_eastern_europe', 'eastern_europe'),
+      ('china', 'eastern_asia'), ('japan', 'eastern_asia'), ('korea', 'eastern_asia'), ('other_eastern_asia',
+      'eastern_asia'), ('afghanistan', 'south_central_asia'), ('bangladesh', 'south_central_asia'), ('bhutan',
+      'south_central_asia'), ('india', 'south_central_asia'), ('iran', 'south_central_asia'), ('kazakhstan',
+      'south_central_asia'), ('nepal', 'south_central_asia'), ('pakistan', 'south_central_asia'), ('sri_lanka',
+      'south_central_asia'), ('uzbekistan', 'south_central_asia'), ('other_south_central_asia', 'south_central_asia'),
+      ('burma_myanmar', 'south_eastern_asia'), ('cambodia', 'south_eastern_asia'), ('indonesia', 'south_eastern_asia'),
+      ('laos', 'south_eastern_asia'), ('malaysia', 'south_eastern_asia'), ('philippines', 'south_eastern_asia'),
+      ('singapore', 'south_eastern_asia'), ('thailand', 'south_eastern_asia'), ('vietnam', 'south_eastern_asia'),
+      ('other_south_eastern_asia', 'south_eastern_asia'), ('armenia', 'western_asia'), ('azerbaijan',
+      'western_asia'), ('georgia_country', 'western_asia'), ('iraq', 'western_asia'), ('israel', 'western_asia'),
+      ('jordan', 'western_asia'), ('kuwait', 'western_asia'), ('lebanon', 'western_asia'), ('saudi_arabia',
+      'western_asia'), ('syria', 'western_asia'), ('turkey', 'western_asia'), ('united_arab_emirates',
+      'western_asia'), ('yemen', 'western_asia'), ('other_western_asia', 'western_asia'), ('eritrea',
+      'eastern_africa'), ('ethiopia', 'eastern_africa'), ('kenya', 'eastern_africa'), ('somalia', 'eastern_africa'),
+      ('tanzania', 'eastern_africa'), ('uganda', 'eastern_africa'), ('zimbabwe', 'eastern_africa'), ('other_eastern_africa',
+      'eastern_africa'), ('cameroon', 'middle_africa'), ('congo', 'middle_africa'), ('democratic_republic_of_congo',
+      'middle_africa'), ('other_middle_africa', 'middle_africa'), ('algeria', 'northern_africa'), ('egypt',
+      'northern_africa'), ('morocco', 'northern_africa'), ('sudan', 'northern_africa'), ('other_northern_africa',
+      'northern_africa'), ('south_africa', 'southern_africa'), ('other_southern_africa', 'southern_africa'),
+      ('cabo_verde', 'western_africa'), ('ghana', 'western_africa'), ('ivory_coast', 'western_africa'),
+      ('liberia', 'western_africa'), ('nigeria', 'western_africa'), ('senegal', 'western_africa'), ('sierra_leone',
+      'western_africa'), ('togo', 'western_africa'), ('other_western_africa', 'western_africa'), ('australia',
+      'australia_and_new_zealand'), ('other_australia_and_new_zealand', 'australia_and_new_zealand'),
+      ('bahamas', 'caribbean'), ('barbados', 'caribbean'), ('cuba', 'caribbean'), ('dominica', 'caribbean'),
+      ('dominican_republic', 'caribbean'), ('grenada', 'caribbean'), ('haiti', 'caribbean'), ('jamaica',
+      'caribbean'), ('st_lucia', 'caribbean'), ('st_vincent_and_the_grenadines', 'caribbean'), ('trinidad_and_tobago',
+      'caribbean'), ('west_indies', 'caribbean'), ('other_caribbean', 'caribbean'), ('belize', 'central_america'),
+      ('costa_rica', 'central_america'), ('el_salvador', 'central_america'), ('guatemala', 'central_america'),
+      ('honduras', 'central_america'), ('mexico', 'central_america'), ('nicaragua', 'central_america'),
+      ('panama', 'central_america'), ('other_central_america', 'central_america'), ('argentina', 'south_america'),
+      ('bolivia', 'south_america'), ('brazil', 'south_america'), ('chile', 'south_america'), ('colombia',
+      'south_america'), ('ecuador', 'south_america'), ('guyana', 'south_america'), ('peru', 'south_america'),
+      ('uruguay', 'south_america'), ('venezuela', 'south_america'), ('other_south_america', 'south_america'))
+      SELECT COUNT(*) FROM (  SELECT f.year, f.county_fips, f.district_code, f.tract_geoid,    COALESCE(m.sub_region,
+      f.sub_region_of_birth) AS bucket,    MAX(CASE WHEN f.sub_region_of_birth <> 'all'        THEN f.population_count
+      END) AS total,    SUM(CASE WHEN f.sub_region_of_birth = 'all'        THEN f.population_count END)
+      AS parts,    COUNT(CASE WHEN f.sub_region_of_birth = 'all'          AND f.population_count IS NULL
+      THEN 1 END) AS null_parts  FROM {object} f  LEFT JOIN m ON f.country_of_birth = m.country_of_birth  WHERE
+      f.country_of_birth_detail = 'all' AND (    (f.sub_region_of_birth <> 'all' AND f.country_of_birth
+      = 'all')    OR (f.sub_region_of_birth = 'all' AND m.sub_region IS NOT NULL))  GROUP BY f.year, f.county_fips,
+      f.district_code, f.tract_geoid, bucket) WHERE total IS NOT NULL AND null_parts = 0  AND parts IS
+      NOT NULL AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: sub_regions_plus_direct_countries_equal_region
+    description: 'Sub-regions do not cover every region: the countries published directly under a region
+      (europe_nec, asia_nec, africa_nec; fiji, marshall_islands, micronesia, oceania_nec; canada, other_northern_america
+      - northern_america has no sub-regions) complete it. Per year x geography x region, the sub-region
+      subtotals plus those direct countries sum exactly to the region''s ''all'' row. NULL-guarded, no
+      tolerance.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, region_of_birth,    MAX(CASE
+      WHEN sub_region_of_birth = 'all'        AND country_of_birth = 'all' THEN population_count END)      AS
+      total,    SUM(CASE WHEN sub_region_of_birth <> 'all'        OR country_of_birth IN ('europe_nec',
+      'asia_nec', 'africa_nec', 'fiji', 'marshall_islands', 'micronesia', 'oceania_nec', 'canada', 'other_northern_america')        THEN
+      population_count END) AS parts,    COUNT(CASE WHEN (sub_region_of_birth <> 'all'          OR country_of_birth
+      IN ('europe_nec', 'asia_nec', 'africa_nec', 'fiji', 'marshall_islands', 'micronesia', 'oceania_nec',
+      'canada', 'other_northern_america'))          AND population_count IS NULL THEN 1 END) AS null_parts  FROM
+      {object}  WHERE region_of_birth <> 'all' AND country_of_birth_detail = 'all'  GROUP BY year, county_fips,
+      district_code, tract_geoid, region_of_birth) WHERE total IS NOT NULL AND null_parts = 0  AND parts
+      IS NOT NULL AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: uk_and_china_details_partition_their_country
+    description: 'country_of_birth_detail is an exact partition under united_kingdom (united_kingdom_excluding_england_and_scotland
+      + england + scotland) and china (china_excluding_hong_kong_and_taiwan + hong_kong + taiwan): the
+      three detail rows sum to the country''s detail ''all'' row per year x geography. NULL-guarded.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, country_of_birth,    MAX(CASE
+      WHEN country_of_birth_detail = 'all'        THEN population_count END) AS total,    SUM(CASE WHEN
+      country_of_birth_detail <> 'all'        THEN population_count END) AS parts,    COUNT(CASE WHEN
+      country_of_birth_detail <> 'all'          AND population_count IS NULL THEN 1 END) AS null_parts,    COUNT(CASE
+      WHEN country_of_birth_detail <> 'all' THEN 1 END)      AS n_parts  FROM {object}  WHERE country_of_birth
+      IN ('united_kingdom', 'china')  GROUP BY year, county_fips, district_code, tract_geoid, country_of_birth)
+      WHERE total IS NOT NULL AND null_parts = 0 AND n_parts = 3  AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: azores_within_portugal
+    description: 'The one nested, non-partition value: azores_islands (B05006 _025E) is a SUBSET of portugal
+      (_024E) - the Census publishes no ''rest of Portugal'' cell - so per year x geography the Azores
+      count is at most Portugal''s (<=, never equality) and it is excluded from every partition check.
+      NULL-guarded.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid,    MAX(CASE WHEN
+      country_of_birth_detail = 'all'        THEN population_count END) AS portugal,    MAX(CASE WHEN
+      country_of_birth_detail = 'azores_islands'        THEN population_count END) AS azores  FROM {object}  WHERE
+      country_of_birth = 'portugal'  GROUP BY year, county_fips, district_code, tract_geoid) WHERE portugal
+      IS NOT NULL AND azores IS NOT NULL  AND azores > portugal
+    mustBe: 0
+  - type: sql
+    name: sparse_axes_follow_the_hierarchy_design
+    description: 'Structural fact of the four-axis design: a non-''all'' sub_region_of_birth appears only
+      with a non-''all'' region and country_of_birth = country_of_birth_detail = ''all''; a non-''all''
+      country_of_birth only with a non-''all'' region and sub_region_of_birth = ''all''; a non-''all''
+      country_of_birth_detail only under its parent country (united_kingdom, china, portugal). No other
+      cross is published - never a fabricated cell.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (sub_region_of_birth <> 'all' AND (region_of_birth = 'all'   OR
+      country_of_birth <> 'all' OR country_of_birth_detail <> 'all')) OR (country_of_birth <> 'all' AND
+      (region_of_birth = 'all'   OR sub_region_of_birth <> 'all')) OR (country_of_birth_detail <> 'all'
+      AND   country_of_birth || '/' || country_of_birth_detail   NOT IN ('united_kingdom/united_kingdom_excluding_england_and_scotland',
+      'united_kingdom/england', 'united_kingdom/scotland', 'portugal/azores_islands', 'china/china_excluding_hong_kong_and_taiwan',
+      'china/hong_kong', 'china/taiwan'))
+    mustBe: 0
+  - type: sql
+    name: values_nest_in_one_parent
+    description: 'Hierarchy integrity: every country_of_birth and sub_region_of_birth value belongs to
+      exactly one region_of_birth across all rows (a cell routed to the wrong region by the per-era label
+      join would surface here as a value under two regions).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT 'country' AS axis, country_of_birth AS v FROM {object}  WHERE
+      country_of_birth <> 'all'  GROUP BY country_of_birth HAVING COUNT(DISTINCT region_of_birth) > 1  UNION
+      ALL  SELECT 'sub_region', sub_region_of_birth FROM {object}  WHERE sub_region_of_birth <> 'all'  GROUP
+      BY sub_region_of_birth  HAVING COUNT(DISTINCT region_of_birth) > 1)
+    mustBe: 0
+  - type: sql
+    name: added_2022_countries_absent_before_2022
+    description: 'The ten countries B05006 first tabulated in vintage 2022 (bhutan, azerbaijan, georgia_country,
+      united_arab_emirates, tanzania, algeria, ivory_coast, togo, marshall_islands, st_lucia) never appear
+      before 2022: before then they were counted inside residual buckets, and a pre-2022 row for one of
+      them would mean an id-keyed (not label-keyed) era join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2022   AND country_of_birth IN ('bhutan', 'azerbaijan',
+      'georgia_country', 'united_arab_emirates', 'tanzania', 'algeria', 'ivory_coast', 'togo', 'marshall_islands',
+      'st_lucia')
+    mustBe: 0
+  - type: sql
+    name: rows_per_geography_by_era
+    description: 'Shape the partition checks assume: every year x geography carries exactly 177 rows from
+      vintage 2022 (167 before) - every published B05006 cell but the Americas subtotal - and exactly
+      one all-''all'' total row with a non-NULL count, so a missing or masked cell surfaces as a failure
+      instead of a silently skipped group.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, COUNT(*) AS n,    COUNT(CASE
+      WHEN region_of_birth = 'all'          AND sub_region_of_birth = 'all' AND country_of_birth = 'all'          AND
+      country_of_birth_detail = 'all'          AND population_count IS NOT NULL THEN 1 END) AS n_total  FROM
+      {object}  GROUP BY year, county_fips, district_code, tract_geoid) WHERE n <> CASE WHEN year >= 2022               THEN
+      177               ELSE 167 END  OR n_total <> 1
+    mustBe: 0
+  - type: sql
+    name: no_null_estimates_or_margins
+    description: B05006 publishes no annotation sentinels in vintages 2020-2024, so no estimate or margin
+      is NULL. A NULL here means a new sentinel (e.g. a controlled estimate's margin) in a future vintage
+      and must be looked at and documented, not passed.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE population_count IS NULL OR population_count_moe IS NULL
+    mustBe: 0
+  - type: sql
+    name: county_rows_sum_to_state
+    description: 'Geographic additivity: for every year x categorical cell the 159 county counts sum exactly
+      to the state count (ACS counts at nested geographies of one vintage come from the same weighted
+      microdata; verified on the bronze). District rows are excluded on purpose: the Census-only SDUs
+      are dropped, so districts are not additive to the state (NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, region_of_birth, sub_region_of_birth, country_of_birth,
+      country_of_birth_detail,    MAX(CASE WHEN county_fips IS NULL AND district_code IS NULL          AND
+      tract_geoid IS NULL THEN population_count END)      AS state_total,    SUM(CASE WHEN county_fips
+      IS NOT NULL          THEN population_count END) AS county_sum,    COUNT(CASE WHEN county_fips IS
+      NOT NULL          AND population_count IS NULL THEN 1 END) AS null_parts  FROM {object}  GROUP BY
+      year, region_of_birth, sub_region_of_birth, country_of_birth, country_of_birth_detail) WHERE state_total
+      IS NOT NULL AND null_parts = 0  AND county_sum IS NOT NULL AND county_sum <> state_total
+    mustBe: 0
+  - type: sql
+    name: tract_rows_sum_to_state
+    description: 'Geographic additivity at tract grain: for every year x categorical cell the 2,796 tract
+      counts sum exactly to the state count (the 2020-vintage tracts tile the state). A dropped or duplicated
+      tract or a mis-assembled GEOID breaks this (NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, region_of_birth, sub_region_of_birth, country_of_birth,
+      country_of_birth_detail,    MAX(CASE WHEN county_fips IS NULL AND district_code IS NULL          AND
+      tract_geoid IS NULL THEN population_count END)      AS state_total,    SUM(CASE WHEN tract_geoid
+      IS NOT NULL          THEN population_count END) AS tract_sum,    COUNT(CASE WHEN tract_geoid IS
+      NOT NULL          AND population_count IS NULL THEN 1 END) AS null_parts  FROM {object}  GROUP BY
+      year, region_of_birth, sub_region_of_birth, country_of_birth, country_of_birth_detail) WHERE state_total
+      IS NOT NULL AND null_parts = 0  AND tract_sum IS NOT NULL AND tract_sum <> state_total
+    mustBe: 0
+  - type: sql
+    name: at_most_one_geography_fk_per_row
+    description: 'Structural fact: a row carries at most one geography FK (state rows none; county/district/tract
+      rows exactly their own).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (CASE WHEN county_fips IS NOT NULL THEN 1 ELSE 0 END  +
+      CASE WHEN district_code IS NOT NULL THEN 1 ELSE 0 END  + CASE WHEN tract_geoid IS NOT NULL THEN
+      1 ELSE 0 END) > 1
+    mustBe: 0
+customProperties:
+- property: title
+  value: Foreign-Born Population by Country of Birth (ACS)
+- property: summary
+  value: Where Georgia's foreign-born residents were born - world region, sub-region, and about 150 countries
+    - ACS 5-year estimates down to the census tract.
+- property: source
+  value: U.S. Census Bureau, American Community Survey 5-Year Estimates
+- property: source_url
+  value: https://data.census.gov/table/ACSDT5Y2024.B05006?g=040XX00US13
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2024
+- property: schema_hash
+  value: be44c147f2191c299bfd3ea5557e5d3dc272ac2ffa9dc5295699c3cc308c735a
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

@@ -6,6 +6,7 @@ GOSA transform pipelines to ensure consistency and reduce code duplication.
 
 import json
 import logging
+import os
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -16,6 +17,21 @@ import polars as pl
 from src.utils._checks import check_demographics
 
 logger = logging.getLogger(__name__)
+
+# Gold must be byte-reproducible at any POLARS_MAX_THREADS (the approval
+# hashes in topic-status.yaml hash gold bytes). Polars' partitioned group_by
+# cuts a large, low-cardinality frame into one slice per thread and adds the
+# slices' partial aggregates, so a float sum or mean in group_by / agg / pivot
+# changed in its last bits with the thread count. With partitioning off each
+# group is aggregated over its own rows in row order: the same bits at any
+# thread count, at a small cost (tens of milliseconds on 10M rows). Polars
+# reads the variable per query, and every transform imports this module
+# before it runs one. The other layout fixes are the single-chunk read in
+# ``readers.read_bronze_file`` and the rechunks in ``harmonize_columns`` and
+# ``export_to_parquet``. A column-wide float sum still adds one partial sum
+# per thread; ``src/etl/__init__.py`` pins the thread pool of every ETL run
+# for that case (not here, so the toolkit's thread-count tests stay real).
+os.environ["POLARS_NO_PARTITION"] = "1"
 
 
 # =============================================================================
@@ -276,8 +292,11 @@ def harmonize_columns(
             if col in df.columns:
                 df = df.with_columns(pl.col(col).cast(dtype))
 
-        # Reorder columns to match standard output order.
-        df = df.select(column_order)
+        # Reorder columns to match standard output order. One chunk per
+        # frame, so the concatenated frame's layout (and any float sum or
+        # literal division run on it) does not depend on how the thread
+        # count chunked each frame upstream.
+        df = df.select(column_order).rechunk()
 
         harmonized.append(df)
 
@@ -344,8 +363,15 @@ def validate_output(
 
     # Validate ID columns are strings (not accidentally integers).
     # District/school codes must be strings to preserve leading zeros (e.g., "001");
-    # county FIPS must stay strings to preserve the "13" state prefix.
-    string_cols = ["district_code", "school_code", "county_fips"]
+    # county FIPS and tract GEOIDs must stay strings to preserve the "13" prefix.
+    string_cols = [
+        "district_code",
+        "school_code",
+        "county_fips",
+        "tract_geoid",
+        "block_group_geoid",
+        "place_fips",
+    ]
     for col in string_cols:
         if col in df.columns:
             dtype = df[col].dtype
@@ -383,20 +409,36 @@ EDUCATION_DETAIL_LEVEL_FILES: dict[str, str] = {
     "state": "states.parquet",
 }
 
-# Detail-level -> output filename map for county-grain domains (criminal_justice).
-COUNTY_DETAIL_LEVEL_FILES: dict[str, str] = {
-    "county": "counties.parquet",
+# Detail-level -> output filename map for census topics (four grains; the
+# district level reuses the education `districts` level name/FK because the
+# transform maps Census SDU codes onto GCD district_code).
+CENSUS_DETAIL_LEVEL_FILES: dict[str, str] = {
     "state": "states.parquet",
+    "county": "counties.parquet",
+    "district": "districts.parquet",
+    "tract": "tracts.parquet",
+    "place": "places.parquet",
 }
 
-# Detail-level -> output filename map for federal-district-grain topics
-# (criminal_justice/federal_justice): the district IS the geography — there is
-# no county_fips, so district rows carry detail_level='federal_district' and
-# export as federal_districts.parquet. The 'state' entry is a safety valve for
-# a future statewide-rollup row (export silently drops unmapped levels).
-FEDERAL_DISTRICT_DETAIL_LEVEL_FILES: dict[str, str] = {
-    "federal_district": "federal_districts.parquet",
+# Detail-level -> output filename map for immigration topics. Two grains only:
+# federal immigration data is published statewide and, where the source names a
+# county, at county level. Not a subset of CENSUS_DETAIL_LEVEL_FILES by
+# accident — immigration has no district or tract grain, and offering those
+# level names would let a transform emit a level the domain cannot validate.
+IMMIGRATION_DETAIL_LEVEL_FILES: dict[str, str] = {
     "state": "states.parquet",
+    "county": "counties.parquet",
+}
+
+# Detail-level -> output filename map for health topics. Three grains: health
+# sources publish statewide, by county, and by census tract, never by school
+# district — so this is CENSUS_DETAIL_LEVEL_FILES without `district`, kept
+# separate so a transform cannot emit a level the health domain does not
+# validate (HEALTH_DOMAIN_CONFIG has no `districts` rule).
+HEALTH_DETAIL_LEVEL_FILES: dict[str, str] = {
+    "state": "states.parquet",
+    "county": "counties.parquet",
+    "tract": "tracts.parquet",
 }
 
 
@@ -444,7 +486,7 @@ def export_to_parquet(
         if not has_detail_level:
             # Single file per year for topics without detail-level splits.
             output_path = year_dir / "data.parquet"
-            year_df.write_parquet(output_path)
+            _write_gold_parquet(year_df, output_path)
             logger.info(f"Wrote {year_df.height:,} rows to {output_path}")
             continue
 
@@ -456,8 +498,30 @@ def export_to_parquet(
             # Drop detail_level — it's implicit in the filename.
             level_df = level_df.drop("detail_level")
             output_path = year_dir / filename
-            level_df.write_parquet(output_path)
+            _write_gold_parquet(level_df, output_path)
             logger.info(f"Wrote {level_df.height:,} rows to {output_path}")
+
+
+# Gold parquet writer settings, spelled out. They are polars 1.36's defaults,
+# so existing gold bytes are unchanged; naming them keeps a change of polars
+# defaults from silently changing every gold file's bytes.
+GOLD_PARQUET_WRITE_OPTIONS: dict = {
+    "compression": "zstd",
+    "compression_level": None,
+    "statistics": True,
+    "row_group_size": None,
+    "data_page_size": None,
+}
+
+
+def _write_gold_parquet(df: pl.DataFrame, path: Path) -> None:
+    """Write one gold file from a single-chunk frame with fixed settings.
+
+    The sort and filters in ``export_to_parquet`` return a frame whose chunk
+    count depends on the polars thread count; one chunk makes the writer's
+    input identical at any thread count.
+    """
+    df.rechunk().write_parquet(path, **GOLD_PARQUET_WRITE_OPTIONS)
 
 
 # =============================================================================
@@ -1053,6 +1117,8 @@ class TransformManifest:
     read_loss_events: list[dict] = field(default_factory=list)
     masked_values: list[dict] = field(default_factory=list)
     reclassified_events: list[dict] = field(default_factory=list)
+    derived_events: list[dict] = field(default_factory=list)
+    notes: dict[str, object] = field(default_factory=dict)
 
     # --- Convenience delegates to RowCountTracker ---
 
@@ -1115,6 +1181,19 @@ class TransformManifest:
             + (f" — {note}" if note else "")
         )
 
+    def add_note(self, key: str, value: object) -> None:
+        """Attach a named finding to the manifest for the data review to read.
+
+        For a transform-level fact that is not a row event: a cross-check
+        result, a count of source anomalies preserved rather than corrected,
+        a coverage measurement. Values must be JSON-serializable.
+
+        Args:
+            key: Short identifier, e.g. ``"parser_cross_check"``.
+            value: Any JSON-serializable finding.
+        """
+        self.notes[key] = value
+
     def record_masked(
         self,
         column: str,
@@ -1157,6 +1236,29 @@ class TransformManifest:
             {"year": int(year), "count": int(count), "reason": str(reason)}
         )
         logger.info(f"Year {year}: Reclassified {count:,} row(s) ({reason})")
+
+    def record_derived(
+        self,
+        year: int,
+        count: int,
+        reason: str,
+        codes: list[str] | None = None,
+    ) -> None:
+        """Record gold rows built from other published rows, not read from bronze.
+
+        Derived rows raise the gold count with no bronze counterpart, so the
+        row accounting's ``bronze - gold`` understates what was removed by
+        exactly ``count``; recording them lets the data review reconcile
+        (rows removed = bronze - gold + derived) and see which entities were
+        built. ``codes`` names the entities (e.g. district codes).
+        """
+        if count <= 0:
+            return
+        event: dict = {"year": int(year), "count": int(count), "reason": str(reason)}
+        if codes:
+            event["codes"] = sorted(str(c) for c in codes)
+        self.derived_events.append(event)
+        logger.info(f"Year {year}: Derived {count:,} row(s) ({reason})")
 
     # --- File recording ---
 
@@ -1378,6 +1480,10 @@ class TransformManifest:
             result["masked_values"] = self.masked_values
         if self.reclassified_events:
             result["reclassified"] = self.reclassified_events
+        if self.derived_events:
+            result["derived"] = self.derived_events
+        if self.notes:
+            result["notes"] = self.notes
         return result
 
     def write(self, output_dir: Path, strict_unmapped: bool = True) -> Path:

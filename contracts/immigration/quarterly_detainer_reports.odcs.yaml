@@ -1,0 +1,434 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.quarterly_detainer_reports
+name: quarterly_detainer_reports
+version: 2.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: 'The quarterly immigration reports Georgia county jails and municipal detention facilities
+    publish under O.C.G.A. § 42-4-16 (HB 1105, the Georgia Criminal Alien Track and Report Act of 2024).
+    For each county and calendar quarter: inmates booked, inquiries the jail made to the federal Law Enforcement
+    Support Center about foreign-born inmates, responses received, responses saying an inmate is unlawfully
+    present, and immigration detainers issued by ICE. Collected filing by filing from 91 jurisdictions''
+    own websites - there is no central repository - and read from the published page.'
+  usage: Star-schema fact table. Join the counties dimension on county_fips. Read directly with DuckDB
+    over Parquet.
+  limitations: 'Coverage is partial and uneven, and a missing county-quarter means NOT COLLECTED, never
+    zero detainers: 91 of Georgia''s 159 counties are represented and few have a complete run. There is
+    no central repository, index, dataset or API for these reports - each jurisdiction posts to its own
+    website on its own schedule - so the corpus is what a sweep of all 159 counties reached on 2026-09-07.
+    Absence here is not a finding of non-compliance, and a statewide total over time would trace the sweep''s
+    reach as much as any trend. The counts are not comparable across counties without the screening columns.
+    A jail that queries the LESC on every booking will record more detainers than one that queries almost
+    none at identical underlying population - Fulton ran 89 inquiries against 5,480 bookings in a quarter
+    while Coffee ran 714 against 714. num_detainers is a joint product of jail population and screening
+    policy, and the reports do not separate them. The five counts are meant to narrow at every step -
+    bookings, then LESC inquiries, then responses, then responses indicating unlawful presence, then detainers
+    - and about one county-quarter in nine publishes a chain that cannot be literally true, most often
+    more detainers than responses indicating unlawful presence. Nothing validates these forms before a
+    sheriff posts them. The published figure is preserved rather than corrected, so a value here is always
+    what the jurisdiction filed. The exact count is on the topic''s transform manifest, broken down by
+    which link broke. There is no mandated form: counties use at least eight layouts and their own wording,
+    and a few appear to report a foreign-born or screened subtotal in the total-bookings row. A figure
+    is published as filed, under the statutory field its printed label actually means - and withheld where
+    the label means something else. That affects section 42-4-16(a)(4) most: of its 28 NULLs in 340 county-quarters,
+    9 filings carry no such row at all, 1 prints the row with an empty cell, and 18 print a figure that
+    is not (a)(4) - 14 a ''Responses of Foreign-Born'' count, which is broader than unlawful presence,
+    and 4 a combined ''Detainers / Confirmations'' row reporting one number for two statutory fields.
+    The printed label of every value, published or withheld, is in the transform''s readings.csv. The
+    row is the county, not one jail. Where a municipal detention facility filed alongside the county jail
+    the row is the sum of both - East Point Police Department with the Fulton County Sheriff for 2025
+    Q3. Hart County''s only filing is from Hartwell Municipal Jail, not the county sheriff. The reports
+    say nothing about what followed a detainer: whether it was honored, how long anyone was held, or whether
+    ICE took custody. For detainers as ICE records issuing them see immigration/ice_detainers - a different
+    measurement, from a federal FOIA release, counting what ICE says it prepared rather than what the
+    receiving jail says it got. Quarters before 2025 Q1 are voluntary: section 42-4-16 took effect 2024-12-31,
+    so the 2024 rows are the handful of jurisdictions that filed early and are not a statewide series.
+    2026 Q2 is the last quarter that had closed when the reports were collected.'
+tags:
+- immigration
+- individual georgia sheriffs' offices and county governments - quarterly jail reports published under
+  o.c.g.a. § 42-4-16, collected and catalogued by georgia civic data
+- quarterly_detainer_reports
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/quarterly_detainer_reports/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/quarterly_detainer_reports/**/*.parquet
+  format: parquet
+schema:
+- name: quarterly_detainer_reports
+  logicalType: object
+  physicalType: parquet
+  physicalName: quarterly_detainer_reports
+  description: quarterly_detainer_reports fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, quarter, county_fips.
+  customProperties:
+  - property: sub_topic
+    value: ga_jails
+  - property: detail_levels
+    value:
+    - counties
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - quarter
+    - county_fips
+  - property: key_metric
+    value: num_detainers
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/quarterly_detainer_reports/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), counties detail
+      query: SELECT * FROM quarterly_detainer_reports WHERE year = 2026 LIMIT 100
+    - description: Filter by quarter = q2
+      query: SELECT * FROM quarterly_detainer_reports WHERE quarter = 'q2' AND year = 2026 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - HB 1105 reports
+      - jail immigration reports
+      - jail detainer reports
+      - jail ICE holds
+      - LESC inquiries
+      - unlawful presence checks
+      - undocumented inmates
+      - immigrant jail bookings
+      - migrant inmates
+      - municipal police jails
+      es:
+      - informes HB 1105
+      - informes de inmigración
+      - retenciones de ICE
+      - consultas LESC
+      - presos indocumentados
+      - inmigrantes en cárceles
+      - migrantes en cárceles
+      - cárceles de policía
+      - centros de detención
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of the reporting quarter, taken from the filing itself - never from the
+      URL it was downloaded from, which for WordPress sites is the upload year and is routinely a year
+      off.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: quarter
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Calendar quarter the filing reports: ''q1'' (January-March) through ''q4'' (October-December).
+      One row per reporting quarter, with no monthly grain and no annual total - a year''s quarters appear
+      only where the jurisdiction filed them, so summing an incomplete set understates the year. § 42-4-16
+      is a quarterly duty, but a few jurisdictions file otherwise: eight filings that cover a single month
+      or a six-month span are excluded rather than forced into a quarter, and a handful of retained filings
+      state a window a day or two off the calendar boundary (Gwinnett reports 31 March to 28 June as its
+      second quarter), which is placed on the quarter its midpoint falls in.'
+    examples:
+    - 'q2'
+    enum:
+    - value: 'q1'
+    - value: 'q2'
+    - value: 'q3'
+    - value: 'q4'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Quarter
+    - property: short_description
+      value: Calendar quarter the report covers.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'q1'
+        first_year: 2024
+        last_year: 2026
+        rows: 107
+      - value: 'q2'
+        first_year: 2024
+        last_year: 2026
+        rows: 113
+      - value: 'q3'
+        first_year: 2024
+        last_year: 2025
+        rows: 59
+      - value: 'q4'
+        first_year: 2024
+        last_year: 2025
+        rows: 61
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 5-digit FIPS of the county whose jail filed the report. Where a municipal detention facility
+      filed alongside the county jail, the row is the sum of both filings.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: num_inmates_booked
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: '§ 42-4-16(a)(1): total inmates booked into the county jail or municipal detention facility
+      during the quarter. The denominator for everything else in the table. A handful of jurisdictions
+      appear to report a foreign-born or screened subtotal here instead of total bookings - the value
+      is published as filed.'
+    examples:
+    - 5480
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Inmates Booked
+    - property: short_description
+      value: Inmates booked into the jail that quarter.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: the filing's form has no total-bookings row, or its first row counts something else (Hartwell
+        Municipal Jail reports 'criminal aliens booked')
+  - name: num_lesc_inquiries
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: '§ 42-4-16(a)(2): inquiries the jail made to the U.S. Department of Homeland Security''s
+      Law Enforcement Support Center (or another federal agency) about the immigration status or prior
+      arrests of foreign-born inmates. This is the screening-effort column, and it is what makes the detainer
+      count interpretable: some jails query on every booking and some query almost never.'
+    examples:
+    - 89
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Lesc Inquiries
+    - property: short_description
+      value: Inquiries the jail sent to the DHS LESC.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: the filing's form has no LESC-inquiries row, or prints a non-numeric placeholder in it -
+        all three NULLs are Spalding, which filed 'PENDING' for 2025 Q1 and 'N/A' for Q2 and Q3
+  - name: num_lesc_responses
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: '§ 42-4-16(a)(3): responses received back from the LESC for the inquiries in the previous
+      column.'
+    examples:
+    - 38
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Lesc Responses
+    - property: short_description
+      value: Responses the LESC sent back.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: the filing's form has no responses-received row (Forsyth's own layout, Cobb's four-bullet
+        letter, Hartwell Municipal Jail), or prints a non-numeric placeholder in it (Spalding filed 'PENDING'
+        and 'N/A' for three quarters)
+  - name: num_responses_unlawful_presence
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'O.C.G.A. § 42-4-16(a)(4): the number of federal responses, among those in num_lesc_responses,
+      that the reporting jail recorded as indicating a foreign-born inmate''s unlawful presence under
+      the definition in § 42-4-14. The classification is the one the federal response gave, as the jail
+      reported it: Georgia Civic Data has not independently verified it, it is not a criminal conviction,
+      and the column counts responses, not unique people. Foreign-born is not the same as unlawfully present
+      - a foreign-born inmate can be lawfully present - so this is the subset of responses about foreign-born
+      inmates that indicated unlawful presence. The sparsest column in the table: NULL in 28 of 340 county-quarters
+      (8%), in three ways. Nine filings carry no such row at all - the jail-management-system printouts
+      (Atkinson, Jasper, Tift, Ware) and the Chatham and Glynn alternate statistical reports. One prints
+      the row and leaves the cell empty (Baldwin, 2026 Q1). The remaining 18 print a figure that is not
+      this field and are withheld here: 14 labelled ''Responses of Foreign-Born'', which counts a broader
+      group than unlawful presence, and 4 Barrow quarters printing one number under a combined ''Detainers
+      / Confirmations'' label.'
+    examples:
+    - 38
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Responses indicating unlawful presence
+    - property: short_description
+      value: Federal responses the jail recorded as indicating unlawful presence.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: the filing's form has no such row (the jail-management-system printouts and the Chatham/Glynn
+        alternate layouts omit it), or its row counts something other than § 42-4-16(a)(4) and was withheld
+        - a 'Responses of Foreign-Born' row, which is broader than unlawful presence, or a combined 'Detainers
+        / Confirmations' row that reports one number for two statutory fields
+  - name: num_detainers
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: '§ 42-4-16(a)(5): immigration detainers issued by U.S. Immigration and Customs Enforcement
+      for prisoners in the jail during the quarter - the count the statute exists to surface, and the
+      only recurring official measure of ICE detainer volume that is reported by the receiving Georgia
+      jail itself. Read it against num_lesc_inquiries: a jail that queries LESC on every booking will
+      show more detainers than one that queries almost none at identical population. The report says nothing
+      about what happened next - whether the detainer was honored, how long anyone was held, or whether
+      ICE took custody.'
+    examples:
+    - 37
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Detainers
+    - property: short_description
+      value: ICE immigration detainers the jail received.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: the filing's form has no detainers row
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: quarter_in_allowed_values
+    description: quarter is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE quarter IS NOT NULL AND quarter NOT IN ('q1', 'q2', 'q3',
+      'q4')
+    mustBe: 0
+  - type: sql
+    name: num_inmates_booked_non_negative
+    description: num_inmates_booked is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_inmates_booked IS NOT NULL AND num_inmates_booked <
+      0
+    mustBe: 0
+  - type: sql
+    name: num_lesc_inquiries_non_negative
+    description: num_lesc_inquiries is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_lesc_inquiries IS NOT NULL AND num_lesc_inquiries <
+      0
+    mustBe: 0
+  - type: sql
+    name: num_lesc_responses_non_negative
+    description: num_lesc_responses is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_lesc_responses IS NOT NULL AND num_lesc_responses <
+      0
+    mustBe: 0
+  - type: sql
+    name: num_responses_unlawful_presence_non_negative
+    description: num_responses_unlawful_presence is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_responses_unlawful_presence IS NOT NULL AND num_responses_unlawful_presence
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_detainers_non_negative
+    description: num_detainers is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_detainers IS NOT NULL AND num_detainers < 0
+    mustBe: 0
+  - type: sql
+    name: detainers_within_bookings
+    description: Immigration detainers never exceed inmates booked. The one link of the statutory funnel
+      that holds in every published row, and the check that catches a form whose bookings row counts a
+      screened subset rather than all bookings.
+    dimension: accuracy
+    query: SELECT COUNT(*) AS violations FROM {object} WHERE num_detainers > num_inmates_booked
+    mustBe: 0
+  - type: sql
+    name: statutory_funnel_exceptions_bounded
+    description: Rows breaking the statutory chain num_inmates_booked >= num_lesc_inquiries >= num_lesc_responses
+      >= num_responses_unlawful_presence >= num_detainers stay under the reviewed ceiling of 47 (37 at
+      build time). These are the jurisdictions' own published figures, preserved rather than corrected
+      (see limitations); the bound exists so a parsing or column-order regression, which would break the
+      chain far more often, cannot ship unnoticed.
+    dimension: consistency
+    query: SELECT COUNT(*) AS violations FROM {object} WHERE num_lesc_inquiries > num_inmates_booked OR
+      num_lesc_responses > num_lesc_inquiries OR num_responses_unlawful_presence > num_lesc_responses
+      OR num_detainers > num_responses_unlawful_presence
+    mustBeLessThan: 47
+customProperties:
+- property: title
+  value: ICE Detainers Reported by Georgia Jails
+- property: summary
+  value: Detainers ICE lodged at Georgia county jails and municipal detention facilities, quarter by quarter,
+    with the LESC screening behind them - as the jails themselves published it under O.C.G.A. § 42-4-16.
+    Assembled filing by filing from 91 of Georgia's 159 counties; coverage is partial and a missing county-quarter
+    means not collected, not zero.
+- property: source
+  value: Individual Georgia sheriffs' offices and county governments - quarterly jail reports published
+    under O.C.G.A. § 42-4-16, collected and catalogued by Georgia Civic Data
+- property: source_url
+  value: https://law.justia.com/codes/georgia/title-42/chapter-4/article-1/section-42-4-16/
+- property: update_frequency
+  value: quarterly
+- property: year_range
+  value: 2024-2026
+- property: schema_hash
+  value: 9cf2828b53d315717405d471c89ae58a8321c46dcba18fdbea2975b9fb73af92
+- property: available_years
+  value:
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

@@ -1,0 +1,632 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.deportation_detainers
+name: deportation_detainers
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: Inmates in Georgia Department of Corrections custody who hold an active immigration (deportation)
+    detainer, from GDC's monthly 'O.C.G.A. 42-1-11.4 Monthly Report - Detainers for Deportation'. A point-in-time
+    count on the report's as-of date (a month-end), statewide, with the total broken down by the inmate's
+    country of citizenship and, separately, by offense group. Only the months whose report was captured
+    exist; GDC overwrites the report monthly and keeps no archive.
+  usage: Star-schema fact table of state rows only (county_fips is always NULL). Pin a month - the figure
+    is a stock, never sum months - and keep one of citizenship_country / offense_group at 'all'. The all/all
+    row is the headline total; take any share against it. Read directly with DuckDB over Parquet.
+  limitations: 'A STOCK, NOT A FLOW. Each figure is the number of inmates in Georgia Department of Corrections
+    custody who held an active immigration (deportation) detainer on the report''s as-of date; the same
+    person is counted again every month until released or transferred. Months cannot be summed, there
+    is no annual total, and a month-over-month difference is net change in the stock, not new detainers.
+    Coverage is sparse: only 6 monthly reports (March 2025, April 2025, August 2025, December 2025, August
+    2026, October 2026) are held. GDC overwrites the report at one URL each month and keeps no archive,
+    so a month exists here only if it was downloaded while it was live or the Internet Archive captured
+    it; the rest (May 2025, June 2025, July 2025, September 2025, October 2025, November 2025, January
+    2026, February 2026, March 2026, April 2026, May 2026, June 2026, July 2026, September 2026) are gone.
+    A time series must break across the gaps, never interpolate. year and month come from the report''s
+    ''Data as of'' date - a calendar month, not a federal or state fiscal year - and month is the as-of
+    MONTH: the August 2025 report is as of Friday 29 August (the last business day), the others the month''s
+    last day. Two breakdowns of one total, never crossed: each row pins either citizenship_country or
+    offense_group and leaves the other at ''all'', so a query that pins both returns nothing - GDC does
+    not publish offense by country. citizenship_country partitions the total exactly (one citizenship
+    per inmate). It uses the immigration domain''s shared vocabulary - the 22 countries most frequent
+    in Georgia enforcement records, ''other'' for every other country, ''unknown'' for GDC''s ''Null''
+    row (inmates with no recorded citizenship, published from December 2025 on) - with GDC''s ''RUSSIAN
+    FEDERATION'' mapped to russia. GDC notes that no inmate with an active detainer has U.S. dual citizenship.
+    offense_group rows OVERLAP and must not be summed or used as a partition. GDC counts an inmate serving
+    for two offenses under both, so its offense rows sum 2.7-3.1% above the Grand Total (51-59 inmates
+    a month); grouping GDC''s 134 offense codes adds further overlap wherever one inmate holds two codes
+    in the same group. A group''s value is therefore inmate-offense pairs - an upper bound on the distinct
+    inmates in it. Never derive the total from the offense rows, and compute an offense share against
+    the Grand Total (the all/all row), never against the sum of the groups; such shares can add to more
+    than 100%. The seven offense groups are this platform''s grouping of GDC''s offense codes, modelled
+    on the six broad crime categories GDC uses in its Inmate Statistical Profile (violent, sex crime,
+    property, drug, habitual traffic/DUI, other) with drug split into trafficking under O.C.G.A. 16-13-31
+    and all other drug offenses. GDC does not publish its code-to-category table; the assignment reproduces
+    GDC''s own category totals for a December 2025 profile to within one inmate. The code-to-group map
+    is on the topic''s transform manifest. Statewide only: the report covers the GDC prison system as
+    a whole and has no county or facility field, so county_fips is always NULL. It counts state inmates
+    only - not people in county jails or ICE detention; for the detainers ICE issues to Georgia jails
+    and prisons, as ICE records them, see immigration/ice_detainers. GDC publishes every cell, single-inmate
+    rows included; this is a published government aggregate, so no small-cell suppression is applied and
+    every 0 is a real zero (a country or offense group the month''s report does not list).'
+tags:
+- immigration
+- georgia department of corrections - o.c.g.a. 42-1-11.4 monthly report, detainers for deportation
+- deportation_detainers
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/deportation_detainers/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/deportation_detainers/**/*.parquet
+  format: parquet
+schema:
+- name: deportation_detainers
+  logicalType: object
+  physicalType: parquet
+  physicalName: deportation_detainers
+  description: deportation_detainers fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, month, county_fips, citizenship_country, offense_group.
+  customProperties:
+  - property: sub_topic
+    value: gdc
+  - property: detail_levels
+    value:
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - month
+    - county_fips
+    - citizenship_country
+    - offense_group
+  - property: key_metric
+    value: num_inmates_with_detainer
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/deportation_detainers/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Statewide total on each report's as-of date
+      query: SELECT year, month, num_inmates_with_detainer FROM deportation_detainers WHERE citizenship_country
+        = 'all' AND offense_group = 'all' ORDER BY year, month
+    - description: Citizenship breakdown, 2026-10
+      query: SELECT citizenship_country, num_inmates_with_detainer FROM deportation_detainers WHERE year
+        = 2026 AND month = '10' AND offense_group = 'all' ORDER BY num_inmates_with_detainer DESC
+    - description: Offense groups as a share of all inmates, 2026-10 (groups overlap; shares can sum past
+        100%)
+      query: SELECT offense_group, num_inmates_with_detainer, num_inmates_with_detainer * 1.0 / MAX(CASE
+        WHEN offense_group = 'all' THEN num_inmates_with_detainer END) OVER () AS share_of_inmates FROM
+        deportation_detainers WHERE year = 2026 AND month = '10' AND citizenship_country = 'all' ORDER
+        BY num_inmates_with_detainer DESC
+  - property: dependent_filter
+    value:
+    - primary: citizenship_country
+      dependent: offense_group
+      note: 'The report never crosses the two breakdowns: offense_group values other than ''all'' exist
+        only under citizenship_country ''all'', and country values other than ''all'' only under offense_group
+        ''all''. Keep one of the two at ''all''.'
+  - property: non_additive
+    value:
+    - column: offense_group
+      reason: An inmate serving for two offenses counts in each offense group, so the groups overlap and
+        add up to about 3% more than the Grand Total (the all/all row).
+    - column: month
+      reason: 'Each report is a stock on one day: the same inmate is counted again in every month''s report,
+        so months never add up to a yearly total.'
+  - property: search_aliases
+    value:
+      en:
+      - ICE holds
+      - immigration holds
+      - deportation holds
+      - foreign-born inmates
+      - noncitizen prisoners
+      - immigrant inmates
+      - crimes by inmates
+      - prison detainer list
+      es:
+      - retenciones migratorias
+      - órdenes de detención ICE
+      - reclusos extranjeros
+      - inmigrantes en prisión
+      - migrantes presos
+      - presos indocumentados
+      - inmigración y cárceles
+      - crimen y deportación
+      - delitos y deportaciones
+      - deportación de presos
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of the report's 'Data as of' date - not a federal or state fiscal year.
+    examples:
+    - 2026
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: month
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Calendar month of the report''s ''Data as of'' date, ''01''-''12'' (the month, not the
+      day: the August 2025 report is as of Friday 29 August). There is NO ''all'' annual row - the figure
+      is a stock of inmates on one day, and months cannot be summed. Only the months GDC''s overwritten
+      report was captured for exist; see limitations.'
+    examples:
+    - '08'
+    enum:
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Month
+    - property: short_description
+      value: Month of the report's as-of date.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: '03'
+        first_year: 2025
+        last_year: 2025
+        rows: 32
+      - value: '04'
+        first_year: 2025
+        last_year: 2025
+        rows: 32
+      - value: '08'
+        first_year: 2025
+        last_year: 2026
+        rows: 64
+      - value: '10'
+        first_year: 2026
+        last_year: 2026
+        rows: 32
+      - value: '12'
+        first_year: 2025
+        last_year: 2025
+        rows: 32
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: the report covers Georgia''s state prison system as a whole and has no
+      county or facility field.'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: citizenship_country
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The inmate''s country of citizenship as GDC records it, mapped to the immigration domain''s
+      shared vocabulary: the 22 countries most frequent in Georgia enforcement records, ''other'' for
+      every other country (GDC lists 93 across the six reports), ''unknown'' for GDC''s ''Null'' row (no
+      recorded citizenship); ''all'' = every inmate. GDC''s ''RUSSIAN FEDERATION'' is russia and ''KOREA,
+      REPUBLIC OF'' is south_korea. The country rows partition the total exactly. Rows that pin a country
+      carry offense_group = ''all'' - the report never crosses the breakdowns.'
+    examples:
+    - 'mexico'
+    enum:
+    - value: 'all'
+    - value: 'brazil'
+    - value: 'china'
+    - value: 'colombia'
+    - value: 'cuba'
+    - value: 'dominican_republic'
+    - value: 'ecuador'
+    - value: 'el_salvador'
+    - value: 'guatemala'
+    - value: 'haiti'
+    - value: 'honduras'
+    - value: 'india'
+    - value: 'jamaica'
+    - value: 'mauritania'
+    - value: 'mexico'
+    - value: 'nicaragua'
+    - value: 'nigeria'
+    - value: 'peru'
+    - value: 'russia'
+    - value: 'senegal'
+    - value: 'south_korea'
+    - value: 'venezuela'
+    - value: 'vietnam'
+    - value: 'other'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Citizenship Country
+    - property: short_description
+      value: Country of citizenship (22 named, else 'other').
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2025
+        last_year: 2026
+        rows: 48
+      - value: 'brazil'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'china'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'colombia'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'cuba'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'dominican_republic'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'ecuador'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'el_salvador'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'guatemala'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'haiti'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'honduras'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'india'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'jamaica'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'mauritania'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'mexico'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'nicaragua'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'nigeria'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'peru'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'russia'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'senegal'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'south_korea'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'venezuela'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'vietnam'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'other'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'unknown'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+    - property: total_row_years
+      value:
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: offense_group
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Group of the offense the inmate is serving time for, collapsed from GDC''s 134 offense
+      codes on the model of GDC''s own broad crime categories: ''violent'' (homicide, assault, kidnapping,
+      robbery, cruelty to children, firearm possession during a crime, and trafficking a person for sexual
+      servitude, which GDC counts as violent rather than as a sex crime), ''sex_offense'' (rape, child
+      molestation, sexual battery, sexual exploitation of children, sex-offender registration), ''property''
+      (burglary, theft, forgery and fraud, criminal damage, arson, racketeering), ''drug_trafficking''
+      (trafficking under O.C.G.A. 16-13-31, including manufacturing methamphetamine), ''drug_other'' (possession,
+      possession with intent, sale), ''traffic_dui'' (habitual traffic violator, hit-and-run, motor-vehicle
+      law), ''other'' (obstruction, fleeing police, weapons possession by a felon, gang participation,
+      and the rest); ''all'' = every inmate. The groups OVERLAP: an inmate serving for two offenses counts
+      in both groups (or twice in one), so the groups sum above the total. Rows that pin a group carry
+      citizenship_country = ''all''.'
+    examples:
+    - 'violent'
+    enum:
+    - value: 'all'
+    - value: 'drug_other'
+    - value: 'drug_trafficking'
+    - value: 'other'
+    - value: 'property'
+    - value: 'sex_offense'
+    - value: 'traffic_dui'
+    - value: 'violent'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Offense Group
+    - property: short_description
+      value: Offense group (the groups overlap; see limitations).
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2025
+        last_year: 2026
+        rows: 150
+      - value: 'drug_other'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'drug_trafficking'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'other'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'property'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'sex_offense'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'traffic_dui'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+      - value: 'violent'
+        first_year: 2025
+        last_year: 2026
+        rows: 6
+    - property: total_row_years
+      value:
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: num_inmates_with_detainer
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Inmates in Georgia Department of Corrections custody with an active immigration (deportation)
+      detainer on the report''s as-of date. On the all/all row: GDC''s Grand Total, a count of distinct
+      inmates. On a citizenship_country row: the inmates of that citizenship (the rows sum exactly to
+      the total). On an offense_group row: inmate-offense pairs within the group - an inmate serving for
+      two offenses counts under each, so the group rows sum about 3% above the total and a group''s value
+      is an upper bound on its distinct inmates; take offense shares against the all/all total. A stock:
+      do not sum across months. A 0 is a real zero.'
+    examples:
+    - 2012
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Inmates with Detainer
+    - property: short_description
+      value: Inmates held with an active ICE deportation detainer.
+    - property: unit
+      value: count
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: month_in_allowed_values
+    description: month is one of the 12 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NOT NULL AND month NOT IN ('01', '02', '03', '04',
+      '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: citizenship_country_in_allowed_values
+    description: citizenship_country is one of the 25 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE citizenship_country IS NOT NULL AND citizenship_country
+      NOT IN ('all', 'brazil', 'china', 'colombia', 'cuba', 'dominican_republic', 'ecuador', 'el_salvador',
+      'guatemala', 'haiti', 'honduras', 'india', 'jamaica', 'mauritania', 'mexico', 'nicaragua', 'nigeria',
+      'peru', 'russia', 'senegal', 'south_korea', 'venezuela', 'vietnam', 'other', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: offense_group_in_allowed_values
+    description: offense_group is one of the 8 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE offense_group IS NOT NULL AND offense_group NOT IN ('all',
+      'drug_other', 'drug_trafficking', 'other', 'property', 'sex_offense', 'traffic_dui', 'violent')
+    mustBe: 0
+  - type: sql
+    name: num_inmates_with_detainer_non_negative
+    description: num_inmates_with_detainer is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_inmates_with_detainer IS NOT NULL AND num_inmates_with_detainer
+      < 0
+    mustBe: 0
+  - type: sql
+    name: country_breakdown_reconciles_to_total
+    description: 'Per month, the citizenship_country rows (offense_group = ''all'') sum exactly to the
+      Grand Total: one citizenship per inmate, and held with zero residual in every release. A residual
+      means the report layout changed.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, month, MAX(CASE WHEN citizenship_country = 'all' AND offense_group
+      = 'all' THEN num_inmates_with_detainer END) AS total, SUM(CASE WHEN citizenship_country <> 'all'
+      AND offense_group = 'all' THEN num_inmates_with_detainer END) AS parts FROM {object} GROUP BY year,
+      month) WHERE total IS NOT NULL AND parts IS NOT NULL AND (parts <> total)
+    mustBe: 0
+  - type: sql
+    name: offense_breakdown_at_least_total
+    description: 'Per month, the offense_group rows (citizenship_country = ''all'') sum to AT LEAST the
+      Grand Total: an inmate serving for two offenses counts under both, so the parts overlap.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, MAX(CASE WHEN offense_group = 'all' AND citizenship_country
+      = 'all' THEN num_inmates_with_detainer END) AS total, SUM(CASE WHEN offense_group <> 'all' AND citizenship_country
+      = 'all' THEN num_inmates_with_detainer END) AS parts FROM {object} GROUP BY year, month) WHERE total
+      IS NOT NULL AND parts IS NOT NULL AND (parts < total)
+    mustBe: 0
+  - type: sql
+    name: offense_overcount_bounded
+    description: 'Per month, the offense_group rows exceed the Grand Total by at most 10% (about 3% in
+      every release to date). A fixed reviewed ceiling: an extraction regression that double-counts rows
+      would exceed it.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, month, MAX(CASE WHEN offense_group = 'all' AND citizenship_country
+      = 'all' THEN num_inmates_with_detainer END) AS total, SUM(CASE WHEN offense_group <> 'all' AND citizenship_country
+      = 'all' THEN num_inmates_with_detainer END) AS parts FROM {object} GROUP BY year, month) WHERE total
+      IS NOT NULL AND parts IS NOT NULL AND (parts > total * 1.1)
+    mustBe: 0
+  - type: sql
+    name: breakdowns_never_crossed
+    description: 'Structural: no row pins both citizenship_country and offense_group - the report never
+      crosses the two breakdowns.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE citizenship_country <> 'all' AND offense_group <> 'all'
+    mustBe: 0
+  - type: sql
+    name: complete_grid_every_month
+    description: 'Structural: every month carries exactly 32 rows - the Grand Total, every citizenship_country
+      value and every offense_group value, zero-filled.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, month, COUNT(*) AS n, SUM(CASE WHEN citizenship_country
+      = 'all' AND offense_group = 'all' THEN 1 ELSE 0 END) AS totals FROM {object} GROUP BY year, month)
+      WHERE n <> 32 OR totals <> 1
+    mustBe: 0
+  - type: sql
+    name: state_rows_only
+    description: 'Structural: county_fips is NULL on every row - the report is statewide and has no county
+      or facility field.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: counts_complete
+    description: 'No count is NULL: GDC publishes every cell and absent breakdown values are real zeros.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_inmates_with_detainer IS NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Georgia Prison Inmates with Deportation Detainers
+- property: summary
+  value: Georgia state-prison inmates held with an active ICE deportation detainer on a month-end date,
+    by citizenship country and offense group.
+- property: source
+  value: Georgia Department of Corrections - O.C.G.A. 42-1-11.4 Monthly Report, Detainers for Deportation
+    (earlier months via the Internet Archive's Wayback Machine)
+- property: source_url
+  value: https://gdc.georgia.gov/organization/about-gdc/research-and-reports
+- property: update_frequency
+  value: monthly
+- property: year_range
+  value: 2025-2026
+- property: schema_hash
+  value: caa895da38025404f4ace0727606353740d64af1a307667c1a2acde9c38d0409
+- property: available_years
+  value:
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

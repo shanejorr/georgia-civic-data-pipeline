@@ -1,21 +1,21 @@
 """Transform bronze georgia_alternate_assessment files into gold fact tables.
 
-Source: Governor's Office of Student Achievement (GOSA) — Georgia Alternate
-Assessment (GAA) participation and achievement-level results for Georgia
-public school students with significant cognitive disabilities. 16 bronze
-files cover 2004-2007 and 2011-2024 (2008-2010 are GOSA archive gaps;
-2020-2021 are COVID testing suspensions).
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — Georgia Alternate
+Assessment (GAA) achievement-level results for Georgia public school students
+with significant cognitive disabilities. Gold covers the 2011-2025 achievement
+regime only (2008-2010 are GOSA archive gaps; 2020-2021 are COVID testing
+suspensions). The 2004-2007 bronze files carry a different measure family — a
+participation-only summary (enrollment in AYP-applicable grades + count taking
+the GAA, no demographics, no subject, no achievement levels) — and are
+excluded per the education §2a restructure (2026-07): every pre-2011 file is
+read, counted, and dropped with a manifest `pre_2011_participation_era`
+record, and the participation-era column `num_enrolled_ayp_grades` no longer
+exists in gold.
 
-Era routing (column-signature detection, most-specific first):
+Era routing (column-signature detection, most-specific first; pre-2011 files
+are skipped by filename year before detection):
 
-    * Era 1 (2004-2006): 4-col participation summary keyed by the compound
-      `SysSchoolID` (`"<district>:<school>"`, `ALL` sentinel on either side).
-      Metrics: enrollment in AYP-applicable grades + count taking the GAA.
-      No demographics, no subject, no achievement levels. The 2005/2006
-      files carry `.csv` extensions but are OLE2 Excel binaries —
-      `read_bronze_file` detects the real format via magic bytes.
-    * Era 2 (2007): same 4 semantic columns renamed lowercase/short
-      (`sysschoolid` / `schoolname` / `Enroll` / `Number`). Real `.xls`.
     * Era 3 (2011-2018): 16-col tidy achievement fact per (entity x
       subgroup x subject). 3-tier scoring (LIMITED/PARTIAL/ADEQUATE); the
       `THUROUGH_*` columns (source typo) are reserved-but-never-populated
@@ -27,14 +27,22 @@ Era routing (column-signature detection, most-specific first):
       (`"100"` not `"0100"`) — zfill(4) at gold time fixes it.
     * Era 5 (2022-2023): typo corrected to `THOROUGH_*`; 4-tier; `"TFS"`
       string suppression (mapped to NULL by the shared reader).
-    * Era 6 (2024): adds `#ASSMT_CD` = "GAA" and `ACDMC_LVL` = "ALL GRADES"
-      constants (verified constant, dropped) and renames levels to the
-      Milestones names (`BEGIN`/`DEVELOPING`/`PROFICIENT`/`DISTINGUISHED`,
+    * Era 6 (2024-2025): adds `#ASSMT_CD` = "GAA" and `ACDMC_LVL` = "ALL
+      GRADES" constants (verified constant, dropped) and renames levels to
+      the Milestones names (`BEGIN`/`DEVELOPING`/`PROFICIENT`/`DISTINGUISHED`,
       `*_PCT`). Suppressed rows are now EMITTED with `"TFS"` fills instead
       of omitted (row count jumps ~15K -> ~64K), `NUM_TESTED_CNT` is itself
       suppressed on ~84% of rows, while `BEGIN/DEVELOPING/PROFICIENT_PCT`
       are never suppressed — percentages remain usable signal on otherwise
-      fully suppressed rows.
+      fully suppressed rows. `DISTINGUISHED_PCT` is "TFS" on exactly the
+      "Active Duty" rows (430 in 2024, 422 in 2025; also all 11 / 12 in
+      2022-2023) and no other row, so the distinguished share and both
+      `_or_above` cumulatives are NULL for every `active_duty` row from
+      2022. The other three Active Duty shares are published as "0" (and
+      in 2022-2023 all four counts too): suppression placeholders, NULLed
+      after geography nulling (see "Active Duty mask" below). The 2025
+      file (2024-25, added 2026-10-24) has the identical 18 columns in the
+      same order and reads through this handler unchanged.
 
 Achievement-level unification (gold names per data-cleaning-standards §16):
 
@@ -42,7 +50,7 @@ Achievement-level unification (gold names per data-cleaning-standards §16):
     developing    <- PARTIAL (E3/E5) / Level2 (E4) / DEVELOPING (E6)
     proficient    <- ADEQUATE (E3/E5) / Level3 (E4) / PROFICIENT (E6)
     distinguished <- Level4 (E4) / THOROUGH (E5) / DISTINGUISHED (E6);
-                     NULL for Era 3 (tier did not exist) and Eras 1-2.
+                     NULL for Era 3 (tier did not exist).
 
 Derived cumulative `_or_above` columns (era-aware):
 
@@ -57,39 +65,38 @@ Derived cumulative `_or_above` columns (era-aware):
       overshoot within +0.005 back to 1.0 so the `proportion` unit contract
       holds. Larger overshoot would pass through and fail validation.
 
-Era 1-2 data repairs (all manifest-recorded):
-
-    * 2004 has one fully-null trailing row (id null) — dropped.
-    * 2004 republishes 136 rows as exact duplicates (districts 644-647) —
-      one copy kept (lossless), recorded as `exact_duplicate_row`.
-    * 2004 has one all-null-metrics placeholder twin: `647:3058 Northside
-      Elementary` appears once with null metrics and once (as "Northside
-      Elementary School") with enrollment=406 / tested=10. The all-null twin
-      is dropped BEFORE the collision guard per the sanctioned §4.6 pattern
-      (the guard counts NULL as divergent), recorded as
-      `all_null_placeholder_twin`.
-
 Known source quirks preserved (extreme-but-conceivable, §4b):
 
-    * 644:3058 (DeKalb, Margaret Harris-adjacent special school) reports
-      num_tested > num_enrolled_ayp_grades in 2004 (51 > 44) and 2005
-      (52 > 50). Conceivable: the enrollment denominator counts only AYP
-      grades (1-8, 11) while the GAA is administered to students in other
-      grades too. Preserved + documented; no num_tested <= enrollment
-      quality check is authored because the source disproves it.
     * The "Homeless" subgroup's four level percentages sum to ~50%% instead
       of ~100%% (denominator inconsistency at the source). 2022-2023 show it
-      on a handful of district/state rows (50 in 2022, 77 in 2023); in 2024
-      the quirk is SYSTEMATIC — all 1,135 Homeless rows at every detail
-      level (4 state, 300 district, 831 school) publish shares summing to
-      0.499-0.501. Preserved as published; the partition-sums-to-one
-      quality check is therefore scoped to 2011-2019 and only an
-      upper-bound check is asserted for 2022+.
+      on a handful of district/state rows (50 in 2022, 77 in 2023); from
+      2024 the quirk is SYSTEMATIC — all 1,135 Homeless rows in 2024 (4
+      state, 300 district, 831 school) and all 1,178 in 2025 (4 state, 330
+      district, 844 school) publish shares summing to 0.499-0.501. Every
+      2022-2025 Homeless row that reports all four level counts (130 rows)
+      has num_tested exactly twice their sum (largest shortfall: 2025
+      state ELA, 844 tested vs 422 banded). Preserved as published; the
+      partition-sums-to-one quality check is therefore scoped to 2011-2019
+      and only an upper-bound check is asserted for 2022+.
 
-No §4b impossible-value mask is needed: every bronze percentage is within
-0-100 and every count is non-negative (verified across all 16 files).
+No §4b range mask is needed: every bronze percentage is within 0-100 and
+every count is non-negative (verified across all 17 files, including the
+2025 refresh).
 
-Demographics: Era 3-6 `SUBGROUP_NAME` (22 labels by 2024) normalize via the
+Active Duty mask (D-3, decided 2026-10-25). On every ``active_duty`` row
+from 2022 (11 / 12 / 430 / 422 rows in 2022-2025) the source publishes 0
+for the beginning, developing and proficient shares and withholds the
+distinguished share; in 2022-2023 it also publishes all four level counts as
+0 against 10-145 students tested. These are not results: Active Duty
+students are a subset of Military Connected, and in 2025 statewide ELA 134
+Active Duty students tested inside Military Connected's 149, of whom 45 were
+Developing and 66 Proficient, so at least 96 Active Duty students scored
+Developing or Proficient while the source shows 0%. After
+``null_aggregate_geography`` every ``num_*_learner`` and ``pct_*_learner``
+value (and both ``_or_above`` shares, already NULL) on those rows is NULLed
+and recorded on the manifest; ``num_tested`` is kept.
+
+Demographics: Era 3-6 `SUBGROUP_NAME` (22 labels in 2024-2025) normalize via the
 shared DEMOGRAPHIC_ALIASES with zero unmapped values. This is a
 split-convention topic (§5b): bronze publishes separate "Asian" and "Native
 Hawaiian or Other Pacific Islander" rows, so bare "Asian" is genuinely
@@ -97,8 +104,7 @@ Asian-only. Every observed label maps to a distinct canonical key
 ("Active Duty" -> active_duty and "Military Connected" -> military_connected
 are intentionally distinct, nested keys), so no demographic collisions can
 occur and `aggregate_demographic_collisions` is not needed; the collision
-guard protects against future alias changes. Eras 1-2 have no demographic
-axis — those rows carry the literal `demographic = "all"`.
+guard protects against future alias changes.
 """
 
 import logging
@@ -106,6 +112,7 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.utils.demographics import DEMOGRAPHIC_ALIASES, normalize_demographic_column
 from src.utils.metadata import write_data_dictionary
 from src.utils.readers import (
@@ -145,13 +152,15 @@ logger = logging.getLogger(__name__)
 TOPIC = "georgia_alternate_assessment"
 BRONZE_DIR = Path("data/bronze/education/gosa/georgia_alternate_assessment")
 GOLD_DIR = Path("data/gold/education/georgia_alternate_assessment")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
-# Bronze sentinel marking aggregate rows. Era 3-6 use it directly in
-# SCHOOL_DISTRCT_CD / INSTN_NUMBER; Eras 1-2 use the same token on either
-# side of the ":" in the compound SysSchoolID. Always uppercase in source
-# (verified: no mixed-case variants in any file).
+# Bronze sentinel marking aggregate rows in SCHOOL_DISTRCT_CD / INSTN_NUMBER.
+# Always uppercase in source (verified: no mixed-case variants in any file).
 BRONZE_ALL_SENTINEL = "ALL"
+
+# The 2004-2007 bronze files hold the retired participation-era measure
+# family (§2a restructure, 2026-07) — files with an earlier filename year are
+# read for accounting, then dropped in full.
+EARLIEST_GOLD_YEAR = 2011
 
 # Bronze TEST_CMPNT_TYP_NM -> gold `subject` (§16 canonical snake_case).
 # The four GAA content areas are stable across every tiered era.
@@ -164,10 +173,11 @@ SUBJECT_MAP: dict[str, str] = {
 
 # Era-detection signatures, most-specific first. Era 6 is Era-5-shaped plus
 # new constants and Milestones level names; Era 4 is distinguished by the
-# generic Level1/Level4 names; Era 3 by the THUROUGH typo. Era 1 vs Era 2 is
-# the `SysSchoolID` vs `sysschoolid` casing.
+# generic Level1/Level4 names; Era 3 by the THUROUGH typo. The pre-2011
+# participation-era files (Eras 1-2) are skipped by filename year before
+# detection, so they carry no signature.
 ERA_SIGNATURES: dict[str, list[str]] = {
-    "era_6_2024": [
+    "era_6_2024_2025": [
         "#ASSMT_CD",
         "ACDMC_LVL",
         "LONG_SCHOOL_YEAR",
@@ -200,18 +210,6 @@ ERA_SIGNATURES: dict[str, list[str]] = {
         "LIMITED_CNT",
         "THUROUGH_CNT",
     ],
-    "era_1_2004_2006": [
-        "SysSchoolID",
-        "School Name",
-        "Enrollment in Grades Applicable to AYP Grades 1 through 8 and 11",
-        "Number of Students Taking the GAA",
-    ],
-    "era_2_2007": [
-        "sysschoolid",
-        "schoolname",
-        "Enroll",
-        "Number",
-    ],
 }
 
 # Gold fact column order per §1: year, geography keys, demographic, topic
@@ -223,7 +221,6 @@ STANDARD_COLUMNS: list[str] = [
     "school_code",
     "demographic",
     "subject",
-    "num_enrolled_ayp_grades",
     "num_tested",
     "num_beginning_learner",
     "num_developing_learner",
@@ -244,7 +241,6 @@ TARGET_TYPES: dict[str, pl.DataType] = {
     "school_code": pl.Utf8,
     "demographic": pl.Utf8,
     "subject": pl.Utf8,
-    "num_enrolled_ayp_grades": pl.Int64,
     "num_tested": pl.Int64,
     "num_beginning_learner": pl.Int64,
     "num_developing_learner": pl.Int64,
@@ -260,7 +256,6 @@ TARGET_TYPES: dict[str, pl.DataType] = {
 }
 
 METRIC_COLUMNS: list[str] = [
-    "num_enrolled_ayp_grades",
     "num_tested",
     "num_beginning_learner",
     "num_developing_learner",
@@ -276,8 +271,7 @@ METRIC_COLUMNS: list[str] = [
 
 # Natural key for the collision guard. detail_level is included so the
 # pre-nulled geography patterns (district rows already carry school_code
-# NULL) cannot alias across levels. subject is NULL for Era 1-2 rows —
-# polars group_by treats NULL keys as equal, which is the wanted semantics.
+# NULL) cannot alias across levels.
 NATURAL_KEYS: list[str] = [
     "year",
     "district_code",
@@ -348,6 +342,23 @@ ERA3_THUROUGH_COLS: tuple[str, ...] = ("THUROUGH_CNT", "THUROUGH_PERCENT")
 # to flag (none exists in current bronze).
 _OR_ABOVE_ROUNDING_TOLERANCE = 0.005
 
+# Active Duty placeholder mask (D-3; module docstring). From this year on the
+# source's active_duty level counts and shares are placeholders.
+ACTIVE_DUTY = "active_duty"
+ACTIVE_DUTY_PLACEHOLDER_FROM = 2022
+ACTIVE_DUTY_MASKED_COLUMNS: list[str] = [
+    "num_beginning_learner",
+    "num_developing_learner",
+    "num_proficient_learner",
+    "num_distinguished_learner",
+    "pct_beginning_learner",
+    "pct_developing_learner",
+    "pct_proficient_learner",
+    "pct_distinguished_learner",
+    "pct_developing_learner_or_above",
+    "pct_proficient_learner_or_above",
+]
+
 
 # =============================================================================
 # Helpers
@@ -378,6 +389,46 @@ def _format_school_code(col: pl.Expr) -> pl.Expr:
     return col.cast(pl.Utf8).str.zfill(4)
 
 
+def _mask_active_duty_placeholders(
+    df: pl.DataFrame, manifest: TransformManifest
+) -> pl.DataFrame:
+    """NULL the placeholder level counts and shares on active_duty rows (D-3).
+
+    From 2022 every active_duty level value is a source placeholder (0, or
+    withheld), not a result; num_tested is real and kept. Each column's
+    non-NULL values are counted per year before masking, for the manifest.
+    """
+    target = (pl.col("demographic") == ACTIVE_DUTY) & (
+        pl.col("year") >= ACTIVE_DUTY_PLACEHOLDER_FROM
+    )
+    counts = (
+        df.filter(target)
+        .group_by("year")
+        .agg([pl.col(c).is_not_null().sum() for c in ACTIVE_DUTY_MASKED_COLUMNS])
+        .sort("year")
+    )
+    for row in counts.iter_rows(named=True):
+        for col in ACTIVE_DUTY_MASKED_COLUMNS:
+            manifest.record_masked(
+                column=col,
+                count=int(row[col]),
+                reason=(
+                    "active_duty placeholder from 2022: the source publishes 0 "
+                    "for the level shares (and, 2022-2023, the level counts) "
+                    "and withholds the distinguished share; military_connected, "
+                    "a superset, shows most of these students at Developing or "
+                    "Proficient"
+                ),
+                years=[int(row["year"])],
+            )
+    return df.with_columns(
+        [
+            pl.when(target).then(None).otherwise(pl.col(c)).alias(c)
+            for c in ACTIVE_DUTY_MASKED_COLUMNS
+        ]
+    )
+
+
 def _assert_school_year_matches(df: pl.DataFrame, year: int, era: str) -> None:
     """Fail loudly if LONG_SCHOOL_YEAR's ending year != the filename year.
 
@@ -394,130 +445,7 @@ def _assert_school_year_matches(df: pl.DataFrame, year: int, era: str) -> None:
 
 
 # =============================================================================
-# Eras 1-2 (2004-2007): participation-only summary
-# =============================================================================
-
-
-def _transform_era12(
-    df: pl.DataFrame,
-    year: int,
-    era: str,
-    manifest: TransformManifest,
-) -> pl.DataFrame:
-    """Transform a 2004-2007 participation-summary file (Era 1 or Era 2).
-
-    Both eras carry two metrics (`num_enrolled_ayp_grades`, `num_tested`) per
-    entity at all three detail levels, with no demographic or subject axis.
-    Gold rows get `demographic = "all"`, `subject = NULL`, and NULL for
-    every achievement-level metric. The only Era 1 vs Era 2 difference is
-    column naming.
-    """
-    if era == "era_1_2004_2006":
-        id_col = "SysSchoolID"
-        enroll_col = "Enrollment in Grades Applicable to AYP Grades 1 through 8 and 11"
-        tested_col = "Number of Students Taking the GAA"
-    else:  # era_2_2007
-        id_col = "sysschoolid"
-        enroll_col = "Enroll"
-        tested_col = "Number"
-
-    # Missing source columns would silently NULL a whole year's metrics —
-    # fail loudly instead (rename-coverage verification, §4.1).
-    missing = {id_col, enroll_col, tested_col} - set(df.columns)
-    if missing:
-        raise ValueError(
-            f"{era} year {year}: bronze is missing expected columns {missing}; "
-            f"available: {sorted(df.columns)}"
-        )
-
-    # Drop fully-null trailing rows (2004 has exactly one). A null id makes
-    # the row unidentifiable; its metrics are null too (verified).
-    before = df.height
-    df = df.filter(pl.col(id_col).is_not_null())
-    dropped = before - df.height
-    if dropped:
-        logger.info(f"{era} year {year}: dropped {dropped} fully-null trailing row(s)")
-        manifest.record_filtered(year, dropped, "all_null_trailing_row")
-
-    # Split the compound id: "ALL:ALL" -> state, "<d>:ALL" -> district,
-    # "<d>:<s>" -> school. The token is always uppercase in source.
-    split = pl.col(id_col).str.split_exact(":", 1)
-    df = df.with_columns(
-        split.struct.field("field_0").alias("_district_raw"),
-        split.struct.field("field_1").alias("_school_raw"),
-    )
-    df = df.with_columns(
-        pl.when(
-            (pl.col("_district_raw") == BRONZE_ALL_SENTINEL)
-            & (pl.col("_school_raw") == BRONZE_ALL_SENTINEL)
-        )
-        .then(pl.lit("state"))
-        .when(pl.col("_school_raw") == BRONZE_ALL_SENTINEL)
-        .then(pl.lit("district"))
-        .otherwise(pl.lit("school"))
-        .cast(pl.Utf8)
-        .alias("detail_level"),
-    )
-
-    # ALL -> NULL before zfill so the sentinel never becomes a padded code.
-    df = df.with_columns(
-        _format_district_code(_null_if_all(pl.col("_district_raw"))).alias(
-            "district_code"
-        ),
-        _format_school_code(_null_if_all(pl.col("_school_raw"))).alias("school_code"),
-        pl.lit(year).cast(pl.Int32).alias("year"),
-        # No demographic axis in these years — the row is the full population.
-        pl.lit("all").cast(pl.Utf8).alias("demographic"),
-        pl.lit(None).cast(pl.Utf8).alias("subject"),
-        pl.col(enroll_col)
-        .cast(pl.Int64, strict=False)
-        .alias("num_enrolled_ayp_grades"),
-        pl.col(tested_col).cast(pl.Int64, strict=False).alias("num_tested"),
-    )
-    df = df.select([c for c in STANDARD_COLUMNS if c in df.columns])
-
-    # 2004 republishes some rows verbatim (136 exact duplicates, districts
-    # 644-647). Keeping one copy is lossless; divergent duplicates survive
-    # for the placeholder-twin filter / collision guard below.
-    before = df.height
-    dup_sample = df.filter(df.is_duplicated()).head(3).to_dicts()
-    df = df.unique(maintain_order=False)
-    dup_dropped = before - df.height
-    if dup_dropped:
-        logger.info(
-            f"{era} year {year}: dropped {dup_dropped} exact-duplicate "
-            f"row(s); sample: {dup_sample}"
-        )
-        manifest.record_filtered(year, dup_dropped, "exact_duplicate_row")
-
-    # §4.6 all-null placeholder twin: drop rows whose metrics are both NULL
-    # when a same-key row with data exists (2004: 647:3058 "Northside
-    # Elementary" null twin alongside the populated row). The collision
-    # guard counts NULL as divergent, so the twin must go before the guard.
-    keys = ["year", "district_code", "school_code", "detail_level"]
-    row_has_data = (
-        pl.col("num_enrolled_ayp_grades").is_not_null()
-        | pl.col("num_tested").is_not_null()
-    )
-    is_placeholder_twin = (
-        ~row_has_data & row_has_data.any().over(keys) & (pl.len().over(keys) > 1)
-    )
-    twins = df.filter(is_placeholder_twin)
-    if twins.height:
-        logger.info(
-            f"{era} year {year}: dropped {twins.height} all-null placeholder "
-            f"twin(s): {twins.select(keys).to_dicts()}"
-        )
-        manifest.record_filtered(year, twins.height, "all_null_placeholder_twin")
-        df = df.filter(~is_placeholder_twin)
-
-    # No categorical recoding occurs in Eras 1-2 (demographic is a constant
-    # literal; there is no subject) — nothing to record on the manifest.
-    return df
-
-
-# =============================================================================
-# Eras 3-6 (2011-2024): tidy achievement-level fact
+# Eras 3-6 (2011-2025): tidy achievement-level fact
 # =============================================================================
 
 
@@ -642,11 +570,6 @@ def _transform_era36(
             pl.lit(None).cast(pl.Float64).alias("pct_distinguished_learner"),
         )
 
-    # Eras 3-6 never publish the AYP-grades enrollment column.
-    df = df.with_columns(
-        pl.lit(None).cast(pl.Int64).alias("num_enrolled_ayp_grades"),
-    )
-
     # Derived cumulative `_or_above` shares. NULL-propagation on suppressed
     # summands is the standard; Era 3's absent distinguished tier is OMITTED
     # from the sums (not a null summand) so 3-tier cumulatives stay
@@ -692,6 +615,20 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame | No
         raise ValueError(f"Cannot extract year from filename: {path.name}")
     manifest.record_read_loss(year, path.name, loss["raw_rows"], loss["parsed_rows"])
 
+    # The 2004-2007 participation-era files hold a retired measure family
+    # (§2a restructure) — account for every row, then drop the file whole.
+    if year < EARLIEST_GOLD_YEAR:
+        manifest.record_file(
+            path, year, "pre_2011_participation_era", df.height, df.columns
+        )
+        manifest.record_bronze(year, df.height)
+        manifest.record_filtered(year, df.height, "pre_2011_participation_era")
+        logger.info(
+            f"Skipping {path.name} (year={year}, rows={df.height:,}): "
+            f"pre-{EARLIEST_GOLD_YEAR} participation-era file excluded from gold"
+        )
+        return None
+
     era = detect_era_by_columns(df, ERA_SIGNATURES)
     if era is None:
         raise ValueError(
@@ -707,8 +644,6 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame | No
 
     logger.info(f"Processing {path.name} (year={year}, era={era}, rows={df.height:,})")
 
-    if era in ("era_1_2004_2006", "era_2_2007"):
-        return _transform_era12(df, year, era, manifest)
     if era == "era_3_2011_2018":
         # Drop the reserved-but-empty THUROUGH columns (source typo; only
         # 0/null) so gold never carries an all-zero phantom 4th tier.
@@ -718,8 +653,8 @@ def transform_file(path: Path, manifest: TransformManifest) -> pl.DataFrame | No
         return _transform_era36(df, year, era, ERA4_COUNT_MAP, ERA4_PCT_MAP, manifest)
     if era == "era_5_2022_2023":
         return _transform_era36(df, year, era, ERA5_COUNT_MAP, ERA5_PCT_MAP, manifest)
-    if era == "era_6_2024":
-        # Verify then drop the two 2024-only constants — topic identity and
+    if era == "era_6_2024_2025":
+        # Verify then drop the two Era 6 constants — topic identity and
         # an all-grades marker carry no row-level signal.
         for col, expected in (("#ASSMT_CD", "GAA"), ("ACDMC_LVL", "ALL GRADES")):
             vals = df[col].drop_nulls().unique().to_list()
@@ -758,17 +693,15 @@ def main() -> None:
     # deduped. aggregate_demographic_collisions is not needed — every
     # observed bronze label maps to a distinct canonical key (verified;
     # "Active Duty" -> active_duty and "Military Connected" ->
-    # military_connected are intentionally distinct nested keys), and the
-    # 2004 exact-duplicate/placeholder-twin repairs run upstream in
-    # _transform_era12.
+    # military_connected are intentionally distinct nested keys).
     assert_no_natural_key_collisions(
         combined, natural_keys=NATURAL_KEYS, metric_cols=METRIC_COLUMNS
     )
-    # Tie-break: one bronze file per year, in-file natural keys are unique
-    # (verified for every Era 3-6 file) and the Era 1-2 duplicates are
-    # repaired upstream — dedup is a pure safety net. sort_col="num_tested"
-    # prefers a reported, larger-count row over a suppressed placeholder
-    # should a future republish ever introduce a duplicate.
+    # Tie-break: one bronze file per year and in-file natural keys are unique
+    # (verified for every Era 3-6 file) — dedup is a pure safety net.
+    # sort_col="num_tested" prefers a reported, larger-count row over a
+    # suppressed placeholder should a future republish ever introduce a
+    # duplicate.
     combined = deduplicate_by_detail_level(
         combined,
         school_keys=["year", "district_code", "school_code", "demographic", "subject"],
@@ -786,22 +719,19 @@ def main() -> None:
         geography_rules=EDUCATION_DOMAIN_CONFIG["detail_level_geography_rules"],
     )
 
-    # No §4b mask: no impossible values exist in this source (verified —
-    # every bronze pct is 0-100, every count >= 0; the 644:3058 2004/2005
-    # num_tested > num_enrolled_ayp_grades rows are conceivable because the
-    # enrollment denominator only counts AYP grades — preserved, documented).
+    # No §4b range mask is needed (every bronze pct is 0-100, every count
+    # >= 0); the one mask is the active_duty placeholder values (D-3).
+    combined = _mask_active_duty_placeholders(combined, manifest)
 
     # Pre-export sanity. Expected NULL-rate spikes (warnings, documented):
-    # num_enrolled_ayp_grades is 100%% NULL from 2011 on; distinguished
-    # metrics are 100%% NULL for 2011-2018 (3-tier era); num_tested is ~84%%
-    # NULL in 2024 (suppression policy change); all pct/level metrics are
-    # 100%% NULL for 2004-2007 (participation-only era).
+    # distinguished metrics are 100%% NULL for 2011-2018 (3-tier era);
+    # num_tested is ~84%% NULL in 2024-2025 (suppression policy change).
     spike_result = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike_result.status == "warning":
         logger.warning(f"NULL-rate spikes: {spike_result.details}")
     validate_output(
         combined,
-        required_non_null=["year", "detail_level", "demographic"],
+        required_non_null=["year", "detail_level", "demographic", "subject"],
     )
 
     # 5. Manifest stats on the FINAL DataFrame, then export.
@@ -835,33 +765,33 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     schema check) follow it.
     """
     write_data_dictionary(
+        version="2.0.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
-            "Georgia Alternate Assessment (GAA) participation and "
-            "achievement-level results for Georgia public school students "
-            "with significant cognitive disabilities, published by the "
-            "Governor's Office of Student Achievement (GOSA). The GAA is a "
-            "separate assessment from Georgia Milestones, taken by students "
-            "whose IEP team determines they cannot access the general "
-            "assessment. Two measure regimes share one schema: 2004-2007 is "
-            "a participation summary (enrollment in AYP-applicable grades "
-            "plus the count of students taking the GAA per school/district/"
-            "state, no demographics, no subject), while 2011-2024 is a tidy "
+            "Georgia Alternate Assessment (GAA) achievement-level results "
+            "for Georgia public school students with significant cognitive "
+            "disabilities, published by the Governor's Office of Education "
+            "and Workforce Strategy (GOEWS, formerly GOSA). The GAA is a "
+            "separate assessment from "
+            "Georgia Milestones, taken by students whose IEP team determines "
+            "they cannot access the general assessment. A tidy "
             "achievement-level fact per (entity x demographic subgroup x "
             "subject) with counts and percentages at up to four achievement "
             "levels plus two derived cumulative shares. 2011-2018 is the "
             "portfolio-based 3-tier GAA 1.0 (no distinguished tier — those "
             "metrics are NULL, not 0); the Milestones-aligned 4-tier GAA "
-            "2.0 begins in 2019. Coverage: 2004-2007, 2011-2019, 2022-2024 "
-            "(2008-2010 are GOSA archive gaps; 2020-2021 COVID testing "
-            "suspensions)."
+            "2.0 begins in 2019. Coverage: 2011-2019, 2022-2025 (2020-2021 "
+            "COVID testing suspensions). The source also publishes a "
+            "2004-2007 participation-only summary; that different measure "
+            "family (participation, not achievement) is intentionally "
+            "excluded from this table."
         ),
         title="Georgia Alternate Assessment (GAA)",
         summary=(
             "Achievement results on the alternate assessment for Georgia "
             "students with significant cognitive disabilities, by subject and "
-            "subgroup, 2004-2024."
+            "subgroup, 2011-2025."
         ),
         columns=[
             {
@@ -871,9 +801,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 2024,
                 "description": (
                     "Ending calendar year of the school year (e.g., 2024 = "
-                    "2023-24). Derived from the filename; for 2011-2024 "
-                    "cross-checked against the source's LONG_SCHOOL_YEAR. "
-                    "2008-2010 and 2020-2021 are absent from the source."
+                    "2023-24). Derived from the filename and cross-checked "
+                    "against the source's LONG_SCHOOL_YEAR. 2020-2021 are "
+                    "absent from the source (COVID testing suspensions)."
                 ),
             },
             {
@@ -905,52 +835,51 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": "all",
                 "description": (
                     "Canonical demographic subgroup (FK to the global "
-                    "demographics dimension). 'all' for every 2004-2007 row "
-                    "(no demographic breakdown published in those years); "
-                    "2011-2024 rows carry the full subgroup set (race, "
-                    "gender, economic status, special populations). This "
-                    "topic uses the SPLIT race convention — separate `asian` "
-                    "and `pacific_islander` rows, never the combined "
-                    "rollup. NON-ADDITIVE MILITARY KEYS: `active_duty` "
-                    "(dependents of currently-serving members) is a SUBSET "
-                    "of `military_connected` (any DoD-connected family); "
-                    "both appear from 2022 on — do not sum them across the "
-                    "demographic axis."
+                    "demographics dimension) — the full subgroup set (race, "
+                    "gender, economic status, special populations), plus "
+                    "'all' for the overall figure. This topic uses the SPLIT "
+                    "race convention — separate `asian` and "
+                    "`pacific_islander` rows, never the combined rollup. "
+                    "NON-ADDITIVE MILITARY KEYS: `active_duty` (dependents "
+                    "of currently-serving members) is a SUBSET of "
+                    "`military_connected` (any DoD-connected family); both "
+                    "appear from 2022 on — do not sum them across the "
+                    "demographic axis. HOMELESS DENOMINATOR ANOMALY: for "
+                    "demographic = 'homeless' (2022-2025; 50, 77, all 1,135 "
+                    "and all 1,178 rows by year) the source publishes a num_tested "
+                    "that is ~2x the sum of its own level counts, so every "
+                    "pct_* share on those rows is about half the share among "
+                    "banded students — compare homeless rows using the "
+                    "counts, not the shares. ACTIVE DUTY: on every "
+                    "demographic = 'active_duty' row from 2022 on the source "
+                    "publishes 0 for the beginning, developing and "
+                    "proficient shares and withholds (TFS) the distinguished "
+                    "share; in 2022-2023 it also publishes 0 for all four "
+                    "level counts against a num_tested of 10-145. These "
+                    "zeros are suppression placeholders, not measured "
+                    "results (the military_connected rows, a superset, show "
+                    "most of these students at Developing or Proficient), so "
+                    "every level count and share on those rows is NULL "
+                    "here; only num_tested is published for active_duty."
                 ),
                 "short_description": (
-                    "Demographic subgroup the row reports; 'all' for every "
-                    "2004-2007 row and for the overall figure thereafter."
+                    "Demographic subgroup the row reports; 'all' for the "
+                    "overall figure."
                 ),
             },
             {
                 "name": "subject",
                 "type": "string",
+                "nullable": False,
                 "example": "mathematics",
                 "validValues": sorted(set(SUBJECT_MAP.values())),
                 "description": (
                     "GAA content area being assessed — one of the four GAA "
                     "subjects (english_language_arts, mathematics, science, "
-                    "social_studies). NULL for 2004-2007 rows, which report "
-                    "only overall participation with no subject detail."
+                    "social_studies). Never NULL."
                 ),
                 "short_description": (
-                    "Content area assessed (ELA, math, science, or social "
-                    "studies); NULL for 2004-2007 participation-only rows."
-                ),
-            },
-            {
-                "name": "num_enrolled_ayp_grades",
-                "type": "int64",
-                "unit": "count",
-                "example": 540,
-                "description": (
-                    "Total enrollment in AYP-applicable grades (grades 1-8 "
-                    "and 11). Published ONLY for 2004-2007; NULL for every "
-                    "2011-2024 row (GOSA stopped publishing the column). "
-                    "Note: num_tested can legitimately exceed this value "
-                    "(e.g., DeKalb school 644:3058 in 2004-2005) because "
-                    "the GAA is also administered in non-AYP grades while "
-                    "this denominator counts AYP grades only."
+                    "Content area assessed (ELA, math, science, or social studies)."
                 ),
             },
             {
@@ -961,11 +890,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 22,
                 "description": (
                     "Count of students taking the GAA in this cell. Always "
-                    "reported 2004(*)-2023; in 2024 GOSA suppressed it (TFS) "
-                    "on ~84%% of rows while still publishing the level "
-                    "percentages, so most 2024 rows have NULL num_tested "
-                    "with non-NULL pct_*_learner values. (*) A handful of "
-                    "2004 rows have NULL metrics as published."
+                    "reported 2011-2023; in 2024 and 2025 GOSA suppressed it "
+                    "(TFS) on ~84%% of rows while still publishing the level "
+                    "percentages, so most 2024-2025 rows have NULL num_tested "
+                    "with non-NULL pct_*_learner values."
                 ),
             },
             {
@@ -976,8 +904,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Count scoring at the lowest achievement tier. Unifies "
                     "the era namings LIMITED (2011-2018, 2022-2023), Level1 "
-                    "(2019), and BEGIN (2024). NULL for 2004-2007 (no "
-                    "achievement detail) and for suppressed cells."
+                    "(2019), and BEGIN (2024-2025). NULL for suppressed cells "
+                    "and on every active_duty row from 2022 (the source's "
+                    "placeholder 0 is nulled; see demographic)."
                 ),
             },
             {
@@ -987,8 +916,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 8,
                 "description": (
                     "Count scoring at the second tier (PARTIAL / Level2 / "
-                    "DEVELOPING across eras). NULL for 2004-2007 and for "
-                    "suppressed cells."
+                    "DEVELOPING across eras). NULL for suppressed cells and "
+                    "on every active_duty row from 2022 (see demographic)."
                 ),
             },
             {
@@ -998,8 +927,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "example": 11,
                 "description": (
                     "Count scoring at the third tier (ADEQUATE / Level3 / "
-                    "PROFICIENT across eras). NULL for 2004-2007 and for "
-                    "suppressed cells."
+                    "PROFICIENT across eras). NULL for suppressed cells and "
+                    "on every active_duty row from 2022 (see demographic)."
                 ),
             },
             {
@@ -1010,11 +939,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Count scoring at the highest (4th) achievement tier "
                     "(Level4 / THOROUGH / DISTINGUISHED across eras). NULL "
-                    "for 2004-2007 AND for all of 2011-2018: the GAA used "
-                    "3-tier scoring then and the tier did not exist (the "
-                    "source's reserved THUROUGH column, always 0/empty, is "
-                    "dropped rather than served as a phantom all-zero "
-                    "metric). Also NULL for suppressed cells."
+                    "for all of 2011-2018: the GAA used 3-tier scoring then "
+                    "and the tier did not exist (the source's reserved "
+                    "THUROUGH column, always 0/empty, is dropped rather "
+                    "than served as a phantom all-zero metric). Also NULL "
+                    "for suppressed cells and on every active_duty row from "
+                    "2022 (see demographic)."
                 ),
             },
             {
@@ -1025,7 +955,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "Share of tested students at the lowest tier, 0-1 scale "
                     "(bronze publishes 0-100; divided by 100). NULL for "
-                    "2004-2007 and suppressed cells."
+                    "suppressed cells and on every active_duty row from 2022 "
+                    "(the source's placeholder 0 is nulled; see demographic)."
                 ),
             },
             {
@@ -1034,8 +965,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "proportion",
                 "example": 0.25,
                 "description": (
-                    "Share at the second tier, 0-1 scale. NULL for "
-                    "2004-2007 and suppressed cells."
+                    "Share at the second tier, 0-1 scale. NULL for suppressed "
+                    "cells and on every active_duty row from 2022 (see "
+                    "demographic)."
                 ),
             },
             {
@@ -1044,8 +976,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "proportion",
                 "example": 0.381,
                 "description": (
-                    "Share at the third tier, 0-1 scale. NULL for 2004-2007 "
-                    "and suppressed cells."
+                    "Share at the third tier, 0-1 scale. NULL for suppressed "
+                    "cells and on every active_duty row from 2022 (see "
+                    "demographic)."
                 ),
             },
             {
@@ -1054,9 +987,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "proportion",
                 "example": 0.524,
                 "description": (
-                    "Share at the highest tier, 0-1 scale. NULL for "
-                    "2004-2007, for ALL of 2011-2018 (3-tier era — tier did "
-                    "not exist), and for suppressed cells."
+                    "Share at the highest tier, 0-1 scale. NULL for ALL of "
+                    "2011-2018 (3-tier era — tier did not exist) and for "
+                    "suppressed cells. From 2022 on the source withholds "
+                    "(TFS) this share on every demographic = 'active_duty' "
+                    "row and on no other row, so it is NULL for all "
+                    "active_duty rows from 2022."
                 ),
             },
             {
@@ -1072,8 +1008,13 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "distinguished tier is omitted from the sum (developing "
                     "+ proficient), so those years ARE populated. "
                     "Publisher-rounded summands can overshoot 1.0 by up to "
-                    "0.001; overshoot within 0.005 is capped to 1.0. NULL "
-                    "for 2004-2007."
+                    "0.001; overshoot within 0.005 is capped to 1.0. For "
+                    "demographic = 'homeless' (2022-2025) the source's "
+                    "num_tested is ~2x the sum of the level counts, so this "
+                    "share is about half the share among banded students — "
+                    "use the counts for homeless rows. NULL for every "
+                    "demographic = 'active_duty' row from 2022 (the "
+                    "source withholds the distinguished share there)."
                 ),
             },
             {
@@ -1092,112 +1033,74 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "scale. For 4-tier years (2019+): proficient + "
                     "distinguished; for 3-tier 2011-2018 it equals "
                     "pct_proficient_learner. Rounding overshoot within "
-                    "0.005 is capped to 1.0. NULL for 2004-2007 and when a "
-                    "summand is suppressed."
+                    "0.005 is capped to 1.0. NULL when a summand is "
+                    "suppressed. For demographic = 'homeless' (2022-2025) "
+                    "the source's num_tested is ~2x the sum of the level "
+                    "counts, so this share is about half the share among "
+                    "banded students — use the counts for homeless rows. "
+                    "NULL for every demographic = 'active_duty' row from "
+                    "2022 (the source withholds the distinguished share "
+                    "there)."
                 ),
             },
         ],
-        source="Governor's Office of Student Achievement (GOSA)",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Two measure regimes share one schema. 2004-2007 rows "
-                "populate only num_enrolled_ayp_grades and num_tested with "
-                "demographic='all' and subject NULL; 2011-2024 rows "
-                "populate subject, the demographic subgroups, and the "
-                "achievement-level metrics with num_enrolled_ayp_grades NULL."
-            ),
-            (
-                "2011-2018 used 3-tier GAA scoring — the distinguished "
-                "metrics are NULL (never 0) for those years, and the "
-                "derived _or_above cumulatives omit the absent tier rather "
-                "than NULL-propagating through it."
-            ),
-            (
-                "Suppression: 2011-2019 suppress with empty cells; "
-                "2022-2024 use the 'TFS' marker (mapped to NULL). In 2024 "
-                "suppressed rows are emitted rather than omitted (~64K rows "
-                "vs ~15K), num_tested itself is suppressed on ~84%% of rows, "
-                "and the beginning/developing/proficient percentages are "
-                "never suppressed."
-            ),
-            (
-                "The 'Homeless' subgroup's level percentages sum to ~50%% "
-                "instead of ~100%% (source denominator inconsistency vs the "
-                "published counts): a few district/state rows in 2022 (50) "
-                "and 2023 (77), and systematically in 2024 — ALL 1,135 "
-                "Homeless rows at every detail level (4 state, 300 "
-                "district, 831 school) publish shares summing to "
-                "0.499-0.501. Preserved as published; partition-sum "
-                "expectations only hold 2011-2019."
-            ),
-            (
-                "Military demographic keys are NON-ADDITIVE: active_duty is "
-                "a subset of military_connected; both appear from 2022 on. "
-                "Do not sum them across the demographic axis."
-            ),
-            (
-                "2004 source repairs: one fully-null trailing row, 136 "
-                "exact-duplicate rows, and one all-null placeholder twin "
-                "(647:3058) were dropped — all recorded in the transform "
-                "manifest."
-            ),
-            (
-                "num_tested can exceed num_enrolled_ayp_grades (644:3058 in "
-                "2004 and 2005): the GAA is administered in non-AYP grades "
-                "while the enrollment denominator counts grades 1-8 and 11 "
-                "only. Preserved as published."
-            ),
-            (
-                "The 2005 and 2006 bronze files carry .csv extensions but "
-                "are OLE2 Excel binaries; the shared reader detects the "
-                "real format via magic bytes."
-            ),
-            (
-                "Files are partitioned by year and split by detail level: "
-                "schools.parquet, districts.parquet, states.parquet."
-            ),
-        ],
+        limitations_extra=(
+            "Before 2024 the source left suppressed cells out of its files; "
+            "from 2024 it publishes them as rows with NULL counts, so 2024 "
+            "and 2025 have about four times as many rows (63,689 and 63,173, "
+            "against 14,617-18,477 a year in 2011-2023). Compare row or "
+            "place counts only within one of the two periods. "
+            "economically_disadvantaged is not a like-for-like group across "
+            "years: statewide it is 76.8% of ELA test-takers in 2019, 65.4% "
+            "in 2022, 76.2% in 2023, 85.3% in 2024 and 87.2% in 2025; in "
+            "Cobb County (633) it is 58.9% in 2019, 36.9% in 2022 and 66.0% "
+            "in 2023. GOEWS does not document these shifts; check the "
+            "group's share before comparing it across years or districts."
+        ),
+        tags=SOURCE_TAGS,
         quality_checks=[
             {
-                "name": "participation_era_row_shape",
+                "name": "pct_matches_count_ratio",
                 "description": (
-                    "2004-2007 rows are participation-only: demographic is "
-                    "'all', subject is NULL, and every achievement-level "
-                    "metric (counts, shares, cumulatives) is NULL."
+                    "Per-level count/share pairing: each published pct_<level> equals "
+                    "num_<level> / num_tested within publisher rounding (0.0005 "
+                    "observed; 0.011 tolerance). The only check that catches a "
+                    "transposed count/share map across the four bronze naming "
+                    "schemes; partition checks alone cannot. num_tested is never 0."
                 ),
                 "dimension": "consistency",
                 "query": (
-                    "SELECT COUNT(*) FROM {object} WHERE year <= 2007 AND ("
-                    "demographic != 'all' OR subject IS NOT NULL "
-                    "OR num_beginning_learner IS NOT NULL "
-                    "OR num_developing_learner IS NOT NULL "
-                    "OR num_proficient_learner IS NOT NULL "
-                    "OR num_distinguished_learner IS NOT NULL "
-                    "OR pct_beginning_learner IS NOT NULL "
-                    "OR pct_developing_learner IS NOT NULL "
-                    "OR pct_proficient_learner IS NOT NULL "
-                    "OR pct_distinguished_learner IS NOT NULL "
-                    "OR pct_developing_learner_or_above IS NOT NULL "
-                    "OR pct_proficient_learner_or_above IS NOT NULL)"
+                    "SELECT COUNT(*) FROM {object} WHERE num_tested IS NOT NULL AND "
+                    "num_tested > 0 AND ((num_beginning_learner IS NOT NULL AND "
+                    "pct_beginning_learner IS NOT NULL AND ABS(pct_beginning_learner - "
+                    "CAST(num_beginning_learner AS DOUBLE) / num_tested) > 0.011) OR "
+                    "(num_developing_learner IS NOT NULL AND pct_developing_learner IS "
+                    "NOT NULL AND ABS(pct_developing_learner - "
+                    "CAST(num_developing_learner AS DOUBLE) / num_tested) > 0.011) OR "
+                    "(num_proficient_learner IS NOT NULL AND pct_proficient_learner IS "
+                    "NOT NULL AND ABS(pct_proficient_learner - "
+                    "CAST(num_proficient_learner AS DOUBLE) / num_tested) > 0.011) OR "
+                    "(num_distinguished_learner IS NOT NULL AND "
+                    "pct_distinguished_learner IS NOT NULL AND "
+                    "ABS(pct_distinguished_learner - CAST(num_distinguished_learner AS "
+                    "DOUBLE) / num_tested) > 0.011))"
                 ),
                 "mustBe": 0,
             },
             {
-                "name": "achievement_era_row_shape",
+                "name": "subject_never_null",
                 "description": (
-                    "2011-2024 rows always carry a subject and never carry "
-                    "the AYP-grades enrollment (the source stopped "
-                    "publishing it after 2007)."
+                    "Every row carries a GAA content area — the "
+                    "participation-only era (which had no subject) is "
+                    "excluded from this table, so subject is required."
                 ),
-                "dimension": "consistency",
-                "query": (
-                    "SELECT COUNT(*) FROM {object} WHERE year >= 2011 AND "
-                    "(subject IS NULL OR num_enrolled_ayp_grades IS NOT NULL)"
-                ),
+                "dimension": "completeness",
+                "query": "SELECT COUNT(*) FROM {object} WHERE subject IS NULL",
                 "mustBe": 0,
             },
             {
@@ -1220,8 +1123,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "name": "num_tested_always_reported_2011_2023",
                 "description": (
                     "NUM_TESTED_CNT is never suppressed in the 2011-2023 "
-                    "source files (verified: zero nulls); only 2024 "
-                    "suppresses it."
+                    "source files (verified: zero nulls); only the 2024 "
+                    "and 2025 files suppress it."
                 ),
                 "dimension": "completeness",
                 "query": (
@@ -1235,8 +1138,10 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "description": (
                     "The reported achievement-level counts (NULLs treated "
                     "as 0) never sum past num_tested (verified across all "
-                    "source years; 2022+ can undershoot because some tested "
-                    "students receive no band)."
+                    "source years). From 2022 the only fully reported rows "
+                    "that undershoot are the Homeless rows (num_tested "
+                    "exactly 2x the band sum; largest shortfall 422, the "
+                    "2025 state Homeless ELA row)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1271,7 +1176,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "reported they sum EXACTLY to num_tested (verified, "
                     "zero exceptions; the active tiers are three for "
                     "2011-2018 and four for 2019). 2022+ relaxes to <= "
-                    "because some tested students receive no band."
+                    "because of the Homeless 2x rows."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1326,7 +1231,8 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "99.9-100.2 on the 0-100 scale). Not asserted for 2022+ "
                     "where the source's Homeless-subgroup denominator "
                     "inconsistency allows large undershoot (sums ~0.5; "
-                    "systematic across all 1,135 Homeless rows in 2024)."
+                    "systematic across all 1,135 Homeless rows in 2024 and "
+                    "all 1,178 in 2025)."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1355,9 +1261,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "sum may exceed 1.0 only by publisher rounding (bronze "
                     "max 100.2 on the 0-100 scale). The sum CAN fall well "
                     "below 1.0 — the source's Homeless-subgroup rows sum to "
-                    "~0.5 (50 rows in 2022, 77 in 2023, and ALL 1,135 "
-                    "Homeless rows at every detail level in 2024) — so no "
-                    "lower bound is asserted."
+                    "~0.5 (50 rows in 2022, 77 in 2023, and ALL Homeless "
+                    "rows at every detail level from 2024: 1,135 in 2024, "
+                    "1,178 in 2025) — so no lower bound is asserted."
                 ),
                 "dimension": "consistency",
                 "query": (
@@ -1369,6 +1275,33 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "AND (pct_beginning_learner + pct_developing_learner "
                     "+ pct_proficient_learner + pct_distinguished_learner) "
                     "> 1.0025"
+                ),
+                "mustBe": 0,
+            },
+            {
+                "name": "pct_levels_partition_2022_on_excl_homeless",
+                "description": (
+                    "From 2022 on, every non-Homeless row with all four "
+                    "shares reported partitions the tested population: the "
+                    "sum is 1.0 within publisher rounding (verified "
+                    "0.999-1.002 in 2022-2025). In 2024-2025 the counts are "
+                    "suppressed on almost every row, so this is the check "
+                    "that catches a share read from the wrong column or a "
+                    "dropped level there. Homeless rows (sums ~0.5) are "
+                    "excluded; active_duty rows drop out because their "
+                    "shares are NULL."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE year >= 2022 "
+                    "AND demographic <> 'homeless' "
+                    "AND pct_beginning_learner IS NOT NULL "
+                    "AND pct_developing_learner IS NOT NULL "
+                    "AND pct_proficient_learner IS NOT NULL "
+                    "AND pct_distinguished_learner IS NOT NULL "
+                    "AND ABS(pct_beginning_learner + pct_developing_learner "
+                    "+ pct_proficient_learner + pct_distinguished_learner "
+                    "- 1.0) > 0.0025"
                 ),
                 "mustBe": 0,
             },
@@ -1439,18 +1372,21 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
             {
-                "name": "pcts_published_when_counts_suppressed_2024",
+                "name": "pcts_published_when_counts_suppressed_2024_on",
                 "description": (
-                    "The 2024 source publishes the beginning, developing, "
-                    "and proficient shares on EVERY row, even fully "
-                    "suppressed ones (verified: zero NULLs across 63,689 "
-                    "rows) — the property that makes 2024's suppressed "
-                    "cells still carry usable signal. Only the "
-                    "distinguished share is occasionally suppressed."
+                    "From 2024 the source publishes the beginning, "
+                    "developing, and proficient shares on every row except "
+                    "active_duty, even fully suppressed ones (verified: zero "
+                    "NULLs across the 63,259 non-active_duty rows in 2024 "
+                    "and 62,751 in 2025) — the property that makes these "
+                    "years' suppressed cells still carry usable signal. On "
+                    "active_duty rows the three shares are placeholder zeros "
+                    "and are NULL here (see the demographic column)."
                 ),
                 "dimension": "completeness",
                 "query": (
-                    "SELECT COUNT(*) FROM {object} WHERE year = 2024 "
+                    "SELECT COUNT(*) FROM {object} WHERE year >= 2024 "
+                    "AND demographic <> 'active_duty' "
                     "AND (pct_beginning_learner IS NULL "
                     "OR pct_developing_learner IS NULL "
                     "OR pct_proficient_learner IS NULL)"
@@ -1458,6 +1394,38 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        non_additive=[
+            {
+                "column": "demographic",
+                "values": ["active_duty", "military_connected"],
+                "reason": (
+                    "Active-duty families are a subset of military-connected families "
+                    "and both groups are published from 2022 on, so adding them counts "
+                    "active-duty students twice."
+                ),
+            }
+        ],
+        search_aliases={
+            "en": [
+                "GAA",
+                "alternate test",
+                "special education testing",
+                "cognitive disabilities",
+                "IEP students",
+                "portfolio assessment",
+                "disability test scores",
+            ],
+            "es": [
+                "evaluación alternativa",
+                "discapacidad cognitiva",
+                "pruebas de educación especial",
+                "estudiantes con IEP",
+                "evaluación por portafolio",
+                "exámenes para discapacidad",
+                "calificaciones GAA",
+                "educación especial",
+            ],
+        },
     )
 
 

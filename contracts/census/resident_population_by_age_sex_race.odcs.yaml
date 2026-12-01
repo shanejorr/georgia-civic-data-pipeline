@@ -1,0 +1,655 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.resident_population_by_age_sex_race
+name: resident_population_by_age_sex_race
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'The U.S. Census Bureau''s official estimates of how many people lived in Georgia and each
+    of its 159 counties on July 1 of each year, 2000 to 2025, by five-year age group, sex, and race and
+    Hispanic origin, crossed: every combination is one row (''Black women aged 65 to 69 in Dougherty County''),
+    and each breakdown has an ''all'' total. From the Population Estimates Program (PEP): final intercensal
+    estimates for 2000-2019 and the Vintage 2025 estimates for 2020 on. Use this topic for annual state
+    and county population by age, sex or race; use resident_population for city and town totals, and the
+    ACS population_by_age and population_by_race topics to compare with school districts or census tracts.'
+  usage: 'Star-schema fact table at state and county grain. Join the counties dimension on county_fips
+    (NULL on state rows) and the demographics dimension on demographic. Every breakdown has an ''all''
+    total: pin the ones you are not breaking down to ''all'' (a county''s total population is demographic
+    = ''all'', age_bracket = ''all'', sex = ''all''), and never add an ''all'' row to its parts.'
+  limitations: 'Modeled July 1 estimates (Census Bureau, Population Estimates Program), not counts; 2020
+    on is Vintage 2025, revised every spring. Figures can step at 2019-2020, where the 2010s series hands
+    over to Vintage 2025 and its revised census base (Tattnall County +5.8%, the state''s under-5 count
+    +2.9%); do not read that change as growth. Age is in five-year groups only, so ''under 18'' cannot
+    be computed exactly. 2000-2009 and 2010-2019 are final intercensal estimates; 2020-2025 are Vintage
+    2025 postcensal estimates, which the Census Bureau revises every spring (a new vintage replaces every
+    year from 2020 on, so never mix vintages). Each July 1 comes from one series, and a series hands over
+    to the next at 2010 and 2020. The new series starts from its own revision of the census count (the
+    estimates base), so a figure can step there for reasons other than growth: Tattnall County goes from
+    22,994 (2019) to 24,328 (2020) because the Vintage 2025 base (24,285) is above the 2020 Census count
+    (22,842) the 2010s series closes on. For under-5 the Vintage 2025 base is 4.6% above the 2020 Census
+    count (643,356 vs 614,906 statewide), so under-5 figures step up about 3% from 2019 to 2020 while
+    other age groups move smoothly across 2019-2020. Race and ethnicity follow the 1997 federal standard:
+    Hispanic or Latino (of any race) and six non-Hispanic groups (White, Black, American Indian and Alaska
+    Native, Asian, Native Hawaiian and Other Pacific Islander, two or more races) that add up to the total.
+    There is no ''some other race'' group, so these groups differ slightly from the ACS population_by_race
+    topic''s. A future vintage on the 2024 federal standard (with a Middle Eastern or North African group)
+    will change the race groups. Age comes in five-year groups only, so ''under 18'' cannot be computed
+    exactly (age 18 falls inside 15-19); bands on five-year lines (65 and over) can be summed from the
+    groups. Small counties have small cells (often 0 for smaller race groups at older ages); every cell
+    is a model estimate and small ones are less reliable. Race is self-reported in the census and carried
+    forward by the model. State and county only: the Census Bureau publishes no age, sex or race estimates
+    for cities and towns (the sibling resident_population topic has city and town totals). The state and
+    county totals equal resident_population''s.'
+tags:
+- census
+- 'u.s. census bureau, population estimates program: county and state characteristics files'
+- resident_population_by_age_sex_race
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/resident_population_by_age_sex_race/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/resident_population_by_age_sex_race/**/*.parquet
+  format: parquet
+schema:
+- name: resident_population_by_age_sex_race
+  logicalType: object
+  physicalType: parquet
+  physicalName: resident_population_by_age_sex_race
+  description: resident_population_by_age_sex_race fact table, year-partitioned Parquet (split by detail
+    level where present).
+  dataGranularityDescription: One row per year, county_fips, demographic, age_bracket, sex (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: pep
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - demographic
+    - age_bracket
+    - sex
+  - property: key_metric
+    value: population
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/resident_population_by_age_sex_race/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM resident_population_by_age_sex_race WHERE year = 2025 LIMIT 100
+    - description: Filter by age_bracket = 65_69
+      query: SELECT * FROM resident_population_by_age_sex_race WHERE age_bracket = '65_69' AND year =
+        2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - official population estimates
+      - population pyramid
+      - age and sex breakdown
+      - racial and ethnic makeup
+      - how many older adults
+      - how many children
+      - men and women
+      - Hispanic or Latino population
+      - annual population by race
+      es:
+      - estimaciones oficiales de población
+      - pirámide de población
+      - población por edad y sexo
+      - composición racial y étnica
+      - personas mayores
+      - cuántos niños
+      - hombres y mujeres
+      - población hispana o latina
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Estimate year: the population on July 1 of this year. 2000-2019 are final intercensal
+      estimates; 2020-2025 are Vintage 2025 postcensal estimates.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated on county rows; NULL on the state
+      rows.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Race and Hispanic origin: ''hispanic'' (Hispanic or Latino, of any race), the non-Hispanic
+      race groups ''white'', ''black'', ''native_american'' (American Indian and Alaska Native), ''asian'',
+      ''pacific_islander'' (Native Hawaiian and Other Pacific Islander), ''multiracial'' (two or more
+      races), or ''all''. The seven groups do not overlap and add up to ''all''.'
+    examples:
+    - 'black'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'white'
+    - value: 'black'
+    - value: 'native_american'
+    - value: 'asian'
+    - value: 'pacific_islander'
+    - value: 'multiracial'
+    - value: 'hispanic'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 237120
+      - value: 'white'
+        first_year: 2000
+        last_year: 2025
+        rows: 237120
+      - value: 'black'
+        first_year: 2000
+        last_year: 2025
+        rows: 237120
+      - value: 'native_american'
+        first_year: 2000
+        last_year: 2025
+        rows: 237120
+      - value: 'asian'
+        first_year: 2000
+        last_year: 2025
+        rows: 237120
+      - value: 'pacific_islander'
+        first_year: 2000
+        last_year: 2025
+        rows: 237120
+      - value: 'multiracial'
+        first_year: 2000
+        last_year: 2025
+        rows: 237120
+      - value: 'hispanic'
+        first_year: 2000
+        last_year: 2025
+        rows: 237120
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: age_bracket
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Five-year age group: ''under_5'', ''5_9'', ''10_14'', ..., ''80_84'', ''85_plus'', or
+      ''all'' (all ages). The 18 groups do not overlap and add up to ''all''. Sum groups for wider bands
+      that start and end on five-year lines (65 and over = ''65_69'' through ''85_plus''); ''under 18''
+      cannot be made exactly, as age 18 is inside ''15_19''.'
+    examples:
+    - '65_69'
+    enum:
+    - value: 'all'
+    - value: 'under_5'
+    - value: '5_9'
+    - value: '10_14'
+    - value: '15_19'
+    - value: '20_24'
+    - value: '25_29'
+    - value: '30_34'
+    - value: '35_39'
+    - value: '40_44'
+    - value: '45_49'
+    - value: '50_54'
+    - value: '55_59'
+    - value: '60_64'
+    - value: '65_69'
+    - value: '70_74'
+    - value: '75_79'
+    - value: '80_84'
+    - value: '85_plus'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Age Bracket
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: 'under_5'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '5_9'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '10_14'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '15_19'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '20_24'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '25_29'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '30_34'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '35_39'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '40_44'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '45_49'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '50_54'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '55_59'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '60_64'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '65_69'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '70_74'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '75_79'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '80_84'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+      - value: '85_plus'
+        first_year: 2000
+        last_year: 2025
+        rows: 99840
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: sex
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Sex: ''male'', ''female'', or ''all'' (both). Male + female = all.'
+    examples:
+    - 'female'
+    enum:
+    - value: 'all'
+    - value: 'male'
+    - value: 'female'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Sex
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 632320
+      - value: 'male'
+        first_year: 2000
+        last_year: 2025
+        rows: 632320
+      - value: 'female'
+        first_year: 2000
+        last_year: 2025
+        rows: 632320
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Estimated resident population on July 1 of the year in the row's race group, age group
+      and sex (any of them may be 'all'), as published by the Census Bureau's Population Estimates Program.
+      Modeled from the census, births, deaths and migration; no margin of error is published. Totals ('all'
+      rows) are exact sums of the published cells and equal the Census Bureau's own totals.
+    examples:
+    - 12345
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population
+    - property: short_description
+      value: Estimated number of residents on July 1 in this age, sex and race group.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: PEP publishes every cell, with no suppression.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 8 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'white', 'black', 'native_american', 'asian', 'pacific_islander', 'multiracial', 'hispanic')
+    mustBe: 0
+  - type: sql
+    name: age_bracket_in_allowed_values
+    description: age_bracket is one of the 19 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE age_bracket IS NOT NULL AND age_bracket NOT IN ('all',
+      'under_5', '5_9', '10_14', '15_19', '20_24', '25_29', '30_34', '35_39', '40_44', '45_49', '50_54',
+      '55_59', '60_64', '65_69', '70_74', '75_79', '80_84', '85_plus')
+    mustBe: 0
+  - type: sql
+    name: sex_in_allowed_values
+    description: sex is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE sex IS NOT NULL AND sex NOT IN ('all', 'male', 'female')
+    mustBe: 0
+  - type: sql
+    name: population_non_negative
+    description: population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE population IS NOT NULL AND population < 0
+    mustBe: 0
+  - type: sql
+    name: counties_sum_to_state_every_cell
+    description: 'Strict partition: for every year, race group, age group and sex (totals included), the
+      159 county rows add up EXACTLY to the state row (county_fips IS NULL). The state rows come from
+      the Census Bureau''s state files and the county rows from its county files, so this checks one against
+      the other.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, age_bracket, sex, MAX(CASE WHEN county_fips
+      IS NULL THEN population END) AS state_row, SUM(CASE WHEN county_fips IS NOT NULL THEN population
+      END) AS county_sum, COUNT(CASE WHEN county_fips IS NOT NULL THEN 1 END) AS n_counties FROM {object}
+      GROUP BY year, demographic, age_bracket, sex) WHERE state_row IS NULL OR n_counties <> 159 OR county_sum
+      <> state_row
+    mustBe: 0
+  - type: sql
+    name: demographic_groups_sum_to_all
+    description: 'Partition: within every group of the other columns, the 7 demographic values other than
+      ''all'' add up EXACTLY to the demographic = ''all'' row (no tolerance; the Census publishes whole-person
+      counts that add up).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, age_bracket, sex, MAX(CASE WHEN demographic
+      = 'all' THEN population END) AS total, SUM(CASE WHEN demographic <> 'all' THEN population END) AS
+      parts, COUNT(CASE WHEN demographic <> 'all' THEN 1 END) AS n_parts FROM {object} GROUP BY year,
+      county_fips, age_bracket, sex) WHERE total IS NULL OR n_parts <> 7 OR parts <> total
+    mustBe: 0
+  - type: sql
+    name: age_bracket_groups_sum_to_all
+    description: 'Partition: within every group of the other columns, the 18 age_bracket values other
+      than ''all'' add up EXACTLY to the age_bracket = ''all'' row (no tolerance; the Census publishes
+      whole-person counts that add up).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, sex, MAX(CASE WHEN age_bracket
+      = 'all' THEN population END) AS total, SUM(CASE WHEN age_bracket <> 'all' THEN population END) AS
+      parts, COUNT(CASE WHEN age_bracket <> 'all' THEN 1 END) AS n_parts FROM {object} GROUP BY year,
+      county_fips, demographic, sex) WHERE total IS NULL OR n_parts <> 18 OR parts <> total
+    mustBe: 0
+  - type: sql
+    name: sex_groups_sum_to_all
+    description: 'Partition: within every group of the other columns, the 2 sex values other than ''all''
+      add up EXACTLY to the sex = ''all'' row (no tolerance; the Census publishes whole-person counts
+      that add up).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, age_bracket, MAX(CASE WHEN sex
+      = 'all' THEN population END) AS total, SUM(CASE WHEN sex <> 'all' THEN population END) AS parts,
+      COUNT(CASE WHEN sex <> 'all' THEN 1 END) AS n_parts FROM {object} GROUP BY year, county_fips, demographic,
+      age_bracket) WHERE total IS NULL OR n_parts <> 2 OR parts <> total
+    mustBe: 0
+  - type: sql
+    name: every_combination_present
+    description: 'Shape: every geography and year carries all 456 combinations of race group, age group
+      and sex (8 x 19 x 3, totals included), so a missing cell surfaces as a failure.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, COUNT(*) AS n FROM {object} GROUP BY year,
+      county_fips) WHERE n <> 456
+    mustBe: 0
+  - type: sql
+    name: one_state_and_159_counties_per_year
+    description: 'Shape: every year has exactly one state (county_fips IS NULL) and 159 counties.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT county_fips) AS n_counties, COUNT(CASE WHEN
+      county_fips IS NULL THEN 1 END) AS n_state_rows FROM {object} GROUP BY year) WHERE n_counties <>
+      159 OR n_state_rows <> 456
+    mustBe: 0
+  - type: sql
+    name: population_never_null
+    description: PEP publishes every cell with no suppression, so a NULL population can only be a transform
+      defect.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE population IS NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Population by Age, Sex, and Race (Census Estimates)
+- property: summary
+  value: Yearly July 1 population of Georgia and each county by five-year age group, sex, and race and
+    ethnicity, from the Census Bureau's official estimates, 2000-2025.
+- property: source
+  value: 'U.S. Census Bureau, Population Estimates Program: county and state characteristics files (CO-EST00INT-ALLDATA,
+    ST-EST00INT-ALLDATA, CC-EST2020INT-ALLDATA, SC-EST2020INT-ALLDATA6, CC-EST2025-ALLDATA, SC-EST2025-ALLDATA6)'
+- property: source_url
+  value: https://www.census.gov/programs-surveys/popest.html
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: c4c95776512c5a9a5fb40a6df3ba3d4c5d3b32af4036a2ca737575c9e0bbb402
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

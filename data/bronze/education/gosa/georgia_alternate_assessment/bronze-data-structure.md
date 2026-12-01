@@ -1,30 +1,48 @@
 # georgia_alternate_assessment_gaa — Bronze Data Structure
 
+> **§2a restructure note (2026-07-17):** gold now carries only the
+> 2011-onward achievement regime (2011-2025 as of the 2026-10-24 refresh). The 2004-2007 participation-era files
+> described below remain in bronze but are read-and-dropped by the
+> transform (manifest `pre_2011_participation_era` records), and the
+> `num_enrolled_ayp_grades` column no longer exists in gold. The Gold
+> Schema Classification section below predates that change.
+
 ## Overview
 
 - Topic: georgia_alternate_assessment_gaa
 - Source: gosa
-- Files: 16 files spanning school years 2003-04 through 2023-24 (filename years 2004–2007 and 2011–2024; 2008–2010, 2020, 2021 missing from bronze)
+- Files: 17 files spanning school years 2003-04 through 2024-25 (filename years 2004–2007 and 2011–2025; 2008–2010, 2020, 2021 missing from bronze). The 2025 file (school year 2024-25) was added 2026-10-24
 - Unreadable files: none (2005.csv, 2006.csv, 2007.xls are **Excel binary `.xls` files** — the 2005 and 2006 files have a `.csv` extension but are actually OLE2 `Composite Document` Excel workbooks; all three must be read with `xlrd`, not `pl.read_csv`)
 - Year representation:
   - **Eras 1 & 2 (2004–2007)**: year is **only in the filename** — there is no year column. The four columns are `SysSchoolID`/`sysschoolid`, `School Name`/`schoolname`, an enrollment column, and a tested-count column
-  - **Eras 3–6 (2011–2024)**: year is both in the filename and in a `LONG_SCHOOL_YEAR` column in `"YYYY-YY"` format (e.g., `"2023-24"`)
-- Filename-to-data year offset: filename year = **ending calendar year** of the school year (e.g., `georgia_alternate_assessment_gaa_2024.csv` contains `LONG_SCHOOL_YEAR = "2023-24"`). No offset — filename year always equals the spring/ending calendar year
+  - **Eras 3–6 (2011–2025)**: year is both in the filename and in a `LONG_SCHOOL_YEAR` column in `"YYYY-YY"` format (e.g., `"2023-24"`)
+- Filename-to-data year offset: filename year = **ending calendar year** of the school year (e.g., `georgia_alternate_assessment_gaa_2024.csv` contains `LONG_SCHOOL_YEAR = "2023-24"`; `georgia_alternate_assessment_gaa_2025.csv` contains only `"2024-25"`, verified 2026-10-24). No offset — filename year always equals the spring/ending calendar year
 - Detail levels: state, district, school (encoded differently across eras — see below)
   - **Eras 1 & 2 (2004–2007)**: encoded in `SysSchoolID`/`sysschoolid` via `"district:school"` pattern — `"ALL:ALL"` = state, `"<dist>:ALL"` = district, `"<dist>:<school>"` = school
-  - **Eras 3–6 (2011–2024)**: encoded in `SCHOOL_DISTRCT_CD` / `INSTN_NUMBER` via the sentinel `"ALL"` — both `"ALL"` = state, only `INSTN_NUMBER = "ALL"` = district, both set = school
+  - **Eras 3–6 (2011–2025)**: encoded in `SCHOOL_DISTRCT_CD` / `INSTN_NUMBER` via the sentinel `"ALL"` — both `"ALL"` = state, only `INSTN_NUMBER = "ALL"` = district, both set = school
 - Percentage scale: 0–100 (the `*_PERCENT` / `*_PCT` columns in Eras 3–6 are reported on a 0–100 scale; must be divided by 100 at gold time per `data-cleaning-standards`)
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-24
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+The publisher, the Governor's Office of Student Achievement (GOSA), is now the
+Governor's Office of Education and Workforce Strategy (GOEWS). Its download page is
+https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
+(`gosa.georgia.gov` redirects there); the files are still served from
+`https://download.gosa.ga.gov/`.
+
+| File(s) | Source URL | Retrieved | Method |
+|---------|-----------|-----------|--------|
+| `georgia_alternate_assessment_gaa_2004.csv` … `_2024.csv` (16 files) | GOSA Downloadable Data page, https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (exact file URLs not recorded) | unknown — predates provenance tracking | manual download (assumed; not recorded at acquisition time) |
+| `georgia_alternate_assessment_gaa_2025.csv` (2024-25) | https://download.gosa.ga.gov/2025/GAA_2024-25__GA_TST_AGGR_2026-02-19_00_31_27.csv (linked from the GOEWS downloadable-data page), renamed to this dir's naming pattern | 2026-10-24 | scripted fetch (curl) of the publisher's download link, read from the download page that day |
+
+On 2026-10-24 the held `georgia_alternate_assessment_gaa_2024.csv` was compared with the
+2023-24 file the publisher currently serves and matches it (no revision; checksum
+unchanged from the 2026-05-22 table).
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-24
 
 | File | SHA-256 |
 |------|---------|
@@ -44,6 +62,7 @@ Generated: 2026-05-22
 | georgia_alternate_assessment_gaa_2022.csv | 83f41bd1feecdf1cc0e8bc0b2287ae7d19948d6205b1fc87c6c50da51f876c34 |
 | georgia_alternate_assessment_gaa_2023.csv | d073e02408fd0d928da182e0562408e55bc2d8194014ea16ce3c7db231b5eaf4 |
 | georgia_alternate_assessment_gaa_2024.csv | 06d2838c5868ee56c16be8f5e0ff8fbcc10dd73e98f8fa1c031409f9a94d8489 |
+| georgia_alternate_assessment_gaa_2025.csv | fc8cd2863bb0ae3fe4c3b1ee15240ebc62d81280438c252e1ff472470e49036b |
 
 ## Excel Sheet Structure
 
@@ -63,9 +82,21 @@ No legend / metadata sheets. The empty `Sheet2` and `Sheet3` in the Excel files 
 Georgia Alternate Assessment (GAA) participation and achievement-level results for Georgia public school students with significant cognitive disabilities. The dataset has **two fundamentally different measures** across its history:
 
 - **2004–2007 (Eras 1 & 2)**: a **participation summary** — rows contain only two metrics per entity: (1) total enrollment in AYP-applicable grades (grades 1–8 and 11), and (2) the count of students taking the GAA at that school/district/state. There are no achievement-level breakdowns, no demographics, and no test-component detail. This matches the "Number of Students Taking the GAA" report referenced in the column name
-- **2011–2024 (Eras 3–6)**: a **tidy achievement-level breakdown** — for each `(entity × demographic subgroup × test component)` combination, the data reports the count of students tested plus the count and percentage of students scoring at each of four achievement levels. The achievement level labels (and the set of 3 vs 4 levels in use) change across the three "Era 3+" sub-eras, reflecting curriculum and standards changes. Test components are the four Georgia Milestones subjects: English Language Arts, Mathematics, Science, Social Studies
+- **2011–2025 (Eras 3–6)**: a **tidy achievement-level breakdown** — for each `(entity × demographic subgroup × test component)` combination, the data reports the count of students tested plus the count and percentage of students scoring at each of four achievement levels. The achievement level labels (and the set of 3 vs 4 levels in use) change across the three "Era 3+" sub-eras, reflecting curriculum and standards changes. Test components are the four Georgia Milestones subjects: English Language Arts, Mathematics, Science, Social Studies
 
 Users care about GAA participation rates (students tested / enrolled) for the early years and achievement-level mastery percentages for the later years.
+
+## Measure-Family Assessment
+
+- **Families found**: 2 across the whole bronze history; 1 in the files gold uses
+- **Verdict**: SINGLE TOPIC for gold (the 2011–2025 achievement regime). The 2004–2007 participation family is retired from gold (§2a restructure, 2026-07): its files stay in bronze and are read, counted and dropped by the transform. It is not split into its own topic.
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | GAA test sitting, scored into achievement levels (2011–2025) | `NUM_TESTED_CNT` (denominator), the per-level `*_CNT` counts (subset hierarchy of the tested), the per-level `*_PERCENT` / `*_PCT` shares (same-event variants), and the derived `_or_above` cumulatives | proficient-or-above share | `georgia_alternate_assessment` (this topic) |
+| 2 | GAA participation against AYP-grade enrollment (2004–2007) | `Enrollment in Grades …` / `Enroll`, `Number of Students Taking the GAA` / `Number` | — | not built (retired from gold) |
+
+The 2025 file (2026-10-24) has exactly the Era 6 columns and measures the same event, so it does not change the verdict.
 
 ## Eras
 
@@ -76,7 +107,7 @@ Data splits into **six eras** based on column schema. Row counts per file are in
 - **Era 3** (2011–2018, 8 files) — 16 cols with `LIMITED_CNT`/`PARTIAL_CNT`/`ADEQUATE_CNT`/`THUROUGH_CNT` (**note the typo — `THUROUGH`, not `THOROUGH`**). `THUROUGH_CNT` and `THUROUGH_PERCENT` are **always `0` or null** in this era (the GAA used a 3-tier scoring system: Limited, Partial, Adequate — the `THUROUGH` column was reserved but never populated)
 - **Era 4** (2019, 1 file) — Same 16 columns but with generic proficiency-level names: `Level1_CNT` through `Level4_CNT` and `Level1_PERCENT` through `Level4_PERCENT`. All four levels are populated with real data (GAA moved to a 4-tier scoring system this year)
 - **Era 5** (2022–2023, 2 files) — 16 columns with achievement names `LIMITED_CNT`/`PARTIAL_CNT`/`ADEQUATE_CNT`/`THOROUGH_CNT` (**typo corrected** to `THOROUGH`) and matching `*_PERCENT` columns. `"TFS"` is introduced as the suppression marker in these files (in place of the null-valued-cells convention of Eras 3–4)
-- **Era 6** (2024, 1 file) — 18 columns: adds two new constant-valued columns (`#ASSMT_CD = "GAA"`, `ACDMC_LVL = "ALL GRADES"`) and renames the achievement levels to match Georgia Milestones: `BEGIN_CNT`/`DEVELOPING_CNT`/`PROFICIENT_CNT`/`DISTINGUISHED_CNT` plus matching `*_PCT` columns (now `_PCT` instead of `_PERCENT`). Also the 4x row count explosion reflects a change in suppression *output* — suppressed rows are now emitted with `"TFS"` counts rather than omitted entirely (63,437 of 63,689 rows are fully suppressed)
+- **Era 6** (2024–2025, 2 files) — 18 columns: adds two new constant-valued columns (`#ASSMT_CD = "GAA"`, `ACDMC_LVL = "ALL GRADES"`) and renames the achievement levels to match Georgia Milestones: `BEGIN_CNT`/`DEVELOPING_CNT`/`PROFICIENT_CNT`/`DISTINGUISHED_CNT` plus matching `*_PCT` columns (now `_PCT` instead of `_PERCENT`). Also the 4x row count explosion reflects a change in suppression *output* — suppressed rows are now emitted with `"TFS"` counts rather than omitted entirely (63,437 of 63,689 rows are fully suppressed). The 2025 file (2024-25, added 2026-10-24) has the identical 18 column names in the same order and the same layout (63,173 rows; `BEGIN_CNT` `"TFS"` on 62,921)
 
 Missing years: **2008–2010, 2020, 2021** are absent from bronze. 2020 and 2021 are COVID-era suspensions of state testing; 2008–2010 are gaps in the GOSA Data Dashboard historical coverage.
 
@@ -453,7 +484,7 @@ max        | 12765.0        | 430.0       | 4035.0      | 5912.0       | 3349.0 
 | `SUBGROUP_NAME` (21 values) | `"Active Duty"` (12), `"All Students"` (6,210), `"American Indian or Alaskan Native"` (3), `"Asian"` (30), `"Black or African American"` (591), `"Economically Disadvantaged"` (1,156), `"Female"` (321), `"Foster Care"` (8), `"Hispanic"` (137), `"Homeless"` (77), `"Limited English Proficient"` (52), `"Male"` (929), `"Migrant"` (3), `"Military Connected"` (14), `"Native Hawaiian or Other Pacific Islander"` (3), `"Non-Migrant"` (1,583), `"Not Economically Disadvantaged"` (255), `"Not Limited English Proficient"` (1,468), `"Students with Disabilities"` (1,585), `"Two or More Races"` (40), `"White"` (372) |
 | `TEST_CMPNT_TYP_NM` | `"English Language Arts"` (5,279), `"Mathematics"` (5,254), `"Science"` (2,598), `"Social Studies"` (1,718) |
 
-Note: `"Students without Disabilities"` is NOT present in 2022/2023 (only in 2024).
+Note: `"Students without Disabilities"` is NOT present in 2022/2023 (only in 2024 and 2025).
 
 #### Suppression Markers
 
@@ -465,9 +496,9 @@ Note: `"Students without Disabilities"` is NOT present in 2022/2023 (only in 202
 
 ---
 
-### Era 6: 2024 (1 file)
+### Era 6: 2024–2025 (2 files)
 
-File: `georgia_alternate_assessment_gaa_2024.csv`.
+Files: `georgia_alternate_assessment_gaa_2024.csv`, `georgia_alternate_assessment_gaa_2025.csv` (added 2026-10-24; identical column names and order to 2024, so it extends this era rather than opening a new one). The column descriptions and counts below are from the 2024 representative unless marked 2025; the 2025 figures follow each table.
 
 18-column schema adds two new constant-valued header columns and renames the achievement level columns to match Georgia Milestones naming (`BEGIN`/`DEVELOPING`/`PROFICIENT`/`DISTINGUISHED`). Percent columns are now `*_PCT` instead of `*_PERCENT`.
 
@@ -490,9 +521,9 @@ File: `georgia_alternate_assessment_gaa_2024.csv`.
 | `BEGIN_PCT` | Percentage scoring Beginning — 0–100 scale. **Never suppressed** (percentages are released even when counts are `"TFS"` — unusual inversion!) |
 | `DEVELOPING_PCT` | Percentage scoring Developing — 0–100 scale; never `"TFS"` |
 | `PROFICIENT_PCT` | Percentage scoring Proficient — 0–100 scale; never `"TFS"` |
-| `DISTINGUISHED_PCT` | Percentage scoring Distinguished — 0–100 scale; sometimes `"TFS"` (430 rows), sometimes blank |
+| `DISTINGUISHED_PCT` | Percentage scoring Distinguished — 0–100 scale; `"TFS"` on exactly the `"Active Duty"` rows (430 in 2024, 422 in 2025) and on no other row. No blank cells in either file (corrected 2026-10-24: the earlier "sometimes blank" note counted the `"TFS"` cells a second time after casting) |
 
-**Key 2024 quirk**: the row count jumps from ~15K (2022/2023) to ~64K because suppressed rows are no longer omitted — GOSA now emits a row for every `(entity × subgroup × test)` combination whether or not the cell passes the suppression threshold, and marks the counts as `"TFS"` when suppressed. Percentages continue to be published even for suppressed rows (`BEGIN_PCT`, `DEVELOPING_PCT`, `PROFICIENT_PCT` have no `"TFS"` at all; only `DISTINGUISHED_PCT` has a handful).
+**Key 2024 quirk**: the row count jumps from ~15K (2022/2023) to ~64K because suppressed rows are no longer omitted — GOSA now emits a row for every `(entity × subgroup × test)` combination whether or not the cell passes the suppression threshold, and marks the counts as `"TFS"` when suppressed. Percentages continue to be published even for suppressed rows (`BEGIN_PCT`, `DEVELOPING_PCT`, `PROFICIENT_PCT` have no `"TFS"` at all; only `DISTINGUISHED_PCT` has a handful). The 2025 file keeps every part of this policy.
 
 #### Sample Data (2024)
 
@@ -511,6 +542,9 @@ GAA       | 2023-24          | 723               | Schley County      | 0101    
 | Year file | Rows | State | District | School | `TFS` in `NUM_TESTED_CNT` |
 |-----------|------|-------|----------|--------|---------------------------|
 | 2024 | 63,689 | 86 | 9,212 | 54,391 | 53,791 (84%) |
+| 2025 | 63,173 | 86 | 9,175 | 53,912 | 53,356 (84%) |
+
+Both files: the `ALL` sentinels in the code columns match the `ALL` sentinels in the name columns on every row; district codes are 3 or 7 digits (2025: 61,925 / 1,162 rows), school codes are all 4 digits, no non-numeric codes; no duplicate `(district, school, subgroup, subject)` keys and no exact duplicate rows. Every 2025 district code and `(district, school)` pair is in the rebuilt education dimensions (2026-10-24).
 
 ```
 (2024, numeric columns cast to Float64 after stripping TFS)
@@ -526,9 +560,35 @@ max        | 12589.0        | 426.0     | 4131.0         | 5927.0         | 2981
 
 Note the `min` of 10 on every `*_CNT` column — consistent with a suppression threshold of "fewer than 10".
 
+```
+(2025, numeric columns cast to Float64 after stripping TFS)
+statistic  | NUM_TESTED_CNT | BEGIN_CNT | DEVELOPING_CNT | PROFICIENT_CNT | DISTINGUISHED_CNT | BEGIN_PCT | DEVELOPING_PCT | PROFICIENT_PCT | DISTINGUISHED_PCT
+count      | 9817.0         | 252.0     | 2416.0         | 3330.0         | 1382.0            | 63173.0   | 63173.0        | 63173.0        | 62751.0
+null_count | 53356.0        | 62921.0   | 60757.0        | 59843.0        | 61791.0           | 0.0       | 0.0            | 0.0            | 422.0
+mean       | 56.7           | 47.3      | 65.2           | 63.0           | 56.3              | 3.5       | 34.1           | 43.8           | 17.1
+std        | 454.7          | 85.3      | 314.1          | 345.9          | 213.9             | 13.3      | 34.2           | 34.3           | 27.5
+min        | 10.0           | 10.0      | 10.0           | 10.0           | 10.0              | 0.0       | 0.0            | 0.0            | 0.0
+50%        | 15.0           | 18.0      | 17.0           | 15.0           | 16.0              | 0.0       | 28.6           | 44.4           | 0.0
+max        | 12662.0        | 460.0     | 4953.0         | 5832.0         | 2664.0            | 100.0     | 100.0          | 100.0          | 100.0
+```
+
+2025 has the same suppression floor (`min` 10 on every count). The `max` values are the state `All Students` rows (ELA: 12,662 tested; 384 / 3,782 / 5,832 / 2,664 by level).
+
+#### Sample Data (2025)
+
+```
+shape: (5, 18) (columns abbreviated: #ASSMT_CD = GAA and ACDMC_LVL = ALL GRADES on every row)
+LONG_SCHOOL_YEAR | SCHOOL_DISTRCT_CD | SCHOOL_DSTRCT_NM                                 | INSTN_NUMBER | INSTN_NAME                | SUBGROUP_NAME                  | TEST_CMPNT_TYP_NM     | NUM_TESTED_CNT | BEGIN_CNT | DEVELOPING_CNT | PROFICIENT_CNT | DISTINGUISHED_CNT | BEGIN_PCT | DEVELOPING_PCT | PROFICIENT_PCT | DISTINGUISHED_PCT
+2024-25          | 614               | Brooks County                                    | ALL          | ALL                       | White                          | Social Studies        | TFS            | TFS       | TFS            | TFS            | TFS               | 0         | 0              | 100            | 0
+2024-25          | 631               | Clayton County                                   | 3050         | Babb Middle School        | Not Limited English Proficient | English Language Arts | 13             | TFS       | TFS            | TFS            | TFS               | 0         | 23.1           | 46.2           | 30.8
+2024-25          | 708               | Oconee County                                    | ALL          | ALL                       | Non-Migrant                    | Social Studies        | 16             | TFS       | TFS            | TFS            | TFS               | 0         | 25             | 50             | 25
+2024-25          | 660               | Fulton County                                    | 0392         | Chattahoochee High School | Non-Migrant                    | Social Studies        | TFS            | TFS       | TFS            | TFS            | TFS               | 0         | 0              | 0              | 100
+2024-25          | 7820615           | State Charter Schools- Scintilla Charter Academy | ALL          | ALL                       | All Students                   | Science               | TFS            | TFS       | TFS            | TFS            | TFS               | 0         | 0              | 100            | 0
+```
+
 #### Null Counts
 
-- **All columns have 0 literal nulls in the CSV** (suppressed counts = `"TFS"` string; suppressed `DISTINGUISHED_PCT` is an empty string that polars treats as null → 430 "nulls" shown in `describe`)
+- **All columns have 0 literal nulls and 0 empty strings in the CSV, in both 2024 and 2025** (suppressed cells = the `"TFS"` string; the 430 (2024) / 422 (2025) "nulls" in `DISTINGUISHED_PCT` in `describe` are its `"TFS"` cells after casting)
 
 #### Categorical Columns
 
@@ -540,17 +600,31 @@ Note the `min` of 10 on every `*_CNT` column — consistent with a suppression t
 | `SUBGROUP_NAME` (22 values) | `"Active Duty"` (430), `"All Students"` (6,309), `"American Indian or Alaskan Native"` (121), `"Asian"` (1,037), `"Black or African American"` (4,796), `"Economically Disadvantaged"` (6,138), `"Female"` (4,857), `"Foster Care"` (670), `"Hispanic"` (2,985), `"Homeless"` (1,135), `"Limited English Proficient"` (1,593), `"Male"` (5,951), `"Migrant"` (113), `"Military Connected"` (457), `"Native Hawaiian or Other Pacific Islander"` (64), `"Non-Migrant"` (6,308), `"Not Economically Disadvantaged"` (2,399), `"Not Limited English Proficient"` (6,283), `"Students with Disabilities"` (6,309), `"Students without Disabilities"` (6), `"Two or More Races"` (1,428), `"White"` (4,300) |
 | `TEST_CMPNT_TYP_NM` | `"English Language Arts"` (19,650), `"Mathematics"` (19,634), `"Science"` (15,107), `"Social Studies"` (9,298) |
 
+**2025 categorical values (63,173 rows).** No value is new and none is gone relative to 2024 in `SUBGROUP_NAME`, `TEST_CMPNT_TYP_NM`, `#ASSMT_CD` or `ACDMC_LVL`; only `LONG_SCHOOL_YEAR` changes.
+
+| Column | Distinct Values (with counts, 2025) |
+|--------|-------------------------------------|
+| `#ASSMT_CD` | `"GAA"` (63,173) — constant |
+| `LONG_SCHOOL_YEAR` | `"2024-25"` (63,173) |
+| `ACDMC_LVL` | `"ALL GRADES"` (63,173) — constant |
+| `SUBGROUP_NAME` (22 values, same set as 2024) | `"Active Duty"` (422), `"All Students"` (6,288), `"American Indian or Alaskan Native"` (109), `"Asian"` (1,132), `"Black or African American"` (4,776), `"Economically Disadvantaged"` (6,138), `"Female"` (4,801), `"Foster Care"` (784), `"Hispanic"` (2,984), `"Homeless"` (1,178), `"Limited English Proficient"` (1,499), `"Male"` (5,905), `"Migrant"` (100), `"Military Connected"` (456), `"Native Hawaiian or Other Pacific Islander"` (62), `"Non-Migrant"` (6,286), `"Not Economically Disadvantaged"` (1,901), `"Not Limited English Proficient"` (6,253), `"Students with Disabilities"` (6,284), `"Students without Disabilities"` (6), `"Two or More Races"` (1,587), `"White"` (4,222) |
+| `TEST_CMPNT_TYP_NM` | `"English Language Arts"` (19,533), `"Mathematics"` (19,523), `"Science"` (14,933), `"Social Studies"` (9,184) |
+
+The race buckets keep the split convention in 2025: separate `"Asian"` and `"Native Hawaiian or Other Pacific Islander"` rows, no combined Asian/Pacific Islander row, so bare `"Asian"` stays Asian-only. State rows: 86, i.e. 4 subjects for each of 21 subgroups plus `"Students without Disabilities"` at 2 subjects (as in 2024).
+
 #### Suppression Markers
 
-| Column | Non-Numeric Values |
-|--------|-------------------|
-| `NUM_TESTED_CNT` | `"TFS"` (53,791) |
-| `BEGIN_CNT` | `"TFS"` (63,437) |
-| `DEVELOPING_CNT` | `"TFS"` (61,629) |
-| `PROFICIENT_CNT` | `"TFS"` (60,263) |
-| `DISTINGUISHED_CNT` | `"TFS"` (62,140) |
-| `BEGIN_PCT`, `DEVELOPING_PCT`, `PROFICIENT_PCT` | None — always numeric |
-| `DISTINGUISHED_PCT` | `"TFS"` (430 rows, plus 430 empty/null) |
+| Column | Non-Numeric Values (2024) | Non-Numeric Values (2025) |
+|--------|---------------------------|---------------------------|
+| `NUM_TESTED_CNT` | `"TFS"` (53,791) | `"TFS"` (53,356) |
+| `BEGIN_CNT` | `"TFS"` (63,437) | `"TFS"` (62,921) |
+| `DEVELOPING_CNT` | `"TFS"` (61,629) | `"TFS"` (60,757) |
+| `PROFICIENT_CNT` | `"TFS"` (60,263) | `"TFS"` (59,843) |
+| `DISTINGUISHED_CNT` | `"TFS"` (62,140) | `"TFS"` (61,791) |
+| `BEGIN_PCT`, `DEVELOPING_PCT`, `PROFICIENT_PCT` | None — always numeric | None — always numeric |
+| `DISTINGUISHED_PCT` | `"TFS"` (430 — exactly the `"Active Duty"` rows) | `"TFS"` (422 — exactly the `"Active Duty"` rows) |
+
+No new suppression marker in 2025 (`"TFS"` is the only non-numeric value in any metric column).
 
 ---
 
@@ -566,7 +640,7 @@ Note the `min` of 10 on every `*_CNT` column — consistent with a suppression t
     df = pl.DataFrame(rows, schema=header, orient="row")
     ```
 
-2. **Two semantically different datasets share the topic.** Eras 1–2 (2004–2007) are a **participation-only summary** (no demographics, no test components); Eras 3–6 (2011–2024) are a **tidy achievement-level breakdown**. These cannot share a single gold fact table — the earlier era can only populate an enrollment + tested-count row at each entity with `demographic = "All Students"` and no `test_component`, while the later era has full `(subgroup × test × achievement level)` detail. Options:
+2. **Two semantically different datasets share the topic.** Eras 1–2 (2004–2007) are a **participation-only summary** (no demographics, no test components); Eras 3–6 (2011–2025) are a **tidy achievement-level breakdown**. These cannot share a single gold fact table — the earlier era can only populate an enrollment + tested-count row at each entity with `demographic = "All Students"` and no `test_component`, while the later era has full `(subgroup × test × achievement level)` detail. Options:
    - Emit Eras 1–2 only as two metric columns (`enrollment_ayp_grades`, `num_tested`) on a pared-down row with `test_component = null`/sentinel, and leave the achievement-level columns null; **or**
    - Drop Eras 1–2 from gold entirely and document the gap. Given the historical value and small row count (~9K rows), keeping them is feasible.
    - Recommended: keep them but clearly annotate — the `num_tested` metric is still a valid count in either era.
@@ -586,7 +660,7 @@ Note the `min` of 10 on every `*_CNT` column — consistent with a suppression t
 
 5. **Suppression markers differ across eras.** Handling:
    - Eras 3 & 4 (2011–2019): suppression = null cell → `pl.col(c).cast(pl.Float64, strict=False)` handles this automatically
-   - Eras 5 & 6 (2022–2024): suppression = `"TFS"` string → must replace `"TFS"` with null before casting (e.g., `pl.col(c).replace({"TFS": None}).cast(pl.Float64)`)
+   - Eras 5 & 6 (2022–2025): suppression = `"TFS"` string → must replace `"TFS"` with null before casting (e.g., `pl.col(c).replace({"TFS": None}).cast(pl.Float64)`)
    - In 2024, `NUM_TESTED_CNT` is also suppressed (`"TFS"`) for ~84% of rows — a significant change from prior years where `NUM_TESTED_CNT` was always populated. Suppressed `NUM_TESTED_CNT` rows still carry percentages — decide whether to keep them as "percent-only" rows or drop them
    - Eras 1 & 2 (2004–2007) have no suppression
 
@@ -610,7 +684,7 @@ Note the `min` of 10 on every `*_CNT` column — consistent with a suppression t
 12. **`SUBGROUP_NAME` set expansion over time.** The demographic categories expand substantially between eras:
     - Era 3 (2011–2018): 16 subgroups (standard race/ethnicity, EL status, disability, migrant, ED)
     - Era 4 (2019): adds `"Native Hawaiian or Other Pacific Islander"` (17 total)
-    - Eras 5 & 6 (2022–2024): adds `"Active Duty"`, `"Foster Care"`, `"Homeless"`, `"Military Connected"` (21–22 total; 22 includes `"Students without Disabilities"` only in 2024). All new subgroups should map through the standard `demographics` dimension — see shared demographic mapping utilities in `src/etl/education/`.
+    - Eras 5 & 6 (2022–2025): adds `"Active Duty"`, `"Foster Care"`, `"Homeless"`, `"Military Connected"` (21–22 total; 22 includes `"Students without Disabilities"`, present only in 2024 and 2025). All new subgroups should map through the standard `demographics` dimension — see shared demographic mapping utilities in `src/etl/education/`.
 
 13. **`#ASSMT_CD` column name.** The leading `#` in 2024 will break several libraries (treated as comment character by some CSV readers, sort keys weirdly). When reading with polars, the default behavior preserves the `#` (polars does not treat `#` as a comment by default). Strip or rename to `assessment_code` in the transform. Value is constant `"GAA"` → candidate for `not_in_gold`.
 
@@ -621,6 +695,12 @@ Note the `min` of 10 on every `*_CNT` column — consistent with a suppression t
 16. **No filename-to-data-year offset** — the filename year is the ending calendar year of the school year (matches `LONG_SCHOOL_YEAR` in Eras 3–6). Derive `year` from the filename for Eras 1 & 2 (no year column available).
 
 17. **Dataset gaps.** 2008–2010 and 2020–2021 files are absent. 2020 and 2021 are COVID test-suspension years; 2008–2010 are GOSA historical archive gaps. Document both in the gold contract/README (there is no `_metadata.json` — the ODCS contract is the metadata) — the fact table will simply have no rows for those years.
+
+18. **2025 refresh (added 2026-10-24) — read with the Era 6 handler, no code-path change.** `georgia_alternate_assessment_gaa_2025.csv` has the Era 6 column names in the same order, `LONG_SCHOOL_YEAR = "2024-25"` only (matches filename year 2025), `#ASSMT_CD = "GAA"` and `ACDMC_LVL = "ALL GRADES"` constant, `"TFS"` as the only suppression marker, and no subgroup or subject label new to the topic. What a transform written for 2024 must still allow for in 2025:
+    - **Homeless denominator anomaly persists, systematically.** All 1,178 `"Homeless"` rows (4 state, 330 district, 844 school) publish four level shares summing to 49.9–50.1. The two state `"Homeless"` rows with all counts reported (ELA, Mathematics) carry `NUM_TESTED_CNT` exactly 2× the level-count sum (844 vs 422; 834 vs 417) — the same pattern as the 2024 state Mathematics row (808 vs 404). So the largest count shortfall is now 422 (2025), above the 401 (2023) the transform docstring/contract prose cites. Every other 2025 row with all counts reported reconciles exactly (229 of 231).
+    - **`Active Duty` carries no real achievement distribution from 2022 on.** `DISTINGUISHED_PCT = "TFS"` on every `"Active Duty"` row (11 in 2022, 12 in 2023, 430 in 2024, 422 in 2025) and on no other row. The other three shares on those rows are published as `"0"`, and in 2022–2023 all four level counts are `"0"` too, against `NUM_TESTED_CNT` of 10–145. These are suppression placeholders, not measured zeros: Active Duty is a subset of Military Connected, and the 2025 state ELA rows (Active Duty 134 tested; Military Connected 149 tested, 45 Developing + 66 Proficient) force at least 96 active-duty students into Developing or Proficient. In gold, `pct_distinguished_learner` and both `_or_above` cumulatives (including the key metric) are NULL for every `active_duty` row from 2022. The placeholder zeros themselves are still served as published, with a contract caveat; whether to NULL them is an open judgment call from the 2026-10-24 reviews.
+    - **Invariants re-verified on 2025:** shares within 0–100, counts ≥ 10 where published, `NUM_TESTED_CNT` never 0, four-share sum ≤ 100.2 (2,716 rows over 100 counted on the published one-decimal values, max 100.2), `_or_above` sums ≤ 100.1 (inside the 0.005 cap), no level count above `NUM_TESTED_CNT`, count sum never above `NUM_TESTED_CNT`, |share − count/tested| ≤ 0.0005. The 2024-scoped "shares published even when counts are suppressed" property holds in 2025 too (zero `"TFS"` in `BEGIN_PCT` / `DEVELOPING_PCT` / `PROFICIENT_PCT`), so a check scoped to `year = 2024` can be widened to `year >= 2024`.
+    - **`Students without Disabilities`** again appears only on 6 rows (ELA and Mathematics for one school, its district, and the state; in 2025 the school is state charter `7830649` / `0649`). Maps through the shared demographic aliases as in 2024.
 
 ## Gold Schema Classification
 
@@ -659,7 +739,7 @@ Verified directly against the bronze files while authoring `transform.py`; these
 
 1. **2004 duplicate rows.** Besides the one fully-null trailing row already documented, the 2004 CSV republishes **137 `SysSchoolID`s with two rows each** (districts 644–647): **136 are exact duplicates** (byte-identical rows — lossless to drop one copy), and **one is an all-null placeholder twin** — `647:3058` appears once as "Northside Elementary" with both metrics null and once as "Northside Elementary School" with `Enrollment = 406`, `Number tested = 10`. The 2005–2007 files have no duplicate ids.
 2. **`num_tested` can exceed `enrollment_ayp_grades`.** `644:3058` (DeKalb) reports 51 tested vs 44 enrolled in 2004 and 52 vs 50 in 2005. Conceivable, not impossible: the enrollment column counts only AYP grades (1–8, 11) while the GAA is also administered in other grades — preserved in gold, so do NOT author a `num_tested <= enrollment` invariant.
-3. **Counts reconcile exactly to `NUM_TESTED_CNT` in 2011–2019 only.** Where all active-tier counts are reported, their sum equals `NUM_TESTED_CNT` with zero exceptions in 2011–2019. From 2022 on the sum can undershoot (max observed shortfall 401 in 2023; some tested students receive no band), though it never exceeds `NUM_TESTED_CNT` in any year.
-4. **`Homeless` percentage-sum anomaly (2022–2024).** The `Homeless` subgroup's four level percentages sum to ~50 instead of ~100 — a source denominator inconsistency vs the published counts. In 2022–2023 it affects a small set of district/state rows (50 rows in 2022, 77 in 2023); in **2024 it is systematic** — all 1,135 Homeless rows at every detail level (4 state, 300 district, 831 school) publish shares summing to ~49.9–50.1. Partition-sums-to-100 holds only for 2011–2019 (observed range 99.9–100.2); from 2022 only the upper bound (≤ 100.2) holds.
+3. **Counts reconcile exactly to `NUM_TESTED_CNT` in 2011–2019 only.** Where all active-tier counts are reported, their sum equals `NUM_TESTED_CNT` with zero exceptions in 2011–2019. From 2022 on the sum can undershoot (max observed shortfall 401 in 2023; some tested students receive no band), though it never exceeds `NUM_TESTED_CNT` in any year. *2026-10-24:* in 2024 and 2025 the only fully-reported rows that undershoot are state `"Homeless"` rows whose `NUM_TESTED_CNT` is exactly twice the level-count sum (2024 Mathematics 808 vs 404; 2025 ELA 844 vs 422 and Mathematics 834 vs 417), so the max shortfall is now 422 (2025).
+4. **`Homeless` percentage-sum anomaly (2022–2025).** The `Homeless` subgroup's four level percentages sum to ~50 instead of ~100 — a source denominator inconsistency vs the published counts. In 2022–2023 it affects a small set of district/state rows (50 rows in 2022, 77 in 2023); in **2024 it is systematic** — all 1,135 Homeless rows at every detail level (4 state, 300 district, 831 school) publish shares summing to ~49.9–50.1. **2025 repeats it**: all 1,178 Homeless rows (4 state, 330 district, 844 school) sum to 49.9–50.1, and no other subgroup falls below 99.5. Partition-sums-to-100 holds only for 2011–2019 (observed range 99.9–100.2); from 2022 only the upper bound (≤ 100.2, also the 2025 max) holds.
 5. **Per-tier count/percent co-nullity holds 2011–2019 with zero row-level mismatches.** Era 5 has 11 (2022) / 12 (2023) rows where `THOROUGH_PERCENT` is suppressed while `THOROUGH_CNT` is not, and 2024 breaks co-nullity wholesale (percentages published while counts are TFS) — so the invariant is only assertable for 2011–2019.
-6. **State-row counts vary.** 64 state rows is the norm (16 subgroups × 4 subjects), but 2012 has 65 and 2016 has 68 (extra subgroup × subject combinations published at the state level); 2022 has 79, 2023 has 81, 2024 has 86. The original per-level split tables were wrong for 2011–2014, 2016–2018, and 2022 and have been corrected in place (see the per-era notes above).
+6. **State-row counts vary.** 64 state rows is the norm (16 subgroups × 4 subjects), but 2012 has 65 and 2016 has 68 (extra subgroup × subject combinations published at the state level); 2022 has 79, 2023 has 81, 2024 has 86, 2025 has 86. The original per-level split tables were wrong for 2011–2014, 2016–2018, and 2022 and have been corrected in place (see the per-era notes above).

@@ -28,10 +28,14 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from src.utils.dimension_contract_emitter import (  # noqa: E402
+    emit_block_groups_contract,
     emit_counties_contract,
     emit_demographics_contract,
     emit_districts_contract,
+    emit_place_counties_contract,
+    emit_places_contract,
     emit_schools_contract,
+    emit_tracts_contract,
 )
 
 
@@ -42,6 +46,10 @@ def main() -> int:
         ("schools", emit_schools_contract),
         ("demographics", emit_demographics_contract),
         ("counties", emit_counties_contract),
+        ("tracts", emit_tracts_contract),
+        ("block_groups", emit_block_groups_contract),
+        ("places", emit_places_contract),
+        ("place_counties", emit_place_counties_contract),
     ]
 
     errors = 0

@@ -1,0 +1,451 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.h2a_worker_housing
+name: h2a_worker_housing
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: 'Housing capacity that employers listed for H-2A temporary agricultural workers at sites in
+    Georgia, by federal fiscal year: the beds (total occupancy), housing units and housing sites on the
+    job orders the U.S. Department of Labor''s Office of Foreign Labor Certification (OFLC) certified
+    in the year, and the number of those job orders. Statewide and by the county of each housing site,
+    from the primary housing in Section D of each job order and the additional housing in its Addendum
+    B, in OFLC''s H-2A program disclosure data, FY2020 through the third quarter of FY2026.'
+  usage: Star-schema fact table. One state row per fiscal year (county_fips NULL) and county rows on a
+    complete 159-county grid with real zeros. Beds, units and sites add up across counties; num_applications
+    does not (a job order with housing in two counties counts in each). `year` is the federal fiscal year;
+    the last year is partial. Read directly with DuckDB over Parquet.
+  limitations: 'Federal fiscal years (October 1 - September 30), not calendar years: `year` is the fiscal
+    year in which DOL''s Office of Foreign Labor Certification issued its final determination on the H-2A
+    application (the decision date), the basis DOL reports on. FY2026 is PARTIAL: it holds decisions through
+    June 30, 2026 only (DOL''s cumulative Q3 file) and will be replaced when DOL posts the full year;
+    do not compare it with complete years. No decision is dated before October 31, 2025 nationally or
+    November 3, 2025 on a job order with Georgia housing, so October 2025 is all but empty - a gap that
+    falls within the October 1 - November 12, 2025 federal government shutdown. The universe is every
+    housing site physically in Georgia listed on an H-2A job order DOL certified in full or in part in
+    the year (certifications DOL marks ''(Expired)'' included): the primary housing site in Section D
+    of the job order and each additional site in its Addendum B. Housing on withdrawn and denied job orders
+    is excluded (FY2020 35 sites / 1,264 beds, FY2021 105 sites / 2,514 beds, FY2022 59 sites / 1,813
+    beds, FY2023 55 sites / 2,630 beds, FY2024 62 sites / 2,146 beds, FY2025 52 sites / 1,702 beds, FY2026
+    33 sites / 1,606 beds). Each fiscal year counts the determinations issued in it, so a job order re-determined
+    in a later year counts again, as in DOL''s own figures. 624 FY2020 applications nationally (18 with
+    a Georgia first worksite, 13 of them certified) left every housing field blank (an older version of
+    the form) and list no housing addendum; their housing is unknown and not counted. Beds are the total
+    occupancy capacity the employer listed for each housing site (TOTAL_OCCUPANCY) - capacity listed on
+    certified job orders, not unique beds, beds built, or workers actually housed. A camp listed on several
+    job orders in a year (an employer''s successive seasons, or several employers sharing it) counts once
+    per job order, and the listed capacity is a maximum, so Georgia''s listed beds exceed the H-2A positions
+    certified at Georgia worksites (dataset h2a_certifications): FY2020 40,036 beds vs 27,614 positions;
+    FY2021 50,206 beds vs 35,205 positions; FY2022 51,931 beds vs 34,974 positions; FY2023 54,493 beds
+    vs 37,536 positions; FY2024 66,485 beds vs 43,436 positions; FY2025 71,648 beds vs 42,723 positions;
+    FY2026 62,105 beds vs 39,586 positions. Units (TOTAL_UNITS) are the buildings, trailers or apartments
+    as the employer counts them. Sites are counted as DOL lists them. 11 sites list 0 beds and 1 site
+    lists 0 units with beds (e.g. one barracks); they are kept as filed. The largest single listing is
+    420 beds (listed in FY2024, FY2025, FY2026); large camps are real and kept. Some listings repeat another
+    listing of the same job order exactly (same street address, city, ZIP, units and beds) - FY2020 21
+    (520 beds); FY2021 10 (326 beds); FY2022 10 (674 beds); FY2023 11 (775 beds); FY2024 28 (1,480 beds);
+    FY2025 31 (1,384 beds); FY2026 15 (724 beds) - and are counted as listed, because DOL''s record cannot
+    tell a second identical building at one address from a double entry; they bound the possible double
+    counting. DOL''s own count of a job order''s housing records (TOTAL_HOUSING_RECORDS) is not used:
+    the record layout defines it as the Addendum B rows, but on 4,343 of the 4,623 certified job orders
+    with Georgia housing it equals the addendum rows plus the primary site, on 186 the addendum rows alone,
+    and on the rest neither. A site is in Georgia by its own address (the housing state), whatever the
+    job order''s first worksite: over all years 173 Georgia sites (6,769 beds, 102 job orders) belong
+    to job orders whose first worksite is in another state, and are counted; 22 certified job orders with
+    a Georgia first worksite list no Georgia housing (13 of them left the housing fields blank; the rest
+    list their primary housing in FL, LA, SC) and are not counted. So this table''s job orders are not
+    the same set as h2a_certifications'' applications. The state field decides: 1 site (3 beds) whose
+    ZIP code and county are Georgia''s but whose state field names another state (FY2021 Preston, stated
+    LA) is not counted. County is DOL''s own housing county (HOUSING_COUNTY on the main file, PHYSICAL_LOCATION_COUNTY
+    on the addendum), corrected only by the certain-only ZIP rule the worksite topics also use; housing
+    street addresses are not geocoded, unlike those topics'' worksite counties. Where DOL''s housing county
+    is impossible for the housing ZIP code - none of the ZIP''s 2020 population lives in it - it is replaced
+    only when the right one is certain: at least 99% of the ZIP''s population lives in one other county,
+    and the housing city is the ZIP''s postal name or a Census place in that county, and not also a place
+    or postal name in the stated county. 68 sites (2,515 beds) were moved this way (FY2020 5, FY2021 18,
+    FY2022 9, FY2023 10, FY2024 13, FY2025 9, FY2026 4). Another 105 sites (4,835 beds) keep a stated
+    county that is impossible for their ZIP, because the evidence falls short of certain: in 79 the ZIP
+    straddles a county line, in 24 the city does not match the ZIP (the ZIP itself may be mistyped) and
+    in 2 the city lies on both sides of the county line. Their county may be wrong. DOL left the housing
+    county blank on 360 sites (12,455 beds): FY2025 321 (317 of them on job orders decided from July 1,
+    the last-quarter gap that also blanks FY2025 worksite counties; the rest decided from April 3, 2025),
+    and a few in other years (FY2020 4, FY2021 18, FY2022 8, FY2023 5, FY2024 4). DOL''s FY2026 Addendum
+    B file gives one county per job order, copied onto every additional site (no job order in it lists
+    two counties; in earlier years 81%-85% of job orders with sites in three or more ZIP codes list more
+    than one county), so for those 862 sites (25,561 beds) the county is not used. One FY2021 site in
+    Waycross names Hampden County, Massachusetts, and its county is not used. Those sites take the county
+    holding most of their housing ZIP code''s 2020 population: 1,203 sites (37,483 beds), 738 of them
+    in ZIP codes that straddle a county line (dominant share as low as 44%); 20 sites with no usable ZIP
+    count in the state row only (never hand-mapped). Where DOL does name the county (as corrected above),
+    the ZIP''s dominant county disagrees with it on 622 of the 8,883 Georgia sites whose ZIP is in the
+    crosswalk (7.0%), so expect roughly that share of the ZIP-placed sites to sit in a neighboring county.
+    County rows sum to the state row for beds, units and sites except for the unplaced sites (FY2022 1
+    site, 15 beds, 1 unit; FY2025 8 sites, 304 beds, 39 units; FY2026 11 sites, 216 beds, 11 units). num_applications
+    is not additive across counties: a job order with housing in two counties counts in each, so the county
+    rows sum to more job orders than the state row. DOL''s FY2020/FY2021 main files repeat 6 case numbers
+    (none with Georgia housing); the latest determination is kept. No suppression: rows are housing sites
+    on job orders, not people, so the domain''s county small-cell rule does not apply, small county counts
+    are published, and every zero is a real zero. Housing type, inspection fields, addresses and employer
+    identity are not published here.'
+tags:
+- immigration
+- 'u.s. department of labor, employment and training administration, office of foreign labor certification:
+  h-2a program disclosure data'
+- h2a_worker_housing
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/h2a_worker_housing/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/h2a_worker_housing/**/*.parquet
+  format: parquet
+schema:
+- name: h2a_worker_housing
+  logicalType: object
+  physicalType: parquet
+  physicalName: h2a_worker_housing
+  description: h2a_worker_housing fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips (geography columns are NULL at higher aggregation
+    levels).
+  customProperties:
+  - property: sub_topic
+    value: dol_oflc
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - county_fips
+  - property: key_metric
+    value: num_housing_beds
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/h2a_worker_housing/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM h2a_worker_housing WHERE year = 2026 LIMIT 100
+  - property: non_additive
+    value:
+    - column: county_fips
+      reason: A job order with housing in several Georgia counties counts in each, so county num_applications
+        rows add up to more job orders than the statewide row (beds, units and sites do add up).
+      metrics:
+      - num_applications
+  - property: search_aliases
+    value:
+      en:
+      - farmworker housing
+      - migrant labor camps
+      - guest worker housing
+      - employer-provided housing
+      - worker beds
+      - farm worker lodging
+      - immigrant farmworker housing
+      - visa worker housing
+      - labor immigration
+      - housing capacity
+      es:
+      - vivienda para campesinos
+      - vivienda de jornaleros
+      - campamentos de migrantes
+      - alojamiento de trabajadores
+      - camas para trabajadores
+      - vivienda de inmigrantes agrícolas
+      - vivienda del empleador
+      - inmigración laboral
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Federal fiscal year (October 1 - September 30; FY2025 = October 1, 2024 - September
+      30, 2025) of DOL''s final determination on the job order listing the housing, NOT the calendar year.
+      FY2020-FY2026. FY2026 is partial: decisions through June 30, 2026 only, with no decision on a job
+      order with Georgia housing before November 3, 2025 (the October 1 - November 12, 2025 federal shutdown);
+      it will be replaced by the full-year file.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Fiscal Year
+    - property: short_description
+      value: Federal fiscal year of DOL's decision on the job order.
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit FIPS of the county where the housing site is: DOL''s housing county, replaced
+      only where it is impossible for the housing ZIP code and the right county is certain; where DOL
+      left it blank (FY2025''s last quarter), named another state''s county, or - for FY2026''s additional
+      (Addendum B) sites - gave one county per job order rather than per site (862 sites, 25,561 beds),
+      the county holding most of the housing ZIP''s population. Housing addresses are not geocoded. Sites
+      with no placeable county count in statewide rows only. NULL on statewide rows.'
+    examples:
+    - '13071'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County
+    - property: short_description
+      value: County where the housing is; empty on statewide rows.
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: num_housing_beds
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Total occupancy capacity of the housing sites in the geography listed on the H-2A job
+      orders DOL certified (in full or in part) in the fiscal year: the sum of TOTAL_OCCUPANCY, ''the
+      total occupancy capacity for all of the housing units'' at each listed location (job order Section
+      D item 8; Addendum B item 5). Capacity listed, not beds built or workers housed: a camp listed on
+      several job orders in a year counts once per job order, so beds exceed positions certified.'
+    examples:
+    - 71648
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: H-2A Housing Beds Listed
+    - property: short_description
+      value: Beds (occupancy capacity) employers listed for H-2A workers on certified job orders.
+    - property: unit
+      value: count
+    - property: key_metric
+      value: true
+  - name: num_housing_units
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of housing units at the same listed sites: the sum of TOTAL_UNITS, ''the total
+      number of housing units available to house workers at the listed housing location'' (Section D item
+      7; Addendum B item 4), as the employer counts them. 1 site (FY2022) lists beds with 0 units (a barracks)
+      and is kept as filed.'
+    examples:
+    - 8166
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: H-2A Housing Units Listed
+    - property: short_description
+      value: Housing units (houses, trailers, apartments) listed.
+    - property: unit
+      value: count
+  - name: num_housing_sites
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of housing sites listed: each job order''s primary housing site (Section D) and
+      each additional site in its Addendum B, counted as DOL lists them. The same camp listed on several
+      job orders counts once per job order.'
+    examples:
+    - 1866
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: H-2A Housing Sites Listed
+    - property: short_description
+      value: Housing locations listed on the job orders.
+    - property: unit
+      value: count
+  - name: num_applications
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of certified or partially certified H-2A applications (one job order each) decided
+      in the fiscal year that list at least one housing site in the geography. NOT additive across counties:
+      a job order with housing in two counties counts in each, so county rows sum to more than the state
+      row. Not the same set as h2a_certifications'' applications, which are placed by the first worksite
+      and include every outcome.'
+    examples:
+    - 851
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Certified Job Orders With Housing Here
+    - property: short_description
+      value: Certified H-2A job orders listing housing in the geography (not additive across counties).
+    - property: unit
+      value: count
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: num_housing_beds_non_negative
+    description: num_housing_beds is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_housing_beds IS NOT NULL AND num_housing_beds < 0
+    mustBe: 0
+  - type: sql
+    name: num_housing_units_non_negative
+    description: num_housing_units is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_housing_units IS NOT NULL AND num_housing_units < 0
+    mustBe: 0
+  - type: sql
+    name: num_housing_sites_non_negative
+    description: num_housing_sites is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_housing_sites IS NOT NULL AND num_housing_sites < 0
+    mustBe: 0
+  - type: sql
+    name: num_applications_non_negative
+    description: num_applications is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_applications IS NOT NULL AND num_applications < 0
+    mustBe: 0
+  - type: sql
+    name: state_totals_match_bronze_sums
+    description: 'The state row of each fiscal year equals the sums over the year''s Georgia housing sites
+      on certified and partially certified H-2A job orders (main-file Section D primary site + Addendum
+      B Housing rows) - TOTAL_OCCUPANCY, TOTAL_UNITS, the site count and the distinct job orders - exactly,
+      with no other year: FY2020 40,036 beds / 4,189 units / 945 sites / 375 job orders; FY2021 50,206
+      beds / 5,849 units / 1,321 sites / 521 job orders; FY2022 51,931 beds / 5,549 units / 1,380 sites
+      / 609 job orders; FY2023 54,493 beds / 5,897 units / 1,472 sites / 701 job orders; FY2024 66,485
+      beds / 7,552 units / 1,805 sites / 827 job orders; FY2025 71,648 beds / 8,166 units / 1,866 sites
+      / 851 job orders; FY2026 62,105 beds / 7,265 units / 1,593 sites / 739 job orders.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.b IS NULL AS missing, g.b <> e.b OR
+      g.u <> e.u OR g.s <> e.s OR g.a <> e.a AS differs FROM (VALUES (2020, 40036, 4189, 945, 375), (2021,
+      50206, 5849, 1321, 521), (2022, 51931, 5549, 1380, 609), (2023, 54493, 5897, 1472, 701), (2024,
+      66485, 7552, 1805, 827), (2025, 71648, 8166, 1866, 851), (2026, 62105, 7265, 1593, 739)) AS e(year,
+      b, u, s, a) FULL OUTER JOIN (SELECT year, num_housing_beds AS b, num_housing_units AS u, num_housing_sites
+      AS s, num_applications AS a FROM {object} WHERE county_fips IS NULL) AS g ON e.year = g.year) WHERE
+      extra OR missing OR differs
+    mustBe: 0
+  - type: sql
+    name: county_rows_reconcile_to_state_rows
+    description: 'Per year, the state row minus the sum of the 159 county rows equals, for beds, units
+      and sites, the housing sites no county could be assigned to (state grain only) - FY2022: 15 beds,
+      1 unit, 1 site; FY2025: 304 beds, 39 units, 8 sites; FY2026: 216 beds, 11 units, 11 sites - and
+      0 in every other year. Each site is in exactly one county.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN county_fips IS NULL THEN num_housing_beds
+      END) - SUM(CASE WHEN county_fips IS NOT NULL THEN num_housing_beds END) AS d_num_housing_beds, MAX(CASE
+      WHEN county_fips IS NULL THEN num_housing_units END) - SUM(CASE WHEN county_fips IS NOT NULL THEN
+      num_housing_units END) AS d_num_housing_units, MAX(CASE WHEN county_fips IS NULL THEN num_housing_sites
+      END) - SUM(CASE WHEN county_fips IS NOT NULL THEN num_housing_sites END) AS d_num_housing_sites
+      FROM {object} GROUP BY year) AS t FULL OUTER JOIN (VALUES (2020, 0, 0, 0), (2021, 0, 0, 0), (2022,
+      15, 1, 1), (2023, 0, 0, 0), (2024, 0, 0, 0), (2025, 304, 39, 8), (2026, 216, 11, 11)) AS e(year,
+      b, u, s) ON t.year = e.year WHERE t.year IS NULL OR e.year IS NULL OR d_num_housing_beds IS NULL
+      OR d_num_housing_beds <> e.b OR d_num_housing_units <> e.u OR d_num_housing_sites <> e.s
+    mustBe: 0
+  - type: sql
+    name: county_applications_sum_pinned
+    description: 'num_applications is not additive across counties: a job order with housing in two counties
+      counts in each, and one whose only Georgia sites could not be placed counts in none. Per year the
+      sum over the 159 county rows equals the value measured from the sites - FY2020 459; FY2021 640;
+      FY2022 735; FY2023 824; FY2024 1,017; FY2025 1,024; FY2026 934 - and is never below the state row
+      minus the job orders with no placeable site.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN county_fips IS NOT NULL THEN num_applications
+      END) AS c FROM {object} GROUP BY year) AS t FULL OUTER JOIN (VALUES (2020, 459), (2021, 640), (2022,
+      735), (2023, 824), (2024, 1017), (2025, 1024), (2026, 934)) AS e(year, v) ON t.year = e.year WHERE
+      t.year IS NULL OR e.year IS NULL OR t.c IS NULL OR t.c <> e.v
+    mustBe: 0
+  - type: sql
+    name: grids_complete_every_year
+    description: 'Structural: every year carries 1 state row and 159 county rows, one per Georgia county;
+      a missing row would read as ''not reported'', not zero.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(CASE WHEN county_fips IS NULL THEN 1 END) AS s, COUNT(county_fips)
+      AS c, COUNT(DISTINCT county_fips) AS dc FROM {object} GROUP BY year) WHERE s <> 1 OR c <> 159 OR
+      dc <> 159
+    mustBe: 0
+  - type: sql
+    name: no_year_gaps
+    description: 'Structural: the covered fiscal years are contiguous.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT COUNT(DISTINCT year) AS n, MIN(year) AS lo, MAX(year) AS hi FROM
+      {object}) WHERE n <> hi - lo + 1
+    mustBe: 0
+  - type: sql
+    name: metrics_never_null
+    description: 'No suppression and no missing cells: every metric is published on every row, and an
+      empty cell is a real zero.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_housing_beds IS NULL OR num_housing_units IS NULL OR
+      num_housing_sites IS NULL OR num_applications IS NULL
+    mustBe: 0
+  - type: sql
+    name: sites_at_least_applications
+    description: A job order counted in a geography lists at least one housing site there, so num_housing_sites
+      >= num_applications on every row.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_housing_sites < num_applications
+    mustBe: 0
+  - type: sql
+    name: empty_cells_are_empty
+    description: 'A cell has housing sites exactly when it has job orders and exactly when it has beds,
+      and a cell with no sites has no units. A few sites list 0 beds, but none is ever the only site in
+      a cell (a new file could break this: re-check, do not loosen).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_housing_sites = 0) <> (num_applications = 0) OR (num_housing_sites
+      = 0) <> (num_housing_beds = 0) OR (num_housing_sites = 0 AND num_housing_units <> 0)
+    mustBe: 0
+customProperties:
+- property: title
+  value: H-2A Worker Housing
+- property: summary
+  value: Beds, housing units and sites employers listed for H-2A farmworkers in Georgia on certified job
+    orders, by fiscal year and county.
+- property: source
+  value: 'U.S. Department of Labor, Employment and Training Administration, Office of Foreign Labor Certification:
+    H-2A program disclosure data (Performance Data), main file Section D housing and Addendum B Housing,
+    FY2020-FY2026 Q3'
+- property: source_url
+  value: https://www.dol.gov/agencies/eta/foreign-labor/performance
+- property: update_frequency
+  value: quarterly
+- property: year_range
+  value: 2020-2026
+- property: schema_hash
+  value: 5808dea8a31ed862d2ec6974d0524ab5d6e7bd8bd171243f19eb3b7cc96bb632
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

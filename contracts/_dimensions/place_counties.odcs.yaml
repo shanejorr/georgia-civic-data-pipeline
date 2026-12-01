@@ -1,0 +1,165 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: _dimensions.place_counties
+name: place_counties
+version: 1.0.0
+status: active
+domain: shared
+tenant: georgia-public-data
+description:
+  purpose: 'Which Georgia counties each city and town lies in: one row per place and county, with the
+    share of the place''s people in that county (from the Census Bureau''s population estimates for each
+    part).'
+  usage: Look up a place's counties by place_fips, or a county's cities and towns by county_fips. Not
+    joined to fact tables.
+  limitations: Shares are for one July 1 year (share_year) and move with annexations. Incorporated places
+    only.
+tags:
+- shared
+- dimension
+- places
+- counties
+- geography
+- census
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/_dimensions/place_counties.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/_dimensions/place_counties.parquet
+  format: parquet
+schema:
+- name: place_counties
+  logicalType: object
+  physicalType: parquet
+  physicalName: place_counties
+  description: Place-county bridge lookup table; single (non-partitioned) Parquet file. Shared globally
+    across domains.
+  dataGranularityDescription: One row per Georgia incorporated place and county it lies in.
+  customProperties:
+  - property: entity_kind
+    value: dimension
+  - property: scope
+    value: global
+  - property: physical_basename
+    value: place_counties
+  - property: search_aliases
+    value:
+      en:
+      - cities in a county
+      - counties a city is in
+      - city county lookup
+      - cities spanning counties
+      - share of city in each county
+      es:
+      - ciudades de un condado
+      - condados de una ciudad
+      - ciudad y condado
+      - ciudades en varios condados
+      - parte de la ciudad en cada condado
+  properties:
+  - name: place_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 7-digit Census place code (places.place_fips).
+    examples:
+    - '1304000'
+    relationships:
+    - to: places.place_fips
+    customProperties:
+    - property: column_role
+      value: key
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 5-digit FIPS of a county the place lies in.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: key
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: is_primary_county
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+    description: True for the county holding the largest share of the place's people (places.county_fips);
+      exactly one per place.
+    examples:
+    - true
+    customProperties:
+    - property: column_role
+      value: attribute
+  - name: population_share
+    logicalType: number
+    physicalType: double
+    required: true
+    description: Share of the place's July 1 population living in this county (0-1), in share_year. Shares
+      add up to 1 per place. Can be 0 for a sliver of a city with no residents in a second county.
+    examples:
+    - 0.91
+    customProperties:
+    - property: column_role
+      value: attribute
+  - name: share_year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'The July 1 year population_share describes: 2025 for active places, the place''s last
+      estimate year otherwise.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: attribute
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dimension has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: place_fips_not_null
+    description: Primary-key column place_fips is never NULL.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE place_fips IS NULL
+    mustBe: 0
+  - type: sql
+    name: county_fips_not_null
+    description: Primary-key column county_fips is never NULL.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL
+    mustBe: 0
+  - type: sql
+    name: primary_key_unique
+    description: The primary key (place_fips, county_fips) is unique (no duplicate rows).
+    dimension: uniqueness
+    query: SELECT COUNT(*) FROM (SELECT place_fips, county_fips FROM {object} GROUP BY place_fips, county_fips
+      HAVING COUNT(*) > 1)
+    mustBe: 0
+  - type: sql
+    name: shares_add_up_to_one
+    description: Each place's county shares add up to 1, with exactly one primary county.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT place_fips, SUM(population_share) AS s, SUM(CASE WHEN is_primary_county
+      THEN 1 ELSE 0 END) AS p FROM {object} GROUP BY place_fips) WHERE ABS(s - 1) > 1e-9 OR p <> 1
+    mustBe: 0
+  - type: sql
+    name: population_share_in_range
+    description: population_share is between 0 and 1.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE population_share < 0 OR population_share > 1
+    mustBe: 0
+customProperties:
+- property: schema_hash
+  value: 997bb3a5d1541f86a7fa5dea90bab3bd51b48e76a0c5ca5781d57eb855343fa0

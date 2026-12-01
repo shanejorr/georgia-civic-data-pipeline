@@ -1,7 +1,8 @@
 """Transform educator_qualifications_out_of_field_teachers to gold.
 
-Source: Governor's Office of Student Achievement (GOSA) — Out-of-Field
-teacher FTE report, school years 2017-18 through 2023-24 (7 CSV files, one
+Source: Governor's Office of Education and Workforce Strategy (GOEWS,
+formerly GOSA) — Out-of-Field
+teacher FTE report, school years 2017-18 through 2024-25 (8 CSV files, one
 per year). For every Georgia public school, school district, and the state,
 the source publishes total teacher FTE, the FTE of teachers assigned to a
 subject for which they are not certified ("out of field"), and that count
@@ -11,7 +12,7 @@ poverty-stratum rows: Total, High Poverty, and Low Poverty.
 Design decisions (from bronze-data-structure.md + data-cleaning-standards):
 
 - **Two column-name eras, one tidy shape, detected by column signature.**
-  Era 1 (2023-2024): `#CATEGORY_DESC` (constant `Out_of_Field`) +
+  Era 1 (2023-2025): `#CATEGORY_DESC` (constant `Out_of_Field`) +
   `CATEGORY_FTE` / `CATEGORY_FTE_PCT`. Era 2 (2018-2022): `OUTOFFIELD_FTE`
   / `OUTOFFIELD_FTE_PCT`. In THIS topic the `OUTOFFIELD_*` headers carry
   GENUINE out-of-field values in every year (2021 state total: 6,281.9).
@@ -38,21 +39,32 @@ Design decisions (from bronze-data-structure.md + data-cleaning-standards):
   `is_force_drop_district_agg` — that predicate exists solely for the
   inexperienced topic's hybrid-rescue path and would change this gold.
 - **Dropped-row classes** (all manifest-recorded per year):
-  * `state_charter_placeholder_district` — 2023 generic truncated charter
-    container labels ("State Charter Schools "/"-") whose school name could
-    not be independently rescued. These are redundant district-aggregate
-    republications of the bare school-name rows already in gold (every
-    state-charter district except 7991895 has exactly one school), so
-    dropping prevents double-counting — deliberate, not data loss. This
-    class also covers the 2023 truncated twin rows "State Charter Schools
-    II- Genesis Innovation Academy" (Boys/Girls distinguisher erased at 52
-    chars; two same-named bronze rows with divergent metrics that no
-    single dim entity can faithfully receive). The drop is LOSSLESS: the
-    2023 file separately publishes both campuses under their bare school
-    names with the same metrics (7830615/0615 = 31.1/20.3/0.65;
-    7830616/0616 = 29.6/23.3/0.79), and both bare-name rows are in gold —
-    only the truncated-to-campus attribution is ambiguous, so the
-    redundant truncated pair is dropped.
+  * `state_charter_placeholder_district` — 2023 and 2025 generic truncated
+    charter container labels ("State Charter Schools "/"-"; absent in
+    2024) whose school name could not be independently rescued. These are
+    redundant district-aggregate republications of the bare school-name
+    rows already in gold (every state-charter district except 7991895 has
+    exactly one school), so dropping prevents double-counting — deliberate,
+    not data loss. 35 rows in 2023, 19 in 2025 (2023 was 37 until the
+    2026-10-25 dim rebuild completed 7830612's label to "Southwest Georgia
+    S.T.E.M. Charter Academy": the placeholder rescue now binds the cut
+    "State Charter Schools II- Southwest Georgia S.T.E.M." Total / High
+    Poverty pair to 7830612/0612, where it equals the bare school rows and
+    is deduplicated instead). This class also covers the
+    truncated twin rows "State Charter Schools II- Genesis Innovation
+    Academy" in both years (Boys/Girls distinguisher erased at 52 chars;
+    two same-named bronze rows with divergent metrics that no single dim
+    entity can faithfully receive). The drop is LOSSLESS: each file
+    separately publishes both campuses under their bare school names with
+    the same metrics (2023: 7830615/0615 = 31.1/20.3/0.65, 7830616/0616 =
+    29.6/23.3/0.79; 2025: 27.9/17.2/0.62 and 26.4/14.4/0.55), and both
+    bare-name rows are in gold — only the truncated-to-campus attribution
+    is ambiguous, so the redundant truncated pair is dropped. Every 2025
+    dropped row has a bare school row under the same label with identical
+    metrics on the same stratum (verified 2026-10-24). Gold therefore has
+    no separate district rows for these charters in 2023 and 2025
+    (2018-2022 carry 7-digit charter district rows; the 2024 file
+    publishes no state-charter rows at all, school or district).
   * `source_gap_district` / `source_gap_school` — documented entities with
     no single faithful dimension target (K-8/K-12 combined campuses the dim
     splits, closed schools, pre-merge sibling pairs, Ivy Prep Kirkwood,
@@ -94,28 +106,77 @@ Design decisions (from bronze-data-structure.md + data-cleaning-standards):
   rows are narrow (state row 118,009.1) — 2018 school rows do NOT sum to
   their district or state aggregates. Same pattern as the sibling
   emergency topic (shared FTE denominator); preserved per §4b.
-- **Dedup collapses 2023 charter republications.** The bronze name key is
-  unique within each year file except one truncated 2023 twin (dropped as
-  a placeholder, see above), but the 2023 file publishes several
-  single-school state-charter entities TWICE: once under the specific
-  container district label and once under the generic placeholder
-  container (bare school name and/or 52-char-truncated "...- All Sc"
-  aggregate form). After resolution both publications bind to the same
-  (year, district_code, school_code, poverty_subgroup) key with IDENTICAL
-  metrics, and dedup collapses them (recorded via record_filtered). The
-  collision guard runs first, so only identical-metric duplicates can ever
-  be collapsed. Tie-break `sort_col="out_of_field_fte"` (v1-consistent)
-  prefers a row with a reported count over a suppressed placeholder on any
-  future republication.
-- **Quality checks (§15b)**, all verified against bronze across all 7
+- **Dedup collapses 2023 and 2025 charter republications (34 and 18
+  rows).** The bronze name key is unique within each year file except the
+  truncated Genesis twins (dropped as placeholders, see above), but the
+  2023 file publishes several single-school state-charter entities TWICE:
+  once under the specific container district label and once under the
+  generic placeholder container (bare school name and/or 52-char-truncated
+  "...- All Sc" aggregate form). The 2025 file publishes 11 entities twice
+  under the placeholder label itself: the bare school-name row and the
+  52-char-truncated "State Charter Schools II- <entity>" aggregate, which
+  the shared resolver binds to the same 7-digit campus code. After
+  resolution both publications bind to the same (year, district_code,
+  school_code, poverty_subgroup) key with IDENTICAL metrics, and dedup
+  collapses them — 34 rows in 2023, 18 in 2025, recorded via
+  record_filtered. The collision guard runs first, so only
+  identical-metric duplicates can ever be collapsed. Tie-break
+  `sort_col="out_of_field_fte"` (v1-consistent) prefers a row with a
+  reported count over a suppressed placeholder on any future
+  republication.
+- **2025 file specifics (school year 2024-25).** Same Era 1 column set and
+  categorical values as 2023-2024. A new district label `State Specialty
+  School` carries three schools that resolve by name to their own charter
+  codes (7820620, 7830648, 7830649). The shared resolver pins Clayton
+  County "Charles R. Drew High School" to 0115 (the dim also carries an
+  inactive 0110 under the name) and pins the 52-char-cut Gwinnett School of
+  Mathematics, Science and Technology name to 667/1019 (every year since
+  2026-10-25, see below); Jenkins County "Virtual Preparatory Academy of GA
+  @ Jenkins" matches 682/0202 by name. District Teachers FTE
+  is sane: no district row exceeds the state row for its stratum (a
+  quality check), and district Total rows sum to 0.981 of the state row
+  (2023: 0.982); the gap is the state-charter schools, which have no
+  district rows (the 2024 file omits state charters entirely and its
+  district rows sum to 0.9998 of its state row). State Teachers Total
+  2025: total_fte 112,105.0, out_of_field_fte 12,234.5, rate 0.11. The
+  high-poverty stratum was redrawn: 2025 gold has high-poverty rows for
+  747 schools (32.5 percent of the 2,296 schools) against 553-575 (24-25
+  percent) in 2018-2024, and the state high-poverty total_fte rose to
+  29,612.3 from 22,884.2 in 2024 (out_of_field_fte 4,351.9 from 3,605.9),
+  while the total and low-poverty strata are steady (576 low-poverty
+  schools, 25 percent). High-poverty counts are therefore not comparable
+  across 2024 -> 2025; the high-poverty rate is still a valid
+  within-stratum share but covers a wider set of schools (documented in
+  the contract). Same FTE denominator as the emergency sibling.
+- **Quality checks (§15b)**, all verified against bronze across all 8
   years: numerator within denominator (`out_of_field_fte <= total_fte`;
   0 violations); rate reconciliation at total_fte >= 3 (|oof/total − rate|
-  <= 0.015; observed max 0.0124); school-level strata rows mirror the
-  school's Total row (a school IS its stratum; verified on all three
-  metrics, 0.001 tolerance); no school in both strata; district/state
-  HP+LP within Total + 0.25 (observed max excess 0.1 — FTE rounding at
-  Greene 2021/2022 and Richmond 2021, same rows as the emergency sibling);
-  exactly 3 state rows per year.
+  <= 0.015; observed max 0.0124 in 2021; 2025 max 0.0067); school-level
+  strata rows mirror the school's Total row (a school IS its stratum;
+  verified on all three metrics, 0.001 tolerance); no school in both
+  strata; district/state HP+LP within Total + 0.25 (observed max excess
+  0.1 — FTE rounding at Greene 2021/2022 and Richmond 2021, same rows as
+  the emergency sibling); exactly 3 state rows per year; a district row's
+  total_fte and out_of_field_fte never exceed the state row for the same
+  stratum (added 2026-10-24 after the inexperienced sibling's 2025 file
+  mislabelled its district Leaders rows; this topic's district rows pass
+  in every year).
+- **2026-10-24 refresh (2025 file added).** The 2018-2024 gold is
+  unchanged by the refresh (same rows and values, compared against the
+  pre-refresh gold), including after the education dims were rebuilt with
+  the latest-name rule: the shared resolver's aliases were retargeted to
+  the new dim names and its placeholder / umbrella guards added (see
+  `_educator_lookups.py`).
+- **2026-10-25 changes to approved years.** Gwinnett School of
+  Mathematics, Science and Technology: the 52-char-cut 2023-2024 rows move
+  from the stale dim row 667/0808 to 667/1019, certified_personnel's code
+  in every year (the shared pin now covers every year; 4 school rows).
+  After the dims' second name-repair rebuild the resolver's aliases follow
+  the new labels; bindings are otherwise unchanged (the 2023 Southwest
+  Georgia S.T.E.M. pair above moves from the placeholder drop to dedup
+  with no gold change). The limitations now state the APS (2020, 2022) and
+  Bibb (2024-2025) stratum swings, counted from the school rows (the
+  school strata are identical in the three educator topics).
 
 Judgment calls (non-interactive run):
 
@@ -143,6 +204,7 @@ from pathlib import Path
 
 import polars as pl
 
+from src.etl.education.gosa import SOURCE_NAME, SOURCE_TAGS, SOURCE_URL
 from src.etl.education.gosa._educator_lookups import (
     DISTRICT_AGG_SUFFIX,
     STATE_DISTRICT_SENTINEL,
@@ -193,7 +255,6 @@ BRONZE_DIR = Path(
     "data/bronze/education/gosa/educator_qualifications_out_of_field_teachers"
 )
 GOLD_DIR = Path("data/gold/education/educator_qualifications_out_of_field_teachers")
-SOURCE_URL = "https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data"
 
 # `LABEL_LVL_2_DESC` -> poverty_subgroup (snake_case per §10). A poverty
 # stratum of schools, NOT a student demographic (see module docstring).
@@ -207,7 +268,7 @@ POVERTY_SUBGROUP_MAP: dict[str, str] = {
 # `#CATEGORY_DESC` is unique to it; Era 2 carries the OUTOFFIELD_* metric
 # pair (genuine out-of-field values in this topic — see module docstring).
 ERA_SIGNATURES: dict[str, list[str]] = {
-    "era_1_2023_2024_category_desc": [
+    "era_1_2023_2025_category_desc": [
         "#CATEGORY_DESC",
         "LONG_SCHOOL_YEAR",
         "SCHOOL_DSTRCT_NM",
@@ -232,7 +293,7 @@ ERA_SIGNATURES: dict[str, list[str]] = {
 
 # Bronze metric source columns per era (total_fte source is `FTE` in both).
 ERA_METRIC_COLUMNS: dict[str, tuple[str, str]] = {
-    "era_1_2023_2024_category_desc": ("CATEGORY_FTE", "CATEGORY_FTE_PCT"),
+    "era_1_2023_2025_category_desc": ("CATEGORY_FTE", "CATEGORY_FTE_PCT"),
     "era_2_2018_2022_outoffield_named": ("OUTOFFIELD_FTE", "OUTOFFIELD_FTE_PCT"),
 }
 
@@ -325,7 +386,7 @@ def _transform_era(
 
     # Era 1 encodes the report category as a row dimension — verify it is
     # the constant `Out_of_Field` before dropping it.
-    if era == "era_1_2023_2024_category_desc":
+    if era == "era_1_2023_2025_category_desc":
         _assert_constant_column(df, "#CATEGORY_DESC", "Out_of_Field", label)
     # Workforce role is constant `Teachers` in both eras.
     _assert_constant_column(df, "LABEL_LVL_3_DESC", "Teachers", label)
@@ -624,10 +685,11 @@ def main() -> None:
         metric_cols=METRIC_COLUMNS,
         label=TOPIC,
     )
-    # Tie-break: bronze keys are unique after the documented drops except
-    # the 2023 charter republications (identical metrics). sort_col=
-    # "out_of_field_fte" (v1-consistent) prefers a row with a reported
-    # count over a suppressed placeholder on any future republication.
+    # Dedup collapses only the identical-metric 2023 / 2025 state-charter
+    # republications (the guard above already proved the metrics equal).
+    # Tie-break: sort_col="out_of_field_fte" (v1-consistent) prefers a row
+    # with a reported count over a suppressed placeholder on any future
+    # republication.
     pre_dedup = dict(combined.group_by("year").len().iter_rows())
     combined = deduplicate_by_detail_level(
         combined,
@@ -695,24 +757,33 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     write_data_dictionary(
         output_dir=GOLD_DIR,
         name=TOPIC,
+        # 2018-2021 literal zeros almost certainly include suppressed cells
+        # (2020: 48% of school rows); from 2022 GOSA suppresses with TFS and
+        # publishes no zeros (data review 2026-10-24).
+        zero_is_real_from_year=2022,
         description=(
-            "Georgia Office of Student Achievement (GOSA) Out-of-Field "
+            "Governor's Office of Education and Workforce Strategy (GOEWS, "
+            "formerly GOSA) Out-of-Field "
             "teacher FTE report. For every Georgia public school, school "
             "district, and the state as a whole, reports the total teacher "
             "full-time equivalent (`total_fte`), the FTE of teachers "
             "assigned to a subject for which they are not certified "
             "(`out_of_field_fte`), and the out-of-field FTE as a "
             "percentage of total FTE (`out_of_field_fte_rate`, on a 0-1 "
-            "decimal scale). Each entity has three rows — Total, High "
-            "Poverty, and Low Poverty — reporting the same three metrics "
-            "across poverty strata of schools. Coverage spans the "
-            "2017-2018 school year through 2023-2024."
+            "decimal scale). Each entity reports the same three metrics "
+            "across poverty strata of schools: a `total` row covering all of "
+            "the entity's schools, plus (where the entity has schools in the "
+            "quartile) a `high_poverty` and/or `low_poverty` row covering "
+            "only that quartile's schools. State rows always carry all three "
+            "strata; a school-level entity carries its `total` row plus the "
+            "one stratum it belongs to. Coverage spans the "
+            "2017-2018 school year through 2024-2025."
         ),
         title="Out-of-Field Teachers",
         summary=(
             "Share of Georgia teachers assigned to a subject they are not "
             "certified in, by school, district, and poverty stratum, "
-            "2018-2024."
+            "2018-2025."
         ),
         columns=[
             {
@@ -791,7 +862,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                     "duplicate that school's `total` row (enforced by a "
                     "quality check). This is a SCHOOL-poverty stratum, NOT a "
                     "student demographic — it does not map to the global "
-                    "demographics dimension."
+                    "demographics dimension. In 2025 the high-poverty "
+                    "stratum is wider: 747 schools (about a third) carry "
+                    "high_poverty rows against 553-575 (about a quarter) in "
+                    "2018-2024, so high-poverty FTE counts are not "
+                    "comparable from 2024 to 2025 (the low-poverty stratum "
+                    "is unchanged)."
                 ),
             },
             {
@@ -860,10 +936,15 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "unit": "proportion",
                 "example": 0.11,
                 "null_meaning": (
-                    "The bronze percentage itself was suppressed (`TFS`) — "
-                    "2022 onward. The rate can be non-NULL while "
-                    "`out_of_field_fte` is suppressed, and vice versa — "
-                    "GOSA suppresses each cell independently."
+                    "NULL from 2022 on means GOSA suppressed the published "
+                    "integer percent because it was below 10 — i.e. the true "
+                    "rate is below 0.10 (a left-censoring with a known "
+                    "bound, independent of entity size: 430 rows publish "
+                    "both out_of_field_fte and total_fte while the rate is "
+                    "NULL, all with computed rates between 0.008 and 0.095). "
+                    "NULL does not occur before 2022. The rate can be "
+                    "non-NULL while `out_of_field_fte` is suppressed, and "
+                    "vice versa — GOSA suppresses each cell independently."
                 ),
                 "short_description": (
                     "Share of teacher FTE assigned out of field, on a 0-1 "
@@ -871,7 +952,12 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "description": (
                     "`out_of_field_fte` / `total_fte` on a 0-1 decimal "
-                    "scale. Bronze publishes an integer 0-100 percent "
+                    "scale. From 2022 the published rate is left-censored "
+                    "at 0.10 (55-74 percent of rows NULL), so means or "
+                    "medians of this column over 2022+ are biased upward; "
+                    "the unbiased entity-level rate is SUM(out_of_field_fte) "
+                    "/ SUM(total_fte) where both components survive. "
+                    "Bronze publishes an integer 0-100 percent "
                     "(verified range 0-100 across all years); divided by "
                     "100 per data-cleaning-standards §4. Because GOSA "
                     "rounds the percent to an integer computed from "
@@ -888,8 +974,9 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
             },
         ],
-        source="Governor's Office of Student Achievement (GOSA)",
+        source=SOURCE_NAME,
         source_url=SOURCE_URL,
+        tags=SOURCE_TAGS,
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
@@ -901,9 +988,11 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "is the genuine out-of-field report (2021 state total 6,281.9) "
             "— do not reconcile the two by column name. Suppression is "
             "era-asymmetric: 2018-2021 files contain no TFS markers at all, "
-            "while 2022 onward suppress values below 10 with TFS (treat "
-            "NULL as 'value < 10' for 2022+; NULL does not occur before "
-            "2022). KNOWN ANOMALY: 2018-2021 out_of_field_fte carries "
+            "while 2022 onward suppress a cell whose published value is "
+            "below 10 with TFS — below 10 FTE for total_fte / "
+            "out_of_field_fte, and below 10 percent (i.e. "
+            "out_of_field_fte_rate < 0.10) for the rate; NULL does not "
+            "occur before 2022. KNOWN ANOMALY: 2018-2021 out_of_field_fte carries "
             "implausibly many literal zeros (48%% of 2020 school rows) that "
             "almost certainly encode suppression as 0; all zeros are "
             "preserved per bronze fidelity and consumers must handle "
@@ -919,103 +1008,56 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
             "topic resolver (year-aware certified_personnel lookups, "
             "curated code pins, guarded matching); rows that cannot be "
             "resolved are dropped only under documented predicates — "
-            "redundant 2023 truncated charter-container aggregates and "
-            "cataloged source gaps — with per-year counts in the transform "
-            "manifest. State rows have NULL district_code and school_code; "
+            "redundant 2023 and 2025 truncated charter-container aggregates "
+            "and cataloged source gaps — with per-year counts in the "
+            "transform manifest. The 2025 high-poverty stratum is wider "
+            "than in earlier years: 747 schools (about a third of schools) "
+            "carry high_poverty rows against 553-575 (about a quarter) in "
+            "2018-2024, and the state high-poverty total_fte is 29,612.3 "
+            "against 22,884.2 in 2024, while the total and low-poverty "
+            "strata are steady. High-poverty total_fte and "
+            "out_of_field_fte are therefore not comparable from 2024 to "
+            "2025; the high-poverty out_of_field_fte_rate is still a valid "
+            "share within the stratum but describes a wider set of "
+            "schools. Stratum membership is GOEWS's assignment each year and "
+            "swings sharply for some districts, identically in all three "
+            "educator reports: Atlanta Public Schools has 63 high-poverty "
+            "and 17 low-poverty schools in 2021, 1 and 85 in 2022 (61 "
+            "schools moved from high to low poverty) and 62 and 19 in 2023 "
+            "(60 moved back), and only 13 schools in either quartile in "
+            "2020 (69 left their quartile that year); Bibb County has 33-36 "
+            "of its 34-36 schools in the high-poverty stratum in 2018-2023, "
+            "3 in 2024 (14 moved to low poverty and 17 to neither) and none "
+            "in 2025. A district's high- or low-poverty series is not a "
+            "reliable trend across those years. "
+            "The 2024 file publishes no state-charter schools: they "
+            "are absent at every level, and the 2024 state rows exclude them "
+            "(about 2,000 teacher FTE, about 1.8%% of the statewide total in "
+            "2023 and 2025), so statewide totals are not like-for-like across "
+            "2023, 2024 and 2025. In 2023 and 2025 state charters appear only "
+            "as school rows, with no charter district rows. "
+            "State rows have NULL district_code and school_code; "
             "district rows have NULL school_code."
         ),
-        notes=[
-            (
-                "Three detail levels are present in every year (schools, "
-                "districts, state). Split by filename per year partition: "
-                "schools.parquet, districts.parquet, states.parquet. "
-                "Aggregate rows have NULL geography keys."
-            ),
-            (
-                "The bronze source publishes only district and school NAMES, "
-                "not codes. Codes are resolved via the shared educator-topic "
-                "resolver in src/etl/education/gosa/_educator_lookups.py: "
-                "year-aware certified_personnel (name -> code) lookups first "
-                "(faithful at each year's name boundary), then curated "
-                "district-code pins / aliases, then guarded mechanical "
-                "matching against the dimensions. Unresolvable rows are "
-                "dropped only under documented predicates; every drop is "
-                "recorded per year in _transform_manifest.json "
-                "(filtered_explicit_by_reason)."
-            ),
-            (
-                "Dropped-row classes: (1) 2023 generic truncated charter-"
-                "container labels ('State Charter Schools '/'-') — redundant "
-                "district-aggregate republications of the bare school-name "
-                "rows already in gold (every state-charter district except "
-                "7991895 has exactly one school); dropping prevents double-"
-                "counting. This class includes the 2023 'State Charter "
-                "Schools II- Genesis Innovation Academy' truncated twins "
-                "(Boys/Girls distinguisher erased at 52 chars; the two rows "
-                "carry divergent metrics, so no single-target bind is "
-                "faithful). (2) Documented source gaps — entities with no "
-                "single faithful dimension target (K-8/K-12 combined "
-                "campuses the dimension splits, closed schools, pre-merge "
-                "sibling pairs, Ivy Prep Kirkwood). (3) 2023 duplicate "
-                "charter republications — several single-school state-"
-                "charter entities published both under their specific "
-                "container district label and under the generic placeholder "
-                "container; after name resolution both bind to the same key "
-                "with identical metrics and are deduplicated (recorded as "
-                "duplicate_rows_deduped in the manifest)."
-            ),
-            (
-                "CRITICAL cross-topic distinction — in THIS topic the "
-                "2018-2022 bronze columns OUTOFFIELD_FTE / "
-                "OUTOFFIELD_FTE_PCT carry genuine out-of-field values. The "
-                "sibling educator_qualifications_emergency_and_provisional_"
-                "credentials topic re-uses the same header names in its "
-                "2018-2021 files for Emergency-credential values (GOSA "
-                "mislabel; 2021 state totals: 9,796.9 there vs 6,281.9 "
-                "here). Never cross-validate the two topics by bronze "
-                "column name."
-            ),
-            (
-                "Suppression is era-asymmetric: 2018-2021 files contain "
-                "zero TFS markers in any column (verified by direct count); "
-                "2022+ mask values below 10 with TFS (NULL in gold). The "
-                "per-year NULL-rate shift at the 2022 boundary is expected "
-                "and documented."
-            ),
-            (
-                "2018-2021 zero-spike anomaly: out_of_field_fte carries "
-                "implausibly high concentrations of literal 0 before "
-                "explicit suppression begins (2018: 2.9%% of school rows; "
-                "2019: 3.3%%; 2020: 48%%; 2021: 18%%). The 2020 rate is "
-                "almost certainly an undocumented suppression-as-zero "
-                "encoding. All zeros pass through to gold as 0.0 (bronze "
-                "fidelity); downstream analysts should treat 2018-2021 "
-                "out_of_field_fte = 0 rows explicitly — aggregates that "
-                "include 2020 will be biased toward zero."
-            ),
-            (
-                "poverty_subgroup is a SCHOOL-poverty stratum (total / "
-                "high_poverty / low_poverty), NOT a student demographic; the "
-                "topic has no demographic column. For school-level rows the "
-                "stratum row duplicates the school's total row (a school IS "
-                "its stratum) — enforced by quality checks; district/state "
-                "rows aggregate only the schools in that stratum."
-            ),
-            (
-                "FTE-denominator scope anomalies: the 2019 file reports a "
-                "~37%% broader teacher population at every detail level "
-                "(state total_fte 162,256.2 vs 118,009.1 in 2018 and "
-                "110,800.8 in 2020); the 2018 file mixes scopes across "
-                "levels — school rows broad (statewide school-row sum "
-                "157,557.3) vs district/state rows narrow (state row "
-                "118,009.1, 1.335x) — so 2018 school rows do not sum to "
-                "their district or state aggregates. Same pattern as the "
-                "sibling emergency topic (shared FTE denominator). All "
-                "values preserved per §4b; within-row rates remain "
-                "internally consistent at every level."
-            ),
-        ],
         quality_checks=[
+            {
+                "name": "entity_always_has_total_row",
+                "description": (
+                    "poverty_subgroup declares total_value 'total', so every "
+                    "(year, district_code, school_code) entity must carry exactly one "
+                    "total row (verified 19,836 of 19,836 entity-years; every bronze "
+                    "file publishes a Total row per entity). The strata checks compare "
+                    "against this row and would silently pass if it vanished."
+                ),
+                "dimension": "completeness",
+                "query": (
+                    "SELECT COUNT(*) FROM (SELECT year, district_code, school_code "
+                    "FROM {object} GROUP BY year, district_code, school_code HAVING "
+                    "SUM(CASE WHEN poverty_subgroup = 'total' THEN 1 ELSE 0 END) <> 1) "
+                    "AS bad"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "out_of_field_fte_within_total_fte",
                 "description": (
@@ -1183,7 +1225,52 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 ),
                 "mustBe": 0,
             },
+            {
+                "name": "district_fte_within_state_row",
+                "description": (
+                    "Districts partition the state, so a district row's "
+                    "total_fte and out_of_field_fte never exceed the state "
+                    "row for the same year and poverty stratum (verified "
+                    "across all 8 bronze years: zero violations). Guards "
+                    "against a mislabelled district population, the fault "
+                    "the inexperienced-teachers sibling topic's 2025 file "
+                    "shows on its district Leaders rows."
+                ),
+                "dimension": "accuracy",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} d JOIN {object} s "
+                    "ON d.year = s.year "
+                    "AND d.poverty_subgroup = s.poverty_subgroup "
+                    "AND s.district_code IS NULL "
+                    "WHERE d.district_code IS NOT NULL AND d.school_code IS NULL "
+                    "AND ((d.total_fte IS NOT NULL AND s.total_fte IS NOT NULL "
+                    "AND d.total_fte > s.total_fte) "
+                    "OR (d.out_of_field_fte IS NOT NULL AND s.out_of_field_fte "
+                    "IS NOT NULL AND d.out_of_field_fte > s.out_of_field_fte))"
+                ),
+                "mustBe": 0,
+            },
         ],
+        search_aliases={
+            "en": [
+                "out-of-field teaching",
+                "teaching outside certification",
+                "wrong subject teachers",
+                "teachers outside their subject",
+                "misassigned teachers",
+                "teacher qualifications",
+                "high-poverty school teachers",
+            ],
+            "es": [
+                "docentes fuera de área",
+                "maestros fuera de materia",
+                "enseñar fuera de especialidad",
+                "docentes mal asignados",
+                "calificaciones de docentes",
+                "materia no certificada",
+                "maestros en escuelas pobres",
+            ],
+        },
     )
 
 

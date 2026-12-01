@@ -1,0 +1,1393 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.english_ability_by_nativity
+name: english_ability_by_nativity
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'Ability to speak English among persons 5 years and over, by nativity and language spoken at
+    home, from the American Community Survey 5-year estimates (detailed table B16005, Nativity by Language
+    Spoken at Home by Ability to Speak English for the Population 5 Years and Over), for Georgia at state,
+    county, school district, and census tract geography, vintages 2020-2024: the share of native-born
+    and foreign-born persons 5 years and over who speak English less than ''very well'', by language group
+    (English only, Spanish, other Indo-European, Asian and Pacific Island, other), with the four English-ability
+    counts and 90 percent margins of error.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the counties dimension
+    on county_fips; the tracts dimension on tract_geoid. Read directly with DuckDB over Parquet.
+  limitations: 'Universe: persons 5 years and over (not households). pct_limited_english is the Census
+    limited-English-proficiency share: persons who speak a language other than English at home and speak
+    English less than ''very well'' (well, not well, or not at all), divided by all persons 5 years and
+    over in the citizenship_status x language_group group. On language_group ''all'' rows the denominator
+    includes people who speak only English, counted as not limited (the Census standard all-language rate);
+    english_only rows carry only num_population_5_plus, because the ability question is not asked of them
+    - their ability counts, numerator, and rate are NULL, never 0. citizenship_status here is all / native
+    / foreign_born only (all = native + foreign_born; B16005 has no naturalized or noncitizen split),
+    and language_group partitions each citizenship group (all = english_only + spanish + other_indo_european
+    + asian_pacific_island + other), so never sum an ''all'' row with its parts. The four num_speak_english_*
+    counts partition the persons 5 years and over in a non-English language group; on a language_group
+    ''all'' row they cover only people who speak another language, so they sum to the row''s population
+    minus its english_only speakers. English ability is self-reported (or reported for the person by a
+    household respondent), not tested. Languages are the Census four-group collapse (Spanish; other Indo-European;
+    Asian and Pacific Island; other). The (all, all), native and foreign_born totals and every native
+    / foreign-born x language cell are published; citizenship_status ''all'' rows with a specific language
+    group, all ability counts on ''all'' rows, and every num_limited_english are derived as exact sums
+    of published B16005 cells with Census sqrt-sum-of-squares margins under the zero-estimate rule (non-integer,
+    served as floats). The total''s margin (B16005_001M) is a controlled estimate with no published sampling
+    error in 3-5 counties and their coterminous school districts per vintage (e.g. Clarke, Clinch, Taylor),
+    so num_population_5_plus_moe and pct_limited_english_moe are NULL on those (all, all) rows. Published
+    zeros are real estimates, not suppression: small language groups in rural counties and many tracts
+    are 0 with a positive margin, and a NULL pct_limited_english on a non-English row means the group''s
+    population is estimated at 0 there: no one in the group was sampled, which is not proof there are
+    none - a zero estimate carries a margin of error like any other. pct_limited_english_moe is derived
+    with the Census ratio formula (addition-form fallback whenever the subtraction form''s radicand is
+    not positive, so a served margin is never zero; a 0 or 100 percent rate takes the Census''s own model
+    margin for such estimates); a degenerate small-sample margin above 1.0 is set to NULL. ACS 5-year
+    period estimates: the year column is the vintage END year and each estimate pools five years of survey
+    responses (2024 = 2020-2024). Consecutive vintages share about 80% of their sample, so the series
+    is heavily smoothed - never difference overlapping vintages as if they were annual change. Estimates
+    are survey-based and carry 90% margins of error (the *_moe columns); tract-level margins can be large
+    relative to the estimate. All levels serve vintages 2020-2024 only, on 2020-vintage tract boundaries.
+    State rows have NULL county_fips, district_code, and tract_geoid; county rows carry only county_fips,
+    district rows only district_code, tract rows only tract_geoid. District rows cover the ~180 standard
+    (city/county) districts only: the Census publishes school-district estimates at unified school district
+    geography, which has no codes for charter schools, RESAs, or state agencies, and its few Census-only
+    districts (e.g. the Fort Stewart military district) have no GCD district code and are dropped.'
+tags:
+- census
+- u.s. census bureau, american community survey 5-year estimates
+- english_ability_by_nativity
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/english_ability_by_nativity/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/english_ability_by_nativity/**/*.parquet
+  format: parquet
+schema:
+- name: english_ability_by_nativity
+  logicalType: object
+  physicalType: parquet
+  physicalName: english_ability_by_nativity
+  description: english_ability_by_nativity fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid, citizenship_status,
+    language_group (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: acs
+  - property: detail_levels
+    value:
+    - districts
+    - counties
+    - tracts
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+    - citizenship_status
+    - language_group
+  - property: key_metric
+    value: pct_limited_english
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/english_ability_by_nativity/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM english_ability_by_nativity WHERE year = 2024 LIMIT 100
+    - description: District 667 in 2024
+      query: SELECT * FROM english_ability_by_nativity WHERE district_code = '667' AND year = 2024 LIMIT
+        100
+    - description: Filter by citizenship_status = foreign_born
+      query: SELECT * FROM english_ability_by_nativity WHERE citizenship_status = 'foreign_born' AND year
+        = 2024 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - limited english
+      - limited english proficiency
+      - immigrants who speak english
+      - people who speak spanish
+      - language spoken at home
+      - home language
+      - non-english speakers
+      - LEP
+      - english fluency
+      - spanish speakers
+      es:
+      - inglés limitado
+      - dominio del inglés
+      - nivel de inglés
+      - hablan español
+      - hablantes de español
+      - idioma en casa
+      - no hablan inglés
+      - inmigrantes
+      - inmigrante
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'ACS 5-year vintage END year: 2024 covers the pooled 2020-2024 survey period. Consecutive
+      vintages overlap.'
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county-level rows.
+    examples:
+    - '13135'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: GCD school district code (FK to the education districts dimension). Populated only on
+      district-level rows - Census unified-school-district estimates mapped onto the ~180 standard districts
+      via the dimension's district_census_id.
+    examples:
+    - '667'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 11-digit census tract GEOID (2020 boundaries). Populated only on tract-level rows.
+    examples:
+    - '13135050440'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: citizenship_status
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Nativity of persons 5 years and over - the three-value subset of the shared citizenship_status
+      vocabulary that B16005 publishes. all - Total population in the table''s universe (native + foreign
+      born). native - Native: born in the United States, Puerto Rico, or a U.S. Island Area, or born abroad
+      to at least one U.S.-citizen parent. foreign_born - Foreign born: anyone who was not a U.S. citizen
+      at birth (naturalized citizens + noncitizens). A hierarchy, not a partition: all = native + foreign_born,
+      so never sum ''all'' with its parts. B16005 does not split the foreign born by citizenship, so naturalized
+      and noncitizen do not occur in this topic.'
+    examples:
+    - 'foreign_born'
+    enum:
+    - value: 'all'
+    - value: 'native'
+    - value: 'foreign_born'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Citizenship Status
+    - property: short_description
+      value: Native vs foreign born (persons 5 and over); 'all' is both.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 59578
+      - value: 'native'
+        first_year: 2020
+        last_year: 2024
+        rows: 49463
+      - value: 'foreign_born'
+        first_year: 2020
+        last_year: 2024
+        rows: 53050
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: language_group
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Language spoken at home by persons 5 years and over, in the Census four-group collapse:
+      english_only = speaks only English at home; spanish; other_indo_european = other Indo-European languages
+      (e.g. French, German, Russian, Hindi); asian_pacific_island = Asian and Pacific Island languages
+      (e.g. Chinese, Vietnamese, Korean, Tagalog); other = all other languages (e.g. Arabic and African
+      languages). ''all'' is the citizenship group''s total and the default pin. A partition of each citizenship
+      group''s persons 5 years and over: all = english_only + spanish + other_indo_european + asian_pacific_island
+      + other. English-ability counts, num_limited_english, and pct_limited_english exist only on the
+      four non-English groups and their ''all'' rollup; english_only rows carry only num_population_5_plus
+      (not asked).'
+    examples:
+    - 'spanish'
+    enum:
+    - value: 'all'
+    - value: 'english_only'
+    - value: 'spanish'
+    - value: 'other_indo_european'
+    - value: 'asian_pacific_island'
+    - value: 'other'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Language Group
+    - property: short_description
+      value: Language spoken at home (Census four-group collapse, or English only).
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2024
+        rows: 46390
+      - value: 'spanish'
+        first_year: 2020
+        last_year: 2024
+        rows: 41062
+      - value: 'other_indo_european'
+        first_year: 2020
+        last_year: 2024
+        rows: 31861
+      - value: 'asian_pacific_island'
+        first_year: 2020
+        last_year: 2024
+        rows: 25830
+      - value: 'other'
+        first_year: 2020
+        last_year: 2024
+        rows: 16948
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: pct_limited_english
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Persons 5 years and over who speak English less than 'very well' (well, not well, or
+      not at all) as a share of all persons 5 years and over in the citizenship_status x language_group
+      group (0-1), derived as num_limited_english / num_population_5_plus - the Census limited-English-proficiency
+      definition. On language_group 'all' rows the denominator includes people who speak only English,
+      counted as not limited (the Census standard all-language rate); on a non-English language row it
+      is the share of that group's speakers. NULL on english_only rows and for groups estimated at 0.
+    examples:
+    - 0.0585
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Limited English
+    - property: short_description
+      value: Share of persons 5 and over who speak English less than 'very well'.
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'Not applicable on english_only rows (the ability question is not asked of people who speak
+        only English at home), or the group''s estimate of persons 5 years and over is 0 in the geography:
+        no one in the group was sampled there, which is not proof there are none (and not suppression).'
+    - property: key_metric
+      value: true
+  - name: pct_limited_english_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for pct_limited_english, derived from the count margins with
+      the Census ratio formula: the subtraction form, with the Census addition-form fallback whenever
+      the radicand is not positive, so a served margin is always greater than zero; a result above 1.0
+      is set to NULL as known-bad. A rate of exactly 0 or 1 (0 or 100 percent) instead takes the Census''s
+      own model margin for such estimates, 1.645 * sqrt(R * (1 - R) * AW / N) with R = min(2.3 * AW /
+      N, 0.5), N the denominator and AW Georgia''s average survey weight for the vintage (18 in 2020,
+      19 in 2021-2024): the ratio formula would give a 0 percent rate only the zero count''s margin over
+      N, about half the width the Census publishes. Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Percent Limited English Moe
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'No margin derivable: the rate is NULL (english_only row or empty group); the denominator
+        is a controlled estimate with no published margin (the (all, all) row in 3-5 counties and their
+        coterminous school districts per vintage, annotation -555555555 on B16005_001M); or the derived
+        margin exceeded 1.0 (degenerate small-sample cell; a 0 or 100 percent rate''s model margin exceeds
+        1.0 only on a group of 12 people or fewer).'
+  - name: num_limited_english
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Persons 5 years and over in the citizenship_status x language_group group who speak a
+      language other than English at home and speak English less than 'very well' - num_speak_english_well
+      + num_speak_english_not_well + num_speak_english_not_at_all, the rate's numerator. Always an exact
+      sum of published B16005 cells (three on a published native / foreign_born x language row; up to
+      24 on the (all, all) row). Published zeros are real.
+    examples:
+    - 602706
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Limited English
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not applicable on english_only rows: persons 5 years and over who speak only English at
+        home are not asked the English-ability question (by the Census definition they are not limited
+        English proficient). Never NULL on any other row - B16005 publishes no annotation code on any
+        estimate in vintages 2020-2024.'
+    - property: metric_component
+      value: numerator
+  - name: num_limited_english_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for num_limited_english (persons 5 years and over): the Census
+      sqrt-sum-of-squares over the published member-cell margins, in one step, under the zero-estimate
+      rule (of the member cells whose estimate is 0 only the largest margin enters; non-integer). Never
+      the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Limited English Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not applicable on english_only rows: persons 5 years and over who speak only English at
+        home are not asked the English-ability question (by the Census definition they are not limited
+        English proficient). Never NULL on any other row - B16005 publishes no annotation code on any
+        estimate in vintages 2020-2024.'
+  - name: num_population_5_plus
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Persons 5 years and over in the citizenship_status x language_group group - the rate's
+      denominator. The published B16005 cell on the (all, all) total (001), the native / foreign_born
+      subtotals (002 / 024), and every native / foreign_born x language row; on citizenship_status 'all'
+      rows with a specific language group, the exact sum of the native and foreign-born cells (derived).
+    examples:
+    - 10304177
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population 5 Plus
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Never NULL in vintages 2020-2024 (B16005 publishes no annotation code on any estimate); NULL
+        would mean a member cell carried one.
+    - property: metric_component
+      value: denominator
+  - name: num_population_5_plus_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for num_population_5_plus (persons 5 years and over): the
+      published margin (cast to float, never rounded) on published cells; on citizenship_status ''all''
+      rows with a specific language group the Census sqrt-sum-of-squares over the native and foreign-born
+      cell margins under the zero-estimate rule (non-integer). Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population 5 Plus Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Controlled estimate: the Census fixed the total to official population estimates and publishes
+        no sampling error for it (annotation -555555555 on B16005_001M) - only on the (all, all) row,
+        in 3-5 counties and their coterminous school districts per vintage.'
+  - name: num_speak_english_very_well
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Persons 5 years and over in the citizenship_status x language_group group who speak a
+      language other than English at home and speak English 'very well' (self-reported). Published B16005
+      cell on the native / foreign_born x specific-language rows; the exact sum of those cells on 'all'
+      rows. On a non-English language row the four ability counts partition num_population_5_plus; on
+      a language_group 'all' row they cover only people who speak another language (they sum to the row's
+      population minus its english_only speakers). NULL on english_only rows (not asked).
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Speak English Very Well
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not applicable on english_only rows: persons 5 years and over who speak only English at
+        home are not asked the English-ability question (by the Census definition they are not limited
+        English proficient). Never NULL on any other row - B16005 publishes no annotation code on any
+        estimate in vintages 2020-2024.'
+  - name: num_speak_english_very_well_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for num_speak_english_very_well (persons 5 years and over):
+      the published margin (cast to float, never rounded) on published cells; the Census sqrt-sum-of-squares
+      over the published member-cell margins under the zero-estimate rule on derived ''all'' rows (non-integer).
+      Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Speak English Very Well Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not applicable on english_only rows: persons 5 years and over who speak only English at
+        home are not asked the English-ability question (by the Census definition they are not limited
+        English proficient). Never NULL on any other row - B16005 publishes no annotation code on any
+        estimate in vintages 2020-2024.'
+  - name: num_speak_english_well
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Persons 5 years and over in the citizenship_status x language_group group who speak a
+      language other than English at home and speak English 'well' (self-reported). Published B16005 cell
+      on the native / foreign_born x specific-language rows; the exact sum of those cells on 'all' rows.
+      On a non-English language row the four ability counts partition num_population_5_plus; on a language_group
+      'all' row they cover only people who speak another language (they sum to the row's population minus
+      its english_only speakers). NULL on english_only rows (not asked).
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Speak English Well
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not applicable on english_only rows: persons 5 years and over who speak only English at
+        home are not asked the English-ability question (by the Census definition they are not limited
+        English proficient). Never NULL on any other row - B16005 publishes no annotation code on any
+        estimate in vintages 2020-2024.'
+  - name: num_speak_english_well_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for num_speak_english_well (persons 5 years and over): the
+      published margin (cast to float, never rounded) on published cells; the Census sqrt-sum-of-squares
+      over the published member-cell margins under the zero-estimate rule on derived ''all'' rows (non-integer).
+      Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Speak English Well Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not applicable on english_only rows: persons 5 years and over who speak only English at
+        home are not asked the English-ability question (by the Census definition they are not limited
+        English proficient). Never NULL on any other row - B16005 publishes no annotation code on any
+        estimate in vintages 2020-2024.'
+  - name: num_speak_english_not_well
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Persons 5 years and over in the citizenship_status x language_group group who speak a
+      language other than English at home and speak English 'not well' (self-reported). Published B16005
+      cell on the native / foreign_born x specific-language rows; the exact sum of those cells on 'all'
+      rows. On a non-English language row the four ability counts partition num_population_5_plus; on
+      a language_group 'all' row they cover only people who speak another language (they sum to the row's
+      population minus its english_only speakers). NULL on english_only rows (not asked).
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Speak English Not Well
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not applicable on english_only rows: persons 5 years and over who speak only English at
+        home are not asked the English-ability question (by the Census definition they are not limited
+        English proficient). Never NULL on any other row - B16005 publishes no annotation code on any
+        estimate in vintages 2020-2024.'
+  - name: num_speak_english_not_well_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for num_speak_english_not_well (persons 5 years and over):
+      the published margin (cast to float, never rounded) on published cells; the Census sqrt-sum-of-squares
+      over the published member-cell margins under the zero-estimate rule on derived ''all'' rows (non-integer).
+      Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Speak English Not Well Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not applicable on english_only rows: persons 5 years and over who speak only English at
+        home are not asked the English-ability question (by the Census definition they are not limited
+        English proficient). Never NULL on any other row - B16005 publishes no annotation code on any
+        estimate in vintages 2020-2024.'
+  - name: num_speak_english_not_at_all
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Persons 5 years and over in the citizenship_status x language_group group who speak a
+      language other than English at home and speak English 'not at all' (self-reported). Published B16005
+      cell on the native / foreign_born x specific-language rows; the exact sum of those cells on 'all'
+      rows. On a non-English language row the four ability counts partition num_population_5_plus; on
+      a language_group 'all' row they cover only people who speak another language (they sum to the row's
+      population minus its english_only speakers). NULL on english_only rows (not asked).
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Speak English Not at All
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not applicable on english_only rows: persons 5 years and over who speak only English at
+        home are not asked the English-ability question (by the Census definition they are not limited
+        English proficient). Never NULL on any other row - B16005 publishes no annotation code on any
+        estimate in vintages 2020-2024.'
+  - name: num_speak_english_not_at_all_moe
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '90 percent margin of error for num_speak_english_not_at_all (persons 5 years and over):
+      the published margin (cast to float, never rounded) on published cells; the Census sqrt-sum-of-squares
+      over the published member-cell margins under the zero-estimate rule on derived ''all'' rows (non-integer).
+      Never the headline metric.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Speak English Not at All Moe
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Not applicable on english_only rows: persons 5 years and over who speak only English at
+        home are not asked the English-ability question (by the Census definition they are not limited
+        English proficient). Never NULL on any other row - B16005 publishes no annotation code on any
+        estimate in vintages 2020-2024.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: citizenship_status_in_allowed_values
+    description: citizenship_status is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE citizenship_status IS NOT NULL AND citizenship_status NOT
+      IN ('all', 'native', 'foreign_born')
+    mustBe: 0
+  - type: sql
+    name: language_group_in_allowed_values
+    description: language_group is one of the 6 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE language_group IS NOT NULL AND language_group NOT IN ('all',
+      'english_only', 'spanish', 'other_indo_european', 'asian_pacific_island', 'other')
+    mustBe: 0
+  - type: sql
+    name: pct_limited_english_within_unit_interval
+    description: pct_limited_english is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_limited_english IS NOT NULL AND (pct_limited_english
+      < 0 OR pct_limited_english > 1)
+    mustBe: 0
+  - type: sql
+    name: pct_limited_english_moe_within_unit_interval
+    description: pct_limited_english_moe is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_limited_english_moe IS NOT NULL AND (pct_limited_english_moe
+      < 0 OR pct_limited_english_moe > 1)
+    mustBe: 0
+  - type: sql
+    name: num_limited_english_non_negative
+    description: num_limited_english is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_limited_english IS NOT NULL AND num_limited_english
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_limited_english_moe_non_negative
+    description: num_limited_english_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_limited_english_moe IS NOT NULL AND num_limited_english_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_5_plus_non_negative
+    description: num_population_5_plus is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_5_plus IS NOT NULL AND num_population_5_plus
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_5_plus_moe_non_negative
+    description: num_population_5_plus_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_5_plus_moe IS NOT NULL AND num_population_5_plus_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_speak_english_very_well_non_negative
+    description: num_speak_english_very_well is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_speak_english_very_well IS NOT NULL AND num_speak_english_very_well
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_speak_english_very_well_moe_non_negative
+    description: num_speak_english_very_well_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_speak_english_very_well_moe IS NOT NULL AND num_speak_english_very_well_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_speak_english_well_non_negative
+    description: num_speak_english_well is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_speak_english_well IS NOT NULL AND num_speak_english_well
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_speak_english_well_moe_non_negative
+    description: num_speak_english_well_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_speak_english_well_moe IS NOT NULL AND num_speak_english_well_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_speak_english_not_well_non_negative
+    description: num_speak_english_not_well is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_speak_english_not_well IS NOT NULL AND num_speak_english_not_well
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_speak_english_not_well_moe_non_negative
+    description: num_speak_english_not_well_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_speak_english_not_well_moe IS NOT NULL AND num_speak_english_not_well_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_speak_english_not_at_all_non_negative
+    description: num_speak_english_not_at_all is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_speak_english_not_at_all IS NOT NULL AND num_speak_english_not_at_all
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_speak_english_not_at_all_moe_non_negative
+    description: num_speak_english_not_at_all_moe is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_speak_english_not_at_all_moe IS NOT NULL AND num_speak_english_not_at_all_moe
+      < 0
+    mustBe: 0
+  - type: sql
+    name: citizenship_all_equals_native_plus_foreign_born
+    description: 'citizenship_status is a hierarchy, not a partition: for every year x geography x language_group,
+      the ''all'' row''s num_population_5_plus, num_limited_english, and four num_speak_english_* counts
+      (persons 5 years and over) each equal native + foreign_born exactly (source identity 001 = 002 +
+      024 on the (all, all) population; every other ''all'' count is built as that exact sum). NULL-guarded
+      per count (english_only ability counts are NULL and skip), no tolerance.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, district_code, tract_geoid, language_group,
+      MAX(CASE WHEN citizenship_status = 'all' THEN num_limited_english END) AS m0_0, MAX(CASE WHEN citizenship_status
+      = 'native' THEN num_limited_english END) AS m0_1, MAX(CASE WHEN citizenship_status = 'foreign_born'
+      THEN num_limited_english END) AS m0_2, MAX(CASE WHEN citizenship_status = 'all' THEN num_population_5_plus
+      END) AS m1_0, MAX(CASE WHEN citizenship_status = 'native' THEN num_population_5_plus END) AS m1_1,
+      MAX(CASE WHEN citizenship_status = 'foreign_born' THEN num_population_5_plus END) AS m1_2, MAX(CASE
+      WHEN citizenship_status = 'all' THEN num_speak_english_very_well END) AS m2_0, MAX(CASE WHEN citizenship_status
+      = 'native' THEN num_speak_english_very_well END) AS m2_1, MAX(CASE WHEN citizenship_status = 'foreign_born'
+      THEN num_speak_english_very_well END) AS m2_2, MAX(CASE WHEN citizenship_status = 'all' THEN num_speak_english_well
+      END) AS m3_0, MAX(CASE WHEN citizenship_status = 'native' THEN num_speak_english_well END) AS m3_1,
+      MAX(CASE WHEN citizenship_status = 'foreign_born' THEN num_speak_english_well END) AS m3_2, MAX(CASE
+      WHEN citizenship_status = 'all' THEN num_speak_english_not_well END) AS m4_0, MAX(CASE WHEN citizenship_status
+      = 'native' THEN num_speak_english_not_well END) AS m4_1, MAX(CASE WHEN citizenship_status = 'foreign_born'
+      THEN num_speak_english_not_well END) AS m4_2, MAX(CASE WHEN citizenship_status = 'all' THEN num_speak_english_not_at_all
+      END) AS m5_0, MAX(CASE WHEN citizenship_status = 'native' THEN num_speak_english_not_at_all END)
+      AS m5_1, MAX(CASE WHEN citizenship_status = 'foreign_born' THEN num_speak_english_not_at_all END)
+      AS m5_2 FROM {object} GROUP BY year, county_fips, district_code, tract_geoid, language_group) WHERE
+      (m0_0 IS NOT NULL AND m0_1 IS NOT NULL AND m0_2 IS NOT NULL AND m0_0 <> m0_1 + m0_2) OR (m1_0 IS
+      NOT NULL AND m1_1 IS NOT NULL AND m1_2 IS NOT NULL AND m1_0 <> m1_1 + m1_2) OR (m2_0 IS NOT NULL
+      AND m2_1 IS NOT NULL AND m2_2 IS NOT NULL AND m2_0 <> m2_1 + m2_2) OR (m3_0 IS NOT NULL AND m3_1
+      IS NOT NULL AND m3_2 IS NOT NULL AND m3_0 <> m3_1 + m3_2) OR (m4_0 IS NOT NULL AND m4_1 IS NOT NULL
+      AND m4_2 IS NOT NULL AND m4_0 <> m4_1 + m4_2) OR (m5_0 IS NOT NULL AND m5_1 IS NOT NULL AND m5_2
+      IS NOT NULL AND m5_0 <> m5_1 + m5_2)
+    mustBe: 0
+  - type: sql
+    name: language_groups_partition_population
+    description: 'language_group partitions each citizenship group: for every year x geography x citizenship_status,
+      the ''all'' row''s num_population_5_plus (persons 5 years and over) equals english_only + spanish
+      + other_indo_european + asian_pacific_island + other exactly (source identities 003 + 004 + 009
+      + 014 + 019 = 002 and 025 + 026 + 031 + 036 + 041 = 024; NULL-guarded, no tolerance).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, district_code, tract_geoid, citizenship_status,
+      MAX(CASE WHEN language_group = 'all' THEN num_population_5_plus END) AS m0_0, MAX(CASE WHEN language_group
+      = 'english_only' THEN num_population_5_plus END) AS m0_1, MAX(CASE WHEN language_group = 'spanish'
+      THEN num_population_5_plus END) AS m0_2, MAX(CASE WHEN language_group = 'other_indo_european' THEN
+      num_population_5_plus END) AS m0_3, MAX(CASE WHEN language_group = 'asian_pacific_island' THEN num_population_5_plus
+      END) AS m0_4, MAX(CASE WHEN language_group = 'other' THEN num_population_5_plus END) AS m0_5 FROM
+      {object} GROUP BY year, county_fips, district_code, tract_geoid, citizenship_status) WHERE (m0_0
+      IS NOT NULL AND m0_1 IS NOT NULL AND m0_2 IS NOT NULL AND m0_3 IS NOT NULL AND m0_4 IS NOT NULL
+      AND m0_5 IS NOT NULL AND m0_0 <> m0_1 + m0_2 + m0_3 + m0_4 + m0_5)
+    mustBe: 0
+  - type: sql
+    name: non_english_groups_sum_ability_counts
+    description: The language_group 'all' row's num_limited_english and four num_speak_english_* counts
+      (persons 5 years and over) equal the sum over the four non-English groups (spanish + other_indo_european
+      + asian_pacific_island + other) exactly, per year x geography x citizenship_status - english_only
+      speakers are not asked the ability question and enter none of these counts (NULL-guarded, no tolerance).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, district_code, tract_geoid, citizenship_status,
+      MAX(CASE WHEN language_group = 'all' THEN num_limited_english END) AS m0_0, MAX(CASE WHEN language_group
+      = 'spanish' THEN num_limited_english END) AS m0_1, MAX(CASE WHEN language_group = 'other_indo_european'
+      THEN num_limited_english END) AS m0_2, MAX(CASE WHEN language_group = 'asian_pacific_island' THEN
+      num_limited_english END) AS m0_3, MAX(CASE WHEN language_group = 'other' THEN num_limited_english
+      END) AS m0_4, MAX(CASE WHEN language_group = 'all' THEN num_speak_english_very_well END) AS m1_0,
+      MAX(CASE WHEN language_group = 'spanish' THEN num_speak_english_very_well END) AS m1_1, MAX(CASE
+      WHEN language_group = 'other_indo_european' THEN num_speak_english_very_well END) AS m1_2, MAX(CASE
+      WHEN language_group = 'asian_pacific_island' THEN num_speak_english_very_well END) AS m1_3, MAX(CASE
+      WHEN language_group = 'other' THEN num_speak_english_very_well END) AS m1_4, MAX(CASE WHEN language_group
+      = 'all' THEN num_speak_english_well END) AS m2_0, MAX(CASE WHEN language_group = 'spanish' THEN
+      num_speak_english_well END) AS m2_1, MAX(CASE WHEN language_group = 'other_indo_european' THEN num_speak_english_well
+      END) AS m2_2, MAX(CASE WHEN language_group = 'asian_pacific_island' THEN num_speak_english_well
+      END) AS m2_3, MAX(CASE WHEN language_group = 'other' THEN num_speak_english_well END) AS m2_4, MAX(CASE
+      WHEN language_group = 'all' THEN num_speak_english_not_well END) AS m3_0, MAX(CASE WHEN language_group
+      = 'spanish' THEN num_speak_english_not_well END) AS m3_1, MAX(CASE WHEN language_group = 'other_indo_european'
+      THEN num_speak_english_not_well END) AS m3_2, MAX(CASE WHEN language_group = 'asian_pacific_island'
+      THEN num_speak_english_not_well END) AS m3_3, MAX(CASE WHEN language_group = 'other' THEN num_speak_english_not_well
+      END) AS m3_4, MAX(CASE WHEN language_group = 'all' THEN num_speak_english_not_at_all END) AS m4_0,
+      MAX(CASE WHEN language_group = 'spanish' THEN num_speak_english_not_at_all END) AS m4_1, MAX(CASE
+      WHEN language_group = 'other_indo_european' THEN num_speak_english_not_at_all END) AS m4_2, MAX(CASE
+      WHEN language_group = 'asian_pacific_island' THEN num_speak_english_not_at_all END) AS m4_3, MAX(CASE
+      WHEN language_group = 'other' THEN num_speak_english_not_at_all END) AS m4_4 FROM {object} GROUP
+      BY year, county_fips, district_code, tract_geoid, citizenship_status) WHERE (m0_0 IS NOT NULL AND
+      m0_1 IS NOT NULL AND m0_2 IS NOT NULL AND m0_3 IS NOT NULL AND m0_4 IS NOT NULL AND m0_0 <> m0_1
+      + m0_2 + m0_3 + m0_4) OR (m1_0 IS NOT NULL AND m1_1 IS NOT NULL AND m1_2 IS NOT NULL AND m1_3 IS
+      NOT NULL AND m1_4 IS NOT NULL AND m1_0 <> m1_1 + m1_2 + m1_3 + m1_4) OR (m2_0 IS NOT NULL AND m2_1
+      IS NOT NULL AND m2_2 IS NOT NULL AND m2_3 IS NOT NULL AND m2_4 IS NOT NULL AND m2_0 <> m2_1 + m2_2
+      + m2_3 + m2_4) OR (m3_0 IS NOT NULL AND m3_1 IS NOT NULL AND m3_2 IS NOT NULL AND m3_3 IS NOT NULL
+      AND m3_4 IS NOT NULL AND m3_0 <> m3_1 + m3_2 + m3_3 + m3_4) OR (m4_0 IS NOT NULL AND m4_1 IS NOT
+      NULL AND m4_2 IS NOT NULL AND m4_3 IS NOT NULL AND m4_4 IS NOT NULL AND m4_0 <> m4_1 + m4_2 + m4_3
+      + m4_4)
+    mustBe: 0
+  - type: sql
+    name: ability_counts_partition_language_group
+    description: 'On every non-English language_group row (spanish, other_indo_european, asian_pacific_island,
+      other), the four English-ability counts partition the group''s persons 5 years and over: very_well
+      + well + not_well + not_at_all = num_population_5_plus exactly (source identities such as 005 +
+      006 + 007 + 008 = 004; NULL-guarded, no tolerance).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island',
+      'other') AND num_speak_english_very_well IS NOT NULL AND num_speak_english_well IS NOT NULL AND
+      num_speak_english_not_well IS NOT NULL AND num_speak_english_not_at_all IS NOT NULL AND num_population_5_plus
+      IS NOT NULL AND num_speak_english_very_well + num_speak_english_well + num_speak_english_not_well
+      + num_speak_english_not_at_all <> num_population_5_plus
+    mustBe: 0
+  - type: sql
+    name: all_language_ability_counts_plus_english_only_equal_population
+    description: 'On a language_group ''all'' row the four English-ability counts cover only persons who
+      speak a language other than English, so per year x geography x citizenship_status: very_well + well
+      + not_well + not_at_all on the ''all'' row + the english_only row''s num_population_5_plus = the
+      ''all'' row''s num_population_5_plus exactly (persons 5 years and over; NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, citizenship_status,    MAX(CASE
+      WHEN language_group = 'all'        THEN num_population_5_plus END) AS pop_all,    MAX(CASE WHEN
+      language_group = 'english_only'        THEN num_population_5_plus END) AS pop_eng,    MAX(CASE WHEN
+      language_group = 'all'        THEN num_speak_english_very_well + num_speak_english_well + num_speak_english_not_well
+      + num_speak_english_not_at_all END) AS ability_sum  FROM {object}  GROUP BY year, county_fips, district_code,
+      tract_geoid, citizenship_status) WHERE pop_all IS NOT NULL AND pop_eng IS NOT NULL  AND ability_sum
+      IS NOT NULL AND pop_all <> pop_eng + ability_sum
+    mustBe: 0
+  - type: sql
+    name: limited_english_equals_less_than_very_well
+    description: 'Same-row component reconciliation: num_limited_english = num_speak_english_well + num_speak_english_not_well
+      + num_speak_english_not_at_all exactly on every row where all four are present (the Census ''less
+      than very well'' definition; NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_limited_english IS NOT NULL AND num_speak_english_well
+      IS NOT NULL AND num_speak_english_not_well IS NOT NULL AND num_speak_english_not_at_all IS NOT NULL
+      AND num_limited_english <> num_speak_english_well + num_speak_english_not_well + num_speak_english_not_at_all
+    mustBe: 0
+  - type: sql
+    name: english_only_rows_carry_no_ability_split
+    description: 'Structural fact: persons 5 years and over who speak only English at home are not asked
+      the English-ability question, so every english_only row carries NULL pct_limited_english, num_limited_english,
+      and num_speak_english_* (and their margins) - never a fabricated value; only num_population_5_plus
+      (+ margin) is served there.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE language_group = 'english_only' AND (pct_limited_english
+      IS NOT NULL OR pct_limited_english_moe IS NOT NULL OR num_limited_english IS NOT NULL OR num_limited_english_moe
+      IS NOT NULL OR num_speak_english_very_well IS NOT NULL OR num_speak_english_very_well_moe IS NOT
+      NULL OR num_speak_english_well IS NOT NULL OR num_speak_english_well_moe IS NOT NULL OR num_speak_english_not_well
+      IS NOT NULL OR num_speak_english_not_well_moe IS NOT NULL OR num_speak_english_not_at_all IS NOT
+      NULL OR num_speak_english_not_at_all_moe IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: counts_present_off_english_only
+    description: 'Completeness: B16005 publishes no annotation code on any ESTIMATE in vintages 2020-2024
+      (the only sentinel is on the total''s margin), so num_population_5_plus is present on every row,
+      and num_limited_english, the four num_speak_english_* counts, and their margins are present on every
+      non-english_only row. A NULL here means a new sentinel in a future vintage or a broken derivation,
+      and must be looked at, not passed.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_5_plus IS NULL OR (language_group <> 'english_only'
+      AND (num_limited_english IS NULL OR num_limited_english_moe IS NULL OR num_speak_english_very_well
+      IS NULL OR num_speak_english_very_well_moe IS NULL OR num_speak_english_well IS NULL OR num_speak_english_well_moe
+      IS NULL OR num_speak_english_not_well IS NULL OR num_speak_english_not_well_moe IS NULL OR num_speak_english_not_at_all
+      IS NULL OR num_speak_english_not_at_all_moe IS NULL))
+    mustBe: 0
+  - type: sql
+    name: population_moe_null_only_on_controlled_total
+    description: 'Co-null rule: the only annotation sentinel in the source is the controlled total''s
+      margin (-555555555 on B16005_001M, 3-5 counties and their coterminous school districts per vintage),
+      so a NULL num_population_5_plus_moe appears only on the (all, all) row - every other published or
+      derived population margin is present. A NULL elsewhere means a new sentinel and must be looked at,
+      not passed.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_5_plus_moe IS NULL AND NOT (citizenship_status
+      = 'all' AND language_group = 'all')
+    mustBe: 0
+  - type: sql
+    name: eighteen_rows_per_geography
+    description: 'Shape the partition checks assume: every year x geography carries exactly 18 rows (3
+      citizenship_status x 6 language_group) and exactly one (all, all) total row with a non-NULL num_population_5_plus,
+      so a missing or masked total surfaces as a failure instead of a silently skipped group.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, district_code, tract_geoid, COUNT(*) AS n,    COUNT(CASE
+      WHEN citizenship_status = 'all'          AND language_group = 'all'          AND num_population_5_plus
+      IS NOT NULL THEN 1 END) AS n_total  FROM {object}  GROUP BY year, county_fips, district_code, tract_geoid)
+      WHERE n <> 18 OR n_total <> 1
+    mustBe: 0
+  - type: sql
+    name: rate_reconciles_with_components
+    description: pct_limited_english equals num_limited_english / num_population_5_plus (tolerance 1e-6;
+      NULL-guarded).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_limited_english IS NOT NULL AND num_limited_english
+      IS NOT NULL AND num_population_5_plus IS NOT NULL AND num_population_5_plus > 0 AND ABS(pct_limited_english
+      - CAST(num_limited_english AS DOUBLE) / num_population_5_plus) > 0.000001
+    mustBe: 0
+  - type: sql
+    name: pct_limited_english_null_without_valid_components
+    description: 'Co-null rule: a rate never exists without valid components - pct_limited_english is
+      NULL wherever the group population is zero/NULL or the limited-English count is NULL (the english_only
+      rows and zero-estimate groups; the transform''s nulling rule, made enforceable at rest).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_population_5_plus IS NULL OR num_population_5_plus
+      = 0 OR num_limited_english IS NULL) AND pct_limited_english IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: pct_limited_english_present_with_valid_components
+    description: 'Completeness direction of the co-null rule, which together with pct_limited_english_null_without_valid_components
+      makes it a biconditional: a row with a positive population and a present limited-English count always
+      carries a rate, so a regression that silently NULLs the key metric on valid rows fails here.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_5_plus IS NOT NULL AND num_population_5_plus
+      > 0 AND num_limited_english IS NOT NULL AND pct_limited_english IS NULL
+    mustBe: 0
+  - type: sql
+    name: pct_limited_english_moe_null_when_rate_null
+    description: 'A margin never exists without its rate: pct_limited_english_moe is NULL wherever pct_limited_english
+      is NULL. The converse is not an invariant - a served rate carries a NULL margin when a component
+      margin is not published (controlled total) or the derived margin exceeded 1.0 (the known-bad mask).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_limited_english IS NULL AND pct_limited_english_moe
+      IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: pct_limited_english_moe_null_when_component_margin_null
+    description: 'A rate margin is never served when a component margin is missing: pct_limited_english_moe
+      is NULL wherever num_limited_english_moe or num_population_5_plus_moe is NULL (the controlled (all,
+      all) total in a few counties and school districts) - NULL propagates, the margin is never understated.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_limited_english_moe IS NOT NULL AND (num_limited_english_moe
+      IS NULL OR num_population_5_plus_moe IS NULL)
+    mustBe: 0
+  - type: sql
+    name: pct_limited_english_moe_reconciles_with_components
+    description: 'pct_limited_english_moe equals the Census ratio formula recomputed from the served components
+      (_acs.moe_ratio): with p = num_limited_english / num_population_5_plus, a rate of exactly 0 or 1
+      (num = 0 or num = den) takes the Census 0%/100% model 1.645 * sqrt(R * (1 - R) * AW / den) with
+      R = min(2.3 * AW / den, 0.5) and AW the vintage''s pinned Georgia average weight (a CASE on year);
+      otherwise the addition form sqrt(MOE_num^2 + p^2 * MOE_den^2) / den when the exact-product test
+      MOE_num * den <= num * MOE_den holds (radicand not positive), else the subtraction form. A served
+      margin must match within 1e-9; a NULL margin on a rateable row with both component margins present
+      is allowed only where the recomputed value exceeds 1.0 (the known-bad mask). Rows with an empty
+      group or a NULL component are out of scope (covered by the co-null checks). Mirrors the shared helper:
+      if _acs.moe_ratio''s branch rule changes, re-author this check in the same change.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (  SELECT pct_limited_english_moe,    CASE WHEN num_limited_english =
+      0              OR num_limited_english = num_population_5_plus     THEN (1.645 * SQRT(LEAST(2.3 *
+      (CASE year WHEN 2020 THEN 18 WHEN 2021 THEN 19 WHEN 2022 THEN 19 WHEN 2023 THEN 19 WHEN 2024 THEN
+      19 END) / CAST(num_population_5_plus AS DOUBLE), 0.5) * (1 - LEAST(2.3 * (CASE year WHEN 2020 THEN
+      18 WHEN 2021 THEN 19 WHEN 2022 THEN 19 WHEN 2023 THEN 19 WHEN 2024 THEN 19 END) / CAST(num_population_5_plus
+      AS DOUBLE), 0.5)) * (CASE year WHEN 2020 THEN 18 WHEN 2021 THEN 19 WHEN 2022 THEN 19 WHEN 2023 THEN
+      19 WHEN 2024 THEN 19 END) / CAST(num_population_5_plus AS DOUBLE)))      WHEN num_limited_english_moe
+      * num_population_5_plus              <= CAST(num_limited_english AS DOUBLE)              * num_population_5_plus_moe      THEN
+      SQRT(POWER(num_limited_english_moe, 2)        + POWER(CAST(num_limited_english AS DOUBLE)                /
+      num_population_5_plus, 2)        * POWER(num_population_5_plus_moe, 2))        / num_population_5_plus      ELSE
+      SQRT(GREATEST(POWER(num_limited_english_moe, 2)        - POWER(CAST(num_limited_english AS DOUBLE)                /
+      num_population_5_plus, 2)        * POWER(num_population_5_plus_moe, 2), 0))        / num_population_5_plus    END
+      AS expected_moe  FROM {object}  WHERE num_population_5_plus IS NOT NULL    AND num_population_5_plus
+      > 0    AND num_limited_english IS NOT NULL    AND num_limited_english_moe IS NOT NULL    AND num_population_5_plus_moe
+      IS NOT NULL) WHERE (pct_limited_english_moe IS NOT NULL         AND ABS(pct_limited_english_moe
+      - expected_moe) > 0.000000001)    OR (pct_limited_english_moe IS NULL AND expected_moe <= 0.999999999)
+    mustBe: 0
+  - type: sql
+    name: pct_limited_english_moe_positive_when_present
+    description: 'A served pct_limited_english_moe is strictly positive: the transform serves the Census''s
+      own 0%/100% model margin for every rate of exactly 0 or 1 (e.g. a one-person cell whose numerator
+      equals its denominator, where the subtraction form''s radicand is zero) and applies the Census addition-form
+      fallback whenever any other row''s radicand is not positive, so no margin at rest may be zero or
+      negative.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_limited_english_moe IS NOT NULL AND pct_limited_english_moe
+      <= 0
+    mustBe: 0
+  - type: sql
+    name: limited_english_within_population
+    description: The limited-English count never exceeds the group's persons 5 years and over (strict
+      subset invariant).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_limited_english IS NOT NULL AND num_population_5_plus
+      IS NOT NULL AND num_limited_english > num_population_5_plus
+    mustBe: 0
+  - type: sql
+    name: published_row_limited_english_moe_is_sqrt_sum_of_squares
+    description: On the eight published native / foreign_born x non-English language rows, num_limited_english
+      is the sum of the row's own well / not_well / not_at_all cells, so its margin is the Census sqrt-sum-of-squares
+      of those three published margins under the zero-estimate rule (of the member cells whose estimate
+      is 0 only the largest margin enters). Same-row, NULL-guarded, tolerance 1e-6.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE citizenship_status IN ('native', 'foreign_born') AND language_group
+      IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') AND num_limited_english_moe
+      IS NOT NULL AND num_speak_english_well IS NOT NULL AND num_speak_english_well_moe IS NOT NULL AND
+      num_speak_english_not_well IS NOT NULL AND num_speak_english_not_well_moe IS NOT NULL AND num_speak_english_not_at_all
+      IS NOT NULL AND num_speak_english_not_at_all_moe IS NOT NULL AND ABS(num_limited_english_moe - SQRT(CASE
+      WHEN num_speak_english_well = 0 THEN 0 ELSE num_speak_english_well_moe * num_speak_english_well_moe
+      END + CASE WHEN num_speak_english_not_well = 0 THEN 0 ELSE num_speak_english_not_well_moe * num_speak_english_not_well_moe
+      END + CASE WHEN num_speak_english_not_at_all = 0 THEN 0 ELSE num_speak_english_not_at_all_moe *
+      num_speak_english_not_at_all_moe END + POWER(COALESCE(GREATEST(CASE WHEN num_speak_english_well
+      = 0 THEN num_speak_english_well_moe END, CASE WHEN num_speak_english_not_well = 0 THEN num_speak_english_not_well_moe
+      END, CASE WHEN num_speak_english_not_at_all = 0 THEN num_speak_english_not_at_all_moe END), 0),
+      2))) > 0.000001
+    mustBe: 0
+  - type: sql
+    name: citizenship_rollup_moes_are_one_step_sums
+    description: 'Derived citizenship_status ''all'' rows at a specific language_group sum the native
+      and foreign_born published cells in ONE step, so for every year x geography x language_group (other
+      than ''all''): the population margin (all five groups, english_only included), each ability-count
+      margin, and the num_limited_english margin (the six published well / not_well / not_at_all cells)
+      equal the Census sqrt-sum-of-squares over the published member margins under the zero-estimate rule.
+      Tolerance 1e-6; NULL-guarded.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, district_code, tract_geoid, language_group,
+      MAX(CASE WHEN citizenship_status = 'all' THEN num_population_5_plus_moe END) AS t0, SUM(CASE WHEN
+      citizenship_status IN ('native', 'foreign_born') THEN CASE WHEN num_population_5_plus = 0 THEN 0
+      ELSE num_population_5_plus_moe * num_population_5_plus_moe END END) AS s0, MAX(CASE WHEN citizenship_status
+      IN ('native', 'foreign_born') THEN CASE WHEN num_population_5_plus = 0 THEN num_population_5_plus_moe
+      END END) AS z0, COUNT(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND (num_population_5_plus
+      IS NULL OR num_population_5_plus_moe IS NULL) THEN 1 END) AS n0, MAX(CASE WHEN citizenship_status
+      = 'all' THEN num_speak_english_very_well_moe END) AS t1, SUM(CASE WHEN citizenship_status IN ('native',
+      'foreign_born') THEN CASE WHEN num_speak_english_very_well = 0 THEN 0 ELSE num_speak_english_very_well_moe
+      * num_speak_english_very_well_moe END END) AS s1, MAX(CASE WHEN citizenship_status IN ('native',
+      'foreign_born') THEN CASE WHEN num_speak_english_very_well = 0 THEN num_speak_english_very_well_moe
+      END END) AS z1, COUNT(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND (num_speak_english_very_well
+      IS NULL OR num_speak_english_very_well_moe IS NULL) THEN 1 END) AS n1, MAX(CASE WHEN citizenship_status
+      = 'all' THEN num_speak_english_well_moe END) AS t2, SUM(CASE WHEN citizenship_status IN ('native',
+      'foreign_born') THEN CASE WHEN num_speak_english_well = 0 THEN 0 ELSE num_speak_english_well_moe
+      * num_speak_english_well_moe END END) AS s2, MAX(CASE WHEN citizenship_status IN ('native', 'foreign_born')
+      THEN CASE WHEN num_speak_english_well = 0 THEN num_speak_english_well_moe END END) AS z2, COUNT(CASE
+      WHEN citizenship_status IN ('native', 'foreign_born') AND (num_speak_english_well IS NULL OR num_speak_english_well_moe
+      IS NULL) THEN 1 END) AS n2, MAX(CASE WHEN citizenship_status = 'all' THEN num_speak_english_not_well_moe
+      END) AS t3, SUM(CASE WHEN citizenship_status IN ('native', 'foreign_born') THEN CASE WHEN num_speak_english_not_well
+      = 0 THEN 0 ELSE num_speak_english_not_well_moe * num_speak_english_not_well_moe END END) AS s3,
+      MAX(CASE WHEN citizenship_status IN ('native', 'foreign_born') THEN CASE WHEN num_speak_english_not_well
+      = 0 THEN num_speak_english_not_well_moe END END) AS z3, COUNT(CASE WHEN citizenship_status IN ('native',
+      'foreign_born') AND (num_speak_english_not_well IS NULL OR num_speak_english_not_well_moe IS NULL)
+      THEN 1 END) AS n3, MAX(CASE WHEN citizenship_status = 'all' THEN num_speak_english_not_at_all_moe
+      END) AS t4, SUM(CASE WHEN citizenship_status IN ('native', 'foreign_born') THEN CASE WHEN num_speak_english_not_at_all
+      = 0 THEN 0 ELSE num_speak_english_not_at_all_moe * num_speak_english_not_at_all_moe END END) AS
+      s4, MAX(CASE WHEN citizenship_status IN ('native', 'foreign_born') THEN CASE WHEN num_speak_english_not_at_all
+      = 0 THEN num_speak_english_not_at_all_moe END END) AS z4, COUNT(CASE WHEN citizenship_status IN
+      ('native', 'foreign_born') AND (num_speak_english_not_at_all IS NULL OR num_speak_english_not_at_all_moe
+      IS NULL) THEN 1 END) AS n4, MAX(CASE WHEN citizenship_status = 'all' THEN num_limited_english_moe
+      END) AS t5, SUM(CASE WHEN citizenship_status IN ('native', 'foreign_born') THEN CASE WHEN num_speak_english_well
+      = 0 THEN 0 ELSE num_speak_english_well_moe * num_speak_english_well_moe END + CASE WHEN num_speak_english_not_well
+      = 0 THEN 0 ELSE num_speak_english_not_well_moe * num_speak_english_not_well_moe END + CASE WHEN
+      num_speak_english_not_at_all = 0 THEN 0 ELSE num_speak_english_not_at_all_moe * num_speak_english_not_at_all_moe
+      END END) AS s5, MAX(CASE WHEN citizenship_status IN ('native', 'foreign_born') THEN GREATEST(CASE
+      WHEN num_speak_english_well = 0 THEN num_speak_english_well_moe END, CASE WHEN num_speak_english_not_well
+      = 0 THEN num_speak_english_not_well_moe END, CASE WHEN num_speak_english_not_at_all = 0 THEN num_speak_english_not_at_all_moe
+      END) END) AS z5, COUNT(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND (num_speak_english_well
+      IS NULL OR num_speak_english_well_moe IS NULL OR num_speak_english_not_well IS NULL OR num_speak_english_not_well_moe
+      IS NULL OR num_speak_english_not_at_all IS NULL OR num_speak_english_not_at_all_moe IS NULL) THEN
+      1 END) AS n5 FROM {object} WHERE language_group <> 'all' GROUP BY year, county_fips, district_code,
+      tract_geoid, language_group) WHERE (t0 IS NOT NULL AND s0 IS NOT NULL AND n0 = 0 AND ABS(t0 - SQRT(s0
+      + POWER(COALESCE(z0, 0), 2))) > 0.000001) OR (t1 IS NOT NULL AND s1 IS NOT NULL AND n1 = 0 AND ABS(t1
+      - SQRT(s1 + POWER(COALESCE(z1, 0), 2))) > 0.000001) OR (t2 IS NOT NULL AND s2 IS NOT NULL AND n2
+      = 0 AND ABS(t2 - SQRT(s2 + POWER(COALESCE(z2, 0), 2))) > 0.000001) OR (t3 IS NOT NULL AND s3 IS
+      NOT NULL AND n3 = 0 AND ABS(t3 - SQRT(s3 + POWER(COALESCE(z3, 0), 2))) > 0.000001) OR (t4 IS NOT
+      NULL AND s4 IS NOT NULL AND n4 = 0 AND ABS(t4 - SQRT(s4 + POWER(COALESCE(z4, 0), 2))) > 0.000001)
+      OR (t5 IS NOT NULL AND s5 IS NOT NULL AND n5 = 0 AND ABS(t5 - SQRT(s5 + POWER(COALESCE(z5, 0), 2)))
+      > 0.000001)
+    mustBe: 0
+  - type: sql
+    name: language_rollup_moes_are_one_step_sums
+    description: 'Derived language_group ''all'' ability counts at citizenship_status native / foreign_born
+      sum the four non-English groups'' published cells in ONE step, so for every year x geography x nativity:
+      each ability-count margin and the num_limited_english margin (the twelve published well / not_well
+      / not_at_all cells) equal the Census sqrt-sum-of-squares over the published member margins under
+      the zero-estimate rule. The population on these rows is the published subtotal (002 / 024) with
+      its own margin and is not re-derived. Tolerance 1e-6; NULL-guarded.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, district_code, tract_geoid, citizenship_status,
+      MAX(CASE WHEN language_group = 'all' THEN num_speak_english_very_well_moe END) AS t0, SUM(CASE WHEN
+      language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') THEN CASE
+      WHEN num_speak_english_very_well = 0 THEN 0 ELSE num_speak_english_very_well_moe * num_speak_english_very_well_moe
+      END END) AS s0, MAX(CASE WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island',
+      'other') THEN CASE WHEN num_speak_english_very_well = 0 THEN num_speak_english_very_well_moe END
+      END) AS z0, COUNT(CASE WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island',
+      'other') AND (num_speak_english_very_well IS NULL OR num_speak_english_very_well_moe IS NULL) THEN
+      1 END) AS n0, MAX(CASE WHEN language_group = 'all' THEN num_speak_english_well_moe END) AS t1, SUM(CASE
+      WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') THEN
+      CASE WHEN num_speak_english_well = 0 THEN 0 ELSE num_speak_english_well_moe * num_speak_english_well_moe
+      END END) AS s1, MAX(CASE WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island',
+      'other') THEN CASE WHEN num_speak_english_well = 0 THEN num_speak_english_well_moe END END) AS z1,
+      COUNT(CASE WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other')
+      AND (num_speak_english_well IS NULL OR num_speak_english_well_moe IS NULL) THEN 1 END) AS n1, MAX(CASE
+      WHEN language_group = 'all' THEN num_speak_english_not_well_moe END) AS t2, SUM(CASE WHEN language_group
+      IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') THEN CASE WHEN num_speak_english_not_well
+      = 0 THEN 0 ELSE num_speak_english_not_well_moe * num_speak_english_not_well_moe END END) AS s2,
+      MAX(CASE WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other')
+      THEN CASE WHEN num_speak_english_not_well = 0 THEN num_speak_english_not_well_moe END END) AS z2,
+      COUNT(CASE WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other')
+      AND (num_speak_english_not_well IS NULL OR num_speak_english_not_well_moe IS NULL) THEN 1 END) AS
+      n2, MAX(CASE WHEN language_group = 'all' THEN num_speak_english_not_at_all_moe END) AS t3, SUM(CASE
+      WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') THEN
+      CASE WHEN num_speak_english_not_at_all = 0 THEN 0 ELSE num_speak_english_not_at_all_moe * num_speak_english_not_at_all_moe
+      END END) AS s3, MAX(CASE WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island',
+      'other') THEN CASE WHEN num_speak_english_not_at_all = 0 THEN num_speak_english_not_at_all_moe END
+      END) AS z3, COUNT(CASE WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island',
+      'other') AND (num_speak_english_not_at_all IS NULL OR num_speak_english_not_at_all_moe IS NULL)
+      THEN 1 END) AS n3, MAX(CASE WHEN language_group = 'all' THEN num_limited_english_moe END) AS t4,
+      SUM(CASE WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other')
+      THEN CASE WHEN num_speak_english_well = 0 THEN 0 ELSE num_speak_english_well_moe * num_speak_english_well_moe
+      END + CASE WHEN num_speak_english_not_well = 0 THEN 0 ELSE num_speak_english_not_well_moe * num_speak_english_not_well_moe
+      END + CASE WHEN num_speak_english_not_at_all = 0 THEN 0 ELSE num_speak_english_not_at_all_moe *
+      num_speak_english_not_at_all_moe END END) AS s4, MAX(CASE WHEN language_group IN ('spanish', 'other_indo_european',
+      'asian_pacific_island', 'other') THEN GREATEST(CASE WHEN num_speak_english_well = 0 THEN num_speak_english_well_moe
+      END, CASE WHEN num_speak_english_not_well = 0 THEN num_speak_english_not_well_moe END, CASE WHEN
+      num_speak_english_not_at_all = 0 THEN num_speak_english_not_at_all_moe END) END) AS z4, COUNT(CASE
+      WHEN language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') AND (num_speak_english_well
+      IS NULL OR num_speak_english_well_moe IS NULL OR num_speak_english_not_well IS NULL OR num_speak_english_not_well_moe
+      IS NULL OR num_speak_english_not_at_all IS NULL OR num_speak_english_not_at_all_moe IS NULL) THEN
+      1 END) AS n4 FROM {object} WHERE citizenship_status IN ('native', 'foreign_born') AND language_group
+      <> 'english_only' GROUP BY year, county_fips, district_code, tract_geoid, citizenship_status) WHERE
+      (t0 IS NOT NULL AND s0 IS NOT NULL AND n0 = 0 AND ABS(t0 - SQRT(s0 + POWER(COALESCE(z0, 0), 2)))
+      > 0.000001) OR (t1 IS NOT NULL AND s1 IS NOT NULL AND n1 = 0 AND ABS(t1 - SQRT(s1 + POWER(COALESCE(z1,
+      0), 2))) > 0.000001) OR (t2 IS NOT NULL AND s2 IS NOT NULL AND n2 = 0 AND ABS(t2 - SQRT(s2 + POWER(COALESCE(z2,
+      0), 2))) > 0.000001) OR (t3 IS NOT NULL AND s3 IS NOT NULL AND n3 = 0 AND ABS(t3 - SQRT(s3 + POWER(COALESCE(z3,
+      0), 2))) > 0.000001) OR (t4 IS NOT NULL AND s4 IS NOT NULL AND n4 = 0 AND ABS(t4 - SQRT(s4 + POWER(COALESCE(z4,
+      0), 2))) > 0.000001)
+    mustBe: 0
+  - type: sql
+    name: total_row_moes_are_one_step_sums
+    description: The (all, all) row's ability counts sum eight published cells (native and foreign_born
+      x four non-English groups) and its num_limited_english twenty-four, in ONE step, so each margin
+      equals the Census sqrt-sum-of-squares over those published member margins under the zero-estimate
+      rule, per year x geography. The population is the published total (001) with its own margin (NULL
+      where controlled) and is not re-derived. Tolerance 1e-6; NULL-guarded.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, district_code, tract_geoid, MAX(CASE WHEN citizenship_status
+      = 'all' AND language_group = 'all' THEN num_speak_english_very_well_moe END) AS t0, SUM(CASE WHEN
+      citizenship_status IN ('native', 'foreign_born') AND language_group IN ('spanish', 'other_indo_european',
+      'asian_pacific_island', 'other') THEN CASE WHEN num_speak_english_very_well = 0 THEN 0 ELSE num_speak_english_very_well_moe
+      * num_speak_english_very_well_moe END END) AS s0, MAX(CASE WHEN citizenship_status IN ('native',
+      'foreign_born') AND language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island',
+      'other') THEN CASE WHEN num_speak_english_very_well = 0 THEN num_speak_english_very_well_moe END
+      END) AS z0, COUNT(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND language_group
+      IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') AND (num_speak_english_very_well
+      IS NULL OR num_speak_english_very_well_moe IS NULL) THEN 1 END) AS n0, MAX(CASE WHEN citizenship_status
+      = 'all' AND language_group = 'all' THEN num_speak_english_well_moe END) AS t1, SUM(CASE WHEN citizenship_status
+      IN ('native', 'foreign_born') AND language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island',
+      'other') THEN CASE WHEN num_speak_english_well = 0 THEN 0 ELSE num_speak_english_well_moe * num_speak_english_well_moe
+      END END) AS s1, MAX(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND language_group
+      IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') THEN CASE WHEN num_speak_english_well
+      = 0 THEN num_speak_english_well_moe END END) AS z1, COUNT(CASE WHEN citizenship_status IN ('native',
+      'foreign_born') AND language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island',
+      'other') AND (num_speak_english_well IS NULL OR num_speak_english_well_moe IS NULL) THEN 1 END)
+      AS n1, MAX(CASE WHEN citizenship_status = 'all' AND language_group = 'all' THEN num_speak_english_not_well_moe
+      END) AS t2, SUM(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND language_group IN
+      ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') THEN CASE WHEN num_speak_english_not_well
+      = 0 THEN 0 ELSE num_speak_english_not_well_moe * num_speak_english_not_well_moe END END) AS s2,
+      MAX(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND language_group IN ('spanish',
+      'other_indo_european', 'asian_pacific_island', 'other') THEN CASE WHEN num_speak_english_not_well
+      = 0 THEN num_speak_english_not_well_moe END END) AS z2, COUNT(CASE WHEN citizenship_status IN ('native',
+      'foreign_born') AND language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island',
+      'other') AND (num_speak_english_not_well IS NULL OR num_speak_english_not_well_moe IS NULL) THEN
+      1 END) AS n2, MAX(CASE WHEN citizenship_status = 'all' AND language_group = 'all' THEN num_speak_english_not_at_all_moe
+      END) AS t3, SUM(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND language_group IN
+      ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') THEN CASE WHEN num_speak_english_not_at_all
+      = 0 THEN 0 ELSE num_speak_english_not_at_all_moe * num_speak_english_not_at_all_moe END END) AS
+      s3, MAX(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND language_group IN ('spanish',
+      'other_indo_european', 'asian_pacific_island', 'other') THEN CASE WHEN num_speak_english_not_at_all
+      = 0 THEN num_speak_english_not_at_all_moe END END) AS z3, COUNT(CASE WHEN citizenship_status IN
+      ('native', 'foreign_born') AND language_group IN ('spanish', 'other_indo_european', 'asian_pacific_island',
+      'other') AND (num_speak_english_not_at_all IS NULL OR num_speak_english_not_at_all_moe IS NULL)
+      THEN 1 END) AS n3, MAX(CASE WHEN citizenship_status = 'all' AND language_group = 'all' THEN num_limited_english_moe
+      END) AS t4, SUM(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND language_group IN
+      ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') THEN CASE WHEN num_speak_english_well
+      = 0 THEN 0 ELSE num_speak_english_well_moe * num_speak_english_well_moe END + CASE WHEN num_speak_english_not_well
+      = 0 THEN 0 ELSE num_speak_english_not_well_moe * num_speak_english_not_well_moe END + CASE WHEN
+      num_speak_english_not_at_all = 0 THEN 0 ELSE num_speak_english_not_at_all_moe * num_speak_english_not_at_all_moe
+      END END) AS s4, MAX(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND language_group
+      IN ('spanish', 'other_indo_european', 'asian_pacific_island', 'other') THEN GREATEST(CASE WHEN num_speak_english_well
+      = 0 THEN num_speak_english_well_moe END, CASE WHEN num_speak_english_not_well = 0 THEN num_speak_english_not_well_moe
+      END, CASE WHEN num_speak_english_not_at_all = 0 THEN num_speak_english_not_at_all_moe END) END)
+      AS z4, COUNT(CASE WHEN citizenship_status IN ('native', 'foreign_born') AND language_group IN ('spanish',
+      'other_indo_european', 'asian_pacific_island', 'other') AND (num_speak_english_well IS NULL OR num_speak_english_well_moe
+      IS NULL OR num_speak_english_not_well IS NULL OR num_speak_english_not_well_moe IS NULL OR num_speak_english_not_at_all
+      IS NULL OR num_speak_english_not_at_all_moe IS NULL) THEN 1 END) AS n4 FROM {object} WHERE language_group
+      <> 'english_only' GROUP BY year, county_fips, district_code, tract_geoid) WHERE (t0 IS NOT NULL
+      AND s0 IS NOT NULL AND n0 = 0 AND ABS(t0 - SQRT(s0 + POWER(COALESCE(z0, 0), 2))) > 0.000001) OR
+      (t1 IS NOT NULL AND s1 IS NOT NULL AND n1 = 0 AND ABS(t1 - SQRT(s1 + POWER(COALESCE(z1, 0), 2)))
+      > 0.000001) OR (t2 IS NOT NULL AND s2 IS NOT NULL AND n2 = 0 AND ABS(t2 - SQRT(s2 + POWER(COALESCE(z2,
+      0), 2))) > 0.000001) OR (t3 IS NOT NULL AND s3 IS NOT NULL AND n3 = 0 AND ABS(t3 - SQRT(s3 + POWER(COALESCE(z3,
+      0), 2))) > 0.000001) OR (t4 IS NOT NULL AND s4 IS NOT NULL AND n4 = 0 AND ABS(t4 - SQRT(s4 + POWER(COALESCE(z4,
+      0), 2))) > 0.000001)
+    mustBe: 0
+  - type: sql
+    name: county_rows_sum_to_state
+    description: 'Geographic additivity: for every year x citizenship_status x language_group the 159
+      county rows'' counts (persons 5 years and over: population, limited-English, and the four ability
+      counts) sum exactly to the state row - ACS counts at nested geographies of one vintage come from
+      the same weighted microdata (verified on every B16005 cell, 2020-2024). A dropped or duplicated
+      county or a mis-assembled FIPS breaks this (NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, citizenship_status, language_group, MAX(CASE WHEN county_fips
+      IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_limited_english END) AS st0,
+      SUM(CASE WHEN county_fips IS NOT NULL THEN num_limited_english END) AS sm0, COUNT(CASE WHEN county_fips
+      IS NOT NULL AND num_limited_english IS NULL THEN 1 END) AS nl0, MAX(CASE WHEN county_fips IS NULL
+      AND district_code IS NULL AND tract_geoid IS NULL THEN num_population_5_plus END) AS st1, SUM(CASE
+      WHEN county_fips IS NOT NULL THEN num_population_5_plus END) AS sm1, COUNT(CASE WHEN county_fips
+      IS NOT NULL AND num_population_5_plus IS NULL THEN 1 END) AS nl1, MAX(CASE WHEN county_fips IS NULL
+      AND district_code IS NULL AND tract_geoid IS NULL THEN num_speak_english_very_well END) AS st2,
+      SUM(CASE WHEN county_fips IS NOT NULL THEN num_speak_english_very_well END) AS sm2, COUNT(CASE WHEN
+      county_fips IS NOT NULL AND num_speak_english_very_well IS NULL THEN 1 END) AS nl2, MAX(CASE WHEN
+      county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_speak_english_well
+      END) AS st3, SUM(CASE WHEN county_fips IS NOT NULL THEN num_speak_english_well END) AS sm3, COUNT(CASE
+      WHEN county_fips IS NOT NULL AND num_speak_english_well IS NULL THEN 1 END) AS nl3, MAX(CASE WHEN
+      county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_speak_english_not_well
+      END) AS st4, SUM(CASE WHEN county_fips IS NOT NULL THEN num_speak_english_not_well END) AS sm4,
+      COUNT(CASE WHEN county_fips IS NOT NULL AND num_speak_english_not_well IS NULL THEN 1 END) AS nl4,
+      MAX(CASE WHEN county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_speak_english_not_at_all
+      END) AS st5, SUM(CASE WHEN county_fips IS NOT NULL THEN num_speak_english_not_at_all END) AS sm5,
+      COUNT(CASE WHEN county_fips IS NOT NULL AND num_speak_english_not_at_all IS NULL THEN 1 END) AS
+      nl5 FROM {object} GROUP BY year, citizenship_status, language_group) WHERE (st0 IS NOT NULL AND
+      sm0 IS NOT NULL AND nl0 = 0 AND sm0 <> st0) OR (st1 IS NOT NULL AND sm1 IS NOT NULL AND nl1 = 0
+      AND sm1 <> st1) OR (st2 IS NOT NULL AND sm2 IS NOT NULL AND nl2 = 0 AND sm2 <> st2) OR (st3 IS NOT
+      NULL AND sm3 IS NOT NULL AND nl3 = 0 AND sm3 <> st3) OR (st4 IS NOT NULL AND sm4 IS NOT NULL AND
+      nl4 = 0 AND sm4 <> st4) OR (st5 IS NOT NULL AND sm5 IS NOT NULL AND nl5 = 0 AND sm5 <> st5)
+    mustBe: 0
+  - type: sql
+    name: tract_rows_sum_to_state
+    description: 'Geographic additivity at tract grain: for every year x citizenship_status x language_group
+      the 2,796 tract rows'' counts (persons 5 years and over) sum exactly to the state row (the 2020-vintage
+      tracts tile the state). A dropped or duplicated tract or a mis-assembled GEOID breaks this (NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, citizenship_status, language_group, MAX(CASE WHEN county_fips
+      IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_limited_english END) AS st0,
+      SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_limited_english END) AS sm0, COUNT(CASE WHEN tract_geoid
+      IS NOT NULL AND num_limited_english IS NULL THEN 1 END) AS nl0, MAX(CASE WHEN county_fips IS NULL
+      AND district_code IS NULL AND tract_geoid IS NULL THEN num_population_5_plus END) AS st1, SUM(CASE
+      WHEN tract_geoid IS NOT NULL THEN num_population_5_plus END) AS sm1, COUNT(CASE WHEN tract_geoid
+      IS NOT NULL AND num_population_5_plus IS NULL THEN 1 END) AS nl1, MAX(CASE WHEN county_fips IS NULL
+      AND district_code IS NULL AND tract_geoid IS NULL THEN num_speak_english_very_well END) AS st2,
+      SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_speak_english_very_well END) AS sm2, COUNT(CASE WHEN
+      tract_geoid IS NOT NULL AND num_speak_english_very_well IS NULL THEN 1 END) AS nl2, MAX(CASE WHEN
+      county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_speak_english_well
+      END) AS st3, SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_speak_english_well END) AS sm3, COUNT(CASE
+      WHEN tract_geoid IS NOT NULL AND num_speak_english_well IS NULL THEN 1 END) AS nl3, MAX(CASE WHEN
+      county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_speak_english_not_well
+      END) AS st4, SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_speak_english_not_well END) AS sm4,
+      COUNT(CASE WHEN tract_geoid IS NOT NULL AND num_speak_english_not_well IS NULL THEN 1 END) AS nl4,
+      MAX(CASE WHEN county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_speak_english_not_at_all
+      END) AS st5, SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_speak_english_not_at_all END) AS sm5,
+      COUNT(CASE WHEN tract_geoid IS NOT NULL AND num_speak_english_not_at_all IS NULL THEN 1 END) AS
+      nl5 FROM {object} GROUP BY year, citizenship_status, language_group) WHERE (st0 IS NOT NULL AND
+      sm0 IS NOT NULL AND nl0 = 0 AND sm0 <> st0) OR (st1 IS NOT NULL AND sm1 IS NOT NULL AND nl1 = 0
+      AND sm1 <> st1) OR (st2 IS NOT NULL AND sm2 IS NOT NULL AND nl2 = 0 AND sm2 <> st2) OR (st3 IS NOT
+      NULL AND sm3 IS NOT NULL AND nl3 = 0 AND sm3 <> st3) OR (st4 IS NOT NULL AND sm4 IS NOT NULL AND
+      nl4 = 0 AND sm4 <> st4) OR (st5 IS NOT NULL AND sm5 IS NOT NULL AND nl5 = 0 AND sm5 <> st5)
+    mustBe: 0
+  - type: sql
+    name: district_rows_nest_within_state
+    description: 'Geographic nesting at district grain: for every year x citizenship_status x language_group
+      the 180 served district rows'' counts (persons 5 years and over) each sum to AT MOST the state row.
+      District rows are not exactly additive on purpose - the two Census-only SDUs (Fort Stewart 00003,
+      Remainder of Georgia 99999) are dropped, and their residents are the whole gap (all 182 bronze SDU
+      rows sum exactly to the state). Bounds, all NULL-guarded: no district sum exceeds the state (a mis-joined
+      SDU map - a charter or second code receiving a host SDU''s estimates, or a duplicated SDU row);
+      the (all, all) population gap is under 1 percent of the state (more means a standard district was
+      silently dropped - the SDU drop cap tolerates up to 5); and every row''s gap on every count is at
+      most that (all, all) population gap, the exact bound on what the dropped SDUs can hold.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT *,  MAX(CASE WHEN citizenship_status = 'all' AND language_group
+      = 'all'      THEN st1 - sm1 END) OVER (PARTITION BY year) AS total_gap,  MAX(CASE WHEN citizenship_status
+      = 'all' AND language_group = 'all'      THEN st1 END) OVER (PARTITION BY year) AS total_state FROM
+      (SELECT year, citizenship_status, language_group, MAX(CASE WHEN county_fips IS NULL AND district_code
+      IS NULL AND tract_geoid IS NULL THEN num_limited_english END) AS st0, SUM(CASE WHEN district_code
+      IS NOT NULL THEN num_limited_english END) AS sm0, COUNT(CASE WHEN district_code IS NOT NULL AND
+      num_limited_english IS NULL THEN 1 END) AS nl0, MAX(CASE WHEN county_fips IS NULL AND district_code
+      IS NULL AND tract_geoid IS NULL THEN num_population_5_plus END) AS st1, SUM(CASE WHEN district_code
+      IS NOT NULL THEN num_population_5_plus END) AS sm1, COUNT(CASE WHEN district_code IS NOT NULL AND
+      num_population_5_plus IS NULL THEN 1 END) AS nl1, MAX(CASE WHEN county_fips IS NULL AND district_code
+      IS NULL AND tract_geoid IS NULL THEN num_speak_english_very_well END) AS st2, SUM(CASE WHEN district_code
+      IS NOT NULL THEN num_speak_english_very_well END) AS sm2, COUNT(CASE WHEN district_code IS NOT NULL
+      AND num_speak_english_very_well IS NULL THEN 1 END) AS nl2, MAX(CASE WHEN county_fips IS NULL AND
+      district_code IS NULL AND tract_geoid IS NULL THEN num_speak_english_well END) AS st3, SUM(CASE
+      WHEN district_code IS NOT NULL THEN num_speak_english_well END) AS sm3, COUNT(CASE WHEN district_code
+      IS NOT NULL AND num_speak_english_well IS NULL THEN 1 END) AS nl3, MAX(CASE WHEN county_fips IS
+      NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_speak_english_not_well END) AS st4,
+      SUM(CASE WHEN district_code IS NOT NULL THEN num_speak_english_not_well END) AS sm4, COUNT(CASE
+      WHEN district_code IS NOT NULL AND num_speak_english_not_well IS NULL THEN 1 END) AS nl4, MAX(CASE
+      WHEN county_fips IS NULL AND district_code IS NULL AND tract_geoid IS NULL THEN num_speak_english_not_at_all
+      END) AS st5, SUM(CASE WHEN district_code IS NOT NULL THEN num_speak_english_not_at_all END) AS sm5,
+      COUNT(CASE WHEN district_code IS NOT NULL AND num_speak_english_not_at_all IS NULL THEN 1 END) AS
+      nl5 FROM {object} GROUP BY year, citizenship_status, language_group)) WHERE total_gap IS NOT NULL
+      AND total_state IS NOT NULL AND (total_gap > 0.01 * total_state OR (st0 IS NOT NULL AND sm0 IS NOT
+      NULL AND nl0 = 0 AND (sm0 > st0 OR st0 - sm0 > total_gap)) OR (st1 IS NOT NULL AND sm1 IS NOT NULL
+      AND nl1 = 0 AND (sm1 > st1 OR st1 - sm1 > total_gap)) OR (st2 IS NOT NULL AND sm2 IS NOT NULL AND
+      nl2 = 0 AND (sm2 > st2 OR st2 - sm2 > total_gap)) OR (st3 IS NOT NULL AND sm3 IS NOT NULL AND nl3
+      = 0 AND (sm3 > st3 OR st3 - sm3 > total_gap)) OR (st4 IS NOT NULL AND sm4 IS NOT NULL AND nl4 =
+      0 AND (sm4 > st4 OR st4 - sm4 > total_gap)) OR (st5 IS NOT NULL AND sm5 IS NOT NULL AND nl5 = 0
+      AND (sm5 > st5 OR st5 - sm5 > total_gap)))
+    mustBe: 0
+  - type: sql
+    name: at_most_one_geography_fk_per_row
+    description: 'Structural fact: a row carries at most one geography FK (state rows none; county/district/tract
+      rows exactly their own).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (CASE WHEN county_fips IS NOT NULL THEN 1 ELSE 0 END  +
+      CASE WHEN district_code IS NOT NULL THEN 1 ELSE 0 END  + CASE WHEN tract_geoid IS NOT NULL THEN
+      1 ELSE 0 END) > 1
+    mustBe: 0
+customProperties:
+- property: title
+  value: English Ability by Nativity (ACS)
+- property: summary
+  value: How many native-born and foreign-born people 5 and older speak English less than 'very well',
+    by language spoken at home - ACS 5-year estimates down to the census tract.
+- property: source
+  value: U.S. Census Bureau, American Community Survey 5-Year Estimates
+- property: source_url
+  value: https://data.census.gov/table/ACSDT5Y2024.B16005?g=040XX00US13
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2020-2024
+- property: schema_hash
+  value: 55cdc70f829391cf1c44f260f9b2ebecb1d2bae643676893ff7577169562479c
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

@@ -1,0 +1,749 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.medicare_dual_eligibles
+name: medicare_dual_eligibles
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Medicare beneficiaries in Georgia and each of its 159 counties who are also enrolled in Medicaid
+    (dual eligibles), by CMS''s dual-status groups: full-benefit and partial-benefit dual eligibles, and
+    the six Medicare Savings Program and Medicaid groups within them (QMB Plus, SLMB Plus, other full-benefit
+    Medicaid; QMB Only, SLMB Only, QDWI/QI). Monthly from January 2013 through the July 2026 release,
+    plus CMS''s annual person-year figure for 2013-2025. The headline is each group''s share of all Medicare
+    beneficiaries in the place; for dual_status ''all'', the share who are dual eligible.'
+  usage: 'Star-schema fact table with Georgia (state) rows and county rows; join the counties dimension
+    on county_fips (tract_geoid is always NULL). Pin dual_status (''all'' = every dual eligible) and month.
+    Pin month = ''all'' for annual figures (person-year averages) or one month ''01''-''12''; never sum
+    months (the same people are counted every month) and never sum the monthly rows to get ''all''. Never
+    sum across dual_status: the values nest, and num_beneficiaries repeats on every row. For several counties
+    or periods, pool the share as SUM(num_dual_eligible) / SUM(num_beneficiaries) over rows of one dual_status
+    where num_dual_eligible is published (all, full_dual and partial_dual always are), never an average
+    of county shares. Read directly with DuckDB over Parquet.'
+  limitations: 'Medicare beneficiaries also enrolled in Medicaid, Georgia and its 159 counties, monthly
+    from January 2013 to July 2026. The annual row (month = ''all'', 2013-2025) is CMS''s person-year
+    figure, average monthly enrollment: not everyone enrolled during the year, and not December''s count.
+    2026 is partial (January-July): monthly rows only, no ''all'' row. CMS suppresses small counts of
+    the six program groups on some county rows (never all, full_dual or partial_dual). pct_of_beneficiaries
+    is our calculation, num_dual_eligible / num_beneficiaries, from CMS''s published counts. Person-years
+    are the months each beneficiary was enrolled during the calendar year, summed and divided by 12, so
+    the annual row is never a sum of months, and someone enrolled part of the year can count partly in
+    more than one category; never treat 2026''s latest month or an average of its months as the year''s
+    figure. CMS suppresses counts of 1-10 beneficiaries and counter-suppresses others so a suppressed
+    count can''t be recovered (shown as ''*''); those cells are NULL here and are never filled in from
+    other figures. A 0 is a real count. By group, qmb_plus is suppressed on 25% of county rows and slmb_plus
+    on 25% (mostly 2013-2017 and in small counties), the other groups on under 1%, so a sum of program
+    groups across counties is a floor, and the subtotals (full_dual, partial_dual) are never rebuilt from
+    their groups. CMS''s Unknown county (13999) is left out: it is not a county and CMS suppresses all
+    of it, so the county rows need not add up to Georgia''s state row. For all dual eligibles the state
+    row minus the 159 counties is 0 to 3 in monthly rows and -10 to 3 in annual rows (person-year rounding).
+    A county''s change from December to January can partly reflect CMS reassigning beneficiaries'' county
+    of residence, not a change in enrollment (inferred, since CMS does not document it: the state total
+    moves smoothly while neighboring counties step in opposite directions; from December 2023 to January
+    2024, for example, Catoosa lost 739 beneficiaries while Walker gained 709). The groups nest (full_dual
+    + partial_dual = all; full_dual = qmb_plus + slmb_plus + other_full_dual; partial_dual = qmb_only
+    + slmb_only + qdwi_qi), exactly in monthly rows and within 1-2 in annual rows. Do not compare the
+    full-benefit program groups (qmb_plus, slmb_plus, other_full_dual) across 2017: statewide annual qmb_plus
+    went from 16,922 in 2016 to 27,816 in 2018 while other_full_dual fell from 119,785 to 115,290, a shift
+    between the groups whose cause CMS does not document; full_dual and all were far less affected. Dual
+    status follows Medicaid enrollment, so it moves with Medicaid policy: Georgia''s dual eligibles rose
+    while federal continuous-enrollment rules kept people on Medicaid (March 2020 to March 2023) and fell
+    after renewals resumed in 2023. From the July 2026 release. CMS publishes a new release each month
+    that restates the whole series from January 2013, so earlier months can be revised and the figures
+    here are replaced when the data is refreshed. tract_geoid is always NULL.'
+tags:
+- health
+- centers for medicare & medicaid services
+- medicare_dual_eligibles
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/medicare_dual_eligibles/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/medicare_dual_eligibles/**/*.parquet
+  format: parquet
+schema:
+- name: medicare_dual_eligibles
+  logicalType: object
+  physicalType: parquet
+  physicalName: medicare_dual_eligibles
+  description: medicare_dual_eligibles fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, month, dual_status (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: cms
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - month
+    - dual_status
+  - property: key_metric
+    value: pct_of_beneficiaries
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/medicare_dual_eligibles/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), counties detail
+      query: SELECT * FROM medicare_dual_eligibles WHERE year = 2026 LIMIT 100
+    - description: Filter by month = all
+      query: SELECT * FROM medicare_dual_eligibles WHERE month = 'all' AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: month
+      reason: 'Enrollment is a count of people enrolled, not of events: the same beneficiaries are counted
+        again in every month, so months never add up to a year. The ''all'' row is CMS''s person-year
+        figure (average monthly enrollment), not the sum of the months.'
+    - column: dual_status
+      reason: 'The values nest: ''all'' is every dual eligible, full_dual and partial_dual split it, and
+        the six program groups split those again (full_dual = qmb_plus + slmb_plus + other_full_dual;
+        partial_dual = qmb_only + slmb_only + qdwi_qi). Adding across dual_status counts the same people
+        two or three times, and num_beneficiaries repeats on every row. Add only full_dual + partial_dual,
+        or one subtotal''s three groups, and only where none is suppressed.'
+  - property: search_aliases
+    value:
+      en:
+      - both medicare and medicaid
+      - duals
+      - medicare savings program
+      - QMB
+      - SLMB
+      - low-income medicare
+      - full-benefit duals
+      - dual insurance
+      - medicare beneficiaries on medicaid
+      es:
+      - doble elegibilidad
+      - elegibles duales
+      - medicare y medicaid
+      - beneficiarios duales
+      - programa de ahorros medicare
+      - QMB
+      - medicare de bajos ingresos
+      - seguro dual
+      - asegurados duales
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Calendar year of Medicare enrollment, 2013-2026 (CMS''s series starts January 2013).
+      2026 is partial (January-July in the July 2026 release): monthly rows only, no month = ''all'' row.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code of the beneficiaries' residence (CMS BENE_FIPS_CD); NULL on
+      the Georgia state row. CMS's Unknown county (13999) is left out.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: CMS publishes state and county figures only. Kept for the health domain''s
+      standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: month
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Calendar month, ''01''-''12'': beneficiaries enrolled in that month. ''all'' is CMS''s
+      annual figure for the year, in person-years (months enrolled during the year / 12, i.e. average
+      monthly enrollment): not December and not a sum of the months, which never add up (the same people
+      are counted every month). 2026 has months ''01''-''07'' only and no ''all'' row. Pin ''all'' for
+      annual figures.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Month
+    - property: short_description
+      value: '''01''-''12'' = enrolled in that month; ''all'' = the year''s person-year average.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2013
+        last_year: 2025
+        rows: 17612
+      - value: '01'
+        first_year: 2013
+        last_year: 2026
+        rows: 19040
+      - value: '02'
+        first_year: 2013
+        last_year: 2026
+        rows: 19044
+      - value: '03'
+        first_year: 2013
+        last_year: 2026
+        rows: 19048
+      - value: '04'
+        first_year: 2013
+        last_year: 2026
+        rows: 19048
+      - value: '05'
+        first_year: 2013
+        last_year: 2026
+        rows: 19066
+      - value: '06'
+        first_year: 2013
+        last_year: 2026
+        rows: 19048
+      - value: '07'
+        first_year: 2013
+        last_year: 2026
+        rows: 19048
+      - value: '08'
+        first_year: 2013
+        last_year: 2025
+        rows: 17676
+      - value: '09'
+        first_year: 2013
+        last_year: 2025
+        rows: 17674
+      - value: '10'
+        first_year: 2013
+        last_year: 2025
+        rows: 17708
+      - value: '11'
+        first_year: 2013
+        last_year: 2025
+        rows: 17670
+      - value: '12'
+        first_year: 2013
+        last_year: 2025
+        rows: 17672
+    - property: total_row_years
+      value:
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: dual_status
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'CMS''s Medicare-Medicaid dual-status group: ''all'' = every dual eligible (CMS DUAL_TOT_BENES);
+      ''full_dual'' = full-benefit dual eligibles, with Medicare and full Medicaid benefits (FULL_DUAL_TOT_BENES)
+      = qmb_plus + slmb_plus + other_full_dual; ''partial_dual'' = partial-benefit dual eligibles, for
+      whom Medicaid pays only Medicare premiums and/or cost sharing through a Medicare Savings Program
+      (PART_DUAL_TOT_BENES) = qmb_only + slmb_only + qdwi_qi; ''qmb_plus'' = Qualified Medicare Beneficiaries
+      with full-benefit Medicaid; ''slmb_plus'' = Specified Low-Income Medicare Beneficiaries with full-benefit
+      Medicaid; ''other_full_dual'' = other full-benefit Medicaid enrollees with Medicare, in neither
+      the QMB nor the SLMB group; ''qmb_only'' = Qualified Medicare Beneficiaries without other Medicaid
+      (income up to 100% of the federal poverty level; Medicaid pays their Part A premiums, if any, and
+      Part B premiums); ''slmb_only'' = Specified Low-Income Medicare Beneficiaries without other Medicaid
+      (income 100-120% of poverty; Medicaid pays the Part B premium); ''qdwi_qi'' = Qualified Disabled
+      and Working Individuals (Medicaid pays the Part A premium) plus Qualifying Individuals (income 120-135%
+      of poverty; Medicaid pays the Part B premium). ''all'' is every dual eligible, not every Medicare
+      beneficiary (that total is num_beneficiaries). Values nest, so never add across them.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'full_dual'
+    - value: 'partial_dual'
+    - value: 'qmb_plus'
+    - value: 'slmb_plus'
+    - value: 'other_full_dual'
+    - value: 'qmb_only'
+    - value: 'slmb_only'
+    - value: 'qdwi_qi'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Dual Status
+    - property: short_description
+      value: 'Which dual eligibles: ''all'', full- or partial-benefit, or one of six Medicare Savings
+        Program / Medicaid groups.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2013
+        last_year: 2026
+        rows: 28160
+      - value: 'full_dual'
+        first_year: 2013
+        last_year: 2026
+        rows: 28160
+      - value: 'partial_dual'
+        first_year: 2013
+        last_year: 2026
+        rows: 28160
+      - value: 'qmb_plus'
+        first_year: 2013
+        last_year: 2026
+        rows: 21149
+      - value: 'slmb_plus'
+        first_year: 2013
+        last_year: 2026
+        rows: 21271
+      - value: 'other_full_dual'
+        first_year: 2013
+        last_year: 2026
+        rows: 28038
+      - value: 'qmb_only'
+        first_year: 2013
+        last_year: 2026
+        rows: 28160
+      - value: 'slmb_only'
+        first_year: 2013
+        last_year: 2026
+        rows: 28128
+      - value: 'qdwi_qi'
+        first_year: 2013
+        last_year: 2026
+        rows: 28128
+    - property: total_row_years
+      value:
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: pct_of_beneficiaries
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Our calculation, num_dual_eligible / num_beneficiaries, on the 0-1 scale (0.19 = 19%):
+      the share of all Medicare beneficiaries in the place who are enrolled in Medicaid too, in the dual_status
+      group. On month = ''all'' rows it is a share of person-years. For several counties or periods, pool
+      as SUM(num_dual_eligible) / SUM(num_beneficiaries) over rows of one dual_status where the count
+      is published; never average county shares.'
+    examples:
+    - 0.1827
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Medicare Beneficiaries
+    - property: short_description
+      value: 'Share of all Medicare beneficiaries in the place who are in this dual-eligible group (dual_status
+        ''all'': share who are dual eligible).'
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'NULL where num_dual_eligible is suppressed by CMS (1-10 people, or counter-suppressed):
+        only the six program groups on county rows.'
+    - property: key_metric
+      value: true
+  - name: num_dual_eligible
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Medicare beneficiaries enrolled in Medicaid too, in the dual_status group, as published
+      by CMS: enrolled in the month, or person-years on month = ''all'' rows. The numerator of pct_of_beneficiaries.
+      A count of people, so never sum it across months or across dual_status values (they nest).'
+    examples:
+    - 371685
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Dual-Eligible Beneficiaries
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL where CMS suppressed the count (shown as * in the source): counts of 1 to 10 are hidden,
+        and some others are hidden too (counter-suppression) so a hidden count can''t be worked out from
+        the published ones. Only the six program groups on county rows; all, full_dual and partial_dual,
+        and every state row, are always published. A published 0 is a real zero.'
+    - property: metric_component
+      value: numerator
+  - name: num_beneficiaries
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'All Medicare beneficiaries living in the place (CMS TOT_BENES): enrolled in the month,
+      or person-years on the month = ''all'' row. A count of people, so never sum it across months. The
+      same value on all nine dual_status rows of a place and period: the denominator of pct_of_beneficiaries,
+      so never sum it across dual_status.'
+    examples:
+    - 2033942
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Medicare Beneficiaries
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: Suppressed by CMS (1-10 beneficiaries, or counter-suppressed). Not seen on any state or county
+        row in the current release.
+    - property: metric_component
+      value: denominator
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: month_in_allowed_values
+    description: month is one of the 13 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NOT NULL AND month NOT IN ('all', '01', '02',
+      '03', '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: dual_status_in_allowed_values
+    description: dual_status is one of the 9 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE dual_status IS NOT NULL AND dual_status NOT IN ('all',
+      'full_dual', 'partial_dual', 'qmb_plus', 'slmb_plus', 'other_full_dual', 'qmb_only', 'slmb_only',
+      'qdwi_qi')
+    mustBe: 0
+  - type: sql
+    name: pct_of_beneficiaries_within_unit_interval
+    description: pct_of_beneficiaries is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_of_beneficiaries IS NOT NULL AND (pct_of_beneficiaries
+      < 0 OR pct_of_beneficiaries > 1)
+    mustBe: 0
+  - type: sql
+    name: num_dual_eligible_non_negative
+    description: num_dual_eligible is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_dual_eligible IS NOT NULL AND num_dual_eligible < 0
+    mustBe: 0
+  - type: sql
+    name: num_beneficiaries_non_negative
+    description: num_beneficiaries is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_beneficiaries IS NOT NULL AND num_beneficiaries < 0
+    mustBe: 0
+  - type: sql
+    name: year_from_2013
+    description: CMS's series starts in 2013 (after the health domain's 2000 floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2013
+    mustBe: 0
+  - type: sql
+    name: state_and_county_rows_only
+    description: 'Structural fact: CMS publishes Georgia and its counties, so tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: annual_row_only_in_complete_years
+    description: 'A month = ''all'' (person-year) row exists only in a year with all twelve monthly rows:
+      it is CMS''s published annual figure, never built from part of a year (2026 has months ''01''-''07''
+      and no ''all'' row).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} t WHERE t.month = 'all' AND (SELECT COUNT(DISTINCT u.month) FROM
+      {object} u WHERE u.year = t.year AND u.month <> 'all') <> 12
+    mustBe: 0
+  - type: sql
+    name: complete_years_have_months_and_annual_row
+    description: Every year 2013-2025 has its twelve monthly rows and the annual ('all') row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT month) AS n FROM {object} WHERE year <= 2025
+      GROUP BY year) WHERE n <> 13
+    mustBe: 0
+  - type: sql
+    name: num_beneficiaries_never_null
+    description: CMS publishes the total on every state and county row (only the dropped Unknown county
+      is suppressed).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_beneficiaries IS NULL
+    mustBe: 0
+  - type: sql
+    name: key_metric_is_count_over_beneficiaries
+    description: pct_of_beneficiaries = num_dual_eligible / num_beneficiaries (within 1e-09), NULL exactly
+      where num_dual_eligible is NULL (suppressed); num_beneficiaries is positive.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE (pct_of_beneficiaries IS NULL) <> (num_dual_eligible IS
+      NULL) OR num_beneficiaries IS NULL OR num_beneficiaries <= 0 OR (pct_of_beneficiaries IS NOT NULL
+      AND ABS(pct_of_beneficiaries - num_dual_eligible::DOUBLE / num_beneficiaries) > 1e-09)
+    mustBe: 0
+  - type: sql
+    name: full_plus_partial_equals_all
+    description: Full-benefit plus partial-benefit dual eligibles equal all dual eligibles. Exact on monthly
+      rows; within 1 on month = 'all' rows, where CMS rounds person-years. Checked where every count involved
+      is published.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, month, MAX(CASE WHEN dual_status = 'all' THEN
+      num_dual_eligible END) AS all_n, MAX(CASE WHEN dual_status = 'full_dual' THEN num_dual_eligible
+      END) AS full_dual_n, MAX(CASE WHEN dual_status = 'partial_dual' THEN num_dual_eligible END) AS partial_dual_n,
+      MAX(CASE WHEN dual_status = 'qmb_plus' THEN num_dual_eligible END) AS qmb_plus_n, MAX(CASE WHEN
+      dual_status = 'slmb_plus' THEN num_dual_eligible END) AS slmb_plus_n, MAX(CASE WHEN dual_status
+      = 'other_full_dual' THEN num_dual_eligible END) AS other_full_dual_n, MAX(CASE WHEN dual_status
+      = 'qmb_only' THEN num_dual_eligible END) AS qmb_only_n, MAX(CASE WHEN dual_status = 'slmb_only'
+      THEN num_dual_eligible END) AS slmb_only_n, MAX(CASE WHEN dual_status = 'qdwi_qi' THEN num_dual_eligible
+      END) AS qdwi_qi_n FROM {object} GROUP BY year, county_fips, month) WHERE all_n IS NOT NULL AND full_dual_n
+      IS NOT NULL AND partial_dual_n IS NOT NULL AND ABS(all_n - (full_dual_n + partial_dual_n)) > (CASE
+      WHEN month = 'all' THEN 1 ELSE 0 END)
+    mustBe: 0
+  - type: sql
+    name: full_dual_groups_sum_to_full_dual
+    description: QMB Plus + SLMB Plus + other full-benefit Medicaid = full-benefit dual eligibles. Exact
+      on monthly rows; within 1 on month = 'all' rows, where CMS rounds person-years. Checked where every
+      count involved is published.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, month, MAX(CASE WHEN dual_status = 'all' THEN
+      num_dual_eligible END) AS all_n, MAX(CASE WHEN dual_status = 'full_dual' THEN num_dual_eligible
+      END) AS full_dual_n, MAX(CASE WHEN dual_status = 'partial_dual' THEN num_dual_eligible END) AS partial_dual_n,
+      MAX(CASE WHEN dual_status = 'qmb_plus' THEN num_dual_eligible END) AS qmb_plus_n, MAX(CASE WHEN
+      dual_status = 'slmb_plus' THEN num_dual_eligible END) AS slmb_plus_n, MAX(CASE WHEN dual_status
+      = 'other_full_dual' THEN num_dual_eligible END) AS other_full_dual_n, MAX(CASE WHEN dual_status
+      = 'qmb_only' THEN num_dual_eligible END) AS qmb_only_n, MAX(CASE WHEN dual_status = 'slmb_only'
+      THEN num_dual_eligible END) AS slmb_only_n, MAX(CASE WHEN dual_status = 'qdwi_qi' THEN num_dual_eligible
+      END) AS qdwi_qi_n FROM {object} GROUP BY year, county_fips, month) WHERE full_dual_n IS NOT NULL
+      AND qmb_plus_n IS NOT NULL AND slmb_plus_n IS NOT NULL AND other_full_dual_n IS NOT NULL AND ABS(full_dual_n
+      - (qmb_plus_n + slmb_plus_n + other_full_dual_n)) > (CASE WHEN month = 'all' THEN 1 ELSE 0 END)
+    mustBe: 0
+  - type: sql
+    name: partial_dual_groups_sum_to_partial_dual
+    description: QMB Only + SLMB Only + QDWI/QI = partial-benefit dual eligibles. Exact on monthly rows;
+      within 1 on month = 'all' rows, where CMS rounds person-years. Checked where every count involved
+      is published.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, month, MAX(CASE WHEN dual_status = 'all' THEN
+      num_dual_eligible END) AS all_n, MAX(CASE WHEN dual_status = 'full_dual' THEN num_dual_eligible
+      END) AS full_dual_n, MAX(CASE WHEN dual_status = 'partial_dual' THEN num_dual_eligible END) AS partial_dual_n,
+      MAX(CASE WHEN dual_status = 'qmb_plus' THEN num_dual_eligible END) AS qmb_plus_n, MAX(CASE WHEN
+      dual_status = 'slmb_plus' THEN num_dual_eligible END) AS slmb_plus_n, MAX(CASE WHEN dual_status
+      = 'other_full_dual' THEN num_dual_eligible END) AS other_full_dual_n, MAX(CASE WHEN dual_status
+      = 'qmb_only' THEN num_dual_eligible END) AS qmb_only_n, MAX(CASE WHEN dual_status = 'slmb_only'
+      THEN num_dual_eligible END) AS slmb_only_n, MAX(CASE WHEN dual_status = 'qdwi_qi' THEN num_dual_eligible
+      END) AS qdwi_qi_n FROM {object} GROUP BY year, county_fips, month) WHERE partial_dual_n IS NOT NULL
+      AND qmb_only_n IS NOT NULL AND slmb_only_n IS NOT NULL AND qdwi_qi_n IS NOT NULL AND ABS(partial_dual_n
+      - (qmb_only_n + slmb_only_n + qdwi_qi_n)) > (CASE WHEN month = 'all' THEN 1 ELSE 0 END)
+    mustBe: 0
+  - type: sql
+    name: six_program_groups_sum_to_all
+    description: The six program groups partition all dual eligibles. Exact on monthly rows; within 2
+      on month = 'all' rows, where CMS rounds person-years. Checked where every count involved is published.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, month, MAX(CASE WHEN dual_status = 'all' THEN
+      num_dual_eligible END) AS all_n, MAX(CASE WHEN dual_status = 'full_dual' THEN num_dual_eligible
+      END) AS full_dual_n, MAX(CASE WHEN dual_status = 'partial_dual' THEN num_dual_eligible END) AS partial_dual_n,
+      MAX(CASE WHEN dual_status = 'qmb_plus' THEN num_dual_eligible END) AS qmb_plus_n, MAX(CASE WHEN
+      dual_status = 'slmb_plus' THEN num_dual_eligible END) AS slmb_plus_n, MAX(CASE WHEN dual_status
+      = 'other_full_dual' THEN num_dual_eligible END) AS other_full_dual_n, MAX(CASE WHEN dual_status
+      = 'qmb_only' THEN num_dual_eligible END) AS qmb_only_n, MAX(CASE WHEN dual_status = 'slmb_only'
+      THEN num_dual_eligible END) AS slmb_only_n, MAX(CASE WHEN dual_status = 'qdwi_qi' THEN num_dual_eligible
+      END) AS qdwi_qi_n FROM {object} GROUP BY year, county_fips, month) WHERE all_n IS NOT NULL AND qmb_plus_n
+      IS NOT NULL AND slmb_plus_n IS NOT NULL AND other_full_dual_n IS NOT NULL AND qmb_only_n IS NOT
+      NULL AND slmb_only_n IS NOT NULL AND qdwi_qi_n IS NOT NULL AND ABS(all_n - (qmb_plus_n + slmb_plus_n
+      + other_full_dual_n + qmb_only_n + slmb_only_n + qdwi_qi_n)) > (CASE WHEN month = 'all' THEN 2 ELSE
+      0 END)
+    mustBe: 0
+  - type: sql
+    name: num_dual_eligible_annual_is_average_of_months
+    description: 'The month = ''all'' num_dual_eligible is CMS''s person-year count, which equals the
+      average of the year''s twelve monthly counts: within 0.5 (CMS rounds to whole numbers) for every
+      place, dual_status and complete year where all thirteen are published.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, dual_status, MAX(CASE WHEN month = 'all' THEN
+      num_dual_eligible END) AS annual, AVG(CASE WHEN month <> 'all' THEN num_dual_eligible END) AS month_avg,
+      COUNT(CASE WHEN month <> 'all' THEN num_dual_eligible END) AS months FROM {object} GROUP BY year,
+      county_fips, dual_status) WHERE annual IS NOT NULL AND months = 12 AND ABS(annual - month_avg) >
+      0.500001
+    mustBe: 0
+  - type: sql
+    name: never_one_hidden_group_per_subtotal
+    description: 'CMS''s counter-suppression: within full_dual''s three groups, and within partial_dual''s
+      three, either none or at least two counts are suppressed, so no hidden count can be recovered by
+      subtracting the published groups from the published subtotal.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, month, MAX(CASE WHEN dual_status = 'all' THEN
+      num_dual_eligible END) AS all_n, MAX(CASE WHEN dual_status = 'full_dual' THEN num_dual_eligible
+      END) AS full_dual_n, MAX(CASE WHEN dual_status = 'partial_dual' THEN num_dual_eligible END) AS partial_dual_n,
+      MAX(CASE WHEN dual_status = 'qmb_plus' THEN num_dual_eligible END) AS qmb_plus_n, MAX(CASE WHEN
+      dual_status = 'slmb_plus' THEN num_dual_eligible END) AS slmb_plus_n, MAX(CASE WHEN dual_status
+      = 'other_full_dual' THEN num_dual_eligible END) AS other_full_dual_n, MAX(CASE WHEN dual_status
+      = 'qmb_only' THEN num_dual_eligible END) AS qmb_only_n, MAX(CASE WHEN dual_status = 'slmb_only'
+      THEN num_dual_eligible END) AS slmb_only_n, MAX(CASE WHEN dual_status = 'qdwi_qi' THEN num_dual_eligible
+      END) AS qdwi_qi_n FROM {object} GROUP BY year, county_fips, month) WHERE (CAST(qmb_plus_n IS NULL
+      AS INTEGER) + CAST(slmb_plus_n IS NULL AS INTEGER) + CAST(other_full_dual_n IS NULL AS INTEGER))
+      = 1 OR (CAST(qmb_only_n IS NULL AS INTEGER) + CAST(slmb_only_n IS NULL AS INTEGER) + CAST(qdwi_qi_n
+      IS NULL AS INTEGER)) = 1
+    mustBe: 0
+  - type: sql
+    name: dual_totals_never_suppressed
+    description: All, full-benefit and partial-benefit dual eligibles are published on every state and
+      county row in this release; only the six program groups are suppressed. A release that suppresses
+      one stops the run, so the prose saying so is revisited.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE dual_status IN ('all', 'full_dual', 'partial_dual') AND
+      num_dual_eligible IS NULL
+    mustBe: 0
+  - type: sql
+    name: monthly_state_at_least_published_counties
+    description: 'Each monthly state row is at least the sum of its published county rows, per dual_status:
+      the dropped Unknown county and suppressed county cells only add to the state. Annual rows are exempt
+      (person-year rounding).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT s.year, s.month, s.dual_status, MAX(s.num_dual_eligible) AS state_n,
+      SUM(c.num_dual_eligible) AS county_n FROM {object} s JOIN {object} c ON c.year = s.year AND c.month
+      = s.month AND c.dual_status = s.dual_status AND c.county_fips IS NOT NULL WHERE s.county_fips IS
+      NULL AND s.month <> 'all' GROUP BY s.year, s.month, s.dual_status) WHERE state_n < county_n
+    mustBe: 0
+  - type: sql
+    name: one_denominator_and_nine_statuses_per_place_period
+    description: Each place x year x month has exactly the nine dual_status rows and one num_beneficiaries
+      shared by all of them (the total is the denominator of every group's share).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, month, COUNT(*) AS n_rows, COUNT(DISTINCT dual_status)
+      AS n_status, COUNT(DISTINCT num_beneficiaries) AS n_denominators FROM {object} GROUP BY year, county_fips,
+      month) WHERE n_rows <> 9 OR n_status <> 9 OR n_denominators <> 1
+    mustBe: 0
+  - type: sql
+    name: every_month_and_status_has_state_and_all_counties
+    description: Each year x month x dual_status has exactly one state row and one row for each of the
+      159 counties.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, month, dual_status, COUNT(*) FILTER (WHERE county_fips IS
+      NULL) AS states, COUNT(DISTINCT county_fips) AS counties FROM {object} GROUP BY year, month, dual_status)
+      WHERE states <> 1 OR counties <> 159
+    mustBe: 0
+customProperties:
+- property: title
+  value: Medicare-Medicaid Dual Eligibles (CMS)
+- property: summary
+  value: Medicare beneficiaries also enrolled in Medicaid, full and partial and by program group, monthly
+    by Georgia county, with their share.
+- property: source
+  value: Centers for Medicare & Medicaid Services (CMS), Medicare Monthly Enrollment, data.cms.gov dataset
+    d7fabe1e-d19b-4333-9eff-e80e0643f2fd, July 2026 release
+- property: source_url
+  value: https://data.cms.gov/summary-statistics-on-beneficiary-enrollment/medicare-and-medicaid-reports/medicare-monthly-enrollment
+- property: update_frequency
+  value: monthly
+- property: year_range
+  value: 2013-2026
+- property: schema_hash
+  value: 868dc73986ce7c8892950e26d0b22ea7a0a5908955fccb94e6f6f22f35768325
+- property: available_years
+  value:
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

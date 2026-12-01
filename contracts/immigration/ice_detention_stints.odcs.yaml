@@ -1,0 +1,1043 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.ice_detention_stints
+name: ice_detention_stints
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: Detention stints - book-ins to one ICE detention facility in Georgia - from 2022-10-01 through
+    2026-08-06, aggregated from the person-level detention records ICE released under FOIA (Hausman v.
+    ICE) and the Deportation Data Project processed. A stint is time at ONE facility; a person transferred
+    between facilities has several stints, so this is the facility-level view of detention (use ice_detention_stays
+    for people). Counts of stints begun, stints ended, and the mean stint length in days, by calendar
+    month, ICE's gender determination, which agency's arrest led to the detention (ICE or CBP), how the
+    stint ended (transferred, removed, bonded out, paroled, released on order, other, or still detained),
+    and citizenship country at state level; annual totals by the DETENTION FACILITY'S county - Stewart,
+    Charlton (Folkston), Irwin, Fulton and Clayton hold the large facilities, and their rows measure detention
+    capacity, not residents.
+  usage: Star-schema fact table. Join the counties dimension on county_fips; the demographics dimension
+    on demographic. Read directly with DuckDB over Parquet.
+  limitations: 'Calendar years, not federal fiscal years: `year` and `month` come from the stint''s book-in
+    date in Eastern time (ICE records each facility''s local wall-clock time, although DDP labels the
+    column UTC; every facility here is in Georgia, so the recorded date is the Eastern date), so figures
+    here will NOT match ICE''s own or the Deportation Data Project''s published FY totals (federal FY
+    runs October 1 - September 30). Coverage is the release window 2022-10-01 through 2026-08-06: calendar
+    2022 is October-December only and 2026 stops on 6 August, so both end years are partial and a year-over-year
+    chart dips at both ends. Of the 134,330 Georgia stint rows in the source, 1,600 were booked in BEFORE
+    2022-10-01 (back to October 2021) and were still open when the FOIA window opened; they are the residue
+    of earlier detention, not a series, and are dropped. 749 rows DDP flags as duplicate book-ins (duplicate_drop_row)
+    are also dropped, leaving 131,981 stints. Three Georgia facilities have no state or county in the
+    source (Whitfield County Jail, D. Ray James in Folkston, DeKalb County Jail); they are placed in Georgia
+    and their county by facility code, so their book-ins are counted. A STINT IS A BOOK-IN TO ONE FACILITY,
+    NOT A PERSON: someone transferred between facilities has several stints inside one detention stay
+    (a transfer into Stewart from Folkston is a new stint at Stewart), and `transferred` is the most common
+    way a Georgia stint ends. 131,981 Georgia stints are therefore NOT 131,981 people; use ice_detention_stays
+    for person-level questions (how many people were detained, how long a whole detention lasted). GEOGRAPHY
+    IS THE DETENTION FACILITY''S COUNTY, NEVER THE PERSON''S: `county_fips` is the county where the facility
+    sits, as geocoded by DDP from the facility address. Stewart County (Stewart Detention Center), Charlton
+    County (the three Folkston processing centers), Irwin County (Irwin County Detention Center), Fulton
+    County (the Atlanta hold room and U.S. Penitentiary) and Clayton County (Robert A. Deyton) hold ICE
+    detention facilities, and their rows measure DETENTION CAPACITY IN THAT COUNTY, not residents of it
+    - Stewart County has about 5,000 residents and tens of thousands of book-ins. Nothing in the source
+    says where the detained person lived or was arrested. Only about a dozen Georgia counties hold any
+    facility, so most county rows are withheld/empty by design. The Savannah hold room has no county in
+    the source and contributes to state rows only (996 stints; 99.2% of counted stints resolved to a county),
+    so county rows sum to slightly less than the state total. Disclosure control (the platform''s own
+    rule; the source has none): county rows are annual totals with every categorical pinned to `all` (`month`,
+    `release_reason`, `arresting_agency_group` and `citizenship_country` are published at state grain
+    only), on a complete 159-county x 5-year grid; any county count below 5 - ZERO INCLUDED - is withheld
+    as NULL, with complementary suppression so a withheld cell cannot be recovered by subtraction, and
+    avg_stint_length_days is withheld wherever its N (num_stints_ended) is. The still-open remainder num_stints
+    - num_stints_ended is deliberately NOT treated as a disclosive complement at county grain (the same
+    decision as ice_detention_stays): it counts people still held at a detention facility on the extraction
+    date, an attribute of the facility population rather than of an identifiable person, and withholding
+    it would blank the ended count for the largest facility counties to hide remainders of one to three.
+    A county NULL therefore means ''fewer than five, possibly none'', never a real zero; state rows are
+    complete and a state 0 is a real zero. avg_stint_length_days is the mean length of stints that had
+    ENDED by 2026-08-06 (3.8% of counted stints were still open and carry no length), so the most recent
+    months are biased SHORT - a long stint that began recently is still open and excluded - and `still_detained`
+    rows never carry an average. `demographic` is ICE''s own gender determination (`Male` / `Female`),
+    not self-reported; ICE''s `Unknown` counts toward `all` only, so male + female is at most `all`. `citizenship_country`
+    names the 22 countries most frequent among Georgia records across the ICE and immigration-court sources;
+    every other country is `other` and an unrecorded country is `unknown`. `arresting_agency_group` is
+    DDP''s program-group flag for the arrest that led to the detention: `cbp` means a Border Patrol or
+    port arrest whose subject was then detained in Georgia, `ice` an ICE arrest, `unknown` no recorded
+    program. `release_reason` is ICE''s book-out reason collapsed to seven values; `other` pools rare
+    outcomes (voluntary departure, transfer to the U.S. Marshals, court-ordered release, death, escape
+    and similar).'
+tags:
+- immigration
+- deportation data project - ice detention stints
+- ice_detention_stints
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/ice_detention_stints/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/ice_detention_stints/**/*.parquet
+  format: parquet
+schema:
+- name: ice_detention_stints
+  logicalType: object
+  physicalType: parquet
+  physicalName: ice_detention_stints
+  description: ice_detention_stints fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, month, county_fips, demographic, arresting_agency_group,
+    release_reason, citizenship_country (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: deportation_data
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - month
+    - county_fips
+    - demographic
+    - arresting_agency_group
+    - release_reason
+    - citizenship_country
+  - property: key_metric
+    value: num_stints
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/ice_detention_stints/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM ice_detention_stints WHERE year = 2026 LIMIT 100
+    - description: Filter by month = all
+      query: SELECT * FROM ice_detention_stints WHERE month = 'all' AND year = 2026 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - immigration detention
+      - immigrant detention centers
+      - migrant detention
+      - undocumented detainees
+      - ICE detention facilities
+      - detainee transfers
+      - detention admissions
+      - time at facility
+      - deportation from detention
+      - deported detainees
+      es:
+      - centros de detención
+      - detención de inmigrantes
+      - detención de migrantes
+      - indocumentados detenidos
+      - instalaciones de ICE
+      - centros de la migra
+      - traslados de detenidos
+      - ingresos a detención
+      - detenciones de inmigración
+      - deportación desde detención
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year the stint began (the book-in date at the facility, in Eastern time) - NOT
+      the federal fiscal year ICE reports by. 2022 covers October-December only; 2026 runs through 2026-08-06.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: month
+    logicalType: string
+    physicalType: string
+    required: true
+    description: Calendar month of the book-in, '01'-'12', or 'all' for the calendar-year total. County
+      rows carry 'all' only (monthly counts are published at state grain).
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: '01'
+    - value: '02'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
+    - value: '09'
+    - value: '10'
+    - value: '11'
+    - value: '12'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Month
+    - property: short_description
+      value: Calendar month of the book-in, or 'all' for the annual total.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 12037
+      - value: '01'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '02'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '03'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '04'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '05'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '06'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '07'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '08'
+        first_year: 2023
+        last_year: 2026
+        rows: 9600
+      - value: '09'
+        first_year: 2023
+        last_year: 2025
+        rows: 7200
+      - value: '10'
+        first_year: 2022
+        last_year: 2025
+        rows: 9600
+      - value: '11'
+        first_year: 2022
+        last_year: 2025
+        rows: 9600
+      - value: '12'
+        first_year: 2022
+        last_year: 2025
+        rows: 9600
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the county where the DETENTION FACILITY sits (DDP's geocode of the facility
+      address) - not the person's residence or place of arrest. NULL on state rows. Stints at the Savannah
+      hold room (no county in the source) appear in state rows only. Only about a dozen Georgia counties
+      hold a facility; the rest are on the grid with every count withheld.
+    examples:
+    - '13259'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'ICE''s own gender determination (agency-assigned, not self-reported): ''male'', ''female'',
+      or ''all''. ICE''s ''Unknown'' counts toward ''all'' only, so male + female is at most ''all''.
+      County rows carry ''all'' only.'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'female'
+    - value: 'male'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 41637
+      - value: 'female'
+        first_year: 2022
+        last_year: 2026
+        rows: 41600
+      - value: 'male'
+        first_year: 2022
+        last_year: 2026
+        rows: 41600
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: arresting_agency_group
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The Deportation Data Project''s program-group flag for the arrest that put the person
+      in detention: ''ice'' (an ICE enforcement program), ''cbp'' (a Border Patrol or port-of-entry arrest
+      whose subject was then held in Georgia), or ''unknown'' (no program recorded); ''all'' = total.
+      The three parts sum exactly to ''all''. County rows carry ''all'' only.'
+    examples:
+    - 'ice'
+    enum:
+    - value: 'all'
+    - value: 'cbp'
+    - value: 'ice'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Arresting Agency Group
+    - property: short_description
+      value: 'Which agency''s arrest led to the detention: ICE, CBP, or unknown.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 31237
+      - value: 'cbp'
+        first_year: 2022
+        last_year: 2026
+        rows: 31200
+      - value: 'ice'
+        first_year: 2022
+        last_year: 2026
+        rows: 31200
+      - value: 'unknown'
+        first_year: 2022
+        last_year: 2026
+        rows: 31200
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: release_reason
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'How the stint ended, from ICE''s book-out reason collapsed to seven values: ''transferred''
+      (moved to another facility - the most common outcome), ''removed'' (deported from this facility),
+      ''released_on_bond'' (bond set by an immigration judge or ICE), ''paroled'' (any parole), ''released_on_order''
+      (order of recognizance or supervision), ''other'', or ''still_detained'' (no book-out as of 2026-08-06);
+      ''all'' = total. ''other'' is a mixed bucket and NOT all of it is a release: in Georgia about a
+      quarter of it is ''Processing Disposition Changed Locally'' (an administrative re-booking at the
+      same facility), the rest is transfer to the U.S. Marshals or another agency, voluntary departure/return,
+      relief granted by an immigration judge, proceedings terminated, court-ordered release, withdrawal,
+      death and escape. The seven parts sum exactly to ''all''. County rows carry ''all'' only.'
+    examples:
+    - 'transferred'
+    enum:
+    - value: 'all'
+    - value: 'other'
+    - value: 'paroled'
+    - value: 'released_on_bond'
+    - value: 'released_on_order'
+    - value: 'removed'
+    - value: 'still_detained'
+    - value: 'transferred'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Release Reason
+    - property: short_description
+      value: How the stint at this facility ended.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 15637
+      - value: 'other'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'paroled'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'released_on_bond'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'released_on_order'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'removed'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'still_detained'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+      - value: 'transferred'
+        first_year: 2022
+        last_year: 2026
+        rows: 15600
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: citizenship_country
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Citizenship country as recorded by ICE, mapped to the sub_topic''s shared vocabulary:
+      the 22 countries most frequent among Georgia records across the ICE and EOIR sources, ''other''
+      for every other country, ''unknown'' for stateless / unknown / unrecorded labels; ''all'' = total.
+      Published at state grain only - county rows carry ''all''. Not a demographic - no FK to the demographics
+      dimension.'
+    examples:
+    - 'mexico'
+    enum:
+    - value: 'all'
+    - value: 'brazil'
+    - value: 'china'
+    - value: 'colombia'
+    - value: 'cuba'
+    - value: 'dominican_republic'
+    - value: 'ecuador'
+    - value: 'el_salvador'
+    - value: 'guatemala'
+    - value: 'haiti'
+    - value: 'honduras'
+    - value: 'india'
+    - value: 'jamaica'
+    - value: 'mauritania'
+    - value: 'mexico'
+    - value: 'nicaragua'
+    - value: 'nigeria'
+    - value: 'peru'
+    - value: 'russia'
+    - value: 'senegal'
+    - value: 'south_korea'
+    - value: 'venezuela'
+    - value: 'vietnam'
+    - value: 'other'
+    - value: 'unknown'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Citizenship Country
+    - property: short_description
+      value: Citizenship country (22 named, else 'other').
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2022
+        last_year: 2026
+        rows: 5029
+      - value: 'brazil'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'china'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'colombia'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'cuba'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'dominican_republic'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'ecuador'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'el_salvador'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'guatemala'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'haiti'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'honduras'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'india'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'jamaica'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'mauritania'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'mexico'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'nicaragua'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'nigeria'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'peru'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'russia'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'senegal'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'south_korea'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'venezuela'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'vietnam'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'other'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+      - value: 'unknown'
+        first_year: 2022
+        last_year: 2026
+        rows: 4992
+    - property: total_row_years
+      value:
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 7
+  - name: num_stints
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of stints - book-ins to one detention facility in Georgia - that began in the
+      cell, after DDP''s duplicate flag is applied. Counts book-ins, not people: a person transferred
+      between two Georgia facilities is two stints. State rows are complete (a 0 is a real zero); county
+      counts below 5, zero included, are withheld as NULL.'
+    examples:
+    - 2734
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Stints
+    - property: short_description
+      value: Book-ins to ICE detention facilities in the cell.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'withheld: fewer than 5, including zero - county rows only; state rows are complete'
+    - property: key_metric
+      value: true
+  - name: num_stints_ended
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: The stints in the cell that had ended (a recorded book-out) by 2026-08-06 - the N behind
+      avg_stint_length_days. num_stints - num_stints_ended is the number still held at extraction (the
+      'still_detained' release_reason). Always 0 on still_detained rows. State rows are complete; county
+      counts below 5, zero included, are withheld as NULL.
+    examples:
+    - 2698
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Stints Ended
+    - property: short_description
+      value: Stints in the cell that had a book-out by the coverage end.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'withheld: fewer than 5, including zero - county rows only; state rows are complete'
+  - name: avg_stint_length_days
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Mean stint length in days (fractional; book-out minus book-in) over the ended stints
+      in the cell - an exact mean, not an average of averages. Only stints with a book-out contribute,
+      so recent months are biased short (long stints still open are excluded). NULL where num_stints_ended
+      is 0 and, on county rows, wherever num_stints_ended is withheld (an average over fewer than five
+      people is disclosive). Unitless duration: guarded by the avg_non_negative and avg_within_coverage_window
+      (1406 days) quality checks; the §4b guard NULLs any event-level length that is negative or longer
+      than the window before averaging (none in this release - the Georgia maximum is 1,097.9 days).'
+    examples:
+    - 21.4
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Stint Length Days
+    - property: short_description
+      value: Mean length in days of the stints that had ended.
+    - property: null_meaning
+      value: 'state rows: no ended stint in the cell (num_stints_ended = 0), so no average exists; county
+        rows: withheld because num_stints_ended is withheld (fewer than 5, including zero) or no ended
+        stints'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: month_in_allowed_values
+    description: month is one of the 13 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NOT NULL AND month NOT IN ('all', '01', '02',
+      '03', '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'female', 'male')
+    mustBe: 0
+  - type: sql
+    name: arresting_agency_group_in_allowed_values
+    description: arresting_agency_group is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE arresting_agency_group IS NOT NULL AND arresting_agency_group
+      NOT IN ('all', 'cbp', 'ice', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: release_reason_in_allowed_values
+    description: release_reason is one of the 8 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE release_reason IS NOT NULL AND release_reason NOT IN ('all',
+      'other', 'paroled', 'released_on_bond', 'released_on_order', 'removed', 'still_detained', 'transferred')
+    mustBe: 0
+  - type: sql
+    name: citizenship_country_in_allowed_values
+    description: citizenship_country is one of the 25 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE citizenship_country IS NOT NULL AND citizenship_country
+      NOT IN ('all', 'brazil', 'china', 'colombia', 'cuba', 'dominican_republic', 'ecuador', 'el_salvador',
+      'guatemala', 'haiti', 'honduras', 'india', 'jamaica', 'mauritania', 'mexico', 'nicaragua', 'nigeria',
+      'peru', 'russia', 'senegal', 'south_korea', 'venezuela', 'vietnam', 'other', 'unknown')
+    mustBe: 0
+  - type: sql
+    name: num_stints_non_negative
+    description: num_stints is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_stints IS NOT NULL AND num_stints < 0
+    mustBe: 0
+  - type: sql
+    name: num_stints_ended_non_negative
+    description: num_stints_ended is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_stints_ended IS NOT NULL AND num_stints_ended < 0
+    mustBe: 0
+  - type: sql
+    name: state_grid_complete_for_coverage
+    description: 'Structural: every (year, month) slot of the coverage window (2022-10-01 to 2026-08-06,
+      plus one ''all'' slot per year; 52 slots) holds exactly 2400 rows - one per categorical combination
+      - and no slot outside the window exists. A missing zero cell or a stray month would otherwise pass
+      every partition-sum check.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.n FROM (VALUES (2022, '10'), (2022,
+      '11'), (2022, '12'), (2022, 'all'), (2023, '01'), (2023, '02'), (2023, '03'), (2023, '04'), (2023,
+      '05'), (2023, '06'), (2023, '07'), (2023, '08'), (2023, '09'), (2023, '10'), (2023, '11'), (2023,
+      '12'), (2023, 'all'), (2024, '01'), (2024, '02'), (2024, '03'), (2024, '04'), (2024, '05'), (2024,
+      '06'), (2024, '07'), (2024, '08'), (2024, '09'), (2024, '10'), (2024, '11'), (2024, '12'), (2024,
+      'all'), (2025, '01'), (2025, '02'), (2025, '03'), (2025, '04'), (2025, '05'), (2025, '06'), (2025,
+      '07'), (2025, '08'), (2025, '09'), (2025, '10'), (2025, '11'), (2025, '12'), (2025, 'all'), (2026,
+      '01'), (2026, '02'), (2026, '03'), (2026, '04'), (2026, '05'), (2026, '06'), (2026, '07'), (2026,
+      '08'), (2026, 'all')) AS e(year, month) FULL OUTER JOIN (SELECT year, month, COUNT(*) AS n FROM
+      {object} WHERE county_fips IS NULL GROUP BY year, month) AS g ON e.year = g.year AND e.month = g.month)
+      WHERE extra OR n IS NULL OR n <> 2400
+    mustBe: 0
+  - type: sql
+    name: month_vocabulary
+    description: month is 'all' or a zero-padded '01'-'12' token.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE month IS NULL OR month NOT IN ('all', '01', '02', '03',
+      '04', '05', '06', '07', '08', '09', '10', '11', '12')
+    mustBe: 0
+  - type: sql
+    name: county_rows_are_annual_totals
+    description: 'Structural: county rows (county_fips IS NOT NULL) carry month = ''all'' and every categorical
+      = ''all'' - the disclosure-control rule publishes no county breakdowns.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND (month <> 'all' OR demographic
+      <> 'all' OR arresting_agency_group <> 'all' OR release_reason <> 'all' OR citizenship_country <>
+      'all')
+    mustBe: 0
+  - type: sql
+    name: state_rows_have_complete_counts
+    description: 'Structural: state rows are a zero-filled full cross product, so no count is NULL there
+      (suppression applies to county rows only).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND (num_stints IS NULL OR num_stints_ended
+      IS NULL)
+    mustBe: 0
+  - type: sql
+    name: state_gender_parts_within_total_num_stints
+    description: 'At state grain male + female <= all for num_stints within each (year, month, arresting_agency_group,
+      release_reason, citizenship_country) cell: ICE''s `Unknown` gender counts toward `all` only.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, arresting_agency_group, release_reason, citizenship_country,
+      MAX(CASE WHEN demographic = 'all' THEN num_stints END) AS total, SUM(CASE WHEN demographic <> 'all'
+      THEN num_stints END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month, arresting_agency_group,
+      release_reason, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND parts > total
+    mustBe: 0
+  - type: sql
+    name: state_months_sum_to_annual_total_num_stints
+    description: 'Exact partition in time: the monthly rows of num_stints sum to the month = ''all'' calendar-year
+      row in every state cell (every stint has a book-in date).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, arresting_agency_group, release_reason, citizenship_country,
+      MAX(CASE WHEN month = 'all' THEN num_stints END) AS total, SUM(CASE WHEN month <> 'all' THEN num_stints
+      END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, demographic, arresting_agency_group,
+      release_reason, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL AND parts <>
+      total
+    mustBe: 0
+  - type: sql
+    name: state_arresting_agency_group_parts_sum_to_total_num_stints
+    description: 'Exact partition: cbp + ice + unknown = all for num_stints in every state cell (a NULL
+      program group is published as unknown).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, release_reason, citizenship_country,
+      MAX(CASE WHEN arresting_agency_group = 'all' THEN num_stints END) AS total, SUM(CASE WHEN arresting_agency_group
+      <> 'all' THEN num_stints END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month,
+      demographic, release_reason, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT NULL
+      AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: state_release_reason_parts_sum_to_total_num_stints
+    description: 'Exact partition: the seven release_reason values sum to all for num_stints in every
+      state cell (a stint with no book-out is published as still_detained).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, arresting_agency_group, citizenship_country,
+      MAX(CASE WHEN release_reason = 'all' THEN num_stints END) AS total, SUM(CASE WHEN release_reason
+      <> 'all' THEN num_stints END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month,
+      demographic, arresting_agency_group, citizenship_country) WHERE total IS NOT NULL AND parts IS NOT
+      NULL AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: state_citizenship_parts_sum_to_total_num_stints
+    description: 'Exact partition: the named countries + other + unknown sum to all for num_stints in
+      every state cell (a NULL country maps to unknown).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, arresting_agency_group, release_reason,
+      MAX(CASE WHEN citizenship_country = 'all' THEN num_stints END) AS total, SUM(CASE WHEN citizenship_country
+      <> 'all' THEN num_stints END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, month,
+      demographic, arresting_agency_group, release_reason) WHERE total IS NOT NULL AND parts IS NOT NULL
+      AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: state_gender_parts_within_total_num_stints_ended
+    description: 'At state grain male + female <= all for num_stints_ended within each (year, month, arresting_agency_group,
+      release_reason, citizenship_country) cell: ICE''s `Unknown` gender counts toward `all` only.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, arresting_agency_group, release_reason, citizenship_country,
+      MAX(CASE WHEN demographic = 'all' THEN num_stints_ended END) AS total, SUM(CASE WHEN demographic
+      <> 'all' THEN num_stints_ended END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year,
+      month, arresting_agency_group, release_reason, citizenship_country) WHERE total IS NOT NULL AND
+      parts IS NOT NULL AND parts > total
+    mustBe: 0
+  - type: sql
+    name: state_months_sum_to_annual_total_num_stints_ended
+    description: 'Exact partition in time: the monthly rows of num_stints_ended sum to the month = ''all''
+      calendar-year row in every state cell (every stint has a book-in date).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, arresting_agency_group, release_reason, citizenship_country,
+      MAX(CASE WHEN month = 'all' THEN num_stints_ended END) AS total, SUM(CASE WHEN month <> 'all' THEN
+      num_stints_ended END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year, demographic,
+      arresting_agency_group, release_reason, citizenship_country) WHERE total IS NOT NULL AND parts IS
+      NOT NULL AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: state_arresting_agency_group_parts_sum_to_total_num_stints_ended
+    description: 'Exact partition: cbp + ice + unknown = all for num_stints_ended in every state cell
+      (a NULL program group is published as unknown).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, release_reason, citizenship_country,
+      MAX(CASE WHEN arresting_agency_group = 'all' THEN num_stints_ended END) AS total, SUM(CASE WHEN
+      arresting_agency_group <> 'all' THEN num_stints_ended END) AS parts FROM {object} WHERE county_fips
+      IS NULL GROUP BY year, month, demographic, release_reason, citizenship_country) WHERE total IS NOT
+      NULL AND parts IS NOT NULL AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: state_release_reason_parts_sum_to_total_num_stints_ended
+    description: 'Exact partition: the seven release_reason values sum to all for num_stints_ended in
+      every state cell (a stint with no book-out is published as still_detained).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, arresting_agency_group, citizenship_country,
+      MAX(CASE WHEN release_reason = 'all' THEN num_stints_ended END) AS total, SUM(CASE WHEN release_reason
+      <> 'all' THEN num_stints_ended END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year,
+      month, demographic, arresting_agency_group, citizenship_country) WHERE total IS NOT NULL AND parts
+      IS NOT NULL AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: state_citizenship_parts_sum_to_total_num_stints_ended
+    description: 'Exact partition: the named countries + other + unknown sum to all for num_stints_ended
+      in every state cell (a NULL country maps to unknown).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, month, demographic, arresting_agency_group, release_reason,
+      MAX(CASE WHEN citizenship_country = 'all' THEN num_stints_ended END) AS total, SUM(CASE WHEN citizenship_country
+      <> 'all' THEN num_stints_ended END) AS parts FROM {object} WHERE county_fips IS NULL GROUP BY year,
+      month, demographic, arresting_agency_group, release_reason) WHERE total IS NOT NULL AND parts IS
+      NOT NULL AND parts <> total
+    mustBe: 0
+  - type: sql
+    name: ended_within_stints
+    description: 'num_stints_ended never exceeds num_stints: an ended stint is one of the book-ins in
+      the cell (NULL-guarded).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_stints_ended IS NOT NULL AND num_stints IS NOT NULL
+      AND num_stints_ended > num_stints
+    mustBe: 0
+  - type: sql
+    name: avg_non_negative
+    description: avg_stint_length_days is never negative (a duration; the column has no unit so no range
+      check is derived for it).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_stint_length_days IS NOT NULL AND avg_stint_length_days
+      < 0
+    mustBe: 0
+  - type: sql
+    name: avg_within_coverage_window
+    description: avg_stint_length_days never exceeds 1406 days - a stint booked in on or after 2022-10-01
+      cannot be longer than the coverage window ending 2026-08-06 (the §4b guard applied to stint_length_days
+      at event level).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_stint_length_days IS NOT NULL AND avg_stint_length_days
+      > 1406
+    mustBe: 0
+  - type: sql
+    name: avg_null_iff_ended_below_5
+    description: 'State rows: avg_stint_length_days is NULL exactly when num_stints_ended is below 5 (no
+      ended stint to average, or an average over one to four people - those people''s own durations, withheld
+      at every grain) and present otherwise. County rows are covered by avg_null_when_ended_withheld.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND num_stints_ended IS NOT NULL AND
+      ((avg_stint_length_days IS NULL) <> (num_stints_ended < 5))
+    mustBe: 0
+  - type: sql
+    name: avg_null_when_ended_withheld
+    description: 'County rows: avg_stint_length_days is NULL wherever num_stints_ended is withheld - an
+      average over fewer than five people is disclosive (disclosure rule 5, dependents).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND avg_stint_length_days IS NOT
+      NULL AND num_stints_ended IS NULL
+    mustBe: 0
+  - type: sql
+    name: still_detained_has_no_ended
+    description: 'Co-null rule: rows with release_reason = ''still_detained'' have no book-out by definition,
+      so num_stints_ended = 0 and avg_stint_length_days is NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE release_reason = 'still_detained' AND ((num_stints_ended
+      IS NOT NULL AND num_stints_ended <> 0) OR avg_stint_length_days IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: ended_reasons_have_all_stints_ended
+    description: 'Co-null rule (complement): rows whose release_reason is a real book-out reason (anything
+      other than ''still_detained'' or ''all'') have num_stints_ended = num_stints, NULL-guarded.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE release_reason NOT IN ('still_detained', 'all') AND num_stints
+      IS NOT NULL AND num_stints_ended IS NOT NULL AND num_stints_ended <> num_stints
+    mustBe: 0
+  - type: sql
+    name: county_grid_complete
+    description: 'Structural: the county file is a complete 159-county grid in every year, so a withheld
+      cell is indistinguishable from an absent county.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS c FROM {object} WHERE county_fips IS NOT NULL
+      GROUP BY year) WHERE c <> 159
+    mustBe: 0
+  - type: sql
+    name: county_counts_never_zero
+    description: The county rule withholds zero as well as 1-4, so no county count column ever publishes
+      a 0 (the generic validator only rejects 1-4).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND (num_stints = 0 OR num_stints_ended
+      = 0)
+    mustBe: 0
+  - type: sql
+    name: county_rollup_within_state_total_num_stints
+    description: Published county num_stints never sum to more than the state annual total (the Savannah
+      hold room has no county, and withheld cells make the county rollup strictly smaller).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN county_fips IS NOT NULL THEN num_stints END)
+      AS county_sum, MAX(CASE WHEN county_fips IS NULL AND month = 'all' AND demographic = 'all' AND arresting_agency_group
+      = 'all' AND release_reason = 'all' AND citizenship_country = 'all' THEN num_stints END) AS state_total
+      FROM {object} GROUP BY year) WHERE county_sum IS NOT NULL AND state_total IS NOT NULL AND county_sum
+      > state_total
+    mustBe: 0
+  - type: sql
+    name: county_rollup_within_state_total_num_stints_ended
+    description: Published county num_stints_ended never sum to more than the state annual total (the
+      Savannah hold room has no county, and withheld cells make the county rollup strictly smaller).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, SUM(CASE WHEN county_fips IS NOT NULL THEN num_stints_ended
+      END) AS county_sum, MAX(CASE WHEN county_fips IS NULL AND month = 'all' AND demographic = 'all'
+      AND arresting_agency_group = 'all' AND release_reason = 'all' AND citizenship_country = 'all' THEN
+      num_stints_ended END) AS state_total FROM {object} GROUP BY year) WHERE county_sum IS NOT NULL AND
+      state_total IS NOT NULL AND county_sum > state_total
+    mustBe: 0
+customProperties:
+- property: title
+  value: ICE Detention Book-ins at Georgia Facilities
+- property: summary
+  value: Monthly book-ins to ICE detention facilities in Georgia since October 2022, how each stint ended
+    and how long it lasted; annual totals by the facility's county.
+- property: source
+  value: Deportation Data Project - ICE detention stints (ICE detention records released under FOIA in
+    Hausman v. ICE, processed by DDP into one row per facility book-in)
+- property: source_url
+  value: https://deportationdata.org/data/processed/ice.html
+- property: update_frequency
+  value: irregular
+- property: year_range
+  value: 2022-2026
+- property: schema_hash
+  value: 2d017dbfddc76a63057bc992f414812ce2789113193b0f4e093ced17a49cf237
+- property: available_years
+  value:
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

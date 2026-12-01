@@ -1,0 +1,389 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.medicare_clinicians
+name: medicare_clinicians
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: How many clinicians enrolled in Medicare list a practice address in each Georgia county and
+    in the state, in all and in four specialty groups (primary care physicians, OB-GYNs, behavioral health
+    clinicians, and nurse practitioners and physician assistants), from CMS's monthly Doctors and Clinicians
+    file, one snapshot a year. Addresses are placed in counties by the U.S. Census Bureau's Geocoder,
+    or by ZIP code where it finds no match.
+  usage: 'Star-schema fact table at state and county grain, one snapshot per year. Join the counties dimension
+    on county_fips (NULL on the Georgia row); tract_geoid is always NULL. Pin specialty_group to one value
+    (''all'' for every clinician) and never sum across its values: the groups are a selection of primary
+    specialties and a clinician can be in two. Never sum across counties either: a clinician with practice
+    addresses in several counties counts in each, and Georgia''s row counts each clinician once, so use
+    it for statewide figures. Every county has every group, 0 where no clinician''s address is placed.
+    No per-resident rate is published: clinicians are counted where they practice, in every county they
+    practice in, not where patients live. Read directly with DuckDB over Parquet.'
+  limitations: 'Medicare-enrolled clinicians only: those who do not enroll in Medicare, as in many pediatric
+    and Medicaid-only practices, are missing, so those practices are undercounted. 2026 is one snapshot
+    of CMS''s list, as pulled on 2026-10-24, not a count over the year. Addresses are the practice or
+    billing addresses clinicians give CMS, not where or how much they work. A clinician counts once in
+    every county where they list a practice address, so county rows do not add up to Georgia''s row. Placement:
+    a listing (one clinician''s enrollment at one group practice address) is counted in the 2020 county
+    the U.S. Census Bureau''s Geocoder matched its street address to (86.9% of Georgia listings in 2026;
+    61.9% matched exactly). Where the Geocoder found no match or a tie, or the listing has no street (11.7%),
+    it is placed by its ZIP code in the Georgia county holding most of the ZIP''s 2020 ZIP Code Tabulation
+    Area residents. 1,392 listings (1.4%), mostly Atlanta billing lockbox ZIPs, fit neither and count
+    in Georgia''s row but in no county: 1,139 clinicians are counted only there. Georgia''s row counts
+    each clinician once (48,845 in 2026, against 69,915 summed over counties, since 15,092 clinicians
+    list addresses in two or more counties), so Georgia minus the sum of counties means nothing. 14 listings
+    recorded as Georgia but matched to an address in another state, or with another state''s ZIP code,
+    are left out. The specialty groups are a selection by primary specialty: primary_care is family practice,
+    internal medicine, general practice, pediatric medicine and geriatric medicine (hospitalists, preventive
+    medicine and nurse practitioners are not in it); ob_gyn is obstetrics/gynecology (certified nurse
+    midwives and gynecological oncologists are not); behavioral_health is psychiatry (with geriatric psychiatry,
+    neuropsychiatry and addiction medicine), clinical psychologists, clinical social workers, mental health
+    counselors and marriage and family therapists; np_pa is nurse practitioners and physician assistants
+    in any field. Other specialties (physical therapists, nurse anesthetists, surgeons and so on) count
+    only in all, and a clinician enrolled under primary specialties in two groups counts in both. The
+    Georgia Board of Health Care Workforce''s license counts are the fuller count of physicians; this
+    is the better count of nurse practitioners, physician assistants and therapists. Counts are a stock
+    on the snapshot date: never add them across years. CMS refreshes the file monthly and keeps no history,
+    so the series starts with the first snapshot (2026-10-24) and each year uses its latest snapshot.
+    Nothing is suppressed; tract_geoid is always NULL.'
+tags:
+- health
+- centers for medicare & medicaid services
+- medicare_clinicians
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/medicare_clinicians/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/medicare_clinicians/**/*.parquet
+  format: parquet
+schema:
+- name: medicare_clinicians
+  logicalType: object
+  physicalType: parquet
+  physicalName: medicare_clinicians
+  description: medicare_clinicians fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, specialty_group (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: cms
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - specialty_group
+  - property: key_metric
+    value: num_clinicians
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/medicare_clinicians/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), counties detail
+      query: SELECT * FROM medicare_clinicians WHERE year = 2026 LIMIT 100
+    - description: Filter by specialty_group = all
+      query: SELECT * FROM medicare_clinicians WHERE specialty_group = 'all' AND year = 2026 LIMIT 100
+  - property: non_additive
+    value:
+    - column: county_fips
+      reason: A clinician counts once in every county where they list a practice address (31.6% of the
+        clinicians placed in a county in 2026 list addresses in two or more), so a sum across counties
+        counts them more than once and is not Georgia's count; the Georgia row counts each clinician once.
+    - column: specialty_group
+      reason: The groups are a selection of primary specialties, not a partition (other specialties count
+        only in 'all'), and a clinician enrolled under primary specialties in two groups counts in both,
+        so the groups never add up to 'all'.
+  - property: year_meaning
+    value: 'year is the calendar year of the snapshot: each year''s figures are the clinicians enrolled
+      in Medicare with a Georgia practice address in CMS''s Doctors and Clinicians National Downloadable
+      File as pulled on one date (2026: pulled 2026-10-24, CMS release modified 2026-10-02 and released
+      2026-10-15). CMS replaces the file monthly and keeps no history, so the latest snapshot of each
+      year is used. A count on that date, not of everyone enrolled during the year.'
+  - property: search_aliases
+    value:
+      en:
+      - medicare doctors
+      - medicare providers
+      - number of doctors
+      - primary care doctors
+      - OB-GYN providers
+      - behavioral health providers
+      - nurse practitioners
+      - physician assistants
+      - doctor supply
+      - medical providers
+      es:
+      - médicos de medicare
+      - proveedores de medicare
+      - número de médicos
+      - médicos de atención primaria
+      - ginecólogos obstetras
+      - proveedores de salud mental
+      - enfermeras practicantes
+      - asistentes médicos
+      - oferta de médicos
+      - personal médico
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Calendar year of the snapshot of CMS''s National Downloadable File: 2026 = pulled 2026-10-24
+      (CMS release modified 2026-10-02). Clinicians enrolled on that date, not over the year. See year_meaning.'
+    examples:
+    - 2026
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit FIPS code of a county where the clinician lists a practice address: the 2020
+      county the Census Geocoder matched the street address to, or, with no match, a tie or no street,
+      the Georgia county holding most of the ZIP''s 2020 ZCTA residents. NULL on the Georgia (state) row.
+      All 159 counties have rows, 0 where no clinician''s address is placed. A clinician counts in every
+      county with an address: not additive.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: clinicians are counted by county. Kept for the health domain''s standard
+      key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: specialty_group
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The clinician''s primary specialty group in CMS''s file: all = every Medicare-enrolled
+      clinician, whatever the specialty; primary_care = primary specialty family practice, internal medicine,
+      general practice, pediatric medicine or geriatric medicine (physicians; hospitalists are not included);
+      ob_gyn = primary specialty obstetrics/gynecology; behavioral_health = primary specialty psychiatry,
+      geriatric psychiatry, neuropsychiatry, addiction medicine, clinical psychologist, clinical social
+      worker, mental health counselor or marriage and family therapist; np_pa = primary specialty nurse
+      practitioner or physician assistant, in any field (they are not also counted in primary_care). Not
+      additive: the four groups are a selection (other specialties count only in all), and a clinician
+      enrolled under primary specialties in two groups counts in both (1 clinician(s) statewide in 2026).'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'primary_care'
+    - value: 'ob_gyn'
+    - value: 'behavioral_health'
+    - value: 'np_pa'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Specialty Group
+    - property: short_description
+      value: All clinicians, or primary care, OB-GYN, behavioral health or NP/PA.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2026
+        last_year: 2026
+        rows: 160
+      - value: 'primary_care'
+        first_year: 2026
+        last_year: 2026
+        rows: 160
+      - value: 'ob_gyn'
+        first_year: 2026
+        last_year: 2026
+        rows: 160
+      - value: 'behavioral_health'
+        first_year: 2026
+        last_year: 2026
+        rows: 160
+      - value: 'np_pa'
+        first_year: 2026
+        last_year: 2026
+        rows: 160
+    - property: total_row_years
+      value:
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: num_clinicians
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of distinct clinicians (National Provider Identifiers) enrolled in Medicare who
+      list at least one practice address in the county (on the Georgia row, anywhere in Georgia) under
+      a primary specialty in the group, on the snapshot date: in 2026, Georgia 48,845 in all, 6,673 primary
+      care, 1,101 OB-GYN, 3,552 behavioral health and 13,751 nurse practitioners and physician assistants.
+      A clinician counts once per county however many addresses, groups or enrollments they list there.'
+    examples:
+    - 120
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Medicare-Enrolled Clinicians
+    - property: short_description
+      value: Clinicians enrolled in Medicare with a practice address in the county.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: CMS suppresses nothing, so a county or group with no clinician is 0.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: specialty_group_in_allowed_values
+    description: specialty_group is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE specialty_group IS NOT NULL AND specialty_group NOT IN
+      ('all', 'primary_care', 'ob_gyn', 'behavioral_health', 'np_pa')
+    mustBe: 0
+  - type: sql
+    name: num_clinicians_non_negative
+    description: num_clinicians is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_clinicians IS NOT NULL AND num_clinicians < 0
+    mustBe: 0
+  - type: sql
+    name: county_rows_within_georgia
+    description: 'For every year and specialty group, no county''s count exceeds Georgia''s: Georgia''s
+      row counts every clinician with a Georgia practice address once, and a county counts only those
+      with an address placed in it.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, specialty_group, MAX(CASE WHEN county_fips IS NULL THEN
+      num_clinicians END) AS ga, MAX(CASE WHEN county_fips IS NOT NULL THEN num_clinicians END) AS top
+      FROM {object} GROUP BY year, specialty_group) WHERE ga IS NULL OR top > ga
+    mustBe: 0
+  - type: sql
+    name: groups_within_all
+    description: 'For every year and place, each specialty group''s count is at most the specialty_group
+      = ''all'' count: the groups are subsets of every clinician.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN specialty_group = 'all' THEN
+      num_clinicians END) AS a, MAX(CASE WHEN specialty_group <> 'all' THEN num_clinicians END) AS g FROM
+      {object} GROUP BY year, county_fips) WHERE a IS NULL OR g > a
+    mustBe: 0
+  - type: sql
+    name: complete_cube_every_place
+    description: 'Every year has exactly the 5 specialty groups, each with one Georgia row and one row
+      for each of the 159 counties: a county with no clinician has a 0 row, never a missing one.'
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM (SELECT year, specialty_group, COUNT(*) FILTER (WHERE county_fips
+      IS NULL) AS n_state, COUNT(DISTINCT county_fips) AS n_counties, COUNT(*) FILTER (WHERE county_fips
+      IS NOT NULL) AS n_county_rows FROM {object} GROUP BY year, specialty_group) WHERE n_state <> 1 OR
+      n_counties <> 159 OR n_county_rows <> 159) + (SELECT COUNT(*) FROM {object} WHERE specialty_group
+      NOT IN ('all', 'primary_care', 'ob_gyn', 'behavioral_health', 'np_pa')) + (SELECT COUNT(*) FROM
+      (SELECT year, COUNT(DISTINCT specialty_group) AS n FROM {object} GROUP BY year) WHERE n <> 5)
+    mustBe: 0
+  - type: sql
+    name: counts_never_null
+    description: CMS suppresses nothing, so num_clinicians is never NULL (a county or group with no clinician
+      is 0).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_clinicians IS NULL
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: clinicians are counted by county, so every row is a county row or the
+      Georgia row and tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_not_before_first_snapshot
+    description: CMS keeps no history of the file, so the series starts with the first snapshot (2026).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2026
+    mustBe: 0
+customProperties:
+- property: title
+  value: Medicare-Enrolled Clinicians (CMS)
+- property: summary
+  value: 'Clinicians enrolled in Medicare with a practice address in each Georgia county: all, primary
+    care, OB-GYN, behavioral health, NP/PA.'
+- property: source
+  value: 'Centers for Medicare & Medicaid Services (CMS), Provider Data Catalog: Doctors and Clinicians
+    National Downloadable File (mj5m-pzi6), snapshots 2026-10-24. County placement: U.S. Census Bureau
+    Geocoder (benchmark Public_AR_Current, vintage Census2020_Current) and, where it finds no match, 2020
+    ZCTAs, the ZCTA-to-county relationship file and 2020 Census populations.'
+- property: source_url
+  value: https://data.cms.gov/provider-data/dataset/mj5m-pzi6
+- property: update_frequency
+  value: monthly (CMS); the latest snapshot of each year is used
+- property: year_range
+  value: 2026-2026
+- property: schema_hash
+  value: 76cbfb0504b250d0cff4f0228714782573069613a1d83a232cca2bd8c12187ce
+- property: available_years
+  value:
+  - 2026
+- property: year_gaps
+  value: []

@@ -4,23 +4,31 @@
 
 - Topic: wida_access
 - Source: georgiainsights
-- Files: 8 files spanning 2017-2024 (one .xlsx per spring testing year; no file for 2016 or earlier)
+- Files: 9 files spanning 2017-2025 (one .xlsx per spring testing year; no file for 2016 or earlier). The 2025 file (`WIDA-ACCESS-2025-State-Results.xlsx`, spring 2025) was added 2026-10-24.
 - Unreadable files: none
-- Year representation: Year is embedded only in the filename (e.g., `ACCESS_for_ELLs_2023_State_Results.xlsx`, `WIDA-ACCESS-2024-State-Results.xlsx`) and echoed in a title string in row 1 (e.g., `Spring 2024 WIDA ACCESS State Results`). There is **no year column in the data itself.**
+- Year representation: Year is embedded only in the filename (e.g., `ACCESS_for_ELLs_2023_State_Results.xlsx`, `WIDA-ACCESS-2024-State-Results.xlsx`, `WIDA-ACCESS-2025-State-Results.xlsx`) and echoed in a title string in row 1 (e.g., `Spring 2024 WIDA ACCESS State Results`, `Spring 2025 WIDA ACCESS State Results`). There is **no year column in the data itself.**
 - Filename-to-data year offset: same (filename year = spring testing year = school year ending in that calendar year — e.g., `ACCESS_for_ELLs_2024_State_Results.xlsx` reports spring 2024 results for school year 2023-2024).
 - Detail levels: **state only** (these are state-aggregate reports; every file reports statewide totals for Georgia, disaggregated only by grade).
 - Percentage scale: All percentage columns (`% of Total Tested`, `Percentage of Enrolled Students Tested...`) are on a **0-100 scale** (e.g., 45.77 means 45.77%). Verified by min/max and by confirming level percentages sum to 100.0 per domain per grade across every file.
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-25
 
 ## Source Provenance
 
-- **Source URL**: Georgia Insights (GaDOE) public data downloads — exact page URL not recorded at acquisition time
+**2017-2024 files (8 files):**
+
+- **Source URL**: Georgia Insights (GaDOE) public data downloads — exact page URL not recorded at acquisition time (the download page is now known to be `https://georgiainsights.gadoe.org/data-downloads/`)
 - **Retrieved**: unknown — predates provenance tracking
 - **Method**: manual download (assumed; not recorded at acquisition time)
 
+**2025 file (`WIDA-ACCESS-2025-State-Results.xlsx`, 31,791 bytes):**
+
+- **Source URL**: download page `https://georgiainsights.gadoe.org/data-downloads/`; file fetched from `https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Performance/WIDA%20ACCESS/WIDA-ACCESS-2025-State-Results.xlsx` (file name unchanged from the publisher's)
+- **Retrieved**: 2026-10-24
+- **Method**: scripted fetch (curl) of the publisher's download link, read from the download page that day
+
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-25
 
 | File | SHA-256 |
 |------|---------|
@@ -32,12 +40,15 @@ Generated: 2026-05-22
 | ACCESS_for_ELLs_2022_State_Results.xlsx | e3c9b9b58d770c8e581cb6f89ef29edef9e5400a46936644ed10dcb83162ba4d |
 | ACCESS_for_ELLs_2023_State_Results.xlsx | 0beccddd4a1268985b25356d131326c9e46dfeb9b960d1000ce8570875bba923 |
 | WIDA-ACCESS-2024-State-Results.xlsx | c56004a402f5062ea4cb81a4cad46c99525764b5d312999b20d251eb703ea941 |
+| WIDA-ACCESS-2025-State-Results.xlsx | af2bfc52f2588ee069183e1ca894d9f6d1ee9a8213637a4d2d34778fd0794fd6 |
+
+The eight pre-2025 checksums are unchanged from the 2026-05-22 table (no revised files).
 
 ## Excel Sheet Structure
 
 | File(s) | Sheets | Notes |
 |---------|--------|-------|
-| 2017-2024 (all 8 files) | `State` (Data) | A single sheet named `State` in every file. No metadata, legend, or pivot sheets. The sheet is a wide pivot-style report: row 1 is a title, rows 2-4 are multi-level header rows (domain / proficiency level / metric), and rows 5-17 are one row per grade (K through 12). The 2021 file has 4 additional "footnote" rows (19-25) explaining composite-score weightings and a URL, which must be filtered out by keeping only rows whose first column is `K` or a grade integer 1-12. |
+| 2017-2025 (all 9 files) | `State` (Data) | A single sheet named `State` in every file. No metadata, legend, or pivot sheets. The sheet is a wide pivot-style report: row 1 is a title, rows 2-4 are multi-level header rows (domain / proficiency level / metric), and rows 5-17 are one row per grade (K through 12). The 2021 file has 4 additional "footnote" rows (19-25) explaining composite-score weightings and a URL, which must be filtered out by keeping only rows whose first column is `K` or a grade integer 1-12. |
 
 The multi-level headers must be flattened programmatically before the data becomes usable. Polars' built-in `read_excel` reads row 1 (the title) as the only header, which is why the raw column names come back as `__UNNAMED__N`. The transform must parse the workbook with openpyxl (or equivalent) and build composite column names by **forward-filling** the domain row (row 2) and the level row (row 3) across merged cells, then concatenating with the metric row (row 4).
 
@@ -47,11 +58,23 @@ Spring ACCESS for ELLs / WIDA ACCESS state-level results for Georgia English Lea
 
 Each row represents one grade; there is no district- or school-level detail in bronze. No demographic breakdown beyond grade is provided.
 
+## Measure-Family Assessment
+
+- **Families found**: 1 carried to gold (a second, 2021-only participation family is excluded)
+- **Verdict**: SINGLE TOPIC (unchanged by the 2025 file, which adds no metric columns)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | Spring ACCESS sitting: the proficiency level a tested English Learner scored in each domain/composite | `# of Students at Level` (count at level — numerator), `% of Total Tested` (share at level — key metric), per-domain tested total (implicit in Era 1, published as `Total Tested in Domain` in 2021 — denominator), `Total Number of Students Tested` (students tested in at least one domain — same-event context count) | share at level (`pct_at_proficiency_level`) | `wida_access` (existing) |
+| (excluded) | Testing participation of enrolled ELs (2021 only) | `Percentage of Enrolled Students Tested in At Least One Domain`, `{Domain} \| Percentage of Enrolled Students Tested in Domain/Both Domains/All Four Domains` | — | not in gold (different event and a single year; dropped in the 2026-07 §2a restructure — see Corrections) |
+
 ## Eras
 
-### Era 1: 2017, 2018, 2019, 2020, 2022, 2023, 2024 (7 files)
+### Era 1: 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025 (8 files)
 
 Standard state-aggregate format: 98 columns per file, 13 data rows (grades K-12), no testing-participation metrics.
+
+**2025 file (added 2026-10-24) — same era as 2024.** Checked cell by cell against the 2024 file: same single `State` sheet (visible; no hidden rows or columns, no cell comments, no defined names), same `A1:CT17` extent (17 rows x 98 columns), the same 59 merged ranges, and an identical list of 98 flattened headers (`Grade`, `Total Number of Students Tested`, then 8 domains x 6 levels x {`# of Students at Level`, `% of Total Tested`}). Domain labels (`Listening Domain` ... `Overall Score Composite`, no footnote letters), level labels (`Level 1\nEntering` ... `Level 6\nReaching`; the raw XML stores `\r\n`, which whitespace normalization collapses) and metric labels are unchanged. The title row reads `Spring 2025 WIDA ACCESS State Results` (cell C1, same position as 2024). No footnote, note or blank rows below the 13 grade rows. The shared-strings table holds the same 19 strings as 2024 apart from the title, so the workbook carries no hidden note about a score-scale or cut-score change.
 
 After flattening the multi-level headers, the 98 columns resolve to:
 
@@ -61,6 +84,16 @@ After flattening the multi-level headers, the 98 columns resolve to:
 | `Total Number of Students Tested` | Int64. Students tested in at least one domain (not a per-domain denominator). |
 | `{Domain} \| Level N {LevelName} \| # of Students at Level` (48 columns) | Int64. Count of students scoring at each of six proficiency levels in each of eight domains/composites. Domains: Listening, Speaking, Reading, Writing. Composites: Oral Language, Literacy, Comprehension, Overall Score. Levels: Level 1 Entering, Level 2 Emerging, Level 3 Developing, Level 4 Expanding, Level 5 Bridging, Level 6 Reaching. |
 | `{Domain} \| Level N {LevelName} \| % of Total Tested` (48 columns) | Float64. Percentage on a 0-100 scale. **Denominator is the domain-specific total (students tested in that domain), NOT `Total Number of Students Tested`.** The denominator is implicit — it equals the sum of `# of Students at Level` across all six levels for that domain. See ETL Considerations below. |
+
+#### Sample Data (2025 file — first 4 columns of the first five grade rows)
+
+```text
+Grade=K   Total Tested=13308  Listening L1 #=6641   Listening L1 %=49.909815
+Grade=1   Total Tested=15510  Listening L1 #=3409   Listening L1 %=21.980785
+Grade=2   Total Tested=17539  Listening L1 #=3419   Listening L1 %=19.494811
+Grade=3   Total Tested=17485  Listening L1 #=3254   Listening L1 %=18.612366
+Grade=4   Total Tested=15723  Listening L1 #=571    Listening L1 %=3.632084
+```
 
 #### Sample Data (2024 file — first 4 columns of each grade row)
 
@@ -93,8 +126,9 @@ Grade=12  Total Tested=4008   (not shown)
 | 2022 | 136,399 | 15,044 | 14,732 | 3,219 |
 | 2023 | 144,036 | 15,342 | 16,189 | 3,523 |
 | 2024 | 155,894 | 14,148 | 17,139 | 4,008 |
+| 2025 | 158,683 | 13,308 | 15,510 | 5,223 |
 
-(Note the year-over-year growth in total ELL students, especially in the upper grades.)
+(Note the year-over-year growth in total ELL students, especially in the upper grades. 2025 grade totals: K 13,308; 1 15,510; 2 17,539; 3 17,485; 4 15,723; 5 12,099; 6 10,012; 7 10,670; 8 10,926; 9 13,037; 10 10,078; 11 7,073; 12 5,223.)
 
 **Representative describe (2024 file):**
 
@@ -106,9 +140,21 @@ Grade=12  Total Tested=4008   (not shown)
 | Overall Score Level 6 Reaching # | 0 | 217 | 30.2 |
 | Overall Score Level 6 Reaching % | 0.0 | 1.41 | 0.21 |
 
+**Representative describe (2025 file):**
+
+| Column | min | max | mean |
+|--------|----:|----:|-----:|
+| Total Number of Students Tested | 5,223 | 17,539 | 12,206.4 |
+| Listening Domain Level 1 Entering # | 571 | 6,641 | 1,989.2 |
+| Listening Domain Level 1 Entering % | 3.63 | 49.91 | 15.71 |
+| Overall Score Level 6 Reaching # | 0 | 294 | 37.4 |
+| Overall Score Level 6 Reaching % | 0.0 | 1.88 | 0.27 |
+
+2025 invariants (same checks as earlier files): the six level shares sum to 100.0 per (grade, domain) within 1.4e-14; each share equals count / six-level count sum x 100 within 7e-15; no per-domain six-level count sum exceeds `Total Number of Students Tested` (0 violations; e.g. grade 6: total 10,012, Listening 10,003, Speaking 9,958, Overall Score Composite 9,937); no negative values. The largest single share is 84.73 (kindergarten, Reading, Level 1), up from 80.81 in 2024 (the same cell), and still within [0, 100]. 12 level-count cells are 0 (all Level 5/6 cells in kindergarten or Writing Level 6), the same pattern as earlier files.
+
 #### Null Counts
 
-**Zero nulls in any file/column.** The data is fully populated — every grade × domain × level × metric cell contains a numeric value. When students don't score at a level, the file contains an explicit `0` (for `#`) and `0.0` (for `%`), not null.
+**Zero nulls in any file/column (2025 included).** The data is fully populated — every grade × domain × level × metric cell contains a numeric value. When students don't score at a level, the file contains an explicit `0` (for `#`) and `0.0` (for `%`), not null.
 
 #### Categorical Columns
 
@@ -116,13 +162,13 @@ Only one string column: `Grade`. Distinct values (identical across every year):
 
 | Column | Distinct Values |
 |--------|-----------------|
-| `Grade` | `K`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, `8`, `9`, `10`, `11`, `12` (13 values total) |
+| `Grade` | `K`, `1`, `2`, `3`, `4`, `5`, `6`, `7`, `8`, `9`, `10`, `11`, `12` (13 values total; 2025 has exactly these, no new values) |
 
 Note: in the raw workbook, `K` appears as a Python string while `1` through `12` appear as integers. Polars (via our programmatic header-flattening) coerces all to String. The transform must map these to the global demographics dimension codes (see Gold Schema Classification below).
 
 #### Suppression Markers
 
-**None.** Zero suppression markers appear in any file — no `TFS`, no `*`, no `--`, no `N/A`. The state-level aggregates are large enough that individual cell counts are never below the small-cell threshold. Cells with zero students at a level are explicitly written as `0`, not suppressed.
+**None.** Zero suppression markers appear in any file (2025 included: every metric cell is an int or float) — no `TFS`, no `*`, no `--`, no `N/A`. The state-level aggregates are large enough that individual cell counts are never below the small-cell threshold. Cells with zero students at a level are explicitly written as `0`, not suppressed.
 
 ### Era 2: 2021 (1 file only — COVID testing-participation reporting)
 
@@ -233,9 +279,22 @@ No `year` column exists in the data. The transform must extract year from the fi
 
 - `ACCESS for ELLs YYYY State Results.xlsx` (2021)
 - `ACCESS_for_ELLs_YYYY_State_Results.xlsx` (2017, 2018, 2019, 2020, 2022, 2023)
-- `WIDA-ACCESS-YYYY-State-Results.xlsx` (2024)
+- `WIDA-ACCESS-YYYY-State-Results.xlsx` (2024, 2025)
 
 Suggested regex: `r"(\d{4})"` anchored by checking the extracted year is between 2015 and the current year — works on all three patterns. The year represents the **spring testing year** (end of a school year): file `..._2024_...` = spring 2024 results = school year 2023-2024. Per education domain conventions, `year` in gold is the ending calendar year (so 2024 for school year 2023-2024) — that maps directly to the filename year. No offset needed.
+
+### 2025 refresh: no cut-score or scale change; comparability with 2017-2024 holds
+
+The 2025 file was checked for a score-scale or proficiency-level cut-score change that would break comparability with earlier years:
+
+- **The workbook says nothing about one.** Its only text is the title (`Spring 2025 WIDA ACCESS State Results`) and the same header labels as 2024; there are no footnote rows, cell comments, hidden sheets, or extra shared strings. The six level labels and the eight domain/composite labels are unchanged.
+- **The data show no break.** The statewide (all-grade pooled) Overall Score Composite distribution moves smoothly from 2024 to 2025 (Level 1 22.60% -> 23.09%, Level 3 35.72% -> 34.45%, Levels 5+6 3.18% -> 3.38%); the per-domain distributions move by about as much as in earlier year pairs, continuing a gradual 2022-2025 shift toward the lower levels as the tested population grows. A cut-score reset usually shows as a step, as in Massachusetts' report of the 2016 reset; none is visible here.
+- **WIDA's published timeline puts the change one year later.** Per WIDA's 2025-08-05 notice "What to know: WIDA assessments in the 2025-2026 school year" (`https://wida.wisc.edu/news/what-know-wida-assessments-2025-2026-school-year`), the revised ACCESS (aligned to the WIDA ELD Standards Framework, 2020 Edition, with new Speaking and Writing rubrics and a redesigned Kindergarten ACCESS) is first given in 2025-26; its scale scores are a new baseline not comparable with earlier years; and the ACCESS standard setting that sets new proficiency-level cut scores was scheduled for July 2026. Spring 2025 (this file) is therefore still the pre-revision test on the cut scores first reported in spring 2017. The July 2024 standard setting some states cite for 2024-25 was for **WIDA Alternate ACCESS** (new alternate levels PL1-PL5), a different test; this workbook reports only the regular six-level ACCESS scale. (Not verified: whether Georgia includes Alternate ACCESS takers anywhere in these counts. The workbook does not say; its six-level layout suggests it does not.)
+- **GaDOE publishes no note** on the Georgia Insights download page about a 2025 change (page checked 2026-10-25; the file list is rendered in a dashboard that a plain fetch cannot read, so this rests on the workbook and WIDA's notice).
+
+Assumption and limitation: this is a judgment from the workbook, the data and WIDA's public timeline, not a statement from GaDOE.
+
+**For the next refresh (spring 2026 and later files):** expect a comparability break. The spring 2026 results come from the revised test (new scale-score baseline). Per WIDA's 2025-08-05 notice, their proficiency levels still reflect the existing cut scores and should be used "with caution"; per WIDA's notice "Educators at the center of ACCESS standard setting" (dated 2026-10-12, `https://wida.wisc.edu/news/educators-center-access-standard-setting`), the July 2026 standard setting covered WIDA ACCESS (K-12) and its new cut scores show up in 2027 score reports. So the spring 2026 file is a revised test on the old cuts, and spring 2027 is the first year on new cuts. Each must be analyzed as a possible new era, and the contract must say which cut scores each year uses and that shares from the revised test are not directly comparable with 2017-2025. (Not verified: whether GaDOE re-issues 2026 results on the new cuts.)
 
 ### Missing 2016 and earlier
 
@@ -298,13 +357,13 @@ The bronze layout is heavily pivoted: 96 metric columns per grade row in Era 1 (
 
 This long-format design produces approximately 13 grades × 8 domains × 6 levels = 624 rows per year, which is a dramatic improvement over the 13-row × 96-metric wide bronze format.
 
-### Percentage scale — keep as 0-100, do not rescale
+### Percentage scale — bronze is 0-100; divide by 100 for gold
 
 Per the education domain CLAUDE.md, "Percentage Scale Exceptions" includes "Percentile ranks — preserve as 0-100 integers." The `% of Total Tested` values in this dataset are proficiency-level shares — not percentile ranks — so they follow the **default** data-cleaning rule of 0-1 (0.4577) rather than 0-100 (45.77). The transform should **divide by 100** to put these on the 0-1 scale consistent with the rest of the gold corpus. Same treatment for Era 2's `Percentage of Enrolled Students Tested` columns.
 
 ### Level name normalization
 
-The WIDA proficiency levels are always six, in order: `Level 1 Entering`, `Level 2 Emerging`, `Level 3 Developing`, `Level 4 Expanding`, `Level 5 Bridging`, `Level 6 Reaching`. These are intrinsic to the WIDA scale and never change across years. Snake-case as `level_1_entering`, `level_2_emerging`, etc.
+The WIDA proficiency levels are always six, in order: `Level 1 Entering`, `Level 2 Emerging`, `Level 3 Developing`, `Level 4 Expanding`, `Level 5 Bridging`, `Level 6 Reaching`. These are intrinsic to the WIDA scale and are unchanged in every file through 2025 (the level names may change with the revised 2025-26 test; check the 2026 file). Snake-case as `level_1_entering`, `level_2_emerging`, etc.
 
 ### Domain name normalization
 
@@ -343,7 +402,7 @@ For the pivot-to-tidy long-form output described above, each bronze column resol
 | Row 1 title string (e.g., `Spring 2024 WIDA ACCESS State Results`) | not_in_gold | — | Redundant with filename year; skip. |
 | Rows 19-25 in 2021 (footnotes, composite-weighting definitions, URL) | not_in_gold | — | Non-data rows; filter out by keeping only grade-valued rows. |
 
-Final fact table grain: one row per (`year`, `district_code=NULL`, `school_code=NULL`, `demographic=grade`, `domain`, `proficiency_level`). Expected row counts: ~624 rows per year × 8 years = ~5,000 rows total across the topic.
+Final fact table grain: one row per (`year`, `district_code=NULL`, `school_code=NULL`, `demographic=grade`, `domain`, `proficiency_level`). Expected row counts: 624 rows per year (13 grades × 8 domains × 6 levels) × 9 years (2017-2025) = 5,616 rows total across the topic.
 
 Output only `data/gold/education/wida_access/year=YYYY/states.parquet` per year — no `districts.parquet` or `schools.parquet` (empty-file rule: only create files for detail levels that have data).
 
@@ -352,3 +411,6 @@ Output only `data/gold/education/wida_access/year=YYYY/states.parquet` per year 
 - **2026-06-12 (transform authoring)**: The 2021 footnote-row counts above are imprecise in two places. The "Excel Sheet Structure" table says the 2021 file has "4 additional 'footnote' rows (19-25)", and the Era 2 section says "rows 19-25 are footnotes". Verified with openpyxl: the 2021 sheet has **8 additional non-data rows below the 13 grade rows — 1-indexed rows 18-25** — consisting of 2 blank separator rows, the 4 composite-weighting footnote rows (A-D), 1 explanatory note row, and 1 URL row. The "ETL Considerations" section ("Rows 18-25: blank rows and footnotes") was already correct. The grade-token filter (keep only `K`/`1`..`12` in column 0) drops exactly 8 rows in 2021 and 0 in every other year.
 - **2026-06-12 (transform authoring)**: The "Per-grade demographic mapping" and "Gold Schema Classification" sections recommend mapping the bronze `Grade` column into the `demographic` column (`kindergarten`, `grade_1`..`grade_12`). This is superseded by the education-domain **grade-in-demographic policy** (`src/etl/education/CLAUDE.md`): grade is the *primary row axis* for this topic (no race/gender/economic breakouts exist), so gold stores it in `grade_level` with canonical codes (`k`, `01`..`12`) via `src/utils/grades.py` and emits **no `demographic` column**. This matches the v1 gold schema. The recommended metric names also differ from the actual gold names: gold uses `num_at_proficiency_level` / `pct_at_proficiency_level` (per §16 the level-condition counts take the `num_*`/`pct_*` pattern), not `students_at_level` / `pct_of_tested`, and the Era-2 participation rates are `enrollment_tested_rate` / `enrollment_tested_in_domain_rate`, not `pct_enrolled_tested*`.
 - **2026-06-12 (transform authoring)**: Precision note on "level percentages sum to exactly 100.0 per domain per grade ... no rounding drift": re-verified across all 8 files — the maximum observed deviation of the six-level sum from 100.0 is 2e-06 (float noise at publication precision), and the 2021 published `Total Tested in Domain` equals the six-level count sum in **every** cell (0 mismatches). The substance of the claim stands; the tolerance is now quantified.
+- **2026-09-05 (data review)**: The two Era-2 enrollment-participation column groups — `Percentage of Enrolled Students Tested in At Least One Domain` (`pct_enrolled_tested`) and `{Domain} | Percentage of Enrolled Students Tested in Domain/Both Domains/All Four Domains` (`pct_enrolled_tested_in_domain`), classified `fact_metric` in the Gold Schema Classification table and named `enrollment_tested_rate` / `enrollment_tested_in_domain_rate` in the 2026-06-12 entry above — are **not in gold**. Their v2.0.0 gold names were actually `enrolled_tested_rate` / `enrolled_tested_in_domain_rate`, and both were dropped in the 2026-07 §2a one-measure-family restructure (commit `d0a0926`, contract 3.0.0) as a different measure family (testing participation, not the proficiency-level distribution). This supersedes the `fact_metric` classification of those two rows and the earlier naming: the on-disk 3.0.0 contract has no `enrolled_*` properties and its notes document the exclusion.
+- **2026-10-25 (2025 refresh)**: Added `WIDA-ACCESS-2025-State-Results.xlsx`. It belongs to Era 1 (identical layout and flattened headers to 2024; see the Era 1 note and "2025 refresh: no cut-score or scale change" above), so Era 1 now covers 2017-2020 and 2022-2025 (8 files) and the topic spans 2017-2025 (9 files). No earlier file was revised (all eight earlier checksums unchanged). The workbook's document properties name GaDOE staff; they are not recorded here.
+- **2026-10-25 (2025 refresh review)**: The heading of the ETL consideration on percentage scale said "keep as 0-100, do not rescale", contradicting its own text and gold (both divide by 100 to the 0-1 scale). Heading corrected to "bronze is 0-100; divide by 100 for gold". Gold was never affected.

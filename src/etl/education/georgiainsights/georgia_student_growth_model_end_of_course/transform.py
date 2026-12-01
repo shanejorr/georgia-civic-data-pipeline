@@ -880,6 +880,7 @@ def main() -> None:
     year_max = int(combined["year"].max())
 
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -999,7 +1000,9 @@ def main() -> None:
                 "description": (
                     "Share of tested students who received an SGP "
                     "(num_sgp_received / num_tested), 0-1 scale (bronze "
-                    "0-100 divided by 100). NULL in 2023 (not reported)."
+                    "0-100 divided by 100). NULL in 2023 (not reported). "
+                    "The 9999 sentinel note on sgp_median also applies (11 "
+                    "NULLed values in 2016 Physical Science system rows)."
                 ),
                 "nullable": True,
                 "example": 0.96,
@@ -1050,7 +1053,9 @@ def main() -> None:
                 "description": (
                     "Share of tested students at the Developing Learner "
                     "achievement level or higher on the EOC assessment "
-                    "(0-1 scale). Published 2015-2019 only; NULL in 2023."
+                    "(0-1 scale). Published 2015-2019 only; NULL in 2023. "
+                    "The 9999 sentinel note on sgp_median also applies (11 "
+                    "NULLed values in 2016 Physical Science system rows)."
                 ),
                 "nullable": True,
                 "example": 0.80,
@@ -1063,7 +1068,9 @@ def main() -> None:
                     "Share of SGP-scored students with SGP >= 35 (Typical "
                     "or High growth), 0-1 scale. Published 2015-2019 only — "
                     "2023 replaces it with the three-band split. NOT equal "
-                    "to pct_sgp_typical_growth, which excludes High."
+                    "to pct_sgp_typical_growth, which excludes High. The "
+                    "9999 sentinel note on sgp_median also applies (11 "
+                    "NULLed values in 2016 Physical Science system rows)."
                 ),
                 "nullable": True,
                 "example": 0.68,
@@ -1112,41 +1119,31 @@ def main() -> None:
         update_frequency="annual",
         year_range=(year_min, year_max),
         partitioned_by=["year"],
-        notes=[
-            (
-                "No GSGM data exists for 2020-2022 (not reported during the "
-                "COVID years); gold emits partitions only for 2015-2019 and "
-                "2023."
-            ),
-            (
-                "2023 (Full-Year 2022-2023) covers only coordinate_algebra "
-                "and algebra_i and redesigns the metric set: the three SGP "
-                "band shares replace pct_sgp_typical_or_high_growth, and "
-                "num_tested / sgp_received_rate / the achievement cumulatives "
-                "are not reported."
-            ),
-            (
-                "All percent columns are 0-1 decimal scale (bronze ships "
-                "0-100). sgp_median keeps its natural 1-99 percentile-rank "
-                "scale and can carry half-point values."
-            ),
-            (
-                "Suppression markers vary by era ('----' in 2015-2016 and "
-                "residually in 2017, 'TFS' in 2017-2019, '--' in 2023, 33 "
-                "stray 'NULL' literals in 2017 School — 31 in % Proficient "
-                "Learner and above, 1 each in % Developing Learner and "
-                "above and % Typical or High Growth — and an undocumented "
-                "9999 numeric sentinel in the 2016 System Physical Science "
-                "sheet) — all land as NULL in gold."
-            ),
-            (
-                "School-level rows for State/Commission Charter campuses "
-                "(systems 782/783) are keyed on the 7-digit campus district "
-                "code; 2015-2017 bronze published them under the bare "
-                "system code and they are promoted during transform "
-                "(ledgered as manifest reclassified events)."
-            ),
-        ],
+        # Served prose: the `limitations` override opens with the derived
+        # sentences, then the topic-specific ones.
+        limitations=(
+            "Suppressed cells are NULL (not zero). State rows have NULL "
+            "district_code and school_code. District rows have NULL "
+            "school_code. No GSGM data exists for 2020-2022 (not reported "
+            "during the COVID years); gold emits partitions only for "
+            "2015-2019 and 2023. 2023 (Full-Year 2022-2023) covers only "
+            "coordinate_algebra and algebra_i and redesigns the metric set: "
+            "the three SGP band shares replace pct_sgp_typical_or_high_growth, "
+            "and num_tested / sgp_received_rate / the achievement cumulatives "
+            "are not reported. All percent columns are 0-1 decimal scale "
+            "(bronze ships 0-100); sgp_median keeps its natural 1-99 "
+            "percentile-rank scale and can carry half-point values. "
+            "Suppression markers vary by era ('----' in 2015-2016 and "
+            "residually in 2017, 'TFS' in 2017-2019, '--' in 2023, 33 stray "
+            "'NULL' literals in 2017 School, and an undocumented 9999 numeric "
+            "sentinel in the 2016 System Physical Science sheet that is "
+            "NULLed in all five rate/median columns on 11 rows) - all land "
+            "as NULL in gold. School-level rows for State/Commission Charter "
+            "campuses (systems 782/783) are keyed on the 7-digit campus "
+            "district code; the 2015-2017 source files published them under "
+            "the bare system code, and they are re-keyed to the campus code "
+            "so each campus's series continues into 2018 and later."
+        ),
         quality_checks=[
             {
                 "name": "num_sgp_received_le_num_tested",
@@ -1242,6 +1239,29 @@ def main() -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "student growth percentile",
+                "SGP",
+                "academic growth",
+                "learning gains",
+                "median growth",
+                "high school growth",
+                "growth model",
+                "SGM",
+                "typical growth",
+            ],
+            "es": [
+                "percentil de crecimiento",
+                "crecimiento académico",
+                "crecimiento estudiantil",
+                "ganancias de aprendizaje",
+                "mediana de crecimiento",
+                "crecimiento en secundaria",
+                "modelo de crecimiento",
+                "crecimiento típico",
+            ],
+        },
     )
 
     # ALWAYS LAST: validate against the contract just emitted. Raises on

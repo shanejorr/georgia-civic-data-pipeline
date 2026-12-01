@@ -1,0 +1,651 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.hpsa_designations
+name: hpsa_designations
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How much of each Georgia county is a Health Professional Shortage Area (HPSA) for primary
+    care, dental and mental health, each year from 2000, from HRSA''s designation files: the share of
+    the county''s residents (2020 Census) living in a geographic HPSA, our calculation, with the county''s
+    coverage status (whole county; whole county for low-income residents only; part of the county; facilities
+    only; none), the number of geographic, population-group and facility designations, and, for the latest
+    year, HRSA''s highest shortage score. HPSAs decide where National Health Service Corps clinicians,
+    loan repayment and Medicare bonus payments go. Past years are rebuilt from designation and withdrawal
+    dates.'
+  usage: 'Star-schema fact table at county grain (tract_geoid always NULL), one row per county, discipline
+    and year 2000-2026. Join the counties dimension on county_fips. Always pin discipline (primary_care,
+    dental or mental_health): the three are separate designations of the same residents. pct_population_in_geographic_hpsa
+    is the headline; coverage_status says whether the whole county, its low-income residents, part of
+    it, or only facilities are designated. For several counties, pool as SUM(num_population_in_geographic_hpsa)
+    / SUM(num_population) within one discipline and year, never an average of shares; never sum the designation
+    counts across counties (a multi-county designation counts in each). max_hpsa_score is 2026 only. Read
+    directly with DuckDB over Parquet.'
+  limitations: 'Our calculation, not an HRSA figure: the share of a county''s residents (2020 Census)
+    living in a geographic Health Professional Shortage Area, rebuilt for each year from HRSA''s designation
+    and withdrawal dates. The share counts geographic designations only; low-income and facility designations
+    show only in coverage_status and the counts. This is not a count of designations, which mostly measures
+    facilities. A county wholly in a geographic HPSA counts as 1. Tract and county-subdivision designations
+    are weighted by 2020 Census population: each resident of a covered 2020 census block counts once,
+    however many designations name the block, and a resident is placed in the county of the 2020 block.
+    HRSA''s own designation population is never used: it is not split by county (a multi-county designation
+    repeats it on each county). Some designations still list 2010 census tracts. A designation with any
+    tract code that is a 2010 tract and not a 2020 tract is read entirely as 2010 tracts, whose 2020 Census
+    residents come from the Census Bureau''s 2010-to-2020 block relationship file (a 2020 block split
+    between 2010 tracts is split by land area); the rest are read as 2020 tracts. Among designations in
+    effect in 2026, every one still on 2010 tracts is proposed for withdrawal, so the 2026 partial shares
+    (primary care: Chatham 27.0%, Effingham 37.3%, Fulton 9.5%; mental health: Fulton 17.8%) rest on designations
+    HRSA has proposed to withdraw. Each year is rebuilt from HRSA''s designation and withdrawal dates:
+    the designations in effect on December 31 (the latest year: on October 23, 2026, the date HRSA built
+    the file). A designation proposed for withdrawal is still designated. HRSA keeps withdrawn designations
+    in its file but only each designation''s current list of areas, so past years use today''s lists;
+    whether every old withdrawal is still in the file is not stated. County-subdivision designations are
+    read as 2020 census county divisions (Georgia''s division codes are the same in 2010 and 2020), each
+    2020 census block counted in the division that contains it. Withdrawn designations with no withdrawal
+    date (21, all facilities) are left out. So are 13 tract components we read as an HRSA data error:
+    three withdrawn urban designations also list every census tract of a distant rural county (dental
+    West Atlanta, 1994-2007: Hart County''s 5 tracts; primary care Low Income - Stone Mountain/Clarkson,
+    2001-2011: Turner County''s 2; primary care Low Income - Central Muscogee, 1995-2011: Dodge County''s
+    6). Without them Hart County has no dental designation in 2000-2006. HRSA''s scores exist only for
+    the current list, so max_hpsa_score is 2026 only. Facility designation counts jump in 2003, when health
+    centers began to be designated automatically. Shares fall in years HRSA withdrew many designations
+    at once: primary care and dental in November 2011 and January 2024, mental health in November 2011
+    and July 2018. A designation covering several counties counts in each county''s designation counts,
+    and the disciplines count the same residents: never add counts across counties or residents across
+    disciplines.'
+tags:
+- health
+- health resources and services administration
+- hpsa_designations
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/hpsa_designations/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/hpsa_designations/**/*.parquet
+  format: parquet
+schema:
+- name: hpsa_designations
+  logicalType: object
+  physicalType: parquet
+  physicalName: hpsa_designations
+  description: hpsa_designations fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, discipline.
+  customProperties:
+  - property: sub_topic
+    value: hrsa
+  - property: detail_levels
+    value:
+    - counties
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - discipline
+  - property: key_metric
+    value: pct_population_in_geographic_hpsa
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/hpsa_designations/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Every county's primary care coverage in the latest year, highest share first
+      query: SELECT * FROM hpsa_designations WHERE year = 2026 AND discipline = 'primary_care' ORDER BY
+        pct_population_in_geographic_hpsa DESC
+    - description: Georgia's share of residents in a geographic primary care HPSA by year (pooled over
+        counties)
+      query: SELECT year, SUM(num_population_in_geographic_hpsa)::DOUBLE / SUM(num_population) AS share
+        FROM hpsa_designations WHERE discipline = 'primary_care' AND num_population_in_geographic_hpsa
+        IS NOT NULL GROUP BY year ORDER BY year
+    - description: Fulton County's status in each discipline over time
+      query: SELECT year, discipline, coverage_status, pct_population_in_geographic_hpsa FROM hpsa_designations
+        WHERE county_fips = '13121' ORDER BY discipline, year
+  - property: non_additive
+    value:
+    - column: county_fips
+      reason: A designation whose areas lie in several counties counts once in each county's designation
+        counts, so a sum across counties counts it more than once and is not the number of designations.
+      metrics:
+      - num_geographic_designations
+      - num_population_designations
+      - num_facility_designations
+    - column: discipline
+      reason: 'Primary care, dental and mental health designations cover the same residents, and the county
+        population repeats on every discipline''s row: a sum of residents across disciplines counts people
+        two or three times.'
+      metrics:
+      - num_population_in_geographic_hpsa
+      - num_population
+  - property: year_meaning
+    value: year Y (2000-2025) gives the shortage area designations in effect on December 31 of Y, rebuilt
+      from HRSA's designation and withdrawal dates; 2026 gives those in effect on October 23, 2026, the
+      date HRSA built the file (its current list), so 2026 is not a full year. Every year counts 2020
+      Census residents and each designation's current list of areas; HRSA's scores are for 2026 only.
+  - property: pooled_rates
+    value:
+    - column: pct_population_in_geographic_hpsa
+      numerator: num_population_in_geographic_hpsa
+      denominator: num_population
+  - property: search_aliases
+    value:
+      en:
+      - doctor shortage
+      - areas without doctors
+      - primary care shortage
+      - dentist shortage
+      - mental health shortage
+      - HPSA
+      - medical shortage areas
+      - health care access
+      - NHSC clinicians
+      - provider shortage
+      es:
+      - escasez de médicos
+      - áreas sin médicos
+      - falta de médicos
+      - escasez de dentistas
+      - escasez de salud mental
+      - atención primaria
+      - HPSA
+      - atención de salud
+      - médico de atención primaria
+      - escasez de proveedores
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'The designations in effect on December 31 of the year (2026: on October 23, 2026, the
+      date HRSA built its file), rebuilt from designation and withdrawal dates, 2000 on (see year_meaning).'
+    examples:
+    - 2026
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 5-digit county FIPS code (FK to the counties dimension). Every Georgia county has a row
+      every year and discipline.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: this table has county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    - property: null_meaning
+      value: 'County row: the table has no tract rows.'
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: discipline
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'HRSA''s HPSA discipline: primary_care, dental or mental_health. Each is designated separately
+      (a county can be a mental health shortage area and not a primary care one), and all three cover
+      the same residents: pick one, never add across them.'
+    examples:
+    - 'primary_care'
+    enum:
+    - value: 'primary_care'
+    - value: 'dental'
+    - value: 'mental_health'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Discipline
+    - property: short_description
+      value: 'Kind of care: primary care, dental or mental health shortage areas.'
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'primary_care'
+        first_year: 2000
+        last_year: 2026
+        rows: 4293
+      - value: 'dental'
+        first_year: 2000
+        last_year: 2026
+        rows: 4293
+      - value: 'mental_health'
+        first_year: 2000
+        last_year: 2026
+        rows: 4293
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: coverage_status
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The widest kind of shortage designation in effect in the county, first that applies:
+      whole_county (a geographic HPSA covering the whole county, or tract designations naming every resident:
+      every resident); whole_county_low_income (a population HPSA covering the county''s low-income residents,
+      in a few cases low-income migrant or seasonal farmworkers or homeless people); part_of_county (geographic
+      or low-income designations of some census tracts or county subdivisions: the share is 0 where only
+      low-income ones apply); facilities_only (only facility HPSAs: health centers, rural health clinics,
+      prisons, state mental hospitals); none. An attribute of the row, not part of its key. Population-group
+      designations show here, not in the share.'
+    examples:
+    - 'whole_county'
+    enum:
+    - value: 'whole_county'
+    - value: 'whole_county_low_income'
+    - value: 'part_of_county'
+    - value: 'facilities_only'
+    - value: 'none'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Coverage Status
+    - property: short_description
+      value: Whether the whole county, its low-income residents, part of it, or only facilities are designated.
+    - property: has_total
+      value: false
+  - name: num_population_in_geographic_hpsa
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Residents (2020 Census) living in a geographic HPSA of the discipline in effect in the
+      county: the whole county population for a whole-county designation, otherwise the residents of the
+      covered census tracts (2020 or 2010 tracts, through 2020 blocks) and county subdivisions (2020 census
+      county divisions), each counted once and rounded to a whole person. Our calculation; the numerator
+      of pct_population_in_geographic_hpsa. Never HRSA''s designation population.'
+    examples:
+    - 101255
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Residents in a Geographic HPSA
+    - property: unit
+      value: count
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'The county''s 2020 Census population (the sum of its 2020 blocks; equal to the tracts
+      dimension''s population_2020), the same in every year and discipline; Georgia 10,711,908. The denominator
+      of pct_population_in_geographic_hpsa: never add it across disciplines.'
+    examples:
+    - 1066710
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: County Population (2020 Census)
+    - property: unit
+      value: count
+  - name: pct_population_in_geographic_hpsa
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Share of the county''s residents (2020 Census) living in a geographic Health Professional
+      Shortage Area of the discipline in effect at the year''s as-of date: our calculation, num_population_in_geographic_hpsa
+      / num_population, on the 0-1 scale (0.0949 = 9.49%). 1 for a county wholly designated; between 0
+      and 1 where some tracts or county subdivisions are; 0 where none is, including counties designated
+      only for low-income residents or facilities (see coverage_status). 2026, Georgia pooled: primary
+      care 7.94%, dental 4.18%, mental health 41.34%. For several counties, pool as SUM(num_population_in_geographic_hpsa)
+      / SUM(num_population) within one discipline and year.'
+    examples:
+    - 0.0949
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Residents in a Geographic HPSA
+    - property: short_description
+      value: Share of the county's residents living in a geographic Health Professional Shortage Area
+        for the discipline.
+    - property: unit
+      value: proportion
+    - property: key_metric
+      value: true
+  - name: num_geographic_designations
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Geographic HPSAs (Geographic and High Needs Geographic) of the discipline in effect
+      with any area in the county. Detail only: a designation spanning several counties counts in each.'
+    examples:
+    - 1
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Geographic Designations
+    - property: unit
+      value: count
+  - name: num_population_designations
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Population HPSAs (in Georgia, low-income residents) of the discipline in effect with
+      any area in the county. Detail only; a designation spanning several counties counts in each.
+    examples:
+    - 1
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population-Group Designations
+    - property: unit
+      value: count
+  - name: num_facility_designations
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Facility HPSAs of the discipline in effect in the county: health centers (designated
+      automatically, so counts jump in 2003), rural health clinics, correctional facilities, state mental
+      hospitals, tribal and other facilities. Detail only: counts mostly measure facilities, not shortage.'
+    examples:
+    - 2
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Facility Designations
+    - property: unit
+      value: count
+  - name: max_hpsa_score
+    logicalType: number
+    physicalType: double
+    required: false
+    description: '2026 only: the highest HRSA shortage score (whole points; primary care and mental health
+      0-25, dental 0-26; higher is a greater shortage, used to place National Health Service Corps clinicians)
+      among the designations behind the coverage status: the whole-county geographic ones, the whole-county
+      low-income ones, or the tract and subdivision ones.'
+    examples:
+    - 18
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Highest HPSA Score
+    - property: unit
+      value: score
+    - property: value_min
+      value: 0
+    - property: value_max
+      value: 26
+    - property: null_meaning
+      value: Before 2026 (HRSA's file holds only current scores), and where the county's status is facilities_only
+        or none.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: discipline_in_allowed_values
+    description: discipline is one of the 3 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE discipline IS NOT NULL AND discipline NOT IN ('primary_care',
+      'dental', 'mental_health')
+    mustBe: 0
+  - type: sql
+    name: coverage_status_in_allowed_values
+    description: coverage_status is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE coverage_status IS NOT NULL AND coverage_status NOT IN
+      ('whole_county', 'whole_county_low_income', 'part_of_county', 'facilities_only', 'none')
+    mustBe: 0
+  - type: sql
+    name: num_population_in_geographic_hpsa_non_negative
+    description: num_population_in_geographic_hpsa is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_in_geographic_hpsa IS NOT NULL AND num_population_in_geographic_hpsa
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: pct_population_in_geographic_hpsa_within_unit_interval
+    description: pct_population_in_geographic_hpsa is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_population_in_geographic_hpsa IS NOT NULL AND (pct_population_in_geographic_hpsa
+      < 0 OR pct_population_in_geographic_hpsa > 1)
+    mustBe: 0
+  - type: sql
+    name: num_geographic_designations_non_negative
+    description: num_geographic_designations is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_geographic_designations IS NOT NULL AND num_geographic_designations
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_designations_non_negative
+    description: num_population_designations is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_designations IS NOT NULL AND num_population_designations
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_facility_designations_non_negative
+    description: num_facility_designations is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_facility_designations IS NOT NULL AND num_facility_designations
+      < 0
+    mustBe: 0
+  - type: sql
+    name: max_hpsa_score_within_range
+    description: max_hpsa_score is within its declared [0, 26] range.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE max_hpsa_score IS NOT NULL AND (max_hpsa_score < 0 OR max_hpsa_score
+      > 26)
+    mustBe: 0
+  - type: sql
+    name: key_metric_is_covered_over_population
+    description: pct_population_in_geographic_hpsa equals num_population_in_geographic_hpsa / num_population
+      (within 1e-09), our calculation; num_population is always above 0.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NULL OR num_population <= 0 OR ((pct_population_in_geographic_hpsa
+      IS NULL) <> (num_population_in_geographic_hpsa IS NULL)) OR ABS(pct_population_in_geographic_hpsa
+      - num_population_in_geographic_hpsa::DOUBLE / num_population) > 1e-09
+    mustBe: 0
+  - type: sql
+    name: share_never_null
+    description: 'pct_population_in_geographic_hpsa and num_population_in_geographic_hpsa are never NULL:
+      every geographic designation''s area is weighted, county subdivisions included (each 2020 block
+      placed in its 2020 census county division).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE pct_population_in_geographic_hpsa IS NULL OR num_population_in_geographic_hpsa
+      IS NULL
+    mustBe: 0
+  - type: sql
+    name: whole_county_status_is_share_one
+    description: 'coverage_status whole_county means a geographic designation of the whole county: pct_population_in_geographic_hpsa
+      is exactly 1, num_population_in_geographic_hpsa equals num_population, and num_geographic_designations
+      is at least 1.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE coverage_status = 'whole_county' AND (pct_population_in_geographic_hpsa
+      IS DISTINCT FROM 1.0 OR num_population_in_geographic_hpsa IS DISTINCT FROM num_population OR num_geographic_designations
+      < 1)
+    mustBe: 0
+  - type: sql
+    name: status_matches_designation_counts
+    description: 'none: no designation and a share of 0; facilities_only: num_facility_designations at
+      least 1, num_geographic_designations and num_population_designations 0, share 0; whole_county_low_income:
+      num_population_designations at least 1; part_of_county: num_geographic_designations or num_population_designations
+      at least 1 and a share below 1.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (coverage_status = 'none' AND (num_geographic_designations
+      + num_population_designations + num_facility_designations <> 0 OR pct_population_in_geographic_hpsa
+      <> 0)) OR (coverage_status = 'facilities_only' AND (num_facility_designations < 1 OR num_geographic_designations
+      + num_population_designations <> 0 OR pct_population_in_geographic_hpsa <> 0)) OR (coverage_status
+      = 'whole_county_low_income' AND num_population_designations < 1) OR (coverage_status = 'part_of_county'
+      AND (num_geographic_designations + num_population_designations < 1 OR pct_population_in_geographic_hpsa
+      >= 1))
+    mustBe: 0
+  - type: sql
+    name: positive_share_needs_geographic_designation
+    description: 'A pct_population_in_geographic_hpsa above 0 needs at least one geographic designation
+      in effect in the county (num_geographic_designations >= 1): population and facility designations
+      never count toward the share.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_population_in_geographic_hpsa > 0 AND num_geographic_designations
+      < 1
+    mustBe: 0
+  - type: sql
+    name: covered_within_population
+    description: 'num_population_in_geographic_hpsa is between 0 and the county''s num_population: each
+      resident counts once.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_in_geographic_hpsa < 0 OR num_population_in_geographic_hpsa
+      > num_population
+    mustBe: 0
+  - type: sql
+    name: one_population_per_county
+    description: num_population (2020 Census) is the same on every row of a county, and the 159 counties
+      add up to Georgia's 2020 Census count, 10,711,908, in every year and discipline.
+    dimension: consistency
+    query: SELECT (SELECT COUNT(*) FROM (SELECT county_fips FROM {object} GROUP BY county_fips HAVING
+      MIN(num_population) <> MAX(num_population))) + (SELECT COUNT(*) FROM (SELECT year, discipline FROM
+      {object} GROUP BY year, discipline HAVING SUM(num_population) <> 10711908))
+    mustBe: 0
+  - type: sql
+    name: complete_grid
+    description: 'Every year 2000-2026 has 159 county rows for each of the 3 disciplines, and nothing
+      else: a county with no designation has a row with zeros.'
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM (SELECT year, discipline FROM {object} GROUP BY year, discipline
+      HAVING COUNT(DISTINCT county_fips) <> 159 OR COUNT(*) <> 159)) + ABS((SELECT COUNT(DISTINCT year)
+      FROM {object}) - 27) + ABS((SELECT COUNT(DISTINCT discipline) FROM {object}) - 3) + (SELECT COUNT(*)
+      FROM {object} WHERE year < 2000 OR year > 2026 OR county_fips IS NULL)
+    mustBe: 0
+  - type: sql
+    name: score_latest_year_only
+    description: max_hpsa_score is NULL before 2026 (HRSA's file holds only current scores) and, in 2026,
+      set exactly where the coverage status names a scored designation (whole_county, whole_county_low_income,
+      part_of_county).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (year < 2026 AND max_hpsa_score IS NOT NULL) OR (year =
+      2026 AND ((max_hpsa_score IS NOT NULL) <> (coverage_status IN ('whole_county', 'whole_county_low_income',
+      'part_of_county'))))
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'County rows only: tract_geoid is never set.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: counts_never_null
+    description: num_population and the three designation counts are never NULL (0 where the county has
+      none).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NULL OR num_geographic_designations IS
+      NULL OR num_population_designations IS NULL OR num_facility_designations IS NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Health Professional Shortage Areas (HRSA)
+- property: summary
+  value: Share of each county's residents living in a primary care, dental or mental health shortage area,
+    and how the county is designated, 2000 on.
+- property: source
+  value: 'Health Resources and Services Administration (HRSA), Bureau of Health Workforce: HPSA detail
+    files for primary care, dental health and mental health (data.hrsa.gov Data Downloads, built 2026-10-23,
+    retrieved 2026-10-24); U.S. Census Bureau, 2020 Census P.L. 94-171 block populations and the 2010-to-2020
+    tract and block relationship files (our calculation of residents covered). Citation: Health Resources
+    and Services Administration, data.hrsa.gov Data Downloads.'
+- property: source_url
+  value: https://data.hrsa.gov/data/download
+- property: update_frequency
+  value: daily (re-pulled on demand)
+- property: year_range
+  value: 2000-2026
+- property: schema_hash
+  value: f57f989fc8472c3d0e6613ba714d8a8a7932601543b7f8596ca53800d21f3fa2
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

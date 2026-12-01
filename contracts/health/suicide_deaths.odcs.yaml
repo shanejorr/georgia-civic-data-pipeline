@@ -1,0 +1,502 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.suicide_deaths
+name: suicide_deaths
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Suicide deaths among the residents of each of Georgia''s 159 counties, 2019-2024, all methods
+    and by firearm: CDC''s crude death rate per 100,000 residents (the observed rate, or an estimate from
+    CDC''s Bayesian model, with its 95% credible interval, where the county had 1-9 deaths) and the number
+    of deaths, from CDC''s Mapping Injury, Overdose, and Violence (MIOV) dashboard (National Vital Statistics
+    System death records). Counts of 1-9 are withheld by CDC.'
+  usage: 'Star-schema fact table at county grain, calendar years. Join the counties dimension on county_fips;
+    tract_geoid is always NULL. Pin method=''all'' for every suicide or ''firearm'' for firearm suicides
+    (a subset of ''all'': never add the two). Where rate_modeled is true the rate is CDC''s model estimate
+    (1-9 deaths, count withheld), not deaths / population: read it with its 95% credible interval, and
+    treat two counties whose intervals overlap as not clearly different. Rates never add or average across
+    counties or years, and no population is published, so a combined rate for several counties cannot
+    be computed from this table. num_deaths adds across counties or years only where none is NULL (withheld):
+    a sum with NULLs is an undercount. Read directly with DuckDB over Parquet.'
+  limitations: 'Suicide deaths by county of residence, calendar years only. Counties with 1 to 9 deaths
+    get a CDC model estimate in place of an observed rate (rate_modeled true), so many county rates are
+    estimates. Rates are crude (deaths per 100,000 residents of all ages), not age-adjusted, so places
+    with older or younger populations are not directly comparable. Where a county had 1 to 9 deaths CDC
+    withholds the count (shown as ''1-9'': num_deaths NULL, never a zero, never backed out of a total)
+    and publishes instead an estimate from its Bayesian model, which borrows strength from neighboring
+    counties (rate_modeled true), with a 95% credible interval; a modeled rate is not deaths divided by
+    population, and where CDC flags the modeled rate as unstable and does not publish it (-999 in the
+    source) the rate and interval are NULL. Here 63% of rows have 1 to 9 deaths (114 of them with no rate
+    at all): most counties'' figures are model estimates, so compare them by their credible intervals.
+    ''firearm'' suicides are a subset of ''all'' (never add the two) and are also counted in firearm_deaths
+    (firearm deaths of every intent), so never add figures across the MIOV topics. This county dataset
+    has no Georgia row: a sum of counties with a withheld count is an undercount (CDC publishes Georgia''s
+    totals in its separate MIOV state dataset, data.cdc.gov fpsi-y8tj, which is not part of this table).
+    Not included: CDC''s provisional trailing 12 months (June 2025 to May 2026), which CDC revises and
+    rolls forward monthly; every row here is a calendar year. A modeled firearm rate and a modeled all-suicide
+    rate come from separate model fits, so nothing guarantees the firearm estimate is below the all-suicide
+    figure for the same county and year (none exceeds it in this release); observed firearm rates never
+    exceed observed all-suicide rates. CDC''s data dictionary (not part of this source file) gives the
+    cause-of-death codes; Georgia DPH''s OASIS also publishes suicide deaths, with age-adjusted rates
+    and demographics, from the state''s own records and population estimates: compare places within one
+    source only. No demographics, means other than firearm, or attempts in this table.'
+tags:
+- health
+- centers for disease control and prevention, national center for injury prevention and control, mapping
+  injury, overdose, and violence
+- suicide_deaths
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/suicide_deaths/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/suicide_deaths/**/*.parquet
+  format: parquet
+schema:
+- name: suicide_deaths
+  logicalType: object
+  physicalType: parquet
+  physicalName: suicide_deaths
+  description: suicide_deaths fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, method.
+  customProperties:
+  - property: sub_topic
+    value: cdc_miov
+  - property: detail_levels
+    value:
+    - counties
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - method
+  - property: key_metric
+    value: death_rate_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/suicide_deaths/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM suicide_deaths WHERE year = 2024 LIMIT 100
+    - description: Filter by method = firearm
+      query: SELECT * FROM suicide_deaths WHERE method = 'firearm' AND year = 2024 LIMIT 100
+  - property: non_additive
+    value:
+    - column: method
+      reason: '''firearm'' suicides are a subset of ''all'' suicides (every firearm suicide is also in
+        ''all''), so a sum across the two counts them twice. Use ''all'' for every suicide.'
+      metrics:
+      - num_deaths
+  - property: search_aliases
+    value:
+      en:
+      - suicides
+      - gun suicides
+      - firearm suicide
+      - self-harm deaths
+      - dying by suicide
+      - suicide mortality
+      - death by suicide
+      - intentional self-harm
+      - suicide counts
+      es:
+      - suicidios
+      - suicidio con armas
+      - muertes por suicidio
+      - autolesión
+      - mortalidad por suicidio
+      - defunciones por suicidio
+      - muerte por suicidio
+      - quitarse la vida
+      - suicidio
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of death (2019-2024), final as CDC publishes it. CDC's provisional trailing
+      12 months (June 2025 to May 2026) are not included.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: '5-digit county FIPS code as published (FK to the counties dimension): the decedent''s
+      county of residence. Every row is a county; CDC publishes no Georgia total in this dataset.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: this dataset is by county. Kept for the health domain''s standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    - property: null_meaning
+      value: Always NULL (county rows only).
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: method
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Method of suicide, as CDC groups it: ''all'' (every suicide death, any method: the total)
+      or ''firearm'' (suicides by firearm, which are also counted in ''all''). Never add the two. No other
+      method is published, and a non-firearm figure (''all'' minus ''firearm'') is not served: it would
+      need, or narrow, the counts CDC withholds.'
+    examples:
+    - 'firearm'
+    enum:
+    - value: 'all'
+    - value: 'firearm'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Method
+    - property: short_description
+      value: '''all'' is every suicide; ''firearm'' is suicides by firearm, a subset of ''all''. Never
+        add the two.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2019
+        last_year: 2024
+        rows: 880
+      - value: 'firearm'
+        first_year: 2019
+        last_year: 2024
+        rows: 914
+    - property: total_row_years
+      value:
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: death_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Suicide deaths per 100,000 residents of the county in the year, crude (all ages, not
+      age-adjusted), as CDC publishes it (rounded to 0.1). With 0 or 10 or more deaths it is the observed
+      rate (deaths / population x 100,000; 0 with no deaths). With 1 to 9 deaths it is an estimate from
+      CDC''s Bayesian model, which borrows strength from neighboring counties to steady small counts and
+      protect privacy (rate_modeled true), with a 95% credible interval: not deaths / population, and
+      never 0. Rates never add or average across counties, and no population is published to weight them.
+      The highest is 53.8 (Worth County, 13321, 2022: 11 deaths, all by firearm, so its firearm rate is
+      the same), preserved as published: a few deaths in a small county give a high observed rate. Fulton
+      County, 2024: 14.5 (157 deaths).'
+    examples:
+    - 14.5
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Suicide Death Rate (per 100,000)
+    - property: short_description
+      value: Suicide deaths per 100,000 residents a year (crude); an estimate from CDC's model where the
+        county had 1-9 deaths.
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the county had 1 to 9 deaths (rate_modeled true) and CDC flags the modeled rate
+        as unstable and does not publish it (-999 in the source). Never a zero.'
+    - property: key_metric
+      value: true
+  - name: death_rate_per_100k_ci_lower
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Lower bound of the 95% credible interval of death_rate_per_100k, as CDC publishes it,
+      for modeled rates only (rate_modeled true): under CDC''s model, the true rate lies in the interval
+      with 95% probability. Wide for small counties.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Modeled Rate 95% Credible Interval Lower Bound
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No interval: the rate is observed (rate_modeled false: 0 or 10 or more deaths), and CDC
+        publishes credible intervals only for modeled rates; or the county had 1 to 9 deaths (rate_modeled
+        true) and CDC flags the modeled rate as unstable and does not publish it or its interval (-999
+        in the source).'
+  - name: death_rate_per_100k_ci_upper
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Upper bound of the 95% credible interval of death_rate_per_100k, as CDC publishes it,
+      for modeled rates only (rate_modeled true).
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Modeled Rate 95% Credible Interval Upper Bound
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No interval: the rate is observed (rate_modeled false: 0 or 10 or more deaths), and CDC
+        publishes credible intervals only for modeled rates; or the county had 1 to 9 deaths (rate_modeled
+        true) and CDC flags the modeled rate as unstable and does not publish it or its interval (-999
+        in the source).'
+  - name: num_deaths
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of suicide deaths among residents of the county in the year, as CDC publishes
+      it: 0, or 10 and more; CDC withholds 1 to 9 (NULL here, rate_modeled true). A published 0 is a real
+      zero. Adds across counties only where none is NULL, so a sum over counties with a NULL is an undercount:
+      there is no Georgia total in this dataset. Firearm suicides are also counted in ''all'': never add
+      the two methods.'
+    examples:
+    - 157
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Deaths
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Withheld by CDC: the county had 1 to 9 deaths in the year (shown as ''1-9''); its rate is
+        CDC''s modeled estimate (rate_modeled true). Never a zero, and never backed out of a total.'
+  - name: rate_modeled
+    logicalType: boolean
+    physicalType: boolean
+    required: true
+    description: 'CDC''s modeled-rate flag (rate_m): true where the county had 1 to 9 deaths, so num_deaths
+      is withheld and death_rate_per_100k is an estimate from CDC''s Bayesian model with a 95% credible
+      interval (rate and interval NULL where CDC flags the modeled rate as unstable and does not publish
+      it, -999 in the source); false where the rate is observed (0 or 10 or more deaths). Describes the
+      row, not part of its key.'
+    examples:
+    - false
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Rate Is Modeled
+    - property: short_description
+      value: True when the rate is CDC's model estimate (1-9 deaths, count withheld).
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: method_in_allowed_values
+    description: method is one of the 2 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE method IS NOT NULL AND method NOT IN ('all', 'firearm')
+    mustBe: 0
+  - type: sql
+    name: death_rate_per_100k_non_negative
+    description: death_rate_per_100k is a population-scaled rate (>= 0; events per N residents, e.g. per
+      100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k IS NOT NULL AND death_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: death_rate_per_100k_ci_lower_non_negative
+    description: death_rate_per_100k_ci_lower is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k_ci_lower IS NOT NULL AND death_rate_per_100k_ci_lower
+      < 0
+    mustBe: 0
+  - type: sql
+    name: death_rate_per_100k_ci_upper_non_negative
+    description: death_rate_per_100k_ci_upper is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k_ci_upper IS NOT NULL AND death_rate_per_100k_ci_upper
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_deaths_non_negative
+    description: num_deaths is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths IS NOT NULL AND num_deaths < 0
+    mustBe: 0
+  - type: sql
+    name: rate_inside_its_credible_interval
+    description: death_rate_per_100k_ci_lower <= death_rate_per_100k <= death_rate_per_100k_ci_upper wherever
+      an interval is published (modeled rates).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k_ci_lower IS NOT NULL AND (death_rate_per_100k
+      IS NULL OR death_rate_per_100k_ci_upper IS NULL OR death_rate_per_100k_ci_lower > death_rate_per_100k
+      OR death_rate_per_100k > death_rate_per_100k_ci_upper)
+    mustBe: 0
+  - type: sql
+    name: count_withheld_exactly_when_rate_modeled
+    description: num_deaths is NULL (CDC's '1-9') exactly on the rows whose rate is modeled (rate_modeled
+      true).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE rate_modeled IS NULL OR (num_deaths IS NULL) <> rate_modeled
+    mustBe: 0
+  - type: sql
+    name: interval_exactly_on_published_modeled_rates
+    description: 'Both interval bounds are published exactly where the rate is modeled and published:
+      CDC gives intervals only for modeled rates, and where CDC flags the modeled rate as unstable and
+      does not publish it (-999 in the source) there is neither rate nor interval. An observed rate is
+      never NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (death_rate_per_100k_ci_lower IS NULL) <> (death_rate_per_100k_ci_upper
+      IS NULL) OR (death_rate_per_100k_ci_lower IS NOT NULL) <> (rate_modeled AND death_rate_per_100k
+      IS NOT NULL) OR (death_rate_per_100k IS NULL AND NOT rate_modeled)
+    mustBe: 0
+  - type: sql
+    name: published_count_zero_or_at_least_10
+    description: 'A published num_deaths is 0 or at least 10: CDC withholds 1 to 9.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths BETWEEN 1 AND 9
+    mustBe: 0
+  - type: sql
+    name: zero_deaths_exactly_when_rate_zero
+    description: death_rate_per_100k is 0 exactly where num_deaths is 0 (an observed rate of no deaths);
+      every other published rate, modeled ones included, is above 0.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_deaths = 0 AND (death_rate_per_100k IS NULL OR death_rate_per_100k
+      <> 0)) OR (death_rate_per_100k IS NOT NULL AND death_rate_per_100k <= 0 AND (num_deaths IS NULL
+      OR num_deaths <> 0))
+    mustBe: 0
+  - type: sql
+    name: full_county_grid_every_year
+    description: 'Each year has 318 rows: all 159 counties for every method value (CDC publishes zeros
+      and withheld counts as rows).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n, COUNT(DISTINCT county_fips) AS c FROM {object}
+      GROUP BY year) WHERE n <> 318 OR c <> 159
+    mustBe: 0
+  - type: sql
+    name: year_not_before_2000
+    description: Health topics start in calendar year 2000 (the domain floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+  - type: sql
+    name: county_rows_only
+    description: 'Structural fact: MIOV''s county dataset has county rows only (no Georgia total), so
+      county_fips is never NULL and tract_geoid always is.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL OR tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: firearm_suicides_within_all_suicides
+    description: 'Firearm suicide deaths are a subset of suicide deaths: where both counts are published,
+      the firearm count is at most the all count; a firearm count of 10 or more means the all count is
+      published too (it is at least as large); and no suicide deaths means no firearm suicide deaths.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN method = 'all' THEN num_deaths
+      END) AS whole_n, MAX(CASE WHEN method = 'firearm' THEN num_deaths END) AS part_n, MAX(CASE WHEN
+      method = 'all' AND NOT rate_modeled THEN death_rate_per_100k END) AS whole_r, MAX(CASE WHEN method
+      = 'firearm' AND NOT rate_modeled THEN death_rate_per_100k END) AS part_r FROM {object} GROUP BY
+      year, county_fips) WHERE (part_n > whole_n) OR (part_n >= 10 AND whole_n IS NULL) OR (whole_n =
+      0 AND (part_n IS NULL OR part_n <> 0))
+    mustBe: 0
+  - type: sql
+    name: observed_firearm_rate_within_all_rate
+    description: 'Where both rates are observed (not modeled), the firearm rate is at most the all rate:
+      same county, same population, fewer deaths. Modeled rates are separate model estimates and are not
+      compared.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN method = 'all' THEN num_deaths
+      END) AS whole_n, MAX(CASE WHEN method = 'firearm' THEN num_deaths END) AS part_n, MAX(CASE WHEN
+      method = 'all' AND NOT rate_modeled THEN death_rate_per_100k END) AS whole_r, MAX(CASE WHEN method
+      = 'firearm' AND NOT rate_modeled THEN death_rate_per_100k END) AS part_r FROM {object} GROUP BY
+      year, county_fips) WHERE part_r IS NOT NULL AND whole_r IS NOT NULL AND part_r > whole_r
+    mustBe: 0
+customProperties:
+- property: title
+  value: Suicide Deaths
+- property: summary
+  value: Suicide and firearm suicide death rates per 100,000 and deaths, by Georgia county, 2019-2024
+    (CDC MIOV).
+- property: source
+  value: Centers for Disease Control and Prevention, National Center for Injury Prevention and Control,
+    Mapping Injury, Overdose, and Violence (MIOV), county dataset (data.cdc.gov psx4-wq38), based on National
+    Center for Health Statistics National Vital Statistics System death records, as retrieved 2026-10-24
+- property: source_url
+  value: https://www.cdc.gov/injury-violence-data/data-vis/index.html
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2019-2024
+- property: schema_hash
+  value: 7b61e1b6a35b9331c12f31d0044ec02f4c0591bab9695378f9f8a62a2a8b34f0
+- property: available_years
+  value:
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

@@ -1,13 +1,13 @@
 # GOSA Education Gold Data Topics
 
-*Data source: https://download.gosa.ga.gov/*
+*Data source: https://download.gosa.ga.gov/ (files), listed on the [GOEWS downloadable data page](https://goews.georgia.gov/dashboards-data-report-card/downloadable-data)*
 
-This document provides an overview of all processed education data topics from the Governor's Office of Student Achievement (GOSA) available in the gold data layer.
+This document provides an overview of all processed education data topics from the Governor's Office of Education and Workforce Strategy (GOEWS, formerly the Governor's Office of Student Achievement, GOSA) available in the gold data layer. The `gosa` sub_topic id and folder names keep the old name.
 
 ## Summary
 
 - **Total Topics**: 30
-- **Data Source**: Governor's Office of Student Achievement (GOSA)
+- **Data Source**: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - **Location**: `data/gold/education/`
 
 ---

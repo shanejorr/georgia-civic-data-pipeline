@@ -1,26 +1,33 @@
-# advanced_placement_ap_scores — Bronze Data Structure
+# advanced_placement_scores — Bronze Data Structure
 
 ## Overview
 
-- Topic: advanced_placement_ap_scores
+- Topic: advanced_placement_scores (bronze files are named `advanced_placement_ap_scores_<year>.*`)
 - Source: gosa
-- Files: 21 files spanning 2004–2024
+- Files: 22 files spanning 2004–2025
 - Unreadable files: none (but `2005.csv` is an XLS binary file mislabeled with the `.csv` extension — must be read with an Excel reader, not `pl.read_csv`)
-- Year representation: Eras A–C (2004–2010) have **no** year column (year derived from filename only); Eras D–E (2011–2024) have a `LONG_SCHOOL_YEAR` column formatted as `"YYYY-YY"` (e.g., `"2023-24"`)
-- Filename-to-data year offset: filename year = ending calendar year of the school year (e.g., `advanced_placement_ap_scores_2024.csv` contains `LONG_SCHOOL_YEAR = "2023-24"`; in every tidy-era file checked, the year value matches the filename year)
+- Year representation: Eras A–C (2004–2010) have **no** year column (year derived from filename only); Eras D–E (2011–2025) have a `LONG_SCHOOL_YEAR` column formatted as `"YYYY-YY"` (e.g., `"2023-24"`, `"2024-25"`)
+- Filename-to-data year offset: filename year = ending calendar year of the school year (e.g., `advanced_placement_ap_scores_2025.csv` contains `LONG_SCHOOL_YEAR = "2024-25"`; in every tidy-era file checked, the year value matches the filename year)
 - Detail levels: state, district, school (all eras include all three levels)
 - Percentage scale: not applicable in bronze — no rate/percentage column is provided in the modern (Eras D–E) tidy data; the legacy wide eras (A–C) include `Percentage of Test Scores 3 or Higher` on a 0–100 scale, which the gold transform should recompute from counts to keep the metric available across all eras
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-25
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+- **Publisher**: Governor's Office of Education and Workforce Strategy (GOEWS, formerly the Governor's Office of Student Achievement, GOSA).
+- **Source URL**: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data (GOEWS Downloadable Data page; the old `gosa.georgia.gov` page redirects there). Files are served from `https://download.gosa.ga.gov/<year>/<file>`.
+- **2004–2024 files**:
+  - **Retrieved**: unknown — predates provenance tracking
+  - **Method**: manual download (assumed; not recorded at acquisition time)
+  - The held `advanced_placement_ap_scores_2024.csv` was compared on 2026-10-24 with the file the download page currently links for 2023-24 and matches it (no revision; checksum unchanged).
+- **2025 file** (`advanced_placement_ap_scores_2025.csv`, school year 2024-25):
+  - **Source file URL**: https://download.gosa.ga.gov/2025/AP_2024-25_2026-02-19_00_27_20.csv (1 MB; renamed to the directory's `advanced_placement_ap_scores_<year>.csv` pattern)
+  - **Retrieved**: 2026-10-24
+  - **Method**: scripted fetch (curl) of the publisher's download link, read from the download page that day
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-25
 
 | File | SHA-256 |
 |------|---------|
@@ -45,6 +52,7 @@ Generated: 2026-05-22
 | advanced_placement_ap_scores_2022.csv | e781209c6385bdeb1c877264e86a654794c1bb223d0e7ac45ccf728b6a701f16 |
 | advanced_placement_ap_scores_2023.csv | 34552e4c6395675cc474bd0e95aac0631beb3ecdae8c261f285a930c4edb03ae |
 | advanced_placement_ap_scores_2024.csv | 5a3e0508e66cbcaf653c6cd971f52c1a3bdee1907f20055cf7ed49fef6342af6 |
+| advanced_placement_ap_scores_2025.csv | 0b95f88c0a83a8b4d936486708d898be44035b879fc87784dac117e376066931 |
 
 ## Excel Sheet Structure
 
@@ -55,7 +63,7 @@ All five `.xls` files (and the mislabeled `2005.csv`) follow Excel's default wor
 | 2005.csv, 2006.xls, 2007.xls, 2010.xls | Sheet1 (Data), Sheet2 (empty), Sheet3 (empty) | XLS binary files; `2005.csv` is mislabeled with `.csv` extension (magic bytes `d0cf11e0a1b11ae1` confirm OLE compound format). Read with `pl.read_excel(engine='calamine')` or `xlrd.open_workbook` |
 | 2008.xls, 2009.xls | AP (Data), Sheet2 (empty), Sheet3 (empty) | The data sheet is renamed from `Sheet1` to `AP`. Same row layout as the Sheet1 files, but transforms that hard-code the sheet name will skip these years |
 
-CSV files (2004, 2011–2024) are single-table and do not have the sheet concept.
+CSV files (2004, 2011–2025) are single-table and do not have the sheet concept.
 
 ## Summary
 
@@ -65,11 +73,22 @@ Number of Advanced Placement (AP) exams taken by Georgia high-school students an
 - **Number of tests taken** — total exams administered (a student can take multiple subjects)
 - **Number of tests scored 3 or higher** — count of those exams that earned a qualifying score (3 / 4 / 5)
 
-Eras D–E (2011–2024) additionally break the metrics down by **AP subject** (`TEST_CMPNT_TYP_NM`, e.g., `Calculus A`, `Eng. Language & Comp`, `Computer Science Principles`) with a special `ALL Subjects` row that aggregates across subjects. The legacy eras (2004–2010) report only the `ALL Subjects` totals — there is no per-subject breakdown for those years.
+Eras D–E (2011–2025) additionally break the metrics down by **AP subject** (`TEST_CMPNT_TYP_NM`, e.g., `Calculus A`, `Eng. Language & Comp`, `Computer Science Principles`) with a special `ALL Subjects` row that aggregates across subjects. The legacy eras (2004–2010) report only the `ALL Subjects` totals — there is no per-subject breakdown for those years.
 
 There is **no demographic breakdown** in any era. The dataset captures participation and qualifying-score counts only; no race, gender, economic-status, or other subgroup splits.
 
 A pass-rate / percentage column is **not** present in the modern eras — it only appeared in Eras A–C (`Percentage of Test Scores 3 or Higher`, 0–100 scale). The transform should recompute the pass rate from `(num_tests_3_or_higher / num_tests_taken)` so the metric is consistent across all eras.
+
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | AP exam sittings (College Board AP exams taken by Georgia public-school students in the school year), by AP subject | `num_tested` (Number of Students Taking Tests / `NUMBER_OF_STUDENTS_TESTED`), `num_tests_taken` (Number of Tests Taken / `NUMBER_TESTS_TAKEN`), `num_tests_3_or_higher` (Number of Test Scores 3 or Higher / `NOTESTS_3ORHIGHER` / `NUMBER_TESTS_3_OR_HIGHER`), derived `tests_3_or_higher_rate` | `tests_3_or_higher_rate` | (current topic `advanced_placement_scores`) |
+
+`num_tests_taken` and `num_tests_3_or_higher` are the key metric's **components** (denominator / numerator). `num_tested` is a **same-event variant** — the distinct students behind the same exam sittings. The legacy `Percentage of Test Scores 3 or Higher` column is the same rate and is recomputed, not carried. The 2025 file adds no metric columns, so it does not change the verdict.
 
 ## Eras
 
@@ -350,16 +369,18 @@ The 38 subjects in 2022: `ALL Subjects`, `Eng. Language & Comp`, `U.S. History`,
 
 ---
 
-### Era E: 2023–2024 (tidy format with #RPT_NAME and DETAIL_LVL_DESC)
+### Era E: 2023–2025 (tidy format with #RPT_NAME and DETAIL_LVL_DESC)
 
-Files: `advanced_placement_ap_scores_2023.csv`, `advanced_placement_ap_scores_2024.csv`
+Files: `advanced_placement_ap_scores_2023.csv`, `advanced_placement_ap_scores_2024.csv`, `advanced_placement_ap_scores_2025.csv`
+
+The 2025 file (2024-25, added 2026-10-25) has exactly the same 11 column names, in the same order, as 2023–2024, so it extends this era rather than starting a new one. Same sentinels (`ALL` / `All Systems` / `All Schools`), same six `DETAIL_LVL_DESC` values, same `TFS`-only suppression, same 41 subject labels.
 
 11 columns — adds two leading metadata columns (`#RPT_NAME` and `DETAIL_LVL_DESC`), simplifies the `"DISTRICT_ALL"` / `"SCHOOL_ALL"` sentinels to plain `"ALL"`, replaces the sentinel-name strings with descriptive English (`"All Systems"`, `"All Schools"`), and renames `NOTESTS_3ORHIGHER` → `NUMBER_TESTS_3_OR_HIGHER` for clarity.
 
 | Column | Description |
 |--------|-------------|
 | #RPT_NAME | Always `"AP COUNTS"` — constant report identifier. The `#` prefix is part of the literal column name. |
-| LONG_SCHOOL_YEAR | School year string (`"2022-23"` or `"2023-24"`) — single value per file |
+| LONG_SCHOOL_YEAR | School year string (`"2022-23"`, `"2023-24"` or `"2024-25"`) — single value per file |
 | DETAIL_LVL_DESC | Detail-level identifier — six values: `"SCHOOL"`, `"DISTRICT"`, `"STATE"`, plus three `"…ALL SUBJECTS"` variants that mark per-entity subject totals |
 | SCHOOL_DISTRCT_CD | 3-digit district code or 7-digit charter code; `"ALL"` for state rows |
 | SCHOOL_DSTRCT_NM | District name; `"All Systems"` for state rows |
@@ -391,17 +412,20 @@ shape: (8553, 11)
 |------|------|------------------|
 | 2023 | 7,938 | 2022-23 |
 | 2024 | 8,553 | 2023-24 |
+| 2025 | 8,822 | 2024-25 |
 
-DETAIL_LVL_DESC distribution (2024):
+DETAIL_LVL_DESC distribution:
 
-| DETAIL_LVL_DESC | Rows |
-|-----------------|------|
-| SCHOOL | 5,837 |
-| DISTRICT | 2,052 |
-| SCHOOL ALL SUBJECTS | 480 |
-| DISTRICT ALL SUBJECTS | 143 |
-| STATE | 40 |
-| STATE ALL SUBJECTS | 1 |
+| DETAIL_LVL_DESC | Rows (2024) | Rows (2025) |
+|-----------------|-------------|-------------|
+| SCHOOL | 5,837 | 6,059 |
+| DISTRICT | 2,052 | 2,129 |
+| SCHOOL ALL SUBJECTS | 480 | 451 |
+| DISTRICT ALL SUBJECTS | 143 | 142 |
+| STATE | 40 | 40 |
+| STATE ALL SUBJECTS | 1 | 1 |
+
+2025 has 451 schools and 142 districts with an `ALL Subjects` row (2024: 480 and 143), but more per-subject rows (6,059 vs 5,837 school rows), so the row count still grows.
 
 After casting to Float64 (2024):
 
@@ -409,22 +433,45 @@ After casting to Float64 (2024):
 - `NUMBER_TESTS_TAKEN` range: 10 – 190,946 (mean 194); 5,867 numeric / 2,686 `"TFS"`
 - `NUMBER_TESTS_3_OR_HIGHER` range: 10 – 131,555 (mean 175); 4,441 numeric / 4,112 `"TFS"`
 
-Note that the qualifying-score column is suppressed almost twice as often as the test-count columns — this matches the GOSA convention of independently masking each metric below its 10-student/10-test threshold.
+After casting to Float64 (2025):
 
-#### Null Counts (2024)
+- `NUMBER_OF_STUDENTS_TESTED` range: 10 – 103,303 (mean 150; median 37); 6,060 numeric / 2,762 `"TFS"`
+- `NUMBER_TESTS_TAKEN` range: 10 – 202,757 (mean 199; median 37); 6,060 numeric / 2,762 `"TFS"`
+- `NUMBER_TESTS_3_OR_HIGHER` range: 10 – 149,513 (mean 184; median 33); 4,816 numeric / 4,006 `"TFS"`
 
-All 11 columns: **0 string-level nulls**. After casting, `"TFS"` becomes null in metric columns.
+Note that the qualifying-score column is suppressed about 1.5 times as often as the test-count columns (4,112 vs 2,686 in 2024; 4,006 vs 2,762 in 2025) — this matches the GOSA convention of independently masking each metric below its 10-student/10-test threshold. In 2025, `NUMBER_OF_STUDENTS_TESTED` and `NUMBER_TESTS_TAKEN` are `TFS` on exactly the same 2,762 rows; `NUMBER_TESTS_3_OR_HIGHER` is additionally `TFS` on 1,251 rows where the test count is published (2024: 1,426) — the qualifying count is masked when it is below 10 even if the test count is not — and is *published* on 7 rows where the other two are `TFS` (2,762 − 7 + 1,251 = 4,006; see ETL Consideration 20).
+
+#### Sample Data (2025)
+
+```
+shape: (8822, 11)
+┌───────────┬──────────────────┬─────────────────┬───────────────────┬──────────────────┬──────────────┬──────────────────────────┬────────────────────────┬──────────┬──────────┬───────────┐
+│ #RPT_NAME ┆ LONG_SCHOOL_YEAR ┆ DETAIL_LVL_DESC ┆ SCHOOL_DISTRCT_CD ┆ SCHOOL_DSTRCT_NM ┆ INSTN_NUMBER ┆ INSTN_NAME               ┆ TEST_CMPNT_TYP_NM      ┆ #Students┆ #Tests   ┆ #Tests 3+ │
+╞═══════════╪══════════════════╪═════════════════╪═══════════════════╪══════════════════╪══════════════╪══════════════════════════╪════════════════════════╪══════════╪══════════╪═══════════╡
+│ AP COUNTS ┆ 2024-25          ┆ SCHOOL          ┆ 617               ┆ Burke County     ┆ 0288         ┆ Burke County High School ┆ Art: Studio 2-D Design ┆ 14       ┆ 14       ┆ 13        │
+│ AP COUNTS ┆ 2024-25          ┆ SCHOOL          ┆ 633               ┆ Cobb County      ┆ 0192         ┆ Harrison High School     ┆ Gov. & Pol. U.S.       ┆ 102      ┆ 102      ┆ 101       │
+│ AP COUNTS ┆ 2024-25          ┆ SCHOOL          ┆ 706               ┆ Muscogee County  ┆ 0203         ┆ Northside High School    ┆ Economics: Micro       ┆ 25       ┆ 25       ┆ 15        │
+│ AP COUNTS ┆ 2024-25          ┆ SCHOOL          ┆ 660               ┆ Fulton County    ┆ 0191         ┆ Roswell High School      ┆ Physics C: Mechanics   ┆ 12       ┆ 12       ┆ 11        │
+│ AP COUNTS ┆ 2024-25          ┆ SCHOOL          ┆ 781               ┆ Marietta City    ┆ 0101         ┆ Marietta High School     ┆ Eng. Language & Comp   ┆ 30       ┆ 30       ┆ 25        │
+└───────────┴──────────────────┴─────────────────┴───────────────────┴──────────────────┴──────────────┴──────────────────────────┴────────────────────────┴──────────┴──────────┴───────────┘
+```
+
+State `ALL Subjects` row 2025: 103,303 students / 202,757 tests / 149,513 qualifying (73.7 %; 2024: 98,135 / 190,946 / 131,555, 68.9 %).
+
+#### Null Counts (2024 and 2025)
+
+All 11 columns: **0 string-level nulls** and **0 empty cells** in both files. After casting, `"TFS"` becomes null in metric columns.
 
 #### Categorical Columns
 
-| Column | Distinct Values (2024) |
-|--------|------------------------|
-| #RPT_NAME | `AP COUNTS` (constant) |
-| LONG_SCHOOL_YEAR | `2023-24` |
-| DETAIL_LVL_DESC | `SCHOOL`, `DISTRICT`, `STATE`, `SCHOOL ALL SUBJECTS`, `DISTRICT ALL SUBJECTS`, `STATE ALL SUBJECTS` (6 values; the `… ALL SUBJECTS` variants are the per-entity cross-subject aggregates) |
-| SCHOOL_DSTRCT_NM | 144 districts + `"All Systems"` |
-| INSTN_NAME | 473 schools + `"All Schools"` |
-| TEST_CMPNT_TYP_NM | 41 subjects in 2024 (38 from 2022 + `Precalculus` + `African American Studies` + `Italian Lang. & Culture`); `Italian Lang. & Culture` only has 3 rows in 2024 |
+| Column | Distinct Values (2024) | Distinct Values (2025) |
+|--------|------------------------|------------------------|
+| #RPT_NAME | `AP COUNTS` (constant) | `AP COUNTS` (constant) |
+| LONG_SCHOOL_YEAR | `2023-24` | `2024-25` |
+| DETAIL_LVL_DESC | `SCHOOL`, `DISTRICT`, `STATE`, `SCHOOL ALL SUBJECTS`, `DISTRICT ALL SUBJECTS`, `STATE ALL SUBJECTS` (6 values; the `… ALL SUBJECTS` variants are the per-entity cross-subject aggregates) | same 6 values; the `… ALL SUBJECTS` suffix coincides exactly with `TEST_CMPNT_TYP_NM = "ALL Subjects"` (594 rows) |
+| SCHOOL_DSTRCT_NM | 144 districts + `"All Systems"` | 142 districts + `"All Systems"`. New vs 2024: `Early County`, `Heard County`, `Long County`, `Montgomery County`, `State Charter Schools II- Pataula Charter Academy`. Absent vs 2024: `Bacon County`, `Evans County`, `Mitchell County`, `Pulaski County`, `Wheeler County`, `Wilkinson County` (small districts whose AP participation moves in and out of the file year to year) |
+| INSTN_NAME | 473 schools + `"All Schools"` | 443 distinct school names (451 distinct district+school codes) + `"All Schools"` |
+| TEST_CMPNT_TYP_NM | 41 subjects in 2024 (38 from 2022 + `Precalculus` + `African American Studies` + `Italian Lang. & Culture`); `Italian Lang. & Culture` only has 3 rows in 2024 | **the same 41 subjects as 2024 — no new or renamed subject labels** (no AP Business Principles/Personal Finance or AP Cybersecurity yet). `Italian Lang. & Culture` has 5 rows (2 school, 2 district, 1 state — all `TFS`); `African American Studies` 60 rows; `Precalculus` 401 rows |
 
 #### Suppression Markers
 
@@ -436,7 +483,7 @@ All 11 columns: **0 string-level nulls**. After casting, `"TFS"` becomes null in
 | NUMBER_TESTS_TAKEN | `TFS` |
 | NUMBER_TESTS_3_OR_HIGHER | `TFS` |
 
-The empty-string-suppression edge case from 2020 (Era D) does **not** recur — every metric cell is either a numeric string or `"TFS"`.
+The empty-string-suppression edge case from 2020 (Era D) does **not** recur — every metric cell is either a numeric string or `"TFS"` (re-checked for 2025: 0 empty cells; `TFS` counts 2,762 / 2,762 / 4,006 in the three metric columns; smallest published value 10 in each).
 
 ---
 
@@ -458,7 +505,7 @@ The empty-string-suppression edge case from 2020 (Era D) does **not** recur — 
    - **Era A (2004–2007)** — blanks (nulls). 2004 has ~11% blank rows in `Number of Tests Taken` / `Number of Test Scores 3 or Higher` / `Percentage of Test Scores 3 or Higher` (47 of 414 rows); 2005–2007 blanks appear only when total tests = 0.
    - **Eras B–C (2008–2010)** — explicit `"Too Few Students"` string in the three score-related metric columns; `Number of Students Taking Tests` is never suppressed.
    - **Era D (2011–2022)** — mixed forms (corrected 2026-06-11): 2011–2019 suppress `NUMBER_TESTS_TAKEN` / `NOTESTS_3ORHIGHER` via **empty cells** only (~2,000–2,800 rows/yr each; no TFS in those columns) while `NUMBER_OF_STUDENTS_TESTED` uses `"TFS"` in 2011–2015 and 2019 and is fully unsuppressed in 2016–2018; 2020–2022 use `"TFS"` in all three metric columns plus 70/132/160 residual empty cells in `NOTESTS_3ORHIGHER`. All forms become NULL on read/cast.
-   - **Era E (2023–2024)** — `"TFS"` string only.
+   - **Era E (2023–2025)** — `"TFS"` string only.
 
 8. **Subject-level vs cross-subject rows (Eras D–E)** — each entity appears multiple times: once per subject plus once with `TEST_CMPNT_TYP_NM = "ALL Subjects"` for the cross-subject total. The legacy eras (A–C) only have the cross-subject totals. The transform should:
    - Either keep `subject` as a `fact_categorical` column (preserving the per-subject breakdown for Eras D–E with `subject = "All Subjects"` for legacy era rows), **or**
@@ -482,7 +529,7 @@ The empty-string-suppression edge case from 2020 (Era D) does **not** recur — 
 
 13. **School code format** — `INSTN_NUMBER` is 3- or 4-digit (Era D early years) or always 4-digit (Era E). Cast to Utf8 and `.str.zfill(4)` per the education-domain CLAUDE.md. 2018 onwards is uniformly 4-digit; 2014 mixes 3-digit and 4-digit (3,374 vs 1,737 rows in 2014).
 
-14. **Pass rate not stored in modern bronze** — Eras D–E do not include the `Percentage of Test Scores 3 or Higher` column. To keep the metric available across all eras, recompute `pct_tests_3_or_higher = num_tests_3_or_higher / num_tests_taken` in the transform. Per the data-cleaning-standards skill the resulting rate should be on the 0–1 scale.
+14. **Pass rate not stored in modern bronze** — Eras D–E do not include the `Percentage of Test Scores 3 or Higher` column. To keep the metric available across all eras, recompute `tests_3_or_higher_rate = num_tests_3_or_higher / num_tests_taken` in the transform. Per the data-cleaning-standards skill the resulting rate should be on the 0–1 scale.
 
 15. **`ALL Subjects` row arithmetic does not equal the sum of subject rows** — `NUMBER_OF_STUDENTS_TESTED` for `ALL Subjects` counts distinct students (a student who took both Calculus and Biology counts once), while individual subject rows count subject-level participants. The cross-subject aggregate must be carried as the source provides it; do not derive it by summing subject rows.
 
@@ -490,9 +537,19 @@ The empty-string-suppression edge case from 2020 (Era D) does **not** recur — 
 
 17. **`LONG_SCHOOL_YEAR` parsing** — format `"YYYY-YY"` (e.g., `"2023-24"`). The canonical gold `year` is the ending calendar year. Parse via `.str.split('-').list.get(0).cast(Int32) + 1` or match the 4-digit prefix and add 1. In every tidy-era file checked, this equals the filename year. For Eras A–C, derive `year` from the filename only.
 
-18. **Per-year row counts grow ~30 %** — bronze counts grow from 6,262 (2011) to 8,553 (2024), driven by both new subjects (Computer Science Principles 2017+, Capstone 2018+, Precalculus 2024+, African American Studies 2024+, Italian 2024+) and broader school participation. No data loss appears between 2022 (7,317) and 2023 (7,938) — the increase reflects the tracked `DETAIL_LVL_DESC` rows being more granular in Era E.
+18. **Per-year row counts grow ~40 %** — bronze counts grow from 6,262 (2011) to 8,553 (2024) and 8,822 (2025), driven by both new subjects (Computer Science Principles 2017+, Capstone 2018+, Precalculus 2024+, African American Studies 2024+, Italian 2024+) and broader school participation. No data loss appears between 2022 (7,317) and 2023 (7,938) — the increase reflects the tracked `DETAIL_LVL_DESC` rows being more granular in Era E.
 
 19. **2005 district rollups are misassigned for 8 districts** (discovered at data-review 2026-06-11). The 2005 file's `{d}:ALL` rows for districts 681, 717, 720, 721, 722, 724, 758, 779 publish totals that provably belong to other districts — an alphabetical-adjacency shift plus an exact Jefferson County (681) ↔ Jefferson City (779) swap in GOSA's rollup generation. Proof: 2005 has zero suppression and 120 of 128 district rollups equal their own school-row sums exactly; the 8 exceptions decode by exact three-metric donor matches (717←719 Rabun, 720←721 Richmond, 721←722 Rockdale, 722←785 Rome City — Rome's own rollup is also published correctly, i.e. its totals are served twice; 681↔779 exact swap; 724 Screven published 167/202/111 vs own sums 67/104/51 and 758 Wilkinson published 37/38/14 vs own sums 10/11/0 contradict their own sums with no in-file donor), and the 2004→2006 trend confirms every case (e.g. Rockdale tests 833 → published 97 / own-sums 842 → 950; Randolph students 3 → published 489 → 1). School-level 2005 rows are unaffected. The transform masks all four metrics on these 8 rows per data-cleaning-standards §4b.
+
+20. **2025 file (2024-25) — what the transform needs to know** (analyzed 2026-10-25):
+    - Same Era E column set, so the existing Era E signature and code path apply; `LONG_SCHOOL_YEAR = "2024-25"` → year 2025, matching the filename.
+    - **No new subject labels.** The 41 `TEST_CMPNT_TYP_NM` values are exactly the 2024 set, all already in the transform's `SUBJECT_MAP`; no `src/utils/subjects.py` change is needed. (College Board courses expected later, such as AP Business Principles/Personal Finance and AP Cybersecurity, do not appear yet; when they do, they must be added to the map before ingest.)
+    - **District code `7830210` appears for the first time in this topic** (`"State Charter Schools II- Pataula Charter Academy"`, 7-digit charter code). It is in the rebuilt districts dimension (`Pataula Charter Academy`, `commission_charter`). Every 2025 district code and every `(district, school)` code pair resolves to the rebuilt dimensions (0 missing).
+    - Grain is clean: 0 duplicate `(DETAIL_LVL_DESC, SCHOOL_DISTRCT_CD, INSTN_NUMBER, TEST_CMPNT_TYP_NM)` keys; `DETAIL_LVL_DESC` base level agrees with the `ALL` sentinels on every row; no school row carries an `ALL` code; no leading/trailing whitespace in name or subject columns.
+    - Invariants hold: 0 rows with `NUMBER_TESTS_3_OR_HIGHER > NUMBER_TESTS_TAKEN`; 0 rows with `NUMBER_OF_STUDENTS_TESTED > NUMBER_TESTS_TAKEN`. Three state per-subject rows publish one more test than students (Economics: Micro 7,069/7,070, Gov. & Pol. U.S. 12,390/12,391, World History 19,265/19,266; 2024 had one such row) — plausible (a student with two scored sittings) and harmless.
+    - **New suppression pattern (7 rows, 2025 only):** seven middle-school `SCHOOL ALL SUBJECTS` rows publish `NUMBER_TESTS_3_OR_HIGHER` (10–19) while `NUMBER_OF_STUDENTS_TESTED` and `NUMBER_TESTS_TAKEN` are both `TFS` — 608:0195 Cass MS (10), 625:0311 Coastal MS (10), 633:0394 Hightower Trail MS (11), 667:0186 Pinckneyville MS (10), 667:0297 Hull MS (11), 667:1010 Bay Creek MS (15), 667:1210 Couch MS (19). 2023 and 2024 have none. The test count must be at least the qualifying count (≥ 10), so the test count is masked because fewer than 10 students tested (the two columns are always co-suppressed), not because it is below 10. Carry as published: the qualifying count passes through, the test count and the derived rate are NULL.
+    - The state `ALL Subjects` row (103,303 / 202,757 / 149,513) exceeds the sum of the published district `ALL Subjects` rows (103,285 / 202,731 / 149,461) by the suppressed-district remainder, as expected.
+    - **Large year-over-year jumps in some state subject pass rates** (share of exams scoring 3+, 2024 → 2025): English Language & Composition 54.8 % → 76.3 %, Physics 1 43.6 % → 59.9 %, Environmental Science 58.6 % → 74.4 %, Psychology 64.4 % → 76.2 %, Human Geography 68.9 % → 76.2 %; overall 68.9 % → 73.7 %. Test counts are stable, so this is not a row-mix artifact. It most likely reflects College Board's recalibrated score setting for these exams in 2025 (not verified from the bronze, which carries no scoring notes). The values are real published counts and pass through; cross-year comparisons of these subjects' pass rates should note the possible scale change.
 
 ## Gold Schema Classification
 
@@ -521,8 +578,8 @@ The empty-string-suppression edge case from 2020 (Era D) does **not** recur — 
 | SCHOOL_DSTRCT_NM | dimension_attribute | — | `district_name` in districts dimension; `"DISTRICT_ALL"` / `"All Systems"` → null |
 | INSTN_NUMBER | fact_key | school_code | Utf8; zfill 4; `"SCHOOL_ALL"` / `"DISTRICT_ALL"` (D) and `"ALL"` (E) → null; FK to schools dimension |
 | INSTN_NAME | dimension_attribute | — | `school_name` in schools dimension; `"SCHOOL_ALL"` / `"DISTRICT_ALL"` / `"All Schools"` → null |
-| TEST_CMPNT_TYP_NM | fact_categorical | subject | Snake-case-normalized AP subject (`all_subjects`, `calculus_a`, `eng_language_comp`, …). Carries the per-subject breakdown; `ALL Subjects` rows are the cross-subject aggregate |
+| TEST_CMPNT_TYP_NM | fact_categorical | subject | Snake-case-normalized AP subject (`all_subjects`, `calculus_a`, `english_language_and_composition`, …; full map is the transform's `SUBJECT_MAP`). Carries the per-subject breakdown; `ALL Subjects` rows are the cross-subject aggregate |
 | NUMBER_OF_STUDENTS_TESTED | fact_metric | num_tested | Int count; `"TFS"` → null |
 | NUMBER_TESTS_TAKEN | fact_metric | num_tests_taken | Int count; `"TFS"` → null |
 | NOTESTS_3ORHIGHER (D) / NUMBER_TESTS_3_OR_HIGHER (E) | fact_metric | num_tests_3_or_higher | Int count; `"TFS"` and empty cells (2011–2022, see Suppression Markers) → null |
-| (derived) | fact_metric | pct_tests_3_or_higher | `num_tests_3_or_higher / num_tests_taken`, 0–1 scale; null when either count is null or `num_tests_taken == 0`. (Named per the §16 share-of-denominator `pct_*` convention; an earlier draft called it `pass_rate`.) |
+| (derived) | fact_metric | tests_3_or_higher_rate | `num_tests_3_or_higher / num_tests_taken`, 0–1 scale; null when either count is null or `num_tests_taken == 0`. (The served gold name is `tests_3_or_higher_rate`; earlier drafts of this doc called it `pass_rate` and then `pct_tests_3_or_higher`.) |

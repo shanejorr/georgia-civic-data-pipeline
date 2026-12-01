@@ -1,0 +1,980 @@
+{
+ "Appling": [
+  "applingcountyga.org",
+  "applingcountysheriffsoffice.com",
+  "appling.k12.ga.us",
+  "applingcountyga.governmentwindow.com"
+ ],
+ "Atkinson": [
+  "atkinsonsheriff.org",
+  "atkinsoncounty.org",
+  "atkinson.k12.ga.us",
+  "atkinsoncountyga.governmentwindow.com"
+ ],
+ "Bacon": [
+  "baconcounty.org",
+  "baconcountyso.com",
+  "bacon.gafcp.org"
+ ],
+ "Baker": [
+  "bakercountyga.com",
+  "bakersheriff.org",
+  "bakerso.com",
+  "bakerso.org",
+  "bakercountyor.gov"
+ ],
+ "Baldwin": [
+  "baldwinsheriff.com",
+  "cityofbaldwin.org",
+  "baldwincountyga.com",
+  "sheriff.baldwincountyal.gov",
+  "baldwincountyschoolsga.org"
+ ],
+ "Banks": [
+  "bankscountyga.org",
+  "bankscountysheriff.org",
+  "banks.k12.ga.us"
+ ],
+ "Barrow": [
+  "barrowga.org",
+  "barrowsheriff.com",
+  "barrow.k12.ga.us"
+ ],
+ "Bartow": [
+  "bartow.org",
+  "bartowcountyjailga.org",
+  "bartowcountyga.governmentwindow.com",
+  "bartowcountyga.gov",
+  "bartow.k12.ga.us"
+ ],
+ "Ben Hill": [
+  "benhillcounty-ga.gov",
+  "benhill.gafcp.org",
+  "ben-hill.k12.ga.us"
+ ],
+ "Berrien": [
+  "berriencountygeorgia.com",
+  "berriencounty.org",
+  "berriencountysheriff.com"
+ ],
+ "Bibb": [
+  "maconbibb.us",
+  "bibbsheriff.us",
+  "maconbibbcountysheriffga.justfoia.com",
+  "maconbibbtax.us"
+ ],
+ "Bleckley": [
+  "bleckley.org",
+  "bleckley.k12.ga.us",
+  "bleckleycountyclerkofcourt.com"
+ ],
+ "Brantley": [
+  "brantleycounty-ga.gov",
+  "brantleyso.org",
+  "bchs.brantley.k12.ga.us"
+ ],
+ "Brooks": [
+  "brookssheriff.com",
+  "brookscountyga.gov",
+  "brooks.k12.ga.us",
+  "co.brooks.tx.us",
+  "brooksga.com"
+ ],
+ "Bryan": [
+  "bryancountyga.gov",
+  "bryancountyso.com",
+  "bryancountyga.governmentwindow.com",
+  "bryan.k12.ga.us",
+  "bryan.gafcp.org"
+ ],
+ "Bulloch": [
+  "bullochsheriff.com",
+  "bullochcounty.net",
+  "bullochcountyga.governmentwindow.com",
+  "bulloch.k12.ga.us"
+ ],
+ "Burke": [
+  "burkecounty-ga.gov",
+  "burkenc.org",
+  "burkecountysheriff.com",
+  "burkechamber.org"
+ ],
+ "Butts": [
+  "buttscountyga.com",
+  "buttscountyso.com",
+  "buttscountysheriff.square.site",
+  "explorebuttscounty.com"
+ ],
+ "Calhoun": [
+  "calhouncountygasheriff.com",
+  "calhounsheriff.com",
+  "calhouncountymi.gov",
+  "calhounso.org",
+  "calhouncountyga.com",
+  "cityofcalhoun-ga.com"
+ ],
+ "Camden": [
+  "camdencountyga.gov",
+  "camdensheriff.org",
+  "co.camden.ga.us",
+  "camden.k12.ga.us"
+ ],
+ "Candler": [
+  "metter-candlercounty.com",
+  "candlersheriff.com",
+  "candlerco-ga.gov",
+  "tax.candlercountypay.com",
+  "candlercountyga.governmentwindow.com",
+  "metter-candler.com"
+ ],
+ "Carroll": [
+  "carrollcountyga.gov",
+  "carrollsheriff.net",
+  "business.carroll-ga.org",
+  "carrolltonpd.com",
+  "carrollcountyclerk.com",
+  "carroll-ga.org"
+ ],
+ "Catoosa": [
+  "catoosacountyga.gov",
+  "members.catoosachamberofcommerce.com",
+  "catoosacountysheriff.com",
+  "catoosa-so-ga.zuercherportal.com",
+  "catoosa.gafcp.org",
+  "catoosataxes.com",
+  "catoosa.k12.ga.us"
+ ],
+ "Charlton": [
+  "charltoncountyga.us",
+  "charlton.k12.ga.us",
+  "charltonso.org",
+  "charlton.gafcp.org"
+ ],
+ "Chatham": [
+  "sheriff.chathamcountyga.gov",
+  "chathamsheriff.com",
+  "jobs.chathamcounty.org",
+  "chathamcountyga.gov",
+  "chathamcountync.gov"
+ ],
+ "Chattahoochee": [
+  "chattahoochee.k12.ga.us"
+ ],
+ "Chattooga": [
+  "chattoogacounty.gov",
+  "chattooga-ga-sheriff.org",
+  "chattooga.k12.ga.us"
+ ],
+ "Cherokee": [
+  "sheriff.cherokeecountyga.gov",
+  "cherokeecountyga.gov",
+  "cherokeecountyalsheriff.com",
+  "cherokeesheriffsfoundation.org",
+  "cherokeega.com",
+  "cherokeecountysc.gov"
+ ],
+ "Clarke": [
+  "enigma.athensclarkecounty.com",
+  "data-athensclarke.opendata.arcgis.com",
+  "clarke.k12.ga.us"
+ ],
+ "Clay": [
+  "claytoncountyga.gov",
+  "claycountyga.net",
+  "claytonpolice.com",
+  "claycountyga.org",
+  "cityofclaytonga.gov"
+ ],
+ "Clayton": [
+  "claytoncountyga.gov",
+  "claytonpolice.com",
+  "claytonchamber.org",
+  "clayton-county-gis-data-portal-cccd-gis.hub.arcgis.com"
+ ],
+ "Clinch": [
+  "clinchcountyga.gov",
+  "clinchcounty.com",
+  "clinchcountyga.governmentwindow.com"
+ ],
+ "Cobb": [
+  "cobbcounty.gov",
+  "cobbsheriff.org",
+  "cobbsheriffsfoundation.org",
+  "cobbtax.gov",
+  "cobbk12.org"
+ ],
+ "Coffee": [
+  "coffeecounty-ga.gov",
+  "coffeesheriffga.gov",
+  "coffeecountypay.com",
+  "coffee.k12.ga.us"
+ ],
+ "Colquitt": [
+  "colquitt.k12.ga.us",
+  "colquittcountyga.gov",
+  "colquittga.gov",
+  "colquittga.governmentwindow.com"
+ ],
+ "Columbia": [
+  "columbiacountyso.org",
+  "columbiacountyga.gov",
+  "columbiacountyso.policetocitizen.com",
+  "sheriff.columbiacountyor.gov",
+  "columbiacountylibrarysystem.org"
+ ],
+ "Cook": [
+  "cookcountyil.gov",
+  "cookcountyga.us",
+  "cookcountysheriffil.gov",
+  "cookcogasheriff.com",
+  "cook.k12.ga.us"
+ ],
+ "Coweta": [
+  "coweta.ga.us",
+  "cowetacosoga.policetocitizen.com",
+  "cowetataxcom.com"
+ ],
+ "Crawford": [
+  "crawfordcountyga.org",
+  "crawfordcountysheriffohio.com",
+  "crawfordsheriff.net",
+  "crawfordcountysheriffdepartment.com"
+ ],
+ "Crisp": [
+  "crispcountysheriff.com",
+  "crispcounty.com",
+  "crispcountypay.com",
+  "crispschools.org"
+ ],
+ "Dade": [
+  "dadesheriff.com",
+  "dadecounty-ga.gov",
+  "discoverdade.com",
+  "dadecountypay.com",
+  "dadecountyschools.org"
+ ],
+ "Dawson": [
+  "dawsoncountyga.gov",
+  "dawsoncountysheriff.org",
+  "dawsonville-ga.gov"
+ ],
+ "DeKalb": [
+  "dekalbcountyga.gov",
+  "dekalbsheriff.org",
+  "dekalbcountyilsheriff.org",
+  "dekalbcountysheriff.org"
+ ],
+ "Decatur": [
+  "decaturcountyga.gov",
+  "decaturso.com",
+  "decaturga.com"
+ ],
+ "Dodge": [
+  "dodgecountyga.com",
+  "dodgecountysheriff.org",
+  "dodgecountysheriffne.com",
+  "dodgecountysheriff.com",
+  "dodgecounty.nebraska.gov",
+  "dodgecountyga.governmentwindow.com",
+  "co.dodge.wi.gov",
+  "dodge.k12.ga.us"
+ ],
+ "Dooly": [
+  "doolycountyga.com",
+  "doolycountysheriff.com",
+  "dooly.k12.ga.us"
+ ],
+ "Dougherty": [
+  "dougherty.ga.us"
+ ],
+ "Douglas": [
+  "douglascountyga.gov",
+  "sheriff.douglas.ga.us",
+  "douglasvillepolice.com",
+  "douglas-so-ga.zuercherportal.com",
+  "cityofdouglasga.gov",
+  "douglasvillega.gov",
+  "celebratedouglascounty.com"
+ ],
+ "Early": [
+  "earlycountysheriff.com",
+  "earlycountyga.org",
+  "tax.earlycountypay.com",
+  "early.k12.ga.us"
+ ],
+ "Echols": [
+  "echolscountysheriff.com",
+  "echolscountyga.com",
+  "echolscountyga.governmentwindow.com",
+  "echols.k12.ga.us"
+ ],
+ "Effingham": [
+  "effinghamcounty.org",
+  "effinghamsheriff.org",
+  "effinghamschools.com",
+  "effinghamcountyga.portal.opengov.com"
+ ],
+ "Elbert": [
+  "elbertcounty-co.gov",
+  "elbertcountypay.com",
+  "elbertcosheriff.com",
+  "cityofelberton.net",
+  "elbertga.us",
+  "elbertcountyga.governmentwindow.com",
+  "elbert.k12.ga.us"
+ ],
+ "Emanuel": [
+  "emanuelco-ga.gov",
+  "emanuelcosheriff.com",
+  "emanuelcountylive.com",
+  "emanuel.k12.ga.us"
+ ],
+ "Evans": [
+  "evanscounty.org",
+  "evanssheriff.org",
+  "evans.k12.ga.us"
+ ],
+ "Fannin": [
+  "fannincountyga.com",
+  "fanninsheriffga.us",
+  "fannin.k12.ga.us",
+  "co.fannin.tx.us"
+ ],
+ "Fayette": [
+  "fayettecountyga.gov",
+  "fayetteville-ga.gov",
+  "fayettesheriff.org",
+  "fayettecountypay.com"
+ ],
+ "Floyd": [
+  "floydsheriffga.gov",
+  "floydcountyga.gov",
+  "floydcoia.org"
+ ],
+ "Forsyth": [
+  "forsythsheriff.org",
+  "cityofforsyth.net",
+  "forsythco.com",
+  "forsyth.cc",
+  "forsythsheriffga.policetocitizen.com",
+  "forsyth.k12.ga.us",
+  "co.forsyth.nc.us"
+ ],
+ "Franklin": [
+  "franklincountyga.gov",
+  "franklincountypa.gov",
+  "franklingapolice.com",
+  "franklinsheriff.org",
+  "franklin.k12.ga.us",
+  "taxes.franklincountyga.com"
+ ],
+ "Fulton": [
+  "fultoncountyga.gov",
+  "fultoncountyny.gov",
+  "cityofsouthfultonga.gov"
+ ],
+ "Gilmer": [
+  "gilmersheriff.com",
+  "gilmercounty-ga.gov",
+  "tax.gilmercountypay.com"
+ ],
+ "Glascock": [
+  "glascockcountyga.com",
+  "glascock.k12.ga.us",
+  "glascockcountysheriff.com"
+ ],
+ "Glynn": [
+  "glynncounty.org",
+  "glynntaxoffice.org",
+  "property.glynncounty-ga.gov"
+ ],
+ "Gordon": [
+  "gordoncountyga.gov",
+  "gordonsheriff.org",
+  "gordoncountychamber.com"
+ ],
+ "Grady": [
+  "gradycountyga.gov",
+  "gagradysheriff.org",
+  "gradyso.com",
+  "grady.gafcp.org",
+  "grady.k12.ga.us"
+ ],
+ "Greene": [
+  "greenecountyga.gov",
+  "greeneso.org",
+  "greenepsf.com",
+  "greene.k12.ga.us"
+ ],
+ "Gwinnett": [
+  "gwinnettcounty.com",
+  "gwinnettcountysheriff.org",
+  "gwinnettcountysheriff.com"
+ ],
+ "Habersham": [
+  "habershamga.com",
+  "habershamsheriff.com",
+  "habershamschools.com"
+ ],
+ "Hall": [
+  "hallcounty.org",
+  "joinhallcountysheriff.com",
+  "hallco.org"
+ ],
+ "Hancock": [
+  "hancockcountyga.gov",
+  "hancocksheriff.org",
+  "hancockso.com",
+  "hancockin.gov",
+  "hancockcountyia.gov",
+  "hancockcountymaine.gov",
+  "hancockcounty-il.gov",
+  "tax.hancockcountygapay.com"
+ ],
+ "Haralson": [
+  "haralsoncountysheriff.org",
+  "haralsoncountyga.gov",
+  "haralsonsherifffoundation.org",
+  "haralsoncountyga.governmentwindow.com",
+  "haralson.k12.ga.us"
+ ],
+ "Harris": [
+  "harriscountyga.gov",
+  "harriscountysheriff.org",
+  "harriscountyso.org",
+  "previous.harriscountyga.gov"
+ ],
+ "Hart": [
+  "hartcountyga.gov",
+  "hartwellga.gov",
+  "hartsheriffga.com",
+  "hartcountypay.com",
+  "hchs.hart.k12.ga.us"
+ ],
+ "Heard": [
+  "heardcountyga.com",
+  "heardcosheriff.com"
+ ],
+ "Henry": [
+  "henrycountyga.gov",
+  "henrycountysheriffga.gov"
+ ],
+ "Houston": [
+  "houstoncountyga.gov",
+  "houston-so-ga.zuercherportal.com",
+  "houstonstatecourt.org"
+ ],
+ "Irwin": [
+  "irwincounty-ga.gov",
+  "irwin.k12.ga.us",
+  "irwincountysheriff.org",
+  "irwincountyjailga.org",
+  "tax.irwincountypay.com",
+  "irwincountyhigh.org"
+ ],
+ "Jackson": [
+  "jacksoncountygov.com",
+  "jacksoncountysheriff.us"
+ ],
+ "Jasper": [
+  "jasperso.com",
+  "jaspercountyga.org",
+  "jaspercosheriff.com",
+  "jaspercountysc.gov",
+  "jasper-ga.us",
+  "dfcs.ga.gov"
+ ],
+ "Jeff Davis": [
+  "jeffdaviscountyga.gov",
+  "jeffdaviscounty.texas.gov",
+  "tax.jeffdavispay.com",
+  "jeff-davis.k12.ga.us"
+ ],
+ "Jefferson": [
+  "jeffersoncountyga.gov",
+  "jeffersoncountygataxes.com",
+  "jeffersonga.gov",
+  "jeffersoncounty.org",
+  "jefferson.k12.ga.us"
+ ],
+ "Jenkins": [
+  "jenkinscountyga.com",
+  "jenkinscountysheriff.com",
+  "jenkinscountyjailga.org",
+  "jenkinscounty.net"
+ ],
+ "Johnson": [
+  "johnsonco.org",
+  "johnsonsheriff.org",
+  "johnson.k12.ga.us"
+ ],
+ "Jones": [
+  "jonescountyga.org",
+  "jonescountyiowa.gov",
+  "jonescountytaxes.com",
+  "jonescounty.org",
+  "jones.k12.ga.us"
+ ],
+ "Lamar": [
+  "lamarcountysheriff.com",
+  "lamarcountyga.com",
+  "lamarcountyms.gov",
+  "tax.lamarcountypay.com"
+ ],
+ "Lanier": [
+  "laniercountysheriff.com",
+  "lanier.k12.ga.us",
+  "laniercountyboc.com",
+  "laniercountyga.governmentwindow.com"
+ ],
+ "Laurens": [
+  "laurenscoga.org",
+  "laurenscountysheriff.org",
+  "tax.laurenscountygapay.com"
+ ],
+ "Lee": [
+  "leecountyga.gov",
+  "leecosheriff.com",
+  "leecosheriffal.gov",
+  "leesburgga.gov",
+  "lee.k12.ga.us"
+ ],
+ "Liberty": [
+  "libertyso.org",
+  "libertycountyga.gov",
+  "business.libertycounty.org",
+  "libertycounty.org",
+  "libertyco.com"
+ ],
+ "Lincoln": [
+  "lincolncountyga.org",
+  "lincolncountync.gov",
+  "lincolntonga.org",
+  "co.lincoln.or.us",
+  "lincolnsheriff.org",
+  "lincolncountyga.com",
+  "lincolncountyga.gov"
+ ],
+ "Long": [
+  "longcountyso.org",
+  "longcountyga.gov",
+  "longcountyeda.com"
+ ],
+ "Lowndes": [
+  "lowndescounty.com",
+  "sheriff.lowndescounty.com",
+  "lowndes-al.gov",
+  "portalprod.lowndescounty.com",
+  "lowndescountyms.com"
+ ],
+ "Lumpkin": [
+  "lumpkincounty.gov",
+  "lumpkin-so-ga.zuercherportal.com",
+  "lumpkin.gafcp.org",
+  "cityoflumpkin.org",
+  "lumpkinschools.com"
+ ],
+ "Macon": [
+  "maconcountyga.gov",
+  "maconbibb.us",
+  "sheriff-macon-il.us",
+  "maconnc.org",
+  "tax.maconcountypay.com",
+  "maconcountyga.governmentwindow.com"
+ ],
+ "Madison": [
+  "madisonga.com",
+  "madisoncountysheriffga.org",
+  "madisoncountysheriffal.org",
+  "madisoncountyga.us",
+  "madison.k12.ga.us"
+ ],
+ "Marion": [
+  "marioncountyga.org",
+  "marioncountysheriffga.org",
+  "marionso.com",
+  "marioncountyga.governmentwindow.com"
+ ],
+ "McDuffie": [
+  "thomson-mcduffie.gov",
+  "mcduffiecountysheriff.com",
+  "mcduffie.k12.ga.us"
+ ],
+ "McIntosh": [
+  "mcintoshcountyga.com",
+  "mcintoshcountyso.com",
+  "mcintoshcountypay.com",
+  "mcintosh.gafcp.org",
+  "mcintosh.k12.ga.us"
+ ],
+ "Meriwether": [
+  "meriwethercountyga.gov",
+  "meriwethercountysheriff.org"
+ ],
+ "Miller": [
+  "millercountyga.gov",
+  "millercountyso.us",
+  "millercountysheriff.org",
+  "millercopay.com"
+ ],
+ "Mitchell": [
+  "mitchellcountyga.net",
+  "mitchellso.com",
+  "mitchellcountync.gov",
+  "mitchell.gafcp.org",
+  "mitchell.k12.ga.us"
+ ],
+ "Monroe": [
+  "monroecosheriffga.us",
+  "monroecoga.org",
+  "monroega.com"
+ ],
+ "Montgomery": [
+  "montgomerycountypa.gov",
+  "montgomerysheriff.com",
+  "montgomerycountync.gov"
+ ],
+ "Morgan": [
+  "morgancountyga.gov",
+  "morgansheriff.com",
+  "morgancounty.colorado.gov",
+  "morgancountysheriffal.gov",
+  "morgangatax.org",
+  "morgan.k12.ga.us"
+ ],
+ "Murray": [
+  "murraycountyga.org",
+  "ga-murraycounty.civicplus.com",
+  "murray-countymn.com",
+  "murraycountypay.com",
+  "murray.k12.ga.us"
+ ],
+ "Muscogee": [
+  "muscogeecourts.columbusga.gov",
+  "muscogee.k12.ga.us"
+ ],
+ "Newton": [
+  "newtoncountyga.gov",
+  "newtonsheriffga.org"
+ ],
+ "Oconee": [
+  "oconeecountyga.gov",
+  "oconeelaw.com",
+  "oconeecountypay.com",
+  "visitoconee.com",
+  "oconeeschools.org"
+ ],
+ "Oglethorpe": [
+  "oglethorpesheriff.org",
+  "cityofoglethorpe.com",
+  "oglethorpe.k12.ga.us",
+  "oglethorpecountypay.com",
+  "oglethorpecountyga.gov"
+ ],
+ "Paulding": [
+  "paulding.gov",
+  "pauldingohsheriff.com"
+ ],
+ "Peach": [
+  "peachcounty.gov",
+  "peachcountysheriff.com",
+  "peachschools.org"
+ ],
+ "Pickens": [
+  "pickensgasheriff.com",
+  "pickenscountygasheriff.nextrequest.com",
+  "pickenssheriff.com",
+  "knowpickens.com",
+  "pickenssheriffcareers.com",
+  "pickenscountyga.gov",
+  "pickens.k12.ga.us"
+ ],
+ "Pierce": [
+  "piercecountywa.gov",
+  "co.pierce.wa.us",
+  "piercecountyga.gov",
+  "pierce.k12.ga.us"
+ ],
+ "Pike": [
+  "pikecoga.com",
+  "pikepa.org",
+  "pikecountyalsheriff.com",
+  "pikecountysheriffsoffice.com",
+  "pikecountysheriff.com",
+  "pikecountygachamber.com",
+  "pikecountyga.governmentwindow.com",
+  "build.pike.k12.ga.us"
+ ],
+ "Polk": [
+  "polkga.org",
+  "polksheriff.org",
+  "polkcountyiowa.gov",
+  "polkcountywi.gov",
+  "choosepolk.com",
+  "business.polkgeorgia.com"
+ ],
+ "Pulaski": [
+  "hawkinsville-pulaski.org",
+  "pulaskicountypay.com"
+ ],
+ "Putnam": [
+  "putnamcountysheriff.org",
+  "putnamcountyga.us",
+  "putnamso.org",
+  "putnamsherifffl.com",
+  "putnamcountywv.gov",
+  "putnamcountytnsheriff.gov",
+  "putnam.k12.ga.us",
+  "ber.putnam-ga.gov"
+ ],
+ "Quitman": [
+  "quitmansheriff.com",
+  "quitmanga.gov",
+  "quitman.k12.ga.us",
+  "quitmantax.org"
+ ],
+ "Rabun": [
+  "rabuncounty.ga.gov",
+  "rabuncountysheriff.org",
+  "rabuncountyschools.org"
+ ],
+ "Randolph": [
+  "randolphcountyga.com",
+  "randolphgasheriff.org",
+  "randolphcountync.gov",
+  "randolphcountyso.org"
+ ],
+ "Richmond": [
+  "richmondcountysheriffsoffice.com"
+ ],
+ "Rockdale": [
+  "rockdalecountyga.gov",
+  "rockdalesheriff.com",
+  "rockdale.onlinegovt.com"
+ ],
+ "Schley": [
+  "schleycountyga.us",
+  "schleycountysheriff.com",
+  "schleycountyjailga.org",
+  "sce.schleyk12.org"
+ ],
+ "Screven": [
+  "screvencountyboc.com",
+  "screvencosheriffga.gov",
+  "tax.screvencountypay.com",
+  "screvencountyga.governmentwindow.com",
+  "screven.k12.ga.us"
+ ],
+ "Seminole": [
+  "seminolecountyga.com",
+  "seminoleso.org",
+  "seminolecosheriff.com",
+  "seminolecountyfl.gov",
+  "seminole.k12.ga.us"
+ ],
+ "Spalding": [
+  "spaldingsheriff.org",
+  "spaldingcounty.com"
+ ],
+ "Stephens": [
+  "stephenscountyga.gov",
+  "stephenssheriff.com"
+ ],
+ "Stewart": [
+  "stewartcountyga.gov",
+  "stewartcountysheriff.org",
+  "stewartcountysheriff.com",
+  "explorestewartcountyga.com",
+  "stewart.k12.ga.us"
+ ],
+ "Sumter": [
+  "sumtercountyga.us",
+  "sumtercountysheriff.org",
+  "sumtersheriff.org",
+  "sumtercountysc.gov"
+ ],
+ "Talbot": [
+  "talbotcountyga.org",
+  "talbotsheriff.org",
+  "talbot.k12.ga.us"
+ ],
+ "Taliaferro": [
+  "taliaferrocountyga.org",
+  "taliaferro.k12.ga.us"
+ ],
+ "Tattnall": [
+  "tattnallcountyga.com",
+  "tattnallcountyga.governmentwindow.com",
+  "tattnallschools.org"
+ ],
+ "Taylor": [
+  "taylorcountyga.com",
+  "taylorsheriff.org",
+  "taylorcounty.iowa.gov",
+  "taylorcounty.texas.gov",
+  "taylorcountycofc.com",
+  "taylorcountyga.governmentwindow.com",
+  "taylorcountyschools.org"
+ ],
+ "Telfair": [
+  "telfairco.org",
+  "telfaircountyjail.org",
+  "telfaircountyga.governmentwindow.com",
+  "telfairschools.org",
+  "telfairclerkofcourt.com"
+ ],
+ "Terrell": [
+  "terrellsheriff.org",
+  "terrellcountyga.gov",
+  "co.terrell.tx.us",
+  "terrellchamber.com",
+  "tax.terrellcountypay.com",
+  "terrell.k12.ga.us"
+ ],
+ "Thomas": [
+  "thomascountysheriff.com",
+  "thomascountysheriffsoffice.com",
+  "thomascountyboc.org",
+  "thomascountyga.governmentwindow.com",
+  "thomasville.org"
+ ],
+ "Tift": [
+  "tiftcounty.org",
+  "tiftsheriff.org",
+  "tiftonga.gov",
+  "tifton.net",
+  "tiftschools.com"
+ ],
+ "Toombs": [
+  "toombscosheriff.org",
+  "toombscountyga.gov",
+  "toombs-so-ga.zuercherportal.com",
+  "toombsconnect.com",
+  "toombscountypay.com",
+  "toombscountyschools.org"
+ ],
+ "Towns": [
+  "townscountyga.org",
+  "townscountysheriff.org",
+  "tax.townscountypay.com",
+  "towns.k12.ga.us"
+ ],
+ "Treutlen": [
+  "treutlencountygov.com",
+  "treutlenjailroster.org",
+  "treutlen.k12.ga.us"
+ ],
+ "Troup": [
+  "troupcountyga.gov",
+  "troupcountysheriff.org",
+  "troup.org"
+ ],
+ "Turner": [
+  "turnercountyso.com",
+  "turnercountygeorgia.com",
+  "sheriff-turner-ga.web.app",
+  "ashburnturnerchamber.com",
+  "turner.k12.ga.us"
+ ],
+ "Twiggs": [
+  "twiggssheriff.org",
+  "twiggscounty.us",
+  "twiggs.k12.ga.us"
+ ],
+ "Union": [
+  "unioncountygasheriff.org",
+  "unioncountyga.gov",
+  "unioncountysheriffsoffice.com"
+ ],
+ "Upson": [
+  "upsoncountyga.org"
+ ],
+ "Walker": [
+  "walkercountyga.gov",
+  "walkerso.com",
+  "co.walker.tx.us"
+ ],
+ "Walton": [
+  "waltoncountyga.gov",
+  "waltonsheriff.com",
+  "waltonso.org",
+  "walton.k12.ga.us"
+ ],
+ "Ware": [
+  "warecountyga.gov",
+  "waresheriff.com",
+  "waregahr.org"
+ ],
+ "Warren": [
+  "warrencountyga.com",
+  "warrencountygeorgia.weebly.com",
+  "warrencomosheriff.gov",
+  "warrencountync.com",
+  "warrencountykysheriff.com",
+  "explorewarrenga.com",
+  "warren.k12.ga.us",
+  "warrentonga.gov"
+ ],
+ "Washington": [
+  "washingtoncountyga.gov",
+  "washingtoncountyor.gov",
+  "washingtoncountyga.governmentwindow.com",
+  "washingtoncountyga.com"
+ ],
+ "Wayne": [
+  "waynecountyga.us",
+  "waynecosheriff.org"
+ ],
+ "Webster": [
+  "webstercosheriff.org",
+  "webstercountyga.org",
+  "webstercountyia.gov",
+  "webstercountymosheriff.org",
+  "websterbobcats.org"
+ ],
+ "Wheeler": [
+  "wheelercounty.org",
+  "wheelercountysheriffsoffice.com",
+  "wheelercountyoregon.com",
+  "wheelercountyga.governmentwindow.com"
+ ],
+ "White": [
+  "whitecountyga.gov",
+  "whitecountysheriff.com",
+  "white.k12.ga.us"
+ ],
+ "Whitfield": [
+  "whitfieldcountyga.com",
+  "whitfieldsoga.policetocitizen.com",
+  "whitfieldcountyga.gov"
+ ],
+ "Wilcox": [
+  "wilcoxcountysheriff.com",
+  "wilcoxcountyjailga.org",
+  "wilcoxcountygeorgia.com",
+  "tax.wilcoxcountypay.com",
+  "wilcoxcountyga.governmentwindow.com",
+  "wilcox.k12.ga.us"
+ ],
+ "Wilkes": [
+  "wilkescountyga.org",
+  "wilkessheriffga.com",
+  "wilkescounty.net",
+  "wilkescountyga.governmentwindow.com",
+  "washingtonwilkes.org",
+  "wilkes.k12.ga.us"
+ ],
+ "Wilkinson": [
+  "wilkinsoncounty.net",
+  "wilkinson.k12.ga.us",
+  "wilkinsonjailroster.org",
+  "wilkinsonprobatemagistratecourt.com",
+  "wilkinsonpaytaxes.net"
+ ],
+ "Worth": [
+  "worthcountyboc.com",
+  "worthschools.net",
+  "worthcountysheriff.com",
+  "worthcountyiowa.gov"
+ ]
+}

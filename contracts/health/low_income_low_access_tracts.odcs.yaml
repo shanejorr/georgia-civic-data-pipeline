@@ -1,0 +1,602 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.low_income_low_access_tracts
+name: low_income_low_access_tracts
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How many Georgians live in a census tract USDA flags as low-income and low-access (LILA),
+    the designation often called a food desert, for Georgia, its 159 counties and its 2,791 census tracts,
+    from the U.S. Department of Agriculture Economic Research Service''s 2025 SNAP-authorized Retailer
+    Access Map (Food Access Research Atlas): the residents (2020 Census) of flagged tracts and their share
+    of the population. A LILA tract is a low-income tract where at least 500 people, or 33% of residents,
+    live far from the nearest SNAP-authorized store (any store accepting SNAP, convenience and dollar
+    stores included). USDA''s main definition uses 1 mile in urban tracts and 10 miles in rural ones;
+    two other urban/rural distances and a vehicle-based definition are also served, each by straight-line
+    and by driving distance. Tract rows give each tract''s flag; county and state figures are our sums
+    of the tracts.'
+  usage: 'Star-schema fact table at state, county and census-tract grain, one release (year 2025). Each
+    row carries at most one of county_fips (county rows) and tract_geoid (tract rows); the Georgia row
+    has both NULL. Join the counties dimension on county_fips and the tracts dimension on tract_geoid
+    (it gives each tract''s county, name and 2020 population). Always pin lila_definition and distance_method:
+    1_mile_urban_10_miles_rural is USDA''s main definition and straight_line this table''s default method
+    (ERS publishes both methods side by side). Never add rows across definitions or methods: they count
+    the same residents, and num_population repeats on every one of a place''s rows. On tract rows pct_population_in_lila_tracts
+    is 1 for a flagged tract and 0 otherwise, so list the flagged tracts with pct_population_in_lila_tracts
+    = 1. For several places, pool as SUM(num_population_in_lila_tracts) / SUM(num_population) within one
+    definition and method, never an average of shares. Tract rows add up exactly to their county row and
+    county rows to the Georgia row: all are our sums of ERS''s tract flags and 2020 Census populations.
+    Read directly with DuckDB over Parquet.'
+  limitations: 'USDA''s low-income and low-access (LILA) tracts are often called food deserts, but this
+    map measures distance to any SNAP-authorized store, convenience and dollar stores included: it is
+    not the classic supermarket-based food desert and not comparable with food_access_2019 or USDA''s
+    older LILA maps. A flagged tract counts its whole population, not only its low-income residents or
+    those far from a store. The share is our calculation from summed 2020 Census tract populations. A
+    tract is low-income by the New Markets Tax Credit rule (a poverty rate of 20% or more, or a median
+    family income at or below 80% of the state''s or its metro area''s, from the American Community Survey
+    2020-2024: 1,245 of Georgia''s 2,791 tracts) and low-access when at least 500 people, or 33% of its
+    residents, live beyond the distance. lila_definition 1_mile_urban_10_miles_rural (USDA''s main definition)
+    uses 1 mile in urban tracts and 10 miles in rural ones; half_mile_urban_10_miles_rural and 1_mile_urban_20_miles_rural
+    change the urban or the rural distance; no_vehicle_half_mile_or_20_miles flags a low-income tract
+    where at least 100 households with no vehicle live more than half a mile from a store, or 500 people
+    (33%) more than 20 miles, urban or rural. In Georgia no tract has that many people 20 miles from a
+    store, so that definition flags tracts only for their households without a vehicle. ERS calls a tract
+    urban when its population-weighted center lies in a Census urban area (at least 5,000 people or 2,000
+    housing units). ERS publishes both distance methods side by side: distance_method straight_line (this
+    table''s default) is as the crow flies, driving is along roads: driving flags more tracts, and every
+    tract flagged by straight-line distance is also flagged by driving distance. The definitions and methods
+    count the same residents several times: pick one of each, never add across them. Distances run from
+    the cells of a population grid (LandScan USA 2020) to the nearest store on USDA''s June 2025 list;
+    they ignore travel time, transit, prices and what a store sells. Tract rows give the tract''s flag
+    as a share of 1 (flagged) or 0; the seven special-use tracts with no residents (GEOIDs ending 980000)
+    have a NULL share and are never flagged, and the five water-only tracts are not in ERS''s file. County
+    and Georgia rows are our sums of the tracts (Georgia: 10,711,908 people, the 2020 Census count). ERS
+    suppresses nothing. Not served: ERS''s counts of people living beyond each distance (in food_access,
+    from the same map), its counts of low-income people, and its other tract flags and characteristics.'
+tags:
+- health
+- 'u.s. department of agriculture, economic research service: food access research atlas, 2025 snap-authorized
+  retailer access map'
+- low_income_low_access_tracts
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/low_income_low_access_tracts/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/low_income_low_access_tracts/**/*.parquet
+  format: parquet
+schema:
+- name: low_income_low_access_tracts
+  logicalType: object
+  physicalType: parquet
+  physicalName: low_income_low_access_tracts
+  description: low_income_low_access_tracts fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, lila_definition, distance_method
+    (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: usda
+  - property: detail_levels
+    value:
+    - counties
+    - tracts
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - lila_definition
+    - distance_method
+  - property: key_metric
+    value: pct_population_in_lila_tracts
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/low_income_low_access_tracts/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Georgia's share of residents in LILA tracts at USDA's main definition (1 mile urban
+        / 10 miles rural), straight-line distance
+      query: SELECT * FROM low_income_low_access_tracts WHERE year = 2025 AND county_fips IS NULL AND
+        tract_geoid IS NULL AND lila_definition = '1_mile_urban_10_miles_rural' AND distance_method =
+        'straight_line'
+    - description: Every county at USDA's main definition, highest share first
+      query: SELECT * FROM low_income_low_access_tracts WHERE year = 2025 AND county_fips IS NOT NULL
+        AND lila_definition = '1_mile_urban_10_miles_rural' AND distance_method = 'straight_line' ORDER
+        BY pct_population_in_lila_tracts DESC
+    - description: 'The flagged tracts in one county (Fulton: tract GEOIDs start with its county FIPS,
+        13121) at USDA''s main definition'
+      query: SELECT * FROM low_income_low_access_tracts WHERE year = 2025 AND tract_geoid LIKE '13121%'
+        AND lila_definition = '1_mile_urban_10_miles_rural' AND distance_method = 'straight_line' AND
+        pct_population_in_lila_tracts = 1 ORDER BY tract_geoid
+  - property: non_additive
+    value:
+    - column: lila_definition
+      reason: 'The definitions flag overlapping sets of tracts (every tract flagged at 1 mile urban /
+        20 miles rural is flagged at 1 mile / 10 miles, and those at half a mile / 10 miles; the vehicle
+        definition overlaps them), and num_population is the place''s whole population on every definition
+        row. A sum across definitions is not a total: pick one.'
+    - column: distance_method
+      reason: 'Straight-line and driving distance classify the same tracts and residents two ways (every
+        tract flagged by straight-line distance is also flagged by driving distance), and num_population
+        repeats on both rows. A sum across methods is not a total: pick one.'
+  - property: year_meaning
+    value: 'year 2025 is the year of ERS''s store list: the stores authorized to accept SNAP benefits
+      as of June 2025 (USDA''s STARS directory). The people counted are the 2020 Census population, and
+      ERS''s low-income tract test uses incomes and poverty from the American Community Survey 2020-2024,
+      so each figure says how many 2020 residents lived in a tract flagged against the June 2025 store
+      list, not how many Georgians lived in such a tract in 2025. ERS released the map in July 2026; it
+      is one release, not a series, and no other year is in this table.'
+  - property: pooled_rates
+    value:
+    - column: pct_population_in_lila_tracts
+      numerator: num_population_in_lila_tracts
+      denominator: num_population
+  - property: search_aliases
+    value:
+      en:
+      - food deserts
+      - food desert map
+      - LILA tracts
+      - low income low access
+      - grocery deserts
+      - no car grocery access
+      - healthy food access
+      - poor neighborhoods groceries
+      es:
+      - desiertos alimentarios
+      - desierto de comida
+      - zonas sin supermercados
+      - bajos ingresos sin supermercado
+      - barrios sin tiendas
+      - sin carro ni tienda
+      - acceso a alimentos saludables
+      - LILA
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 2025, the year of ERS's SNAP-authorized store list (stores as of June 2025); the population
+      is from the 2020 Census (see year_meaning). One release.
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (FK to the counties dimension), set on county rows. NULL on
+      tract rows (the tracts dimension gives each tract's county, also the first five digits of its GEOID)
+      and on the Georgia row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    - property: null_meaning
+      value: Tract row (see tract_geoid) or the Georgia (state) row.
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '11-digit 2020 census tract GEOID (FK to the tracts dimension), set on tract rows: all
+      2,791 Georgia tracts in ERS''s file. The five water-only tracts of the dimension are not in it.
+      NULL on county and Georgia rows.'
+    examples:
+    - '13121000100'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    - property: null_meaning
+      value: County row (see county_fips) or the Georgia (state) row.
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: lila_definition
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'USDA''s low-income and low-access (LILA) tract definition. A tract is LILA when it is
+      a low-income tract (New Markets Tax Credit rule) and enough of its residents live far from the nearest
+      SNAP-authorized store: 1_mile_urban_10_miles_rural (USDA''s main definition): at least 500 people,
+      or 33% of residents, beyond 1 mile in an urban tract or 10 miles in a rural one; half_mile_urban_10_miles_rural:
+      half a mile urban, 10 miles rural; 1_mile_urban_20_miles_rural: 1 mile urban, 20 miles rural; no_vehicle_half_mile_or_20_miles:
+      at least 100 households with no vehicle beyond half a mile, or 500 people (33%) beyond 20 miles,
+      urban or rural (in Georgia only the no-vehicle part flags any tract). ERS calls a tract urban when
+      its population-weighted center lies in a Census urban area. The first three nest; the vehicle definition
+      overlaps them. Pick one, never add across them.'
+    examples:
+    - '1_mile_urban_10_miles_rural'
+    enum:
+    - value: '1_mile_urban_10_miles_rural'
+    - value: 'half_mile_urban_10_miles_rural'
+    - value: '1_mile_urban_20_miles_rural'
+    - value: 'no_vehicle_half_mile_or_20_miles'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Low-Income, Low-Access Definition
+    - property: short_description
+      value: USDA's definition of a low-income, low-access tract; 1_mile_urban_10_miles_rural is USDA's
+        main one.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: '1_mile_urban_10_miles_rural'
+        first_year: 2025
+        last_year: 2025
+        rows: 5888
+      - value: 'half_mile_urban_10_miles_rural'
+        first_year: 2025
+        last_year: 2025
+        rows: 5888
+      - value: '1_mile_urban_20_miles_rural'
+        first_year: 2025
+        last_year: 2025
+        rows: 5888
+      - value: 'no_vehicle_half_mile_or_20_miles'
+        first_year: 2025
+        last_year: 2025
+        rows: 5888
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: distance_method
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'How distance to the nearest SNAP-authorized store is measured: straight_line (as the
+      crow flies; this table''s default) or driving (along the road network). ERS publishes both side
+      by side and calls neither its main measure. Driving distances are longer, so driving flags more
+      tracts: every tract flagged by straight-line distance is also flagged by driving distance. Pick
+      one, never add across them.'
+    examples:
+    - 'straight_line'
+    enum:
+    - value: 'straight_line'
+    - value: 'driving'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Distance Method
+    - property: short_description
+      value: How distance to the nearest SNAP store is measured; straight_line is the default.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'straight_line'
+        first_year: 2025
+        last_year: 2025
+        rows: 11776
+      - value: 'driving'
+        first_year: 2025
+        last_year: 2025
+        rows: 11776
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: num_population_in_lila_tracts
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Residents (2020 Census) of the tracts USDA flags as low-income and low-access under
+      the row''s definition and distance method: on a tract row, the tract''s whole population if flagged
+      and 0 otherwise; on county and Georgia rows, the sum over their flagged tracts. Our calculation
+      from ERS''s tract flags and populations. Every resident of a flagged tract counts, not only its
+      low-income residents or those far from a store. The numerator of pct_population_in_lila_tracts.'
+    examples:
+    - 612409
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Residents of Low-Income, Low-Access Tracts
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: ERS publishes every Georgia tract''s flags and population.'
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'The place''s 2020 Census population (ERS''s POP2020, equal to the tracts dimension''s
+      population_2020): the tract''s own, or the sum over the county''s (Georgia''s) tracts; Georgia 10,711,908.
+      The same on every definition and method row of a place: never add it across them. 0 on the seven
+      special-use tracts with no residents. The denominator of pct_population_in_lila_tracts.'
+    examples:
+    - 10711908
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population (2020 Census)
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: every Georgia tract in ERS''s file has a 2020 Census population (0 on the seven
+        special-use tracts with no residents).'
+  - name: pct_population_in_lila_tracts
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Share of residents (2020 Census) living in a tract USDA flags as low-income and low-access
+      (LILA) under the row''s definition and distance method: our calculation, num_population_in_lila_tracts
+      / num_population, on the 0-1 scale (0.0572 = 5.72%). On a tract row it is 1 (the tract is flagged)
+      or 0 (not flagged); on county and Georgia rows it is the share of residents living in flagged tracts.
+      Georgia, straight-line: 5.72% at USDA''s main definition (138 of 2,791 tracts), 19.71% at half a
+      mile urban / 10 miles rural (511 tracts), 5.72% at 1 mile urban / 20 miles rural (138), 5.58% by
+      the vehicle definition (139); driving: 15.00% (379), 25.46% (693), 14.91% (376) and 10.11% (257).
+      At the main definition, 99 of 159 counties have no flagged tract by straight-line distance and 87
+      by driving. Tracts count whole, so a county with few tracts can be at 0% or 100% (a one-tract county
+      is 100% when its tract is flagged). Distance is to any SNAP-authorized store, so this is not the
+      classic supermarket-based food desert. For several places, pool as SUM(num_population_in_lila_tracts)
+      / SUM(num_population) within one definition and method.'
+    examples:
+    - 0.0572
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Residents in Low-Income, Low-Access Tracts
+    - property: short_description
+      value: Share of residents living in a census tract USDA flags as low-income and low-access (far
+        from any SNAP-authorized store).
+    - property: unit
+      value: proportion
+    - property: null_meaning
+      value: 'NULL only on the seven special-use tracts with no residents (GEOIDs ending 980000: 0 people
+        / 0 people); none of them is flagged.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: lila_definition_in_allowed_values
+    description: lila_definition is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE lila_definition IS NOT NULL AND lila_definition NOT IN
+      ('1_mile_urban_10_miles_rural', 'half_mile_urban_10_miles_rural', '1_mile_urban_20_miles_rural',
+      'no_vehicle_half_mile_or_20_miles')
+    mustBe: 0
+  - type: sql
+    name: distance_method_in_allowed_values
+    description: distance_method is one of the 2 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE distance_method IS NOT NULL AND distance_method NOT IN
+      ('straight_line', 'driving')
+    mustBe: 0
+  - type: sql
+    name: num_population_in_lila_tracts_non_negative
+    description: num_population_in_lila_tracts is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_in_lila_tracts IS NOT NULL AND num_population_in_lila_tracts
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: pct_population_in_lila_tracts_within_unit_interval
+    description: pct_population_in_lila_tracts is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_population_in_lila_tracts IS NOT NULL AND (pct_population_in_lila_tracts
+      < 0 OR pct_population_in_lila_tracts > 1)
+    mustBe: 0
+  - type: sql
+    name: key_metric_is_lila_population_over_population
+    description: 'pct_population_in_lila_tracts equals num_population_in_lila_tracts / num_population
+      (within 1e-09) wherever num_population is above 0: our calculation. Where num_population is 0 (a
+      tract with no residents), pct_population_in_lila_tracts is NULL and num_population_in_lila_tracts
+      is 0.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE (num_population > 0 AND (pct_population_in_lila_tracts
+      IS NULL OR ABS(pct_population_in_lila_tracts - num_population_in_lila_tracts::DOUBLE / num_population)
+      > 1e-09)) OR (num_population = 0 AND (pct_population_in_lila_tracts IS NOT NULL OR num_population_in_lila_tracts
+      <> 0))
+    mustBe: 0
+  - type: sql
+    name: tract_rows_count_all_or_none
+    description: 'On a tract row num_population_in_lila_tracts is the tract''s whole population (flagged)
+      or 0 (not flagged), so the share is 1 or 0: ERS flags whole tracts.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL AND num_population_in_lila_tracts
+      <> 0 AND num_population_in_lila_tracts <> num_population
+    mustBe: 0
+  - type: sql
+    name: null_share_only_on_zero_population_tracts
+    description: pct_population_in_lila_tracts is NULL on exactly the 7 special-use tracts with no residents,
+      under every definition and method (56 rows), and nowhere else.
+    dimension: completeness
+    query: SELECT ABS((SELECT COUNT(*) FROM {object} WHERE pct_population_in_lila_tracts IS NULL) - 56)
+      + (SELECT COUNT(*) FROM {object} WHERE pct_population_in_lila_tracts IS NULL AND (tract_geoid IS
+      NULL OR num_population <> 0))
+    mustBe: 0
+  - type: sql
+    name: counts_never_null
+    description: 'num_population_in_lila_tracts and num_population are never NULL: ERS publishes every
+      Georgia tract''s flags and population and suppresses nothing.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_in_lila_tracts IS NULL OR num_population
+      IS NULL
+    mustBe: 0
+  - type: sql
+    name: one_population_per_place
+    description: 'num_population is the same on every lila_definition and distance_method row of a tract,
+      county or the state: one 2020 population, never added across definitions or methods.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, tract_geoid FROM {object} GROUP BY year, county_fips,
+      tract_geoid HAVING MIN(num_population) <> MAX(num_population))
+    mustBe: 0
+  - type: sql
+    name: tracts_sum_to_county_rows
+    description: 'For every definition and method, a county row''s num_population_in_lila_tracts and num_population
+      equal the sums over its tract rows (a tract''s county is the first five digits of its GEOID): county
+      rows are our sums of ERS''s tracts.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, COALESCE(county_fips, SUBSTR(tract_geoid, 1, 5)) AS cf,
+      lila_definition, distance_method, SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_population_in_lila_tracts
+      END) AS tn, MAX(CASE WHEN county_fips IS NOT NULL THEN num_population_in_lila_tracts END) AS cn,
+      SUM(CASE WHEN tract_geoid IS NOT NULL THEN num_population END) AS tp, MAX(CASE WHEN county_fips
+      IS NOT NULL THEN num_population END) AS cp FROM {object} WHERE NOT (county_fips IS NULL AND tract_geoid
+      IS NULL) GROUP BY year, cf, lila_definition, distance_method) WHERE tn IS DISTINCT FROM cn OR tp
+      IS DISTINCT FROM cp
+    mustBe: 0
+  - type: sql
+    name: counties_sum_to_state_row
+    description: 'For every definition and method, the 159 county rows sum exactly to the Georgia row,
+      for both num_population_in_lila_tracts and num_population: both are sums of the same 2,791 tracts.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, lila_definition, distance_method, SUM(CASE WHEN county_fips
+      IS NOT NULL THEN num_population_in_lila_tracts END) AS cn, MAX(CASE WHEN county_fips IS NULL AND
+      tract_geoid IS NULL THEN num_population_in_lila_tracts END) AS sn, SUM(CASE WHEN county_fips IS
+      NOT NULL THEN num_population END) AS cp, MAX(CASE WHEN county_fips IS NULL AND tract_geoid IS NULL
+      THEN num_population END) AS sp FROM {object} GROUP BY year, lila_definition, distance_method) WHERE
+      cn IS DISTINCT FROM sn OR cp IS DISTINCT FROM sp
+    mustBe: 0
+  - type: sql
+    name: urban_rural_definitions_nest
+    description: 'For every place and method, the residents of LILA tracts nest: half_mile_urban_10_miles_rural
+      >= 1_mile_urban_10_miles_rural >= 1_mile_urban_20_miles_rural. A tract with 500 people (or 33%)
+      beyond 20 miles has them beyond 10 miles, and beyond 1 mile beyond half a mile, so its flags nest.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, tract_geoid, distance_method, MAX(CASE WHEN
+      lila_definition = 'half_mile_urban_10_miles_rural' THEN num_population_in_lila_tracts END) AS h10,
+      MAX(CASE WHEN lila_definition = '1_mile_urban_10_miles_rural' THEN num_population_in_lila_tracts
+      END) AS m10, MAX(CASE WHEN lila_definition = '1_mile_urban_20_miles_rural' THEN num_population_in_lila_tracts
+      END) AS m20 FROM {object} GROUP BY year, county_fips, tract_geoid, distance_method) WHERE h10 <
+      m10 OR m10 < m20
+    mustBe: 0
+  - type: sql
+    name: driving_never_below_straight_line
+    description: 'For every place and definition, the residents of LILA tracts by driving distance are
+      at least those by straight-line distance: a road route is never shorter than the straight line,
+      so every tract flagged by straight-line distance is flagged by driving distance too.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, tract_geoid, lila_definition, MAX(CASE WHEN
+      distance_method = 'straight_line' THEN num_population_in_lila_tracts END) AS sl, MAX(CASE WHEN distance_method
+      = 'driving' THEN num_population_in_lila_tracts END) AS dr FROM {object} GROUP BY year, county_fips,
+      tract_geoid, lila_definition) WHERE dr < sl
+    mustBe: 0
+  - type: sql
+    name: rows_per_definition_and_method
+    description: Every year has all four definitions and both methods, and each of the eight combinations
+      has exactly one Georgia row, one row for each of the 159 counties and one for each of the 2,791
+      tracts in ERS's file.
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM (SELECT year, lila_definition, distance_method, COUNT(*) FILTER
+      (WHERE county_fips IS NULL AND tract_geoid IS NULL) AS n_state, COUNT(DISTINCT county_fips) AS n_counties,
+      COUNT(*) FILTER (WHERE county_fips IS NOT NULL) AS n_county_rows, COUNT(DISTINCT tract_geoid) AS
+      n_tracts, COUNT(*) FILTER (WHERE tract_geoid IS NOT NULL) AS n_tract_rows FROM {object} GROUP BY
+      year, lila_definition, distance_method) WHERE n_state <> 1 OR n_counties <> 159 OR n_county_rows
+      <> 159 OR n_tracts <> 2791 OR n_tract_rows <> 2791) + (SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT
+      lila_definition) AS n_def, COUNT(DISTINCT distance_method) AS n_method, COUNT(DISTINCT lila_definition
+      || '|' || distance_method) AS n_combo FROM {object} GROUP BY year) WHERE n_def <> 4 OR n_method
+      <> 2 OR n_combo <> 8)
+    mustBe: 0
+  - type: sql
+    name: state_population_is_2020_census_count
+    description: 'The Georgia row''s num_population is 10,711,908, Georgia''s 2020 Census population:
+      ERS''s tracts cover every resident.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND tract_geoid IS NULL AND num_population
+      IS DISTINCT FROM 10711908
+    mustBe: 0
+  - type: sql
+    name: at_most_one_geography_key
+    description: Each row is a tract (tract_geoid set), a county (county_fips set) or Georgia (both NULL),
+      never both keys.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: single_release_year_2025
+    description: 'One release: every row has year 2025 (the store-list year; at or after the health domain
+      floor, 2000).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year <> 2025
+    mustBe: 0
+customProperties:
+- property: title
+  value: Low-Income, Low-Access Tracts (USDA 2025 SNAP Store Map)
+- property: summary
+  value: Share of residents living in census tracts USDA flags as low-income and far from any SNAP-authorized
+    store, by tract and county.
+- property: source
+  value: 'U.S. Department of Agriculture, Economic Research Service: Food Access Research Atlas, 2025
+    SNAP-authorized Retailer Access Map (SRAM) data download (released July 2026; SNAP-authorized stores
+    as of June 2025, 2020 census tracts and 2020 Census population, low-income tracts from the American
+    Community Survey 2020-2024), retrieved 2026-10-24. Citation: Rhone, Alana, et al. Food Access Research
+    Atlas: SNAP-authorized Retailer Access Map (SRAM) data, U.S. Department of Agriculture, Economic Research
+    Service, 2026.'
+- property: source_url
+  value: https://www.ers.usda.gov/data-products/food-access-research-atlas/download-the-data
+- property: update_frequency
+  value: irregular
+- property: year_range
+  value: 2025-2025
+- property: schema_hash
+  value: 415291844c0fae3319a6d5a0c646658a5e667daa13b5554a535893e91f666456
+- property: available_years
+  value:
+  - 2025
+- property: year_gaps
+  value: []

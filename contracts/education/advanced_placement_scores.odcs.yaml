@@ -1,4 +1,4 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.advanced_placement_scores
 name: advanced_placement_scores
@@ -8,19 +8,30 @@ domain: education
 tenant: georgia-public-data
 description:
   purpose: Advanced Placement (AP) exam participation and qualifying-score counts for Georgia public high
-    schools, with official district and state rollups, published by GOSA for 2004-2024. Each row reports
-    the number of distinct students taking AP exams, the total exams administered, the count of exams
-    scoring 3 or higher (College Board's qualifying threshold), and a derived pass rate (tests_3_or_higher_rate).
-    Years 2011-2024 break the counts down by AP subject in addition to a cross-subject all_subjects total;
-    years 2004-2010 publish only the cross-subject total.
+    schools, with official district and state rollups, published by GOEWS (formerly GOSA) for 2004-2025.
+    Each row reports the number of distinct students taking AP exams, the total exams administered, the
+    count of exams scoring 3 or higher (College Board's qualifying threshold), and a derived pass rate
+    (tests_3_or_higher_rate). Years 2011-2025 break the counts down by AP subject in addition to a cross-subject
+    all_subjects total; years 2004-2010 publish only the cross-subject total.
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code. Read directly with DuckDB over Parquet.
-  limitations: Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
-    District rows have NULL school_code.
+  limitations: 'Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
+    District rows have NULL school_code. 2005: the source''s district totals for 8 districts carry other
+    districts'' figures (Jefferson County 681 and Jefferson City 779 are swapped; Putnam 717, Randolph
+    720, Richmond 721 and Rockdale 722 carry the totals of the district after them alphabetically, Rabun,
+    Richmond, Rockdale and Rome City; Screven 724 and Wilkinson 758 match no other district), so all four
+    metrics are NULL on those 8 rows. Their school rows are correct, and 2005 has no suppression and every
+    other district''s totals equal the sum of its school rows exactly, so a masked district''s 2005 totals
+    are the sum of its school rows. Five 2008-2009 rows each combine two partial source rows for one entity
+    (2008 school 761/0195; 2009 districts 611, 667 and 710 and school 722/0176); the two parts are summed,
+    since only the sum reconciles with the same file''s other totals, and the exam counts are NULL where
+    either part was suppressed (2008 school 761/0195).'
 tags:
 - education
-- governor's office of student achievement
+- governor's office of education and workforce strategy
 - advanced_placement_scores
+- goews
+- gosa
 servers:
 - server: s3_gold
   type: s3
@@ -87,20 +98,53 @@ schema:
       scope: domain
   - property: example_queries
     value:
-    - description: Latest year (2024), schools detail
-      query: SELECT * FROM advanced_placement_scores WHERE year = 2024 LIMIT 100
-    - description: District 601 in 2024
-      query: SELECT * FROM advanced_placement_scores WHERE district_code = '601' AND year = 2024 LIMIT
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM advanced_placement_scores WHERE year = 2025 LIMIT 100
+    - description: District 601 in 2025
+      query: SELECT * FROM advanced_placement_scores WHERE district_code = '601' AND year = 2025 LIMIT
         100
     - description: Filter by subject = calculus_a
-      query: SELECT * FROM advanced_placement_scores WHERE subject = 'calculus_a' AND year = 2024 LIMIT
+      query: SELECT * FROM advanced_placement_scores WHERE subject = 'calculus_a' AND year = 2025 LIMIT
         100
+  - property: non_additive
+    value:
+    - column: subject
+      reason: A student who took exams in several subjects counts under each subject, so per-subject num_tested
+        adds up to more students than the all_subjects row.
+      metrics:
+      - num_tested
+    - column: school_code
+      reason: A student who moved schools mid-year can count at more than one school, while district and
+        state rows count each student once, so school rows can add up to more than the published district
+        or state row.
+      metrics:
+      - num_tested
+  - property: search_aliases
+    value:
+      en:
+      - AP exams
+      - AP test takers
+      - AP pass rate
+      - AP testing
+      - scoring 3 or higher
+      - college credit exams
+      - college-level tests
+      - test scores
+      es:
+      - exámenes AP
+      - pruebas AP
+      - puntajes AP
+      - calificaciones AP
+      - colocación avanzada
+      - aprobar exámenes AP
+      - crédito universitario
+      - estudiantes que toman AP
   properties:
   - name: year
     logicalType: integer
     physicalType: int
     required: true
-    description: Ending calendar year of the school year (2024 = the 2023-24 school year). 2011-2024 sources
+    description: Ending calendar year of the school year (2024 = the 2023-24 school year). 2011-2025 sources
       carry a LONG_SCHOOL_YEAR column whose ending year is cross-checked against the filename; 2004-2010
       sources have no year column and the filename year is used.
     examples:
@@ -155,56 +199,56 @@ schema:
     required: true
     description: 'AP subject (snake_case recode of the source''s TEST_CMPNT_TYP_NM). all_subjects is the
       cross-subject aggregate: the only value present for 2004-2010 (the legacy sources have no per-subject
-      breakdown) and one row per entity alongside the per-subject rows for 2011-2024. all_subjects rows
+      breakdown) and one row per entity alongside the per-subject rows for 2011-2025. all_subjects rows
       are NOT the sum of the subject rows — num_tested counts distinct students across subjects there.
       calculus_a is GOSA''s literal label for AP Calculus AB (it pairs with calculus_bc), not a normalization
-      error; physics_b and latin_vergil are discontinued legacy AP exams retained for the years they were
-      administered.'
+      error; physics_b is a discontinued legacy AP exam retained for the years it was administered (2011-2014);
+      latin_vergil is GOSA''s label for the AP Latin exam, published every year 2011-2025.'
     examples:
     - 'calculus_a'
     enum:
-    - 'african_american_studies'
-    - 'all_subjects'
-    - 'art_history'
-    - 'art_studio_2d_design'
-    - 'art_studio_3d_design'
-    - 'art_studio_drawing'
-    - 'biology'
-    - 'calculus_a'
-    - 'calculus_bc'
-    - 'capstone'
-    - 'capstone_research'
-    - 'chemistry'
-    - 'chinese_language_and_culture'
-    - 'computer_science_a'
-    - 'computer_science_principles'
-    - 'economics_macro'
-    - 'economics_micro'
-    - 'english_language_and_composition'
-    - 'english_literature_and_composition'
-    - 'environmental_science'
-    - 'european_history'
-    - 'french_language'
-    - 'german_language'
-    - 'government_and_politics_comparative'
-    - 'government_and_politics_us'
-    - 'human_geography'
-    - 'italian_language_and_culture'
-    - 'japanese_language_and_culture'
-    - 'latin_vergil'
-    - 'music_theory'
-    - 'physics_1'
-    - 'physics_2'
-    - 'physics_b'
-    - 'physics_c_electricity_and_magnetism'
-    - 'physics_c_mechanics'
-    - 'precalculus'
-    - 'psychology'
-    - 'spanish_language'
-    - 'spanish_literature'
-    - 'statistics'
-    - 'us_history'
-    - 'world_history'
+    - value: 'african_american_studies'
+    - value: 'all_subjects'
+    - value: 'art_history'
+    - value: 'art_studio_2d_design'
+    - value: 'art_studio_3d_design'
+    - value: 'art_studio_drawing'
+    - value: 'biology'
+    - value: 'calculus_a'
+    - value: 'calculus_bc'
+    - value: 'capstone'
+    - value: 'capstone_research'
+    - value: 'chemistry'
+    - value: 'chinese_language_and_culture'
+    - value: 'computer_science_a'
+    - value: 'computer_science_principles'
+    - value: 'economics_macro'
+    - value: 'economics_micro'
+    - value: 'english_language_and_composition'
+    - value: 'english_literature_and_composition'
+    - value: 'environmental_science'
+    - value: 'european_history'
+    - value: 'french_language'
+    - value: 'german_language'
+    - value: 'government_and_politics_comparative'
+    - value: 'government_and_politics_us'
+    - value: 'human_geography'
+    - value: 'italian_language_and_culture'
+    - value: 'japanese_language_and_culture'
+    - value: 'latin_vergil'
+    - value: 'music_theory'
+    - value: 'physics_1'
+    - value: 'physics_2'
+    - value: 'physics_b'
+    - value: 'physics_c_electricity_and_magnetism'
+    - value: 'physics_c_mechanics'
+    - value: 'precalculus'
+    - value: 'psychology'
+    - value: 'spanish_language'
+    - value: 'spanish_literature'
+    - value: 'statistics'
+    - value: 'us_history'
+    - value: 'world_history'
     customProperties:
     - property: column_role
       value: categorical
@@ -219,6 +263,209 @@ schema:
       value: 'all_subjects'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'african_american_studies'
+        first_year: 2024
+        last_year: 2025
+        rows: 61
+      - value: 'all_subjects'
+        first_year: 2004
+        last_year: 2025
+        rows: 10276
+      - value: 'art_history'
+        first_year: 2011
+        last_year: 2025
+        rows: 433
+      - value: 'art_studio_2d_design'
+        first_year: 2011
+        last_year: 2025
+        rows: 724
+      - value: 'art_studio_3d_design'
+        first_year: 2011
+        last_year: 2025
+        rows: 80
+        missing_years:
+        - 2017
+        - 2018
+        - 2019
+        - 2020
+      - value: 'art_studio_drawing'
+        first_year: 2011
+        last_year: 2025
+        rows: 367
+      - value: 'biology'
+        first_year: 2011
+        last_year: 2025
+        rows: 3479
+      - value: 'calculus_a'
+        first_year: 2011
+        last_year: 2025
+        rows: 3015
+      - value: 'calculus_bc'
+        first_year: 2011
+        last_year: 2025
+        rows: 1631
+      - value: 'capstone'
+        first_year: 2015
+        last_year: 2025
+        rows: 795
+      - value: 'capstone_research'
+        first_year: 2016
+        last_year: 2025
+        rows: 519
+      - value: 'chemistry'
+        first_year: 2011
+        last_year: 2025
+        rows: 2191
+      - value: 'chinese_language_and_culture'
+        first_year: 2011
+        last_year: 2025
+        rows: 125
+      - value: 'computer_science_a'
+        first_year: 2011
+        last_year: 2025
+        rows: 968
+      - value: 'computer_science_principles'
+        first_year: 2017
+        last_year: 2025
+        rows: 974
+      - value: 'economics_macro'
+        first_year: 2011
+        last_year: 2025
+        rows: 1408
+      - value: 'economics_micro'
+        first_year: 2011
+        last_year: 2025
+        rows: 2178
+      - value: 'english_language_and_composition'
+        first_year: 2011
+        last_year: 2025
+        rows: 5196
+      - value: 'english_literature_and_composition'
+        first_year: 2011
+        last_year: 2025
+        rows: 4338
+      - value: 'environmental_science'
+        first_year: 2011
+        last_year: 2025
+        rows: 2818
+      - value: 'european_history'
+        first_year: 2011
+        last_year: 2025
+        rows: 860
+      - value: 'french_language'
+        first_year: 2011
+        last_year: 2025
+        rows: 340
+      - value: 'german_language'
+        first_year: 2011
+        last_year: 2025
+        rows: 118
+      - value: 'government_and_politics_comparative'
+        first_year: 2011
+        last_year: 2025
+        rows: 332
+      - value: 'government_and_politics_us'
+        first_year: 2011
+        last_year: 2025
+        rows: 3460
+      - value: 'human_geography'
+        first_year: 2011
+        last_year: 2025
+        rows: 2794
+      - value: 'japanese_language_and_culture'
+        first_year: 2011
+        last_year: 2025
+        rows: 9
+        missing_years:
+        - 2014
+        - 2015
+        - 2016
+        - 2018
+        - 2019
+        - 2020
+        - 2021
+      - value: 'latin_vergil'
+        first_year: 2011
+        last_year: 2025
+        rows: 171
+      - value: 'music_theory'
+        first_year: 2011
+        last_year: 2025
+        rows: 385
+      - value: 'physics_1'
+        first_year: 2015
+        last_year: 2025
+        rows: 1387
+      - value: 'physics_2'
+        first_year: 2015
+        last_year: 2025
+        rows: 252
+      - value: 'physics_b'
+        first_year: 2011
+        last_year: 2014
+        rows: 384
+      - value: 'physics_c_electricity_and_magnetism'
+        first_year: 2011
+        last_year: 2025
+        rows: 304
+      - value: 'physics_c_mechanics'
+        first_year: 2011
+        last_year: 2025
+        rows: 817
+      - value: 'precalculus'
+        first_year: 2024
+        last_year: 2025
+        rows: 494
+      - value: 'psychology'
+        first_year: 2011
+        last_year: 2025
+        rows: 2972
+      - value: 'spanish_language'
+        first_year: 2011
+        last_year: 2025
+        rows: 1598
+      - value: 'spanish_literature'
+        first_year: 2011
+        last_year: 2025
+        rows: 167
+      - value: 'statistics'
+        first_year: 2011
+        last_year: 2025
+        rows: 2933
+      - value: 'us_history'
+        first_year: 2011
+        last_year: 2025
+        rows: 5281
+      - value: 'world_history'
+        first_year: 2011
+        last_year: 2025
+        rows: 4014
+    - property: total_row_years
+      value:
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
     primaryKey: true
     primaryKeyPosition: 4
   - name: num_tested
@@ -228,12 +475,13 @@ schema:
     description: 'Number of distinct students who sat at least one AP exam (all_subjects rows) or who
       sat the specific subject''s exam (per-subject rows). Summing per-subject num_tested double-counts
       students who took multiple subjects; summing school rows can likewise slightly exceed the published
-      district/state rollups (median gap 2) because the rollup counts each student once even when school-level
-      attribution counts a mid-year mover at more than one school. Three source rows publish num_tested
-      greater than num_tests_taken — impossible if both counts were accurate, but the wrong-side column
-      is unknowable, so the published values are preserved and documented: 2005 district 611 school 0204
-      (Rutland HS, 33 students / 23 tests) and 2008 district 652 (Elbert County, 10/9, appearing on both
-      the school 0176 row and the single-school district row).'
+      district/state rollups (median gap 6 among the 208 district-years where sums exceed the rollup)
+      because the rollup counts each student once even when school-level attribution counts a mid-year
+      mover at more than one school. Three source rows publish num_tested greater than num_tests_taken
+      — impossible if both counts were accurate, but the wrong-side column is unknowable, so the published
+      values are preserved and documented: 2005 district 611 school 0204 (Rutland HS, 33 students / 23
+      tests) and 2008 district 652 (Elbert County, 10/9, appearing on both the school 0176 row and the
+      single-school district row).'
     examples:
     - 17
     customProperties:
@@ -244,15 +492,16 @@ schema:
     - property: unit
       value: count
     - property: null_meaning
-      value: Suppressed by GOSA (TFS / Too Few Students marker, or a blank cell in 2004-2007 and 2011-2022
-        sources), or one of the 8 masked 2005 district rollup rows (misassigned at source — see notes).
+      value: Suppressed by GOSA with the TFS (Too Few Students) marker — 2011-2015 and 2019-2025 sources
+        only; the count of test-takers is never suppressed in 2004-2010 or 2016-2018 — or one of the 8
+        2005 district rows whose published totals belong to other districts (NULLed by the transform).
   - name: num_tests_taken
     logicalType: integer
     physicalType: bigint
     required: false
     description: Total AP exams administered (a student can take exams in multiple subjects, and the College
-      Board counts each exam). 47 of 414 bronze rows in 2004 leave this blank; 2011-2019 sources suppress
-      via empty cells, 2020-2024 via TFS.
+      Board counts each exam). 46 of the 413 rows in 2004 are blank in the source; 2011-2019 sources suppress
+      via empty cells, 2020-2025 via TFS.
     examples:
     - 17
     customProperties:
@@ -263,9 +512,10 @@ schema:
     - property: unit
       value: count
     - property: null_meaning
-      value: Suppressed by GOSA (TFS / Too Few Students marker, or a blank cell — the dominant suppression
-        form in 2004-2007 and 2011-2019 sources), or one of the 8 masked 2005 district rollup rows (misassigned
-        at source — see notes).
+      value: 'Suppressed by GOSA: blank cells in 2004 (46 rows) and 2011-2019 sources, the ''Too Few Students''
+        marker in 2008-2010, TFS in 2020-2025; or one of the 8 2005 district rows whose published totals
+        belong to other districts (NULLed by the transform). In 2025, 7 middle schools'' all_subjects
+        rows have it NULL (with num_tested) while num_tests_3_or_higher is published.'
     - property: metric_component
       value: denominator
   - name: num_tests_3_or_higher
@@ -285,19 +535,25 @@ schema:
       value: count
     - property: null_meaning
       value: Suppressed by GOSA (TFS / Too Few Students marker, or a blank/empty cell), or one of the
-        8 masked 2005 district rollup rows (misassigned at source — see notes). Suppressed independently
-        of the other two counts and roughly twice as often in 2023-2024.
+        8 2005 district rows whose published totals belong to other districts (NULLed by the transform).
+        Suppressed independently of the other two counts and about 1.5 times as often in 2023-2025 (masked
+        below 10 even where num_tests_taken is published).
     - property: metric_component
       value: numerator
   - name: tests_3_or_higher_rate
     logicalType: number
     physicalType: double
     required: false
-    description: Share of administered exams that scored 3 or higher, derived by the transform as num_tests_3_or_higher
+    description: 'Share of administered exams that scored 3 or higher, derived by the transform as num_tests_3_or_higher
       / num_tests_taken on the 0-1 scale (the pct_* share-of-denominator companion to num_tests_3_or_higher).
       2004-2010 sources publish a 0-100 percentage column that is dropped and recomputed (recomputed values
-      agree within 0.0005 — source rounding); 2011-2024 sources publish no rate column. NULL when either
-      count is suppressed or the denominator is 0.
+      agree within 0.0005 — source rounding); 2011-2025 sources publish no rate column. NULL when either
+      count is suppressed or the denominator is 0. College Board score-setting changes moved pass rates
+      in several subjects, so allow for them when comparing years. Largest statewide jumps among subjects
+      with over 100 exams: 2023 chemistry 0.515 -> 0.726, microeconomics 0.605 -> 0.728, macroeconomics
+      0.647 -> 0.744; 2024 U.S. history 0.507 -> 0.741, U.S. government and politics 0.534 -> 0.762, European
+      history 0.676 -> 0.792; 2025 English language 0.548 -> 0.763, physics 1 0.436 -> 0.599, environmental
+      science 0.586 -> 0.744.'
     examples:
     - 0.706
     customProperties:
@@ -311,8 +567,11 @@ schema:
     - property: unit
       value: proportion
     - property: null_meaning
-      value: 'Not derivable: num_tests_taken or num_tests_3_or_higher is suppressed (or masked on the
-        8 misassigned 2005 district rollup rows), or num_tests_taken is 0.'
+      value: 'Not derivable: num_tests_taken or num_tests_3_or_higher is suppressed (or NULLed on the
+        8 2005 district rows whose published totals belong to other districts), or num_tests_taken is
+        0. In 2025 the all_subjects rows of 7 middle schools publish num_tests_3_or_higher (10-19) but
+        suppress num_tested and num_tests_taken together, apparently because fewer than 10 students tested,
+        each taking several exams; with no exam count the rate is NULL.'
     - property: key_metric
       value: true
   quality:
@@ -364,10 +623,40 @@ schema:
       < 0 OR tests_3_or_higher_rate > 1)
     mustBe: 0
   - type: sql
+    name: subject_within_entity_all_subjects
+    description: 'Subject-axis containment: a per-subject row''s counts never exceed the same entity-year''s
+      all_subjects counts (students who took subject X are a subset of students who took any AP exam).
+      Conditional aggregation, no self-join; 0 violations today.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, district_code, school_code, MAX(CASE WHEN subject = 'all_subjects'
+      THEN num_tested END) AS a_nt, MAX(CASE WHEN subject != 'all_subjects' THEN num_tested END) AS s_nt,
+      MAX(CASE WHEN subject = 'all_subjects' THEN num_tests_taken END) AS a_tt, MAX(CASE WHEN subject
+      != 'all_subjects' THEN num_tests_taken END) AS s_tt, MAX(CASE WHEN subject = 'all_subjects' THEN
+      num_tests_3_or_higher END) AS a_t3, MAX(CASE WHEN subject != 'all_subjects' THEN num_tests_3_or_higher
+      END) AS s_t3 FROM {object} WHERE year >= 2011 GROUP BY year, district_code, school_code) WHERE (a_nt
+      IS NOT NULL AND s_nt IS NOT NULL AND a_nt < s_nt) OR (a_tt IS NOT NULL AND s_tt IS NOT NULL AND
+      a_tt < s_tt) OR (a_t3 IS NOT NULL AND s_t3 IS NOT NULL AND a_t3 < s_t3)
+    mustBe: 0
+  - type: sql
+    name: state_not_below_own_max_district
+    description: 'Hierarchy containment one level above district_not_below_own_max_school: a state rollup
+      is never smaller than its own largest district rollup for the same year and subject, on all three
+      counts (pins the 2005 rollup defect class at state level; 0 violations across 22 years).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, subject, MAX(CASE WHEN district_code IS NULL THEN num_tested
+      END) AS st_nt, MAX(CASE WHEN district_code IS NOT NULL AND school_code IS NULL THEN num_tested END)
+      AS d_nt, MAX(CASE WHEN district_code IS NULL THEN num_tests_taken END) AS st_tt, MAX(CASE WHEN district_code
+      IS NOT NULL AND school_code IS NULL THEN num_tests_taken END) AS d_tt, MAX(CASE WHEN district_code
+      IS NULL THEN num_tests_3_or_higher END) AS st_t3, MAX(CASE WHEN district_code IS NOT NULL AND school_code
+      IS NULL THEN num_tests_3_or_higher END) AS d_t3 FROM {object} GROUP BY year, subject) WHERE (st_nt
+      IS NOT NULL AND d_nt IS NOT NULL AND st_nt < d_nt) OR (st_tt IS NOT NULL AND d_tt IS NOT NULL AND
+      st_tt < d_tt) OR (st_t3 IS NOT NULL AND d_t3 IS NOT NULL AND st_t3 < d_t3)
+    mustBe: 0
+  - type: sql
     name: tests_3_or_higher_within_tests_taken
     description: 'Qualifying exams are a subset of administered exams: where both counts are reported,
       num_tests_3_or_higher cannot exceed num_tests_taken. Holds with zero violations in every bronze
-      year 2004-2024.'
+      year 2004-2025.'
     dimension: consistency
     query: SELECT COUNT(*) FROM {object} WHERE num_tests_3_or_higher IS NOT NULL AND num_tests_taken IS
       NOT NULL AND num_tests_3_or_higher > num_tests_taken
@@ -432,15 +721,15 @@ customProperties:
   value: Advanced Placement (AP) Exam Scores
 - property: summary
   value: AP college-level exam participation and pass rates (share scoring 3 or higher) by Georgia school,
-    district, and AP subject, 2004-2024.
+    district, and AP subject, 2004-2025.
 - property: source
-  value: Governor's Office of Student Achievement (GOSA)
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - property: source_url
-  value: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2004-2024
+  value: 2004-2025
 - property: schema_hash
   value: 99b14eb4841245881a8b45f0ee2c661900216655a6bb25f5c72e79a90e7563f3
 - property: available_years
@@ -466,5 +755,6 @@ customProperties:
   - 2022
   - 2023
   - 2024
+  - 2025
 - property: year_gaps
   value: []

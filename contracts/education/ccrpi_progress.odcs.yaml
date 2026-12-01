@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.ccrpi_progress
 name: ccrpi_progress
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -109,6 +109,27 @@ schema:
       query: SELECT * FROM ccrpi_progress WHERE district_code = '601' AND year = 2025 LIMIT 100
     - description: Filter by grade_cluster = elementary
       query: SELECT * FROM ccrpi_progress WHERE grade_cluster = 'elementary' AND year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - student growth
+      - academic growth
+      - year-over-year growth
+      - learning gains
+      - english learner progress
+      - english proficiency progress
+      - ELP progress
+      - reading and math growth
+      - students in poverty
+      es:
+      - crecimiento estudiantil
+      - progreso académico
+      - mejora año tras año
+      - avance en inglés
+      - progreso de aprendices
+      - crecimiento en lectura
+      - ganancias de aprendizaje
+      - estudiantes en pobreza
   properties:
   - name: year
     logicalType: integer
@@ -177,16 +198,16 @@ schema:
     relationships:
     - to: demographics.demographic
     enum:
-    - 'all'
-    - 'asian_pacific_islander'
-    - 'black'
-    - 'economically_disadvantaged'
-    - 'english_learners'
-    - 'hispanic'
-    - 'multiracial'
-    - 'native_american'
-    - 'students_with_disabilities'
-    - 'white'
+    - value: 'all'
+    - value: 'asian_pacific_islander'
+    - value: 'black'
+    - value: 'economically_disadvantaged'
+    - value: 'english_learners'
+    - value: 'hispanic'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'students_with_disabilities'
+    - value: 'white'
     customProperties:
     - property: column_role
       value: fk_demographic
@@ -201,6 +222,91 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2018
+        last_year: 2025
+        rows: 29272
+        missing_years:
+        - 2020
+        - 2021
+        - 2022
+      - value: 'asian_pacific_islander'
+        first_year: 2018
+        last_year: 2025
+        rows: 5856
+        missing_years:
+        - 2020
+        - 2021
+        - 2022
+      - value: 'black'
+        first_year: 2018
+        last_year: 2025
+        rows: 23791
+        missing_years:
+        - 2020
+        - 2021
+        - 2022
+      - value: 'economically_disadvantaged'
+        first_year: 2018
+        last_year: 2025
+        rows: 28539
+        missing_years:
+        - 2020
+        - 2021
+        - 2022
+      - value: 'english_learners'
+        first_year: 2018
+        last_year: 2025
+        rows: 26264
+      - value: 'hispanic'
+        first_year: 2018
+        last_year: 2025
+        rows: 19568
+        missing_years:
+        - 2020
+        - 2021
+        - 2022
+      - value: 'multiracial'
+        first_year: 2018
+        last_year: 2025
+        rows: 9769
+        missing_years:
+        - 2020
+        - 2021
+        - 2022
+      - value: 'native_american'
+        first_year: 2018
+        last_year: 2025
+        rows: 230
+        missing_years:
+        - 2020
+        - 2021
+        - 2022
+      - value: 'students_with_disabilities'
+        first_year: 2018
+        last_year: 2025
+        rows: 23376
+        missing_years:
+        - 2020
+        - 2021
+        - 2022
+      - value: 'white'
+        first_year: 2018
+        last_year: 2025
+        rows: 21472
+        missing_years:
+        - 2020
+        - 2021
+        - 2022
+    - property: total_row_years
+      value:
+      - 2018
+      - 2019
+      - 2023
+      - 2024
+      - 2025
     primaryKey: true
     primaryKeyPosition: 4
   - name: grade_cluster
@@ -212,9 +318,9 @@ schema:
     examples:
     - 'elementary'
     enum:
-    - 'elementary'
-    - 'high'
-    - 'middle'
+    - value: 'elementary'
+    - value: 'high'
+    - value: 'middle'
     customProperties:
     - property: column_role
       value: categorical
@@ -226,6 +332,20 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'elementary'
+        first_year: 2018
+        last_year: 2025
+        rows: 95478
+      - value: 'high'
+        first_year: 2018
+        last_year: 2025
+        rows: 32906
+      - value: 'middle'
+        first_year: 2018
+        last_year: 2025
+        rows: 59753
     primaryKey: true
     primaryKeyPosition: 5
   - name: indicator
@@ -240,9 +360,9 @@ schema:
     examples:
     - 'progress_towards_elp'
     enum:
-    - 'english_language_arts_growth'
-    - 'mathematics_growth'
-    - 'progress_towards_elp'
+    - value: 'english_language_arts_growth'
+    - value: 'mathematics_growth'
+    - value: 'progress_towards_elp'
     customProperties:
     - property: column_role
       value: categorical
@@ -255,6 +375,28 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'english_language_arts_growth'
+        first_year: 2018
+        last_year: 2025
+        rows: 82017
+        missing_years:
+        - 2020
+        - 2021
+        - 2022
+      - value: 'mathematics_growth'
+        first_year: 2018
+        last_year: 2025
+        rows: 89102
+        missing_years:
+        - 2020
+        - 2021
+        - 2022
+      - value: 'progress_towards_elp'
+        first_year: 2018
+        last_year: 2025
+        rows: 17018
     primaryKey: true
     primaryKeyPosition: 6
   - name: ccrpi_flag
@@ -269,9 +411,9 @@ schema:
     examples:
     - 'green'
     enum:
-    - 'green'
-    - 'red'
-    - 'yellow'
+    - value: 'green'
+    - value: 'red'
+    - value: 'yellow'
     customProperties:
     - property: column_role
       value: categorical
@@ -485,6 +627,16 @@ schema:
     dimension: accuracy
     query: SELECT COUNT(*) FROM {object} WHERE pct_moved_more_than_one_band IS NOT NULL AND (pct_moved_more_than_one_band
       < 0 OR pct_moved_more_than_one_band > 1)
+    mustBe: 0
+  - type: sql
+    name: ccrpi_flag_consistent_with_score_and_target
+    description: 'ccrpi_flag semantics: green = indicator_score met indicator_target (score >= target);
+      yellow and red = score below target; a flag never appears without both a score and a target. The
+      yellow-vs-red distinction is not derivable from these columns and is deliberately not asserted.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE ccrpi_flag IS NOT NULL AND (indicator_score IS NULL OR
+      indicator_target IS NULL OR (ccrpi_flag = 'green' AND indicator_score < indicator_target) OR (ccrpi_flag
+      IN ('yellow', 'red') AND indicator_score >= indicator_target))
     mustBe: 0
   - type: sql
     name: band_movement_partitions_to_one

@@ -1,0 +1,499 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: immigration.h2b_wage_offers
+name: h2b_wage_offers
+version: 1.0.0
+status: active
+domain: immigration
+tenant: georgia-public-data
+description:
+  purpose: 'The average hourly wage employers offered on the H-2B temporary non-agricultural positions
+    DOL''s Office of Foreign Labor Certification certified for Georgia worksites, by federal fiscal year,
+    weighted by positions certified: statewide by occupation (SOC) and by the county of the application''s
+    first worksite, with the positions and applications behind each average. The same applications as
+    h2b_certifications, which counts the positions. From OFLC''s H-2B program disclosure data, FY2020
+    through the third quarter of FY2026.'
+  usage: 'Star-schema fact table. State rows (county_fips NULL) carry one row per soc_occupation plus
+    ''all''; county rows are totals (''all'') on a complete 159-county grid. avg_hourly_wage_offer is
+    a weighted average: never sum or average it across rows - combine cells by weighting with num_positions_with_wage.
+    `year` is the federal fiscal year; the last year is partial. Read directly with DuckDB over Parquet.'
+  limitations: 'Federal fiscal years (October 1 - September 30), not calendar years: `year` is the fiscal
+    year of DOL''s final determination on the application. FY2026 is PARTIAL: decisions through June 30,
+    2026 only (DOL''s Q3 file); do not compare it with complete years. Measured on the complete years
+    FY2020-FY2025, the average over decisions from October through the same end date ran $0.31 to $0.58
+    above the full-year average every year, so FY2026''s partial figure likely reads high by about that
+    much. What the wage is: the basic hourly wage the employer offered for the H-2B job (BASIC_WAGE_RATE_FROM
+    - the bottom of the range where the application offers a range), which must be at least the prevailing
+    wage DOL determined for the occupation and area. It is an offer, not earnings: overtime and hours
+    actually worked are not in it. The average is weighted by positions certified - each application''s
+    offer counts once per certified position - and covers every Georgia application DOL certified at least
+    one position on (the positions h2b_certifications counts), except those paid per another unit. Georgia
+    averages: FY2020 $13.05; FY2021 $13.29; FY2022 $13.85; FY2023 $14.85; FY2024 $15.59; FY2025 $16.76;
+    FY2026 $17.82. 34% of the averaged positions (FY2020-FY2026) were offered a range rather than one
+    rate; the average uses the bottom, so it understates what those workers could earn, most where the
+    ranges are widest (position-weighted bottom and top of the ranged offers, largest occupations: landscaping_groundskeeping_workers
+    $15.54-$20.62; forest_conservation_workers $11.51-$25.06). It includes the certifications DOL marks
+    ''(Returned)'' - returned to DOL unused, most often because the H-2B visa cap was reached, with the
+    job often filed again later - as h2b_certifications and DOL''s own totals do (FY2020 399 positions;
+    FY2022 52 positions; FY2023 195 positions; FY2024 88 positions; FY2025 121 positions; FY2026 1,198
+    positions); a re-filed job''s offer can therefore count twice. Excluded: applications whose wage is
+    stated per week, two weeks, month or year - FY2020 5 applications (115 positions); FY2023 1 application
+    (60 positions); FY2024 1 application (15 positions); FY2025 2 applications (19 positions). 4 of them
+    state a genuine weekly wage ($342.00-$393.20 a week); the other 5 (104 positions) state an hourly
+    figure ($8.50-$18.33) under another unit - an evident unit slip - and are excluded rather than reinterpreted.
+    Positions averaged plus positions excluded equal h2b_certifications'' Georgia positions certified
+    in every year. An hourly offer below the $7.25 federal minimum wage would be excluded as impossible;
+    none exists. Geography is the application''s FIRST worksite, placed exactly as in h2b_certifications
+    (DOL''s county, corrected from the geocoded street address where certain, then by the certain-only
+    ZIP rule; blank counties from the address or the ZIP''s population-dominant county) - see that topic''s
+    limitations for the counts and risks. Every application has a county. `soc_occupation` uses h2b_certifications''
+    five named occupations (the five with the most Georgia positions certified) and ''other''; county
+    rows are totals (''all''). A county or occupation average may rest on a single employer''s application
+    - read it with num_applications_with_wage. No suppression: rows are applications, not people, and
+    DOL publishes each offer with the employer''s name. An average is NULL only where no certified hourly
+    position exists.'
+tags:
+- immigration
+- 'u.s. department of labor, employment and training administration, office of foreign labor certification:
+  h-2b program disclosure data'
+- h2b_wage_offers
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/immigration/h2b_wage_offers/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/immigration/h2b_wage_offers/**/*.parquet
+  format: parquet
+schema:
+- name: h2b_wage_offers
+  logicalType: object
+  physicalType: parquet
+  physicalName: h2b_wage_offers
+  description: h2b_wage_offers fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, soc_occupation (geography columns are NULL
+    at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: dol_oflc
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: states
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - soc_occupation
+  - property: key_metric
+    value: avg_hourly_wage_offer
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: immigration/h2b_wage_offers/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2026), states detail
+      query: SELECT * FROM h2b_wage_offers WHERE year = 2026 LIMIT 100
+    - description: Filter by soc_occupation = all
+      query: SELECT * FROM h2b_wage_offers WHERE soc_occupation = 'all' AND year = 2026 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - seasonal worker pay
+      - landscaping wages
+      - housekeeping wages
+      - hourly pay offers
+      - guest worker wages
+      - temporary worker wages
+      - seasonal work visa pay
+      - migrant worker pay
+      - immigrant worker wages
+      - labor immigration
+      es:
+      - salarios de temporada
+      - sueldos de jardinería
+      - salarios de limpieza
+      - pago por hora
+      - salarios de trabajadores temporales
+      - pago de visas temporales
+      - salarios de migrantes
+      - sueldos de trabajadores inmigrantes
+      - inmigración laboral
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Federal fiscal year (October 1 - September 30) of DOL's final determination on the application,
+      NOT the calendar year. FY2020-FY2026; FY2026 is partial (decisions through June 30, 2026).
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: '5-digit FIPS of the county of the application''s first worksite. NULL on statewide rows.
+      County placement follows h2b_certifications; the counts in the next sentences are that topic''s,
+      over all of its Georgia applications of every case status. Where the worksite street address geocodes
+      with certainty to another county and a second sign agrees (DOL''s county holds under 5% of the worksite
+      ZIP''s residents, or the address lies at least 500 m from DOL''s county in a county holding some
+      of the ZIP''s residents), the address''s county replaces DOL''s (88 applications); it also fills
+      4 counties DOL left blank. At addresses the geocoder cannot match (or matches in a county the records
+      contradict), the county''s own tax-parcel records set the county (18 applications: 0 moved from
+      DOL''s county, 0 filled where DOL left it blank; at 17 of them, landmark sites, a parcel found by
+      owner name or map location and confirmed by an independent source). Where DOL''s stated county is
+      impossible for the worksite ZIP code (none of the ZIP''s 2020 population lives there), it is replaced
+      by the ZIP''s county only when certain - at least 99% of the ZIP in that county and the city confirming
+      the ZIP (1 application); 8 applications that fail the test keep DOL''s county (see h2b_certifications''
+      limitations). Of the applications in this table, the address replaced DOL''s county on 68 applications
+      and the ZIP rule on 0 applications; 6 applications failing the ZIP test keep DOL''s county. A county
+      DOL left blank is filled from the address or, failing that, the ZIP''s population-dominant county;
+      one neither can place counts in the statewide rows only.'
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: soc_occupation
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Occupation of the job (Standard Occupational Classification): ''landscaping_groundskeeping_workers''
+      = SOC 37-3011 Landscaping and Groundskeeping Workers; ''forest_conservation_workers'' = SOC 45-4011
+      Forest and Conservation Workers; ''meat_poultry_fish_cutters_trimmers'' = SOC 51-3022 Meat, Poultry,
+      and Fish Cutters and Trimmers; ''maids_housekeeping_cleaners'' = SOC 37-2012 Maids and Housekeeping
+      Cleaners; ''hand_packers_packagers'' = SOC 53-7064 Packers and Packagers, Hand; ''other'' = every
+      other occupation; ''all'' = every occupation. The same five named occupations as h2b_certifications.
+      Statewide rows only; county rows are ''all''.'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'landscaping_groundskeeping_workers'
+    - value: 'forest_conservation_workers'
+    - value: 'meat_poultry_fish_cutters_trimmers'
+    - value: 'maids_housekeeping_cleaners'
+    - value: 'hand_packers_packagers'
+    - value: 'other'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Occupation
+    - property: short_description
+      value: 'Occupation (SOC) of the job: top five, other, all.'
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2020
+        last_year: 2026
+        rows: 380
+      - value: 'landscaping_groundskeeping_workers'
+        first_year: 2020
+        last_year: 2026
+        rows: 7
+      - value: 'forest_conservation_workers'
+        first_year: 2020
+        last_year: 2026
+        rows: 7
+      - value: 'meat_poultry_fish_cutters_trimmers'
+        first_year: 2020
+        last_year: 2025
+        rows: 6
+      - value: 'maids_housekeeping_cleaners'
+        first_year: 2020
+        last_year: 2026
+        rows: 7
+      - value: 'hand_packers_packagers'
+        first_year: 2021
+        last_year: 2026
+        rows: 6
+      - value: 'other'
+        first_year: 2020
+        last_year: 2026
+        rows: 7
+    - property: total_row_years
+      value:
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+      - 2026
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: avg_hourly_wage_offer
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Average basic hourly wage (US dollars) offered on the H-2B positions DOL certified in
+      the fiscal year (BASIC_WAGE_RATE_FROM where PER = ''Hour''; the bottom of an offered range), weighted
+      by positions certified and rounded to the cent. At least the prevailing wage by rule; an offer,
+      not earnings (no overtime). Never sum or average across rows: a county or occupation average is
+      not additive.'
+    examples:
+    - 16.76
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Hourly Wage Offer (H-2B)
+    - property: short_description
+      value: Average hourly wage offered on certified H-2B positions, in dollars.
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: No certified H-2B position in the cell was offered an hourly wage (num_positions_with_wage
+        is 0).
+    - property: key_metric
+      value: true
+  - name: num_positions_with_wage
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: Number of H-2B positions certified in the fiscal year on applications paid by the hour
+      - the N the average is taken over. Equals h2b_certifications' num_positions_certified minus the
+      positions on applications paid per another unit.
+    examples:
+    - 6270
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Positions in the Average
+    - property: short_description
+      value: Certified H-2B positions paid by the hour - the average's N.
+    - property: unit
+      value: count
+    - property: metric_component
+      value: denominator
+  - name: num_applications_with_wage
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Number of distinct H-2B applications behind the average: those with at least one certified
+      position and an hourly wage offer. A small number means the average reflects few employers.'
+    examples:
+    - 241
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Applications in the Average
+    - property: short_description
+      value: Certified H-2B applications paid by the hour behind the average.
+    - property: unit
+      value: count
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: soc_occupation_in_allowed_values
+    description: soc_occupation is one of the 7 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE soc_occupation IS NOT NULL AND soc_occupation NOT IN ('all',
+      'landscaping_groundskeeping_workers', 'forest_conservation_workers', 'meat_poultry_fish_cutters_trimmers',
+      'maids_housekeeping_cleaners', 'hand_packers_packagers', 'other')
+    mustBe: 0
+  - type: sql
+    name: num_positions_with_wage_non_negative
+    description: num_positions_with_wage is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_with_wage IS NOT NULL AND num_positions_with_wage
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_applications_with_wage_non_negative
+    description: num_applications_with_wage is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_applications_with_wage IS NOT NULL AND num_applications_with_wage
+      < 0
+    mustBe: 0
+  - type: sql
+    name: grids_complete_every_year
+    description: 'Structural: every year carries 7 state rows (each soc_occupation value and ''all'')
+      and 159 county rows, one per Georgia county; a missing row would read as ''not reported''.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(CASE WHEN county_fips IS NULL THEN 1 END) AS s, COUNT(county_fips)
+      AS c, COUNT(DISTINCT county_fips) AS dc FROM {object} GROUP BY year) WHERE s <> 7 OR c <> 159 OR
+      dc <> 159
+    mustBe: 0
+  - type: sql
+    name: county_rows_categorical_all
+    description: 'County rows are totals: soc_occupation is ''all'' on every county row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NOT NULL AND soc_occupation <> 'all'
+    mustBe: 0
+  - type: sql
+    name: no_year_gaps
+    description: 'Structural: the covered fiscal years are contiguous.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT COUNT(DISTINCT year) AS n, MIN(year) AS lo, MAX(year) AS hi FROM
+      {object}) WHERE n <> hi - lo + 1
+    mustBe: 0
+  - type: sql
+    name: counts_never_null
+    description: num_positions_with_wage and num_applications_with_wage are published on every row; an
+      empty cell is a real zero.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_positions_with_wage IS NULL OR num_applications_with_wage
+      IS NULL
+    mustBe: 0
+  - type: sql
+    name: wage_null_exactly_when_no_positions
+    description: avg_hourly_wage_offer is NULL exactly where num_positions_with_wage is 0 (no certified
+      position in the cell has an hourly wage offer in dollars), and a cell with positions has at least
+      one application and no more applications than positions.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (avg_hourly_wage_offer IS NULL) <> (num_positions_with_wage
+      = 0) OR (num_positions_with_wage = 0) <> (num_applications_with_wage = 0) OR num_applications_with_wage
+      > num_positions_with_wage
+    mustBe: 0
+  - type: sql
+    name: wage_within_plausible_range
+    description: 'Every published avg_hourly_wage_offer lies in [7.25, 100.00] (an hourly wage offer in
+      dollars): below the floor is impossible for a certified job (the source values below it are excluded
+      before the statistic), and above the ceiling no Georgia cell has ever been.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_hourly_wage_offer < 7.25 OR avg_hourly_wage_offer >
+      100.0
+    mustBe: 0
+  - type: sql
+    name: soc_occupation_counts_sum_to_all
+    description: 'State rows: for every year the soc_occupation = ''all'' row''s num_positions_with_wage
+      and num_applications_with_wage equal the sums of its 6 parts (each application has exactly one value).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN soc_occupation = 'all' THEN num_positions_with_wage
+      END) AS tn, SUM(CASE WHEN soc_occupation <> 'all' THEN num_positions_with_wage END) AS pn, MAX(CASE
+      WHEN soc_occupation = 'all' THEN num_applications_with_wage END) AS ta, SUM(CASE WHEN soc_occupation
+      <> 'all' THEN num_applications_with_wage END) AS pa, COUNT(CASE WHEN soc_occupation <> 'all' THEN
+      1 END) AS k FROM {object} WHERE county_fips IS NULL GROUP BY year) WHERE k <> 6 OR tn <> pn OR ta
+      <> pa
+    mustBe: 0
+  - type: sql
+    name: soc_occupation_wage_consistent_with_parts
+    description: 'State rows: for every year with positions, the ''all'' average equals the position-weighted
+      average of its parts'' averages, to within 1 cent (each is rounded to cents).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN c = 'all' THEN w END) AS t_w, MAX(CASE WHEN
+      c = 'all' THEN n END) AS t_n, SUM(CASE WHEN c <> 'all' THEN w * n END) AS pwn, SUM(CASE WHEN c <>
+      'all' THEN n END) AS pn, MIN(CASE WHEN c <> 'all' AND n > 0 THEN w END) AS pmin, MAX(CASE WHEN c
+      <> 'all' AND n > 0 THEN w END) AS pmax FROM (SELECT year, soc_occupation AS c, avg_hourly_wage_offer
+      AS w, num_positions_with_wage AS n FROM {object} WHERE county_fips IS NULL) GROUP BY year) WHERE
+      t_n > 0 AND (ABS(t_w - pwn / pn) > 0.0101)
+    mustBe: 0
+  - type: sql
+    name: county_positions_reconcile_to_state
+    description: Per year, the state num_positions_with_wage and num_applications_with_wage minus the
+      sums over the 159 county rows equal the certified positions and applications no county could be
+      assigned to (state grain only). Each application is placed once, at its first worksite.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN county_fips IS NULL THEN num_positions_with_wage
+      END) - SUM(CASE WHEN county_fips IS NOT NULL THEN num_positions_with_wage END) AS dn, MAX(CASE WHEN
+      county_fips IS NULL THEN num_applications_with_wage END) - SUM(CASE WHEN county_fips IS NOT NULL
+      THEN num_applications_with_wage END) AS da FROM {object} WHERE soc_occupation = 'all' GROUP BY year)
+      AS t JOIN (VALUES (2020, 0, 0), (2021, 0, 0), (2022, 0, 0), (2023, 0, 0), (2024, 0, 0), (2025, 0,
+      0), (2026, 0, 0)) AS e(year, n, a) ON t.year = e.year WHERE dn <> e.n OR da <> e.a
+    mustBe: 0
+  - type: sql
+    name: county_wage_consistent_with_state
+    description: 'In every year in which every certified position has a county (none at state grain only),
+      the Georgia average equals the position-weighted average of the 159 county averages, to within 1
+      cent: the county rows and the Georgia row are computed separately, and this ties them. Years with
+      unplaced positions are skipped - those positions are in the Georgia figure only.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN county_fips IS NULL THEN w END) AS s_w, SUM(CASE
+      WHEN county_fips IS NOT NULL THEN w * n END) AS cwn, SUM(CASE WHEN county_fips IS NOT NULL THEN
+      n END) AS cn, MIN(CASE WHEN county_fips IS NOT NULL AND n > 0 THEN w END) AS cmin, MAX(CASE WHEN
+      county_fips IS NOT NULL AND n > 0 THEN w END) AS cmax FROM (SELECT year, county_fips, avg_hourly_wage_offer
+      AS w, num_positions_with_wage AS n FROM {object} WHERE soc_occupation = 'all') GROUP BY year) AS
+      t JOIN (VALUES (2020, 0, 0), (2021, 0, 0), (2022, 0, 0), (2023, 0, 0), (2024, 0, 0), (2025, 0, 0),
+      (2026, 0, 0)) AS e(year, n, a) ON t.year = e.year WHERE e.n = 0 AND cn > 0 AND (ABS(s_w - cwn /
+      cn) > 0.0101)
+    mustBe: 0
+  - type: sql
+    name: state_totals_pinned
+    description: 'The Georgia row (state, soc_occupation ''all'') of every year equals the pinned avg_hourly_wage_offer
+      (to the cent), num_positions_with_wage and num_applications_with_wage, with no other year: FY2020
+      13.05 over 3,843 positions / 135 applications; FY2021 13.29 over 3,745 positions / 143 applications;
+      FY2022 13.85 over 5,870 positions / 232 applications; FY2023 14.85 over 5,684 positions / 216 applications;
+      FY2024 15.59 over 6,256 positions / 247 applications; FY2025 16.76 over 6,270 positions / 241 applications;
+      FY2026 17.82 over 5,993 positions / 237 applications.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM (SELECT e.year IS NULL AS extra, g.w IS NULL AS missing, ABS(g.w - e.w)
+      > 0.005 OR g.n <> e.n OR g.a <> e.a AS differs FROM (VALUES (2020, 13.05, 3843, 135), (2021, 13.29,
+      3745, 143), (2022, 13.85, 5870, 232), (2023, 14.85, 5684, 216), (2024, 15.59, 6256, 247), (2025,
+      16.76, 6270, 241), (2026, 17.82, 5993, 237)) AS e(year, w, n, a) FULL OUTER JOIN (SELECT year, avg_hourly_wage_offer
+      AS w, num_positions_with_wage AS n, num_applications_with_wage AS a FROM {object} WHERE county_fips
+      IS NULL AND soc_occupation = 'all') AS g ON e.year = g.year) WHERE extra OR missing OR differs
+    mustBe: 0
+customProperties:
+- property: title
+  value: H-2B Wage Offers
+- property: summary
+  value: Average hourly wage offered on the H-2B non-farm positions the Labor Department certified for
+    Georgia worksites each fiscal year, by county and occupation.
+- property: source
+  value: 'U.S. Department of Labor, Employment and Training Administration, Office of Foreign Labor Certification:
+    H-2B program disclosure data (Performance Data), FY2020-FY2026 Q3'
+- property: source_url
+  value: https://www.dol.gov/agencies/eta/foreign-labor/performance
+- property: update_frequency
+  value: quarterly
+- property: year_range
+  value: 2020-2026
+- property: schema_hash
+  value: 8b5afc879434274beaea3d7b1593c89f65726a21d0c5af1f8af62c1ce270a009
+- property: available_years
+  value:
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

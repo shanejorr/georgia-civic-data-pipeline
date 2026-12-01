@@ -5,108 +5,128 @@
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: Contract, manifest, validation, bronze files, and gold parquet reconcile; no bronze-to-gold accuracy defects requiring transform changes were found.
+Summary: All 18 multi-sheet workbooks and six schema eras reconcile exactly to 111,678 gold rows; era metrics, scaling, suppression, and geographic key promotions are correct.
 
 ## Summary
 
-- Review date: 2026-06-12
+- Review date: 2026-09-05
 - Review mode: Contract-and-manifest-first
 - Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH - `check_bronze_freshness.py` passed for all 18 bronze files; transform mtime `2026-06-12T19:51:09Z` is before manifest generation `2026-06-12T19:51:52Z`, and validation timestamp `2026-06-12T19:51:52Z` is not older than the manifest.
+- Artifact freshness: FRESH — all 18 workbook hashes match the profile, manifest/gold cover the same inputs, and validation is newer than the manifest.
 
 ## Files Reviewed
 
 - Transform: `src/etl/education/georgiainsights/georgia_student_growth_model_end_of_grade/transform.py`
 - Contract: `contracts/education/georgia_student_growth_model_end_of_grade.odcs.yaml`
-- Bronze files: 18 Excel workbooks under `data/bronze/education/georgiainsights/georgia_student_growth_model_end_of_grade/` covering 2015-2019 and 2023.
-- Gold files: 18 parquet files under `data/gold/education/georgia_student_growth_model_end_of_grade/year=*/{schools,districts,states}.parquet`
+- Bronze files: 18 state/system/school workbooks for 2015-2019 and 2023 under the topic bronze directory
+- Gold files: 18 state/district/school parquet files under six year partitions
 - Manifest: `data/gold/education/georgia_student_growth_model_end_of_grade/_transform_manifest.json`
 - Validation report: `data/gold/education/georgia_student_growth_model_end_of_grade/_validation.json`
-- Supporting docs: `docs/codex-review-contract.md`, `docs/contract-creation.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `data/bronze/education/georgiainsights/georgia_student_growth_model_end_of_grade/bronze-data-structure.md`, `src/etl/education/CLAUDE.md`
+- Supporting docs: topic `bronze-data-structure.md`, project/domain ETL instructions, and data-cleaning standards
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS - actual parquet columns exactly match the contract property order: `year`, `district_code`, `school_code`, `grade_level`, `subject`, then 10 metric columns.
-- Column roles and grain: PASS - contract grain is `year`, `district_code`, `school_code`, `grade_level`, `subject`; this matches `NATURAL_KEYS` after `detail_level` is encoded by file path and removed from parquet.
-- Metric units and derived quality checks: PASS - counts use `count`, proportion metrics use `proportion`, and `sgp_median` uses `percentile` with `value_min: 1` and `value_max: 99`.
-- Categorical enums: PASS - contract enums match manifest and gold distinct values: grades `all`, `04`-`08`; subjects `english_language_arts`, `mathematics`, `science`, `social_studies`.
-- Detail levels and layout metadata: PASS - contract detail levels are `schools`, `districts`, `states`, matching the 18 partition files.
-- Foreign-key descriptors: PASS - contract declares `district_code -> districts` and composite `school_code -> schools` through `(district_code, school_code)`.
-- Schema hash/version consistency: PASS - contract is `version: 1.0.0`, active, with schema hash present and gold layout covering available years 2015, 2016, 2017, 2018, 2019, and 2023.
+- Schema/parquet column match: PASS — all 15 columns and physical types match contract order.
+- Column roles and grain: PASS — unique `(year, district_code, school_code, grade_level, subject)` rows across state, district, and school files.
+- Metric units and derived quality checks: PASS — counts, proportions, and 1-99 percentile semantics are correct; subset, rate/count, nested-achievement, and 2023 growth-band invariants are enforced.
+- Categorical enums: PASS — six grades and four subjects match manifest/parquet; coverage metadata correctly limits science/social studies to 2015-2016.
+- Detail levels and layout metadata: PASS — state/district/school output exists for each available year; published gaps 2020-2022 are explicit.
+- Foreign-key descriptors: PASS — 225 district keys and 1,945 composite school keys resolve.
+- Schema hash/version consistency: PASS — version 1.1.0 and hash `b96869f8e00ff393b0217be9b9e2b932b47f4c1b9d4ac90c24617d90fe5a912f` match the additive era-aware schema.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS - `passed: true`; timestamp is not older than manifest generation.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS - validation reports 20 pass, 0 fail, 1 warning; schema, grain uniqueness, 17 quality SQL checks, FKs, vocabulary, and geography nulling all pass.
-- Validator warnings explained: PASS - the 5 null-rate warnings are the documented 2023 metric break: `num_tested`, `pct_received_sgp`, achievement percentages, and `pct_typical_or_high_growth` are not reported in 2023.
-- §15b quality-check coverage (cross-column invariants authored): PASS - authored checks cover `num_received_sgp <= num_tested`, `pct_received_sgp` matching counts, proficiency nesting, and 2023 SGP growth bands summing to one.
+- `_validation.json` fresh + passing: PASS — manifest `2026-09-05T23:50:06.058576+00:00`; validation `2026-09-05T23:50:06.237323+00:00`; `passed: true`, 20 passes, 0 failures, 1 warning.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — all required checks passed.
+- Validator warnings explained: PASS — five 2023 NULL-rate spikes are the documented publisher schema break: tested/received rate and achievement/combined-growth fields disappear when the three separate SGP bands arrive.
+- §15b quality-check coverage (cross-column invariants authored): PASS — every obvious cross-column invariant is contract-enforced, including SGP count subset, rate reconciliation, nested achievement levels, and growth-band closure.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS - manifest lists all 18 current bronze workbooks; checksum gate reports no changed or unanalyzed files.
-- Categorical and recode coverage: PASS - `grade_level` and `subject` both have `unmapped_count: 0`; map entries are semantically correct for grade tokens and subject headers.
-- Row-count reconciliation: PASS - manifest `total_bronze` equals `total_gold` at 111,678 rows, with 0 filtered rows and expansion factor 1.0 for every year after the wide-to-long transform's ledgered row basis.
-- Metric stats sanity: PASS - proportion metrics are within 0-1; `sgp_median` exported range is 1.0 to 97.0 after the documented empty-cohort mask; count metrics are non-negative.
+- Files processed coverage: PASS — all 18 profiled workbooks appear, with every relevant sheet processed.
+- Categorical and recode coverage: PASS — all raw grade and subject labels are explicitly mapped; both have `unmapped_count: 0`.
+- Row-count reconciliation: PASS — manifest bronze/gold totals are both 111,678 with zero filters; per-year totals are 28,560, 28,692, 14,396, 14,526, 14,594, and 10,910.
+- Metric stats sanity: PASS — proportions stay in [0,1], published SGP medians in [1,97], counts are nonnegative, and era-specific NULLs match source availability.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS - direct workbook scans produced the same long-row counts as `files_processed` for every file.
-- Filter accounting: PASS - no rows were filtered; the defensive unparseable-grade filter did not fire.
-- Join accounting: N/A - the transform performs no data joins; the only key mutation is row-preserving charter campus promotion.
-- Deduplication accounting: PASS - duplicate natural-key count in gold is 0; `assert_no_natural_key_collisions()` runs before defensive deduplication.
-- Aggregation/unpivot accounting: PASS - each source row x subject block becomes one gold row; no aggregate recomputation is performed. Published `AllGrades` rows are preserved as `grade_level="all"` because medians are not reconstructable from per-grade medians.
+- Bronze file/year disposition: PASS — 2015 flat headers; 2016 pivot headers; 2017 subject drop/mixed suppression; 2018 split IDs/newlines; 2019 decimal percentages/null suppression; 2023 band schema are all routed explicitly.
+- Filter accounting: N/A — the defensive bad-grade filter removes zero rows.
+- Join accounting: N/A — no transform join; dimension conformance is verified after export.
+- Deduplication accounting: PASS — one source file per year/detail, no divergent natural-key collisions, and defensive dedup removes zero rows.
+- Aggregation/unpivot accounting: PASS — subject blocks are reshaped without aggregation; every transformed source observation has one gold row.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS - bronze freshness, manifest, validation, and gold all align.
-- Contract freshness: PASS - contract matches current parquet and has no `_metadata.json` dependency.
-- Year coverage: PASS - gold contains exactly 2015, 2016, 2017, 2018, 2019, and 2023, matching bronze and documented 2020-2022 gaps.
-- Row preservation: PASS - yearly row counts match manifest: 28,560; 28,692; 14,396; 14,526; 14,594; 10,910.
-- Column coverage: PASS - fact keys, `grade_level`, `subject`, and all era-specific metrics have traced source columns or documented NULL absence by era.
-- Recode accuracy: PASS - grade and subject recodes match the actual bronze labels and shared normalizers.
-- Asian-family demographic recodes (§5b): N/A - no demographic column or race bucket exists in this topic.
-- Demographic mutual exclusivity (§5a - no rollup row alongside split source rows in the same category): N/A - no demographic column.
-- Demographic collision aggregation before dedup (§5): N/A - no demographic column.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, §1): PASS - actual parquet order is `year`, `district_code`, `school_code`, `grade_level`, `subject`, then metrics.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS - parquet contains no forbidden fact-table columns; `detail_level` is encoded in file names.
-- Canonical column vocabulary (§16 - `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS - names use canonical `grade_level`, `subject`, `num_tested`, `num_received_sgp`, and `_or_above`.
-- Shared categorical utilities applied (§10a - `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): PASS - transform applies both shared normalizers before manifest and export.
-- Tidy long format (§9 - no demographics/years/components as column names): PASS - subject is a row categorical, not wide columns.
-- FK keys present in dimension tables (§13 - `district_code`, `school_code`, `demographic`): PASS - direct anti-joins found 0 unmatched district keys and 0 unmatched composite school keys.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS - grain and FK descriptors support the expected REST/MCP semantics.
-- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS - suppression markers are NULL, ID strings preserve padding, detail-level nulling is correct per file, and the manifest records masked and reclassified events.
+- Artifact freshness: PASS — source hashes, inventories, partitions, and manifests agree.
+- Contract freshness: PASS — emitted contract and current parquet agree without `_metadata.json`.
+- Year coverage: PASS — 2015-2019 and 2023 only; no fabricated gap years.
+- Row preservation: PASS — full in-memory replay matched all 111,678 gold rows and values exactly.
+- Column coverage: PASS — every era's keys and published metrics have lineage; banners, names, and RESA attributes are correctly excluded from the fact.
+- Recode accuracy: PASS — grade/subject mappings and 0-100 to 0-1 percentage conversion are correct.
+- Asian-family demographic recodes (§5b): N/A — no demographic field.
+- Demographic mutual exclusivity (§5a): N/A.
+- Demographic collision aggregation before dedup (§5): N/A.
+- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, §1): PASS.
+- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS.
+- Canonical column vocabulary (§16): PASS — including `num_tested`, `num_sgp_received`, `grade_level`, `subject`, `_or_above`, and `sgp_received_rate`.
+- Shared categorical utilities applied (§10a): PASS — both grade and subject shared normalizers run before export and are manifest-ledgered.
+- Tidy long format (§9): PASS — subjects and grades are values; era variants are nullable metric columns.
+- FK keys present in dimension tables (§13): PASS — all district and composite school keys resolve after promotions.
+- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS — the key metric is `sgp_median`; grade and subject correctly contribute to its grain.
+- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS — suppression, types, scales, geography nulling, partitions, and one-test-administration measure-family scope are sound.
 
 ## Spot Checks
 
-### Check 1
+### Check 1 — 2015 flat-header era
 
-- Bronze: `GSGM_EOG_2015_School.xls`, `EOG_AllGrades_2015_School`, Appling County Elementary (`KEY=6010177`), ELA: `N Tested=356`, `N Received SGP=343`, `% Received SGP=96`, `Median SGP=43`, `% Proficient=22`, `% Developing=60`, `% Typical or High=59`.
-- Transform path: flat header reader and key split in `transform.py:533`-`580`, `_split_compound_key()` in `transform.py:463`-`476`, percent scaling in `transform.py:498`-`516`.
-- Gold: `year=2015`, `district_code='601'`, `school_code='0177'`, `grade_level='all'`, `subject='english_language_arts'`, metrics `356`, `343`, `0.96`, `43.0`, `0.22`, `0.60`, `0.59`.
+- Bronze: `GSGM_EOG_2015_School.xls`, AllGrades, key 6010177, ELA: tested 356, SGP received 343, received 96, median 43, proficient 22, developing 60, typical/high 59.
+- Transform path: `_read_flat_sheet` -> `_finalize_sheet_frame`; compound key split and percentages divided by 100.
+- Gold: 2015/601/0177/all/ELA = 356, 343, 0.96, 43, 0.22, 0.60, 0.59.
 - Result: MATCH
 
-### Check 2
+### Check 2 — 2016 pivot-header era
 
-- Bronze: `GSGM_EOG_2018_School_Level.xlsx`, `EOG_Grade8_2018_School`, Appling County Middle (`System Code=601`, `School Code=195`), Mathematics: `Number Tested=249`, `Number Received SGP=241`, `% Received SGP=97`, `Median SGP=59`, `% Proficient=44`, `% Developing=86`, `% Typical or High=78`.
-- Transform path: two-row pivot reader in `transform.py:583`-`649`, grade normalization in `transform.py:665`-`687`, percent scaling in `transform.py:498`-`516`.
-- Gold: `year=2018`, `district_code='601'`, `school_code='0195'`, `grade_level='08'`, `subject='mathematics'`, metrics `249`, `241`, `0.97`, `59.0`, `0.44`, `0.86`, `0.78`.
+- Bronze: `GSGM_EOG_2016_School_Level.xls`, AllGrades, key 6010177, ELA = 367 tested, 353 received, 96%, median 38, 24/58/53 percentages.
+- Transform path: `_read_two_row_pivot_sheet` and shared finalizer.
+- Gold: 2016/601/0177/all/ELA = 367, 353, 0.96, 38, 0.24, 0.58, 0.53.
 - Result: MATCH
 
-### Check 3
+### Check 3 — 2017 reduced-subject era
 
-- Bronze: `SGP_EOG_Aggs_School_Level_2023.xlsx`, `Grade4_School_2023`, Appling County Elementary (`System Code=601`, `School Code=0177`), ELA: `Number Received SGP=164`, `Median SGP=45.5`, `% Low Growth=39.02439024390244`, `% Typical Growth=30.48780487804878`, `% High Growth=30.48780487804878`; Math: `165`, `52`, `29.09090909090909`, `34.54545454545455`, `36.36363636363637`.
-- Transform path: two-row pivot reader in `transform.py:583`-`649`; 2023 metric mapping in `_BRONZE_HEADER_MAP` at `transform.py:214`-`217`; percent scaling in `transform.py:498`-`516`.
-- Gold: ELA row has `num_received_sgp=164`, `sgp_median=45.5`, SGP bands `0.390244`, `0.304878`, `0.304878`; Math row has `165`, `52.0`, `0.290909`, `0.345455`, `0.363636`; legacy metrics are NULL.
+- Bronze: `GSGM_EOG_2017_School_Level.xlsx`, AllGrades 6010177 ELA = 367, 359, 98%, median 51, 26/66/69 percentages.
+- Transform path: pivot reader with ELA/math-only subject blocks and mixed-marker numeric casting.
+- Gold: corresponding row = 367, 359, 0.98, 51, 0.26, 0.66, 0.69; no science/social-studies rows are fabricated.
 - Result: MATCH
 
-### Check 4
+### Check 4 — 2018 split-key era
 
-- Bronze: empty-cohort examples in `GSGM_EOG_2016_School_Level.xls` and `GSGM_EOG_2018_School_Level.xlsx` publish `N Tested=0`, `N Received SGP=0`, and `Median SGP=0`.
-- Transform path: `_null_empty_cohort_sgp_median()` in `transform.py:750`-`781`.
-- Gold: 34 zero-cohort rows retain zero count fields and have `sgp_median=NULL`; manifest records `masked_values` count 34 for years 2016 and 2018.
+- Bronze: `GSGM_EOG_2018_School_Level.xlsx`, AllGrades System 601 / School 177, ELA = 395, 380, 96%, median 43, 25/65/56 percentages.
+- Transform path: two-row header canonicalization, separate key formatting, suppression cast.
+- Gold: 2018/601/0177/all/ELA = 395, 380, 0.96, 43, 0.25, 0.65, 0.56.
+- Result: MATCH
+
+### Check 5 — 2019 decimal-percentage era
+
+- Bronze: `GSGM_EOG_2019_School_Level.xlsx`, AllGrades 601/0177 ELA = 374 tested, 366 received, 97.860963%, median 44, proficient 30.327869%, developing 69.398907%, typical/high 60.928962%.
+- Transform path: sheet-inferred grade plus decimal percentage scaling.
+- Gold: values = 374, 366, 0.97860963, 44, 0.30327869, 0.69398907, 0.60928962.
+- Result: MATCH
+
+### Check 6 — 2023 growth-band era
+
+- Bronze: `SGP_EOG_Aggs_School_Level_2023.xlsx`, Grade4, 601/0177 ELA = 164 received, median 45.5, low/typical/high 39.024390/30.487805/30.487805.
+- Transform path: pivot reader, sheet-derived grade, 2023 metric map, and percentage scaling.
+- Gold: 164, 45.5, 0.3902439024, 0.3048780488, 0.3048780488; retired-era fields are NULL and bands sum to 1.
+- Result: MATCH
+
+### Check 7 — key promotion and empty cohort
+
+- Bronze: early school keys encode bare charter/state systems (for example 2015 `7820110` and 2017 `7991893`); a 2016 cohort at 625/0107/grade 08 has zero tested, zero SGP received, and sentinel median 0.
+- Transform path: `promote_charter_system_to_campus_district`, `_promote_state_school_rows`, then `_null_empty_cohort_sgp_median`.
+- Gold: early rows use campus districts `7820110` and `7991893`; the zero cohort retains its zero counts but has `sgp_median=NULL`. Manifest accounts for 790 charter promotions, 174 state-school promotions, and 34 median masks.
 - Result: MATCH
 
 ## Notes
 
-- The five statewide rows where `sgp_median` is not exactly 50 were checked against the state workbooks and match the published bronze values, so they are source values rather than transform defects.
-- No collapsed-row formula exists beyond preserving published aggregate `AllGrades` rows. The formula-level checks applicable here are direct quality checks: 2023 SGP bands sum to one (0 bad rows), `pct_received_sgp` matches counts within tolerance, and proficiency is nested within developing-or-above.
+- No prior review report was consulted. The bronze profile's broad claim that every state median is exactly 50 is not used as an invariant; current transform and contract correctly document published 49/51 exceptions.

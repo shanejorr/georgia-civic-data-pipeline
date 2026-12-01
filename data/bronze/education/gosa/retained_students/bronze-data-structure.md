@@ -4,25 +4,43 @@
 
 - Topic: retained_students
 - Source: gosa
-- Files: 21 files spanning 2004–2024 (school years 2003-04 through 2023-24)
+- Files: 22 files spanning 2004–2025 (school years 2003-04 through 2024-25). Refresh 2026-10-24: added `retained_students_2025.csv` (2024-25) and replaced `retained_students_2024.csv` with the publisher's current re-issue of 2023-24 (see Source Provenance).
 - Unreadable files: none. `retained_students_2005.csv` and `retained_students_2006.csv` are actually legacy Excel binary (.xls / OLE2 BIFF8) files saved with a `.csv` extension — they must be read with `pl.read_excel()`, not `pl.read_csv()`. They contain the same single data sheet (`Sheet1`) as the surrounding Excel files.
 - Year representation:
-  - **Era 1–2 (2011–2024)**: present in both the filename (`retained_students_YYYY.csv|xlsx`) and a `School Year` / `School_Year` column (`YYYY-YY` format, e.g., `2023-24`). Filename year = ending calendar year of the school year (e.g., `_2024.csv` contains `2023-24` rows).
+  - **Era 1–2 (2011–2025)**: present in both the filename (`retained_students_YYYY.csv|xlsx`) and a `School Year` / `School_Year` column (`YYYY-YY` format, e.g., `2024-25`). Filename year = ending calendar year of the school year (e.g., `_2025.csv` contains `2024-25` rows).
   - **Era 3–4 (2004–2010)**: no `School Year` column exists. Year is identified only by the filename. Following the GOSA convention (confirmed in Era 2), the filename year is the *ending* school year — so `retained_students_2004.csv` represents school year `2003-04`, and `retained_students_2010.csv` represents school year `2009-10`.
 - Filename-to-data year offset: same — filename year always equals the ending calendar year of the school year.
 - Detail levels: state, district, school
 - Percentage scale: 0–100 (for all `Percent*` / `Percentage*` columns)
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-25
 
 ## Source Provenance
+
+The publisher, the Governor's Office of Student Achievement (GOSA), is now the
+Governor's Office of Education and Workforce Strategy (GOEWS). The download page
+moved to https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
+(`gosa.georgia.gov` redirects there); the files are still served from
+`https://download.gosa.ga.gov/`.
+
+**2004–2023 files (`retained_students_2004` … `_2023`):**
 
 - **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
 - **Retrieved**: unknown — predates provenance tracking
 - **Method**: manual download (assumed; not recorded at acquisition time)
 
+**`retained_students_2025.csv` (2024-25, new) and `retained_students_2024.csv` (2023-24, revised):**
+
+- **Source page**: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
+- **File URLs** (renamed to this directory's `retained_students_YYYY.csv` pattern):
+  - `retained_students_2025.csv` ← https://download.gosa.ga.gov/2025/Retained_K-12_2024-25_2026-02-19_00_31_56.csv
+  - `retained_students_2024.csv` ← https://download.gosa.ga.gov/2024/Retained_K-12_2023-24_2025-01-14_16_45_56.csv
+- **Retrieved**: 2026-10-24
+- **Method**: scripted fetch (curl) of the publisher's download links, read from the download page that day.
+- **Revision note (2024 file)**: the 2023-24 file we held was replaced by the publisher's current one. Old vs new (compared by the refresh session): same 2,518 rows; ignoring the `Grades_Served` column every row is identical. `Grades_Served` is not carried to gold, so 2024 gold is expected to be unchanged.
+
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-25
 
 | File | SHA-256 |
 |------|---------|
@@ -46,7 +64,8 @@ Generated: 2026-05-22
 | retained_students_2021.csv | b00123a17029514febd069b14c498dd825881f0f6e32dbb6fe680359a77b2482 |
 | retained_students_2022.csv | 84fe0006d89649ed0d040e9afdb75b4aca8919d95590eba3782195b0d9a97add |
 | retained_students_2023.csv | c18e60a5e74c48ecd69cc70a73b11ed020e0926f1f8b29685cd44b2dbd78c4f2 |
-| retained_students_2024.csv | bd92fa46d97988e0ff1119f349253496bddb22bec29411fb4381ec5c62e82cc5 |
+| retained_students_2024.csv | daf71a1f5b168a872e941c4e3c46bcca6f55c56fdc1906602c17c939d0e17241 |
+| retained_students_2025.csv | 6dfa5545533c2dbadd58501f7fd7244b8dbd623a1d6153c25eb494763537ae3a |
 
 ## Excel Sheet Structure
 
@@ -56,7 +75,7 @@ Generated: 2026-05-22
 | 2009.xls | `Retained` (Data) | Single sheet, renamed from the `Sheet1` default. |
 | 2012.xlsx | `Export Worksheet` (Data), `SQL` (empty) | Use `Export Worksheet`. `SQL` contains 1 column, 0 rows (likely an empty template). |
 
-All other files (2004 and 2010–2024) are CSVs.
+All other files (2004 and 2010–2025) are CSVs.
 
 The 2005 and 2006 files carry a `.csv` extension but are in fact OLE2-format Excel files (BIFF8). Detect this at runtime by sniffing the first 4 bytes for the `\xd0\xcf\x11\xe0` magic, or simply hard-code those two years to use `pl.read_excel()`.
 
@@ -69,15 +88,26 @@ Key distinguishing metrics:
 - `Number of {demographic}` — count of retained students in that demographic
 - `Percentage of {demographic}` — share of retained students who are in that demographic (sums to ~100% across race columns and to ~100% across gender columns)
 
-**CORRECTED (2026-06-11, transform authoring):** Only the tidy era (2011–2024) includes `Total Enrolled`. The wide-era columns `Retained_NN` (2007–2008) and `Retained Total Students` (2004–2006, 2009–2010) — originally read as "Total Enrolled" — are in fact the **TOTAL RETAINED count**. Evidence: at every state row 2004–2010 the value (58,302 / 66,805 / 66,367 / 68,423 / 65,776 / 61,642 / 59,999) equals BOTH the male+female sum AND the 6-race-bucket sum of the per-demographic retained counts, and is ~3.5% of Georgia's ~1.6M K-12 enrollment (the tidy-era `Total Enrolled` at the state row is 1.63–1.72M). The same identity holds at every non-state row where all components are published (0 mismatches across all 21 files). No overall retention rate is derivable for 2004–2010.
+**CORRECTED (2026-06-11, transform authoring):** Only the tidy era (2011–2025) includes `Total Enrolled`. The wide-era columns `Retained_NN` (2007–2008) and `Retained Total Students` (2004–2006, 2009–2010) — originally read as "Total Enrolled" — are in fact the **TOTAL RETAINED count**. Evidence: at every state row 2004–2010 the value (58,302 / 66,805 / 66,367 / 68,423 / 65,776 / 61,642 / 59,999) equals BOTH the male+female sum AND the 6-race-bucket sum of the per-demographic retained counts, and is ~3.5% of Georgia's ~1.6M K-12 enrollment (the tidy-era `Total Enrolled` at the state row is 1.63–1.72M). The same identity holds at every non-state row where all components are published (0 mismatches across all 21 files; re-verified on the 2025 file, 0 mismatches). No overall retention rate is derivable for 2004–2010.
+
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (unchanged by the 2025 file, which carries exactly the Era 1 columns)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | A K-12 student retained (held back) in a school year | `Total_Retained` / `Retained_NN` / `Retained Total Students` (gold `num_retained` on `all`), `Number_of_{demo}` / `Retained_T{x}` / `Retained Total {demo}` (gold `num_retained` per demographic), `Percentage_of_{demo}` / `Retained_P{x}` / `Retained Percent {demo}` (gold `pct_of_retained_cohort`), `Total_Enrolled` (gold `num_students`, 2011+ only) | `pct_of_retained_cohort` (as approved) | — (single topic `retained_students`) |
+
+Membership (data-cleaning-standards §2a): the per-demographic retained counts are a subset hierarchy of the total retained count; the share-of-retained percent is a same-event statistic over those counts (count / total retained); `Total_Enrolled` is the population the retained students are drawn from (retained ⊂ enrolled), kept as the base for the overall retention rate on `all` rows. Every column describes the same retention event; no column measures a different event.
 
 ## Eras
 
 The dataset has **four structurally distinct eras**, but Era 2 additionally splits into two sub-eras by suppression-marker convention.
 
-### Era 1: 2023–2024 (modern naming with `#RPT_NAME`, underscore separators)
+### Era 1: 2023–2025 (modern naming with `#RPT_NAME`, underscore separators)
 
-26 columns. Column names use `Snake_Case_With_Underscores` and a leading `#RPT_NAME` column was added (constant `Retained K-12`).
+26 columns. Column names use `Snake_Case_With_Underscores` and a leading `#RPT_NAME` column was added (constant `Retained K-12`). The 2025 file (2024-25) has exactly the same 26 column names in the same order as 2023 and 2024, so it extends Era 1; no new era.
 
 | Column | Description |
 |--------|-------------|
@@ -137,7 +167,7 @@ All 26 columns: 0 nulls.
 | Data_Reporting_Level | 3 | `School` (2,299), `District` (218), `State` (1) |
 | School_District_Name | 233 | District names; includes `All Column Values` sentinel for the single state row. |
 | School_Name | 2,199 | School names; includes `All Column Values` for state + district aggregate rows. |
-| Grades_Served | 69 | Comma-separated grade strings; common values include `09,10,11,12`, `06,07,08`, `PK,KK,01,02,03,04,05`, and `PK,KK,01,02,03,04,05,06,07,08,09,10,11,12` (K-12 full span used for state and most districts). |
+| Grades_Served | 77 (revised file; the superseded 2024 file had 69) | Comma-separated grade strings; common values include `09,10,11,12`, `06,07,08`, `PK,KK,01,02,03,04,05`, and `PK,KK,01,02,03,04,05,06,07,08,09,10,11,12` (K-12 full span used for state and most districts). The 2026-10-24 re-issue changed only this column; every other statistic in this 2024 section still holds for the revised file. |
 
 #### Suppression Markers (2024)
 
@@ -164,6 +194,58 @@ All 26 columns: 0 nulls.
 | Percentage_of_Female | `TFS` | 1,994 | Privacy suppression. |
 
 All metric columns are stored as strings because of the `TFS` marker. Underlying numeric types: `Total_Enrolled` is float (one-decimal representation of integer counts), `Total_Retained` and `Number_of_*` are integers (≥10 because of the cell-size threshold), `Percentage_of_*` are integers 0–100.
+
+#### 2025 file (2024-25) — added 2026-10-24
+
+Same columns, same suppression marker, same detail levels as 2023-2024.
+
+Sample rows:
+
+| School_Year | Data_Reporting_Level | School_District_Code | School_Code | School_Name | Grades_Served | Total_Enrolled | Total_Retained | Number_of_Black | Percentage_of_Black | Number_of_Male | Percentage_of_Male |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2024-25 | District | 601 | ALL | All Column Values | PK,KK,01,…,12 | 3194.00000 | 55 | 11 | 20 | 33 | 60 |
+| 2024-25 | District | 604 | ALL | All Column Values | PK,KK,01,…,12 | 268.000000 | TFS | TFS | TFS | TFS | TFS |
+| 2024-25 | School | 607 | 3052 | Winder-Barrow High School | 09,10,11,12 | 1869.00000 | 24 | TFS | TFS | 10 | 42 |
+| 2024-25 | School | 709 | 2050 | Oglethorpe County High School | 09,10,11,12 | 690.000000 | 21 | TFS | TFS | 15 | 71 |
+| 2024-25 | State | ALL | ALL | All Column Values | PK,KK,01,…,12 | 1695288.00 | 40740 | 17264 | 42 | 23884 | 59 |
+
+Statistics and null counts:
+
+- Rows: 2,508 — `School` 2,299, `District` 208, `State` 1 (2024: 2,518 = 2,299 / 218 / 1).
+- All 26 columns read as `Utf8`; **0 nulls in every column** (suppression is the `TFS` literal only).
+- `Total_Enrolled`: always numeric, always a whole number (float-formatted), min 1, max 1,695,288 (state row). No zero enrollment.
+- `School_District_Code`: 3-digit (180 district rows, 2,247 school rows) or 7-digit charter (28 district rows, 52 school rows), plus `ALL` on the state row. `School_Code`: always 4 digits on school rows; `ALL` on all 209 state + district rows.
+- No duplicate `(Data_Reporting_Level, School_District_Code, School_Code)` keys; no `School` row carries `School_Code = ALL` (the 2022 mislabel does not recur); no `District` row carries a real school code.
+- State row: 1,695,288 enrolled, 40,740 retained (2.40%; 2024 2.62%, 2023 2.86%). Race-bucket sum 810 + 111 + 17,264 + 9,842 + 1,724 + 10,989 = 40,740; male + female 23,884 + 16,856 = 40,740.
+
+Categorical columns (2025):
+
+| Column | Distinct | Values |
+|--------|----------|--------|
+| #RPT_NAME | 1 | `Retained K-12` (2,508) |
+| School_Year | 1 | `2024-25` (2,508) |
+| Data_Reporting_Level | 3 | `School` (2,299), `District` (208), `State` (1) — no new values |
+| School_District_Name | 234 | District names + `All Column Values` sentinel |
+| School_Name | 2,200 | School names + `All Column Values` (209) |
+| Grades_Served | 68 | Same comma-separated pattern; 15 grade-span strings appear that 2024 did not have (e.g. `08`, `KK,01,02,03,04,05,06,07`, `PK,KK,01,02,03,04,05,06,07,08,09,10`) and 24 of 2024's are gone. Not carried to gold. |
+
+Suppression markers (2025; `TFS` only — no new markers):
+
+| Column | `TFS` count |
+|--------|-------------|
+| Total_Retained | 1,646 |
+| Number_of_Asians / Percentage_of_Asians | 2,486 / 2,486 |
+| Number_of_American_Indian / Percentage_of_American_Indian | 2,506 / 2,507 |
+| Number_of_Black / Percentage_of_Black | 2,064 / 2,064 |
+| Number_of_Hispanic / Percentage_of_Hispanic | 2,231 / 2,231 |
+| Number_of_MultiRacial / Percentage_of_MultiRacial | 2,446 / 2,446 |
+| Number_of_White / Percentage_of_White | 2,118 / 2,118 |
+| Number_of_Male / Percentage_of_Male | 1,898 / 1,898 |
+| Number_of_Female / Percentage_of_Female | 2,014 / 2,014 |
+
+The one count-published / share-suppressed cell is the state row's American Indian share (count 111, share `TFS`), the same pattern as 2023 and 2024. Every other `Percentage_of_*` is co-suppressed with its `Number_of_*`.
+
+Identity checks (2025, all pass): race-bucket sum = `Total_Retained` on every row where all six race counts are published (2 rows, 0 mismatches); male + female = `Total_Retained` on all 468 rows where both are published (0 mismatches); every published `Percentage_of_*` is within 1pp of `Number_of_* / Total_Retained × 100` (0 off); no demographic count exceeds the total; `Total_Retained ≤ Total_Enrolled` everywhere. No Pacific Islander bucket (still the combined Asian/Pacific Islander convention).
 
 ### Era 2: 2011–2022 (modern naming with spaces; no `#RPT_NAME`)
 
@@ -418,7 +500,7 @@ Note: 2010 also has a handful of **actual null cells** (1–2 per column) in add
 
 ### Era boundaries and column renaming
 
-- **Four distinct eras** × two sub-eras = six schemas in total across 21 years. Every era except Era 1→Era 2 changes the column naming convention. A tidy transform should build a per-era reader that emits a unified canonical schema (`year`, `detail_level`, `district_code`, `school_code`, `total_enrolled`, `total_retained`, then one `Number_of_{demographic}` and one `Percentage_of_{demographic}` pair per demographic).
+- **Four distinct eras** × two sub-eras = six schemas in total across 22 years. Every era except Era 1→Era 2 changes the column naming convention. A tidy transform should build a per-era reader that emits a unified canonical schema (`year`, `detail_level`, `district_code`, `school_code`, `total_enrolled`, `total_retained`, then one `Number_of_{demographic}` and one `Percentage_of_{demographic}` pair per demographic).
 - Recommended canonical demographic keys (matching the global demographics dimension): `american_indian`, `asian`, `black`, `hispanic`, `multiracial`, `white`, `female`, `male`. **There is NO `all_students` breakdown** — the overall total is a single metric pair (`total_retained`, derived retention rate), not a demographic.
 
 ### Two file-extension traps
@@ -434,12 +516,12 @@ Note: 2010 also has a handful of **actual null cells** (1–2 per column) in add
 
 ### Year column derivation
 
-- **Eras 1–2 (2011–2024):** derive `year` from the `School Year` / `School_Year` column by taking the last two digits and adding `2000` (e.g., `2023-24` → `2024`), or simply from the filename.
+- **Eras 1–2 (2011–2025):** derive `year` from the `School Year` / `School_Year` column by taking the last two digits and adding `2000` (e.g., `2024-25` → `2025`), or simply from the filename.
 - **Eras 3–4 (2004–2010):** no `School Year` column. Derive `year` from the filename only. The filename year is the ending calendar year of the school year (e.g., `retained_students_2004.csv` → `2003-04` school year → `year = 2004`).
 
 ### Detail level and geography derivation
 
-- **Eras 1–2 (2011–2024):** Use the explicit `Data Reporting Level` / `Data_Reporting_Level` column (values `State`, `District`, `School`) and the separate `School District Code` and `School Code` columns. Apply the standard education nulling rule from `src/etl/education/CLAUDE.md`: state rows → null both geography keys, district rows → null `school_code`, school rows → keep both.
+- **Eras 1–2 (2011–2025):** Use the explicit `Data Reporting Level` / `Data_Reporting_Level` column (values `State`, `District`, `School`) and the separate `School District Code` and `School Code` columns. Apply the standard education nulling rule from `src/etl/education/CLAUDE.md`: state rows → null both geography keys, district rows → null `school_code`, school rows → keep both.
 - **Eras 3–4 (2004–2010):** Geography is packed into the single `SysSchoolid` column using a `districtcode:schoolcode` format. Derivation:
   - `SysSchoolid == "ALL:ALL"` → `detail_level = "state"`, `district_code = null`, `school_code = null`
   - `SysSchoolid` ends with `":ALL"` (but isn't `ALL:ALL`) → `detail_level = "district"`, `district_code = left side, zfill(3)`, `school_code = null`
@@ -452,7 +534,7 @@ The transform must normalize these to Polars null **before** casting to numeric:
 
 | Era | Marker | Replace-with-null before cast |
 |-----|--------|-------------------------------|
-| Era 1 (2023–2024) | `TFS` | `.str.replace("TFS", "", literal=True)` then cast, or `pl.when(col == "TFS").then(None).otherwise(col)` |
+| Era 1 (2023–2025) | `TFS` | `.str.replace("TFS", "", literal=True)` then cast, or `pl.when(col == "TFS").then(None).otherwise(col)` |
 | Era 2a (2011–2020) | `Too Few Students` | same, replace `Too Few Students` |
 | Era 2b (2021–2022) | `TFS` | same, replace `TFS` |
 | Era 3a (2007–2008) | (rare) literal `NULL` string (8 rows/yr in 2007; 0 in 2008) | replace `NULL` |
@@ -473,10 +555,10 @@ Eras 3a, 3b, and 4a all include per-demographic **copies of `Retained Total Stud
 
 This section originally claimed Era 3a's total retained must be derived from gender sums and that `Retained_NN` / `Retained Total Students` were enrollment. Both claims were wrong (see Summary for the full evidence):
 
-- Era 1–2 (2011–2024) has both `Total Enrolled` and `Total Retained` → an overall retention rate is computable (`Total Retained / Total Enrolled`) — except 2012, whose `Total Enrolled` is corrupt (below).
+- Era 1–2 (2011–2025) has both `Total Enrolled` and `Total Retained` → an overall retention rate is computable (`Total Retained / Total Enrolled`) — except 2012, whose `Total Enrolled` is corrupt (below).
 - Era 3a (2007–2008): `Retained_NN` **is** the published total retained (verified: equals `TM + TF` and the 6-race-bucket sum on every row of both files). No derivation needed. There is NO enrollment column.
 - Era 3b/4 (2004–2006, 2009, 2010): `Retained Total Students` **is** the published total retained (verified: equals the gender sum and the race sum at every row where all components are published — 0 mismatches). There is NO enrollment column.
-- Consequence for gold: `student_count` (enrollment) can only be populated for 2011 and 2013–2024.
+- Consequence for gold: `student_count` (enrollment) can only be populated for 2011 and 2013–2025.
 
 ### 2012 `Total Enrolled` is corrupt — inflated ~17x (added 2026-06-11)
 
@@ -516,7 +598,7 @@ The 8 demographic breakdowns in this dataset map to the global demographics dime
 | Bronze label (Era 1–2) | Bronze label (Era 3a 2007–2008) | Demographic key |
 |------------------------|--------------------------------|-----------------|
 | `American Indian` | `N` (e.g., `Retained_TN`, `_PN`) | `native_american` (global dim key; corrected 2026-06-11 — the dim has no `american_indian_alaskan` key) |
-| `Asians` | `A` | `asian_pacific_islander` — CONFIRMED 2026-06-11 via the §5b math test: the 6 race-bucket retained counts sum exactly to the total retained at the state row in every year 2004–2024 (0 row-level mismatches where all components are published), so Pacific Islanders are folded into the "Asian" bucket (pre-1997 OMB combined convention), not dropped |
+| `Asians` | `A` | `asian_pacific_islander` — CONFIRMED 2026-06-11 via the §5b math test: the 6 race-bucket retained counts sum exactly to the total retained at the state row in every year 2004–2025 (2025 re-verified 2026-10-24; 0 row-level mismatches where all components are published), so Pacific Islanders are folded into the "Asian" bucket (pre-1997 OMB combined convention), not dropped |
 | `Black` | `B` | `black` |
 | `Hispanic` | `H` | `hispanic` |
 | `MultiRacial` | `U` (Unclassified?) | `multiracial` |
@@ -530,11 +612,36 @@ NO era contains `Pacific Islander` as a separate category (that split appeared i
 
 ### Percentage scale — keep 0–100
 
-The percentages in every era are 0–100 integers or one-decimal-place floats. Per `data-cleaning-standards`, standard percentages should be converted to 0-1 — confirm with the skill, but the raw scale is 0–100 consistently across all 21 files.
+The percentages in every era are 0–100 integers or one-decimal-place floats. Per `data-cleaning-standards`, standard percentages should be converted to 0-1 — confirm with the skill, but the raw scale is 0–100 consistently across all 22 files (2025: integers 1–100).
 
 ### Row-count sanity check
 
-Rows per file are remarkably stable at ~2,400–2,520 (mostly schools plus ~180–220 district aggregates and 1 state row). A dramatic deviation in a future refresh would indicate a schema change.
+Rows per file are remarkably stable at ~2,400–2,520 (mostly schools plus ~180–220 district aggregates and 1 state row). A dramatic deviation in a future refresh would indicate a schema change. 2025: 2,508 rows (2,299 school, 208 district, 1 state) — in range.
+
+### 2025 refresh notes (added 2026-10-24)
+
+**No structural change.** The 2025 file matches Era 1 column-for-column; the existing tidy-era path (era-1 rename, `TFS` → NULL, `School_Year` cross-check against the filename) handles it unchanged. No new categorical values in `Data_Reporting_Level`, no new suppression markers, no nulls, no duplicate keys, no School-labeled `ALL` rows (the 2022 defect), and every 2025 district code and `(district_code, school_code)` pair already exists in the rebuilt education dimensions (2026-10-24).
+
+**District aggregate rows missing for some single-school state charters.** GOSA publishes no `District` row for some 7-digit state-charter "districts" that contain exactly one school, so those charters appear at school level only. This is not new — it started in 2018 and has grown — but 2025 has the most:
+
+| Year | District rows | Districts with school rows but no District row | of which 7-digit charters | Single-school 7-digit districts |
+|------|---------------|-----------------------------------------------|---------------------------|--------------------------------|
+| 2011–2017 | 191–207 | 0 | 0 | 11–26 |
+| 2018 | 207 | 6 | 6 | 32 |
+| 2019 | 211 | 2 | 2 | 32 |
+| 2020–2021 | 215–221 | 0 | 0 | 33–39 |
+| 2022 | 220 | 2 (`7830627`, `7830636`: their aggregates are the mislabeled `School`/`ALL` rows, so 0 after the transform reclassifies them) | 2 | 38 |
+| 2023 | 210 | 16 | 14 (+ `799`, `891`) | 44 |
+| 2024 | 218 | 16 | 14 (+ `799`, `891`) | 52 |
+| 2025 | 208 | 26 | 24 (+ `799`, `891`) | 52 |
+
+Which charters lack the row changes year to year (e.g. `7820108` Mountain Education had one in 2024 but not 2025; `7820120` Georgia Cyber Academy lacked one in 2024 but has one in 2025). Where a single-school charter does have a District row, its metrics equal its one school row exactly (2025: 28 of 28 seven-digit charters identical; 30 of 30 counting the single-school county districts `730` Talbot and `731` Taliaferro). `799` (State Schools) and `891` (Department of Juvenile Justice) have had no District row since 2023. The transform has never synthesized district rows from school rows; keeping that, district-level queries for these 24 charters return nothing for 2025 while their school row is present.
+
+**No parent-code keying.** Unlike one sibling 2024-25 GOSA file, no row is keyed under the parent state-charter codes `782` / `783`; every charter row carries its own 7-digit code.
+
+**Revised 2024 file.** The re-issued 2023-24 file differs from the superseded one only in `Grades_Served` (77 distinct values vs 69); rows, keys and every metric are unchanged. `Grades_Served` is not in gold, so 2024 gold should not change.
+
+**Extreme-but-conceivable retention rates.** Three alternative state-charter high schools retain most of their students: Coastal Plains High School (`7820618`, 910 / 1,161 = 78%), Foothills Regional High School (`7820613`, 1,152 / 1,475 = 78%) and Mountain Education High School (`7820108`, 1,216 / 1,692 = 72%). Alternative and credit-recovery high schools (these three, plus Phoenix, Independence and similar) have topped the school-level rate every year since at least 2021 (max 70% in 2021, 78% in 2022, 66% in 2023, 87% in 2024; 6–10 schools above 50% each year, 6 in 2025), and `Total_Retained ≤ Total_Enrolled` holds on every row. Preserve; do not mask.
 
 ## Gold Schema Classification
 
@@ -554,7 +661,7 @@ For each bronze column (across all eras), classify its role in the gold star sch
 | `Grades Served` / `Grades_Served` (Era 1–2 only) | not_in_gold | — | Institution metadata (same across demographics within a row). Not a fact metric. Could optionally land on the schools dimension, but not required. |
 | `Total Enrolled` / `Total_Enrolled` (Era 1–2 ONLY) | fact_metric | `student_count` | `pl.Int64`, on the `demographic = all` row only. Drop `TFS`/`Too Few Students` → null, then cast. The float formatting (`3237.00000`) in Era 1 must be handled by casting via `Float64` first. NULL for every 2004–2010 row (no enrollment in the wide eras — CORRECTED) and all of 2012 (corrupt source, §4b mask). |
 | `Total Retained` / `Total_Retained` (Era 1–2) / `Retained_NN` (Era 3a) / `Retained Total Students` (Era 3b–4) | fact_metric | `retained_count` (on `demographic = all` row) | `pl.Int64`. Drop suppression markers → null, then cast. CORRECTED: the wide-era columns ARE the total retained; no gender-sum derivation is needed in any era. |
-| (derived retention rate) | not_in_gold | — | CORRECTED: gold does not emit a retention-rate column; consumers compute `retained_count / student_count` on `demographic = all` rows (2011, 2013–2024 only). |
+| (derived retention rate) | not_in_gold | — | CORRECTED: gold does not emit a retention-rate column; consumers compute `retained_count / student_count` on `demographic = all` rows (2011, 2013–2025 only). |
 | `Number of {demo}` / `Number_of_{demo}` (Era 1–2) / `Retained Total {demo}` (Era 3b–4) / `Retained_T{x}` (Era 3a) | fact_metric | `retained_count` (on the demographic's row, long format) | `pl.Int64`. Drop suppression markers → null, then cast. |
 | `Percentage of {demo}` / `Percentage_of_{demo}` (Era 1–2) / `Retained Percent {demo}` (Era 3b–4) / `Retained_P{x}` (Era 3a) | fact_metric | `pct_of_retained_cohort` (on the demographic's row, long format) | `pl.Float64`, converted to 0–1 scale (share of total retained who belong to this demographic; §16 canonical name). Drop suppression markers → null, then cast. 2009 White/Multiracial derived from counts (corrupt percents — see ETL Considerations). |
 | `Retained Asian` / `Retained Black` / `Retained Female` / `Retained Hispanic` / `Retained Male` / `Retained Multiracial` / `Retained White` (Era 3b, 4a) | not_in_gold | — | Redundant duplicates of `Retained Total Students`. Verified 100% equal in 2004/2005/2006/2009 non-null rows. |
@@ -563,4 +670,4 @@ For each bronze column (across all eras), classify its role in the gold star sch
 
 **Considerations for tidy output.** The wide-format demographic metrics (`Number_of_Asians`, `Percentage_of_Asians`, `Number_of_Black`, …, 16 columns) may optionally be melted into a long-format demographic dimension per `data-cleaning-standards`, producing two metrics (`retained_count`, `retained_pct_of_retained`) per `(year, geography, demographic)` row. Decide at transform time whether to keep the wide layout (faster analytical queries, but many columns) or go long (consistent with other GOSA topics like `dropout_rate_9_12`). The long format is consistent with the global `demographic` dimension and is the recommended shape for this topic. There is **no `all_students` total** in this dataset — the `demographic` column omits `all_students`, and `total_retained` / `retention_rate_pct` / `total_enrolled` live at the row-level (not keyed by demographic), so the long fact table has **(geography) × (demographic)** granularity for the demographic-breakdown metrics and **(geography)** granularity for the overall metrics. This means the long-format fact will need either (a) a separate `all_students` demographic pseudo-key to hold the overall metrics, or (b) the overall metrics to be duplicated across every demographic row. Approach (a) is cleaner and matches the pattern used in `dropout_rate_9_12`.
 
-**RESOLVED 2026-06-11 (transform implemented):** long format with approach (a) — the overall metrics live on a synthetic `demographic = 'all'` row (`retained_count` + `student_count`; `pct_of_retained_cohort` NULL there, 100% by definition). Gold columns: `year`, `district_code`, `school_code`, `demographic`, `retained_count`, `student_count`, `pct_of_retained_cohort`. No retention-rate column is emitted.
+**RESOLVED 2026-06-11 (transform implemented):** long format with approach (a) — the overall metrics live on a synthetic `demographic = 'all'` row (`retained_count` + `student_count`; `pct_of_retained_cohort` NULL there, 100% by definition). Gold columns: `year`, `district_code`, `school_code`, `demographic`, `retained_count`, `student_count`, `pct_of_retained_cohort`. No retention-rate column is emitted. (As shipped, the two counts are named `num_retained` and `num_students`; the `retained_count` / `student_count` names in this section are the working names used before the transform was written.)

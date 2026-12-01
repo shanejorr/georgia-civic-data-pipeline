@@ -1,0 +1,182 @@
+# Test A exceptions: zones that do not contain their own school's point.
+# Key: "district_code|school_code|zone_level", or
+# "district_code|school_code|zone_level|grade_low-grade_high" (required when the
+# school has more than one row at that level: one band's evidence never excuses
+# another band's zone). Every entry needs evidence.
+#   kind: outside_own_zone      — the building genuinely sits outside its zone
+#                                 (the district's map or lookup shows it)
+#   kind: digitization_tolerance — a zone traced from a picture puts its line
+#                                 within the map's positional error of the
+#                                 building, on the wrong side; a better copy
+#                                 shows the building inside its zone
+#   kind: bad_nces_coordinate   — the schools dimension's NCES point is wrong;
+#                                 the dimension is never edited to pass the
+#                                 test, so the bad point is raised with Shane
+"784|0111|high":
+  kind: bad_nces_coordinate
+  school: Pelham High School
+  evidence: >-
+    The NCES CCD point (31.113, -84.1645, rounded to 4 decimals) falls 88 m
+    outside the Pelham City district outline. The U.S. Census Geocoder
+    (Public_AR_Current, 2026-09-28) matches the published address, 720 Barrow
+    Ave SW, Pelham, GA 31779, at (31.11575, -84.16252), inside Pelham City
+    School District, about 300 m from the NCES point.
+"644|2065|elementary":
+  kind: outside_own_zone
+  school: Cary Reynolds Elementary School
+  evidence: >-
+    Cary Reynolds ES relocated in fall 2022 to the former Nancy Creek facility,
+    1663 E Nancy Creek Dr, Brookhaven (DeKalb County School District planning
+    presentation "Cary Reynolds 2022"), while its attendance area stayed in
+    Doraville. The NCES point is the Nancy Creek building, inside Montgomery ES's
+    area; the school's former Pine St campus in Doraville geocodes (Census
+    geocoder, 2026-09-28) inside the Cary Reynolds area of DeKalb's SY 2026-27
+    layer.
+"660|2058|elementary":
+  kind: outside_own_zone
+  school: Bethune Elementary School
+  evidence: >-
+    Fulton County Schools' own lookup layer (zones2526FINDMYSCHOOL, layer 7)
+    assigns the school's address, 5925 Old Carriage Dr, College Park (Census
+    geocoder point 33.596126, -84.480225), to Heritage Elementary: the building
+    sits about 90 m outside the Bethune zone it serves.
+"669|0106|elementary":
+  kind: outside_own_zone
+  school: Chicopee Woods Elementary School (dimension name Chicopee Elementary School)
+  evidence: >-
+    The building, 2029 Calvary Church Rd (Census geocoder 34.230652, -83.825496),
+    lies inside Gainesville City's jurisdiction: Hall County GIS's own attendance
+    layer assigns the school's point to Gainesville City's Fair Street
+    International Academy zone. The Hall County school serves the surrounding
+    county area.
+"669|3054|elementary":
+  kind: outside_own_zone
+  school: Lanier Elementary School
+  evidence: >-
+    Hall County GIS's own attendance layer assigns both the NCES point and the
+    Census geocoder match of the school's address, 4782 Thompson Bridge Rd
+    (34.399838, -83.891725), to the Mt Vernon ES zone: the building sits just
+    outside the zone it serves.
+"625|0199|middle|07-08":
+  kind: outside_own_zone
+  school: West Chatham Middle School
+  evidence: >-
+    This row is the district's additional '26-27 SY West Chatham 7th & 8th
+    Grade' area (Infofinder set 9) — territory whose 7th and 8th graders attend
+    West Chatham MS; the school sits in its main middle-school zone (set 5).
+"625|0520|middle|07-08":
+  kind: outside_own_zone
+  school: New Hampstead K-8 School
+  evidence: >-
+    The 07-08 row is the district's additional '26-27 New Hampstead 7 & 8' area
+    (Infofinder set 8), about 9.6 km from the building; the school sits in its
+    own K-8 zone (set 4).
+"625|4052|middle":
+  kind: outside_own_zone
+  school: Bloomingdale Elementary School
+  evidence: >-
+    The grade-06 row is the district's additional '26-27 Bloomingdale 6th
+    Grade' area (Infofinder set 6); the school sits in its K-6 zone (set 7).
+"625|5058|elementary":
+  kind: bad_nces_coordinate
+  school: Hodge Elementary School
+  evidence: >-
+    The NCES point (32.016794, -81.114845; address 975 Clinch St, which the
+    Census geocoder cannot match) lies 2.7 km outside the Hodge zone; the
+    district's own Infofinder location for Hodge (32.046696, -81.114838), about
+    3.3 km north, lies inside it. The district rebuilt Hodge (SCCPSS ESPLOST
+    Hodge project), so the NCES point is likely the former site.
+"631|2054|middle":
+  kind: outside_own_zone
+  school: Forest Park Middle School
+  evidence: >-
+    The NCES address, 2299 Old Rex Morrow Rd, Morrow (Census geocoder inside
+    Morrow MS's zone), is the school's temporary swing space while its new
+    permanent campus was built (Clayton County Public Schools news); the
+    district's Infofinder location for the school lies inside its own zone.
+"772|0377|middle":
+  kind: outside_own_zone
+  school: Hammond Creek Middle School
+  evidence: >-
+    The NCES point (34.798877, -84.932856; 330 Pleasant Grove Dr NE) is inside
+    the TIGER 2025 Dalton City outline but about 450 m outside the district's
+    own SchoolSite Locator attendance-area layer, whose district-wide middle
+    zone (like every zone in that layer) stops at the older city line. The
+    school opened, after the layer's last edit, on land the layer does not
+    cover; the zone is published as the district draws it, not extended.
+"692|0100|elementary":
+  kind: outside_own_zone
+  school: Dewar Elementary School
+  evidence: >-
+    The building (3539 Mount Zion Church Rd; NCES point 30.8895, -83.2637, and
+    BusPlanner's own school point 30.88875, -83.26348) stands on land the TIGER
+    2025 unified-district file assigns to Valdosta City Schools (792), inside
+    city limits. The zone it serves is Lowndes County territory and is clipped
+    at the city-district line, about 150 m from the building.
+"692|5050|high":
+  kind: outside_own_zone
+  school: Lowndes High School
+  evidence: >-
+    The building (1606 Norman Dr; NCES point 30.838382, -83.326428) stands on
+    land the TIGER 2025 unified-district file assigns to Valdosta City Schools
+    (792). Lowndes High serves all of Lowndes County Schools' territory (the
+    district outline), which excludes the Valdosta City district; the building
+    is about 190 m inside that line.
+"664|0286|high":
+  kind: outside_own_zone
+  school: Gordon Central High School
+  evidence: >-
+    The building (335 Warrior Path NE, Calhoun; NCES point 34.5172, -84.9215)
+    stands on land the TIGER 2025 unified-district file assigns to Calhoun City
+    Schools (765). The Gordon County zone it serves stops at the city-district
+    line, about 400 m away; the district's map shows the same Calhoun carve-out.
+"664|0292|middle":
+  kind: outside_own_zone
+  school: Ashworth Middle School
+  evidence: >-
+    The building (333 Newtown Rd NE, Calhoun; NCES point 34.5199, -84.9238)
+    stands on land the TIGER 2025 unified-district file assigns to Calhoun City
+    Schools (765); its Gordon County zone stops at the city-district line, about
+    90 m away.
+"672|0190|elementary":
+  kind: digitization_tolerance
+  school: Pine Ridge Elementary School
+  evidence: >-
+    The published zone is traced from the district's August 2023 map, a
+    1000x672 image (about 54-60 m per pixel, registered to 31 m), which draws
+    the Pine Ridge / Mulberry Creek line along GA 315 here; the building's NCES
+    point lies 6 m inside its Mulberry Creek colour, against the drawn line.
+    The district's 2010 VersaTrans vector map gives Pine Ridge a wedge west of
+    GA 315 holding the point (239 m inside), which the 2023 map colours
+    Mulberry Creek; the wedge has no residents (2020), and the 2010 map draws
+    the school's own drive loop on the Mulberry Creek side. Kept as the
+    current map draws it; the 2010 map is compared in test D (independent
+    review 2026-09-30, SZ-14, checked 2026-10-01).
+"741|0191|middle":
+  kind: outside_own_zone
+  school: Gardner-Newman Middle School
+  evidence: >-
+    The district's 2026-27 street listing assigns S Shannon Dr, the school's
+    own street (101 S Shannon Dr), to Callaway ES / Callaway MS / Callaway HS:
+    the building stands about 1.3 km inside the Callaway zone it does not
+    serve.
+"741|0205|elementary":
+  kind: digitization_tolerance
+  school: Franklin Forest Elementary
+  evidence: >-
+    Street-list reconstruction tolerance, not a district statement: the
+    school's drive (1 Scholar Ln) is not in the district's street listing, and
+    the listed streets around its block are Hillcrest ES streets after the
+    2026-27 change moving students north of Ann Bailey Way from Franklin Forest
+    to Hillcrest (LaGrange Daily News, 2026-02-11). The rebuilt line follows
+    Scholar Ln, whose addressed side is in the Franklin Forest zone, and the
+    NCES point lies about 200 m across it.
+"648|0213|elementary":
+  kind: outside_own_zone
+  school: Factory Shoals Elementary School
+  evidence: >-
+    The district's 2025 elementary map draws the school symbol astride the corner of its zone's
+    line, with the label inside the zone to the south-east. Traced from that map and placed by its
+    own GeoPDF control points (fit 0.57 m), the NCES point (33.7421, -84.6502) falls 45 m outside
+    the Factory Shoals zone, on the Sweetwater side of the corner; the NCES SABS 2015-16 Factory
+    Shoals polygon also leaves it 67 m outside, in Sweetwater.

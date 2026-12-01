@@ -139,11 +139,13 @@ MANUAL_DISTRICT_CODE_OVERRIDES: dict[str, str] = {
     # carries this district under code 7830103. Pinned by code for
     # resilience against dim renames.
     # TODO(verify-ccat-rename): the dim row at 7830103 currently labels this
-    # district "State Specialty Schools II- Statesboro STEAM Academy" — the
-    # CCAT charter is administratively related to Statesboro STEAM but the
-    # rename is NOT a literal name match. Confirm against GOSA's commission-
-    # charter registry that 7830103 is the correct successor of "CCAT School"
-    # before relying on this binding for downstream analysis.
+    # district "Statesboro STEAM Academy" — the CCAT charter is
+    # administratively related to Statesboro STEAM but the rename is NOT a
+    # literal name match (certified_personnel does bind the 2018-2020 "CCAT
+    # School" / "Statesboro STEAM Academy" school rows to 7830103/0103).
+    # Confirm against GOSA's commission-charter registry that 7830103 is the
+    # correct successor of "CCAT School" before relying on this binding for
+    # downstream analysis.
     "commission charter schools- ccat school": "7830103",
     # Ivy Preparatory Academy — bronze treats it as a Commission Charter
     # container; the dim entry lives under code 7820612 (with or without a
@@ -171,17 +173,20 @@ MANUAL_DISTRICT_CODE_OVERRIDES: dict[str, str] = {
     # Foothills Madison Campus — the bronze "(Madison Campus)" parenthetical
     # is dropped in the dim, which uses code 7820613.
     "state charter schools- foothills charter high school (madison campus)": "7820613",
-    # Cirrus Charter Academy — the dim carries this name at TWO codes: 783
-    # (the commission-charter umbrella container) and 7830611 (the specific
-    # physical district that the schools dim attaches school_code 0611 to).
-    # An exact-name match would land on the umbrella (783 sorts first in the
-    # dim), FK-orphaning the school-level rows — pin to the campus code.
+    # Cirrus Charter Academy — when pinned, the dim carried this name at TWO
+    # codes: 783 (the commission-charter umbrella container) and 7830611
+    # (the specific physical district that the schools dim attaches
+    # school_code 0611 to), and an exact-name match landed on the umbrella
+    # (783 sorts first), FK-orphaning the school-level rows. Since the
+    # 2026-10-24 rebuild 783 is labelled "State Charter Schools II"; the pin
+    # still states the campus code.
     "commission charter schools- cirrus charter academy": "7830611",
     "state charter schools ii- cirrus charter academy": "7830611",
     # Mountain Education Center School — bronze "Center School" is renamed
     # "High School" in the dim (code 7820108). Note 7820109 is a separate
-    # "Mountain Education Charter High Sch" entity; this bronze form binds
-    # to 7820108 specifically (the legacy main campus).
+    # "Mountain Education Charter High Sch" entity (the dim keeps GOSA's
+    # 35-char cut for it); this bronze form binds to 7820108 specifically
+    # (the legacy main campus).
     "state charter schools- mountain education center school": "7820108",
     # Odyssey — binds to 7820110 because the schools dimension carries the
     # matching school entry (0110 "Odyssey Charter School") under 7820110.
@@ -225,8 +230,9 @@ MANUAL_DISTRICT_CODE_OVERRIDES: dict[str, str] = {
     # Georgia Connections Academy — same dim-rename pattern as Cyber.
     "state charter schools- georgia connections academy": "7820412",
     # Utopian Academy For The Arts — the dim has three variants: 782-0121
-    # "Utopian Academy" (short, no schools under it), 7820121 "Utopian
-    # Academy For The Arts Charte" (truncated, has the 0121 school), and
+    # "Utopian Academy" (short, no schools under it), 7820121 "State Charter
+    # Schools- Utopian Academy For The Arts Charter School" (has the 0121
+    # school; the dim build completes its 50-character cut), and
     # 7820619 (the separate Trilith campus). Pin to 7820121 — the district
     # the schools dim actually keys the matching school under.
     "state charter schools- utopian academy for the arts charter school": "7820121",
@@ -235,9 +241,12 @@ MANUAL_DISTRICT_CODE_OVERRIDES: dict[str, str] = {
     # Utopian entries (7820121 + 7820619 Trilith), so pin explicitly.
     "state charter schools- utopian academy for the arts": "7820121",
     # 52-char truncated form of "State Charter Schools II- Southwest
-    # Georgia S.T.E.M. Charter Academy" (2023 inexperienced bronze). The
-    # dots-vs-no-dots difference defeats the truncation-tolerant prefix
-    # compare against the dim's "Southwest Georgia Stem Charter Acad".
+    # Georgia S.T.E.M. Charter Academy" (2023 inexperienced bronze,
+    # hybrid-rescue path). Pinned when the dim labelled 7830612 "Southwest
+    # Georgia Stem Charter Acad" (the dots defeated the prefix compare).
+    # Since the 2026-10-25 dim rebuild completes the label to "Southwest
+    # Georgia S.T.E.M. Charter Academy" the charter-prefix compare would find
+    # 7830612 too; the pin still fires first and states the binding.
     "state charter schools ii- southwest georgia s.t.e.m.": "7830612",
     # 52-char truncated form of the Coastal Plains Candler Campus entry
     # (2023 inexperienced bronze, hybrid-rescue path).
@@ -253,6 +262,30 @@ MANUAL_DISTRICT_CODE_OVERRIDES: dict[str, str] = {
     # Targets verified against districts.parquet and the approved v1 gold.
     "state charter schools ii- yi hwang academy of langua": "7830625",
     "state charter schools ii- zest preparatory academy s": "7830645",
+    # 52-char cuts of two single-school charters the dim renamed together
+    # with their district (build_dimensions DISTRICT_NAME_RENAMES,
+    # 2026-10-25): 7830613 is now "BIA Charter School" (was "Brookhaven
+    # Innovation Academy") and 7830619 "Jonquil Preparatory Academy" (was
+    # "International Academy Of Smyrna"). The inexperienced topic's
+    # hybrid-rescue path keys the 2023-2024 aggregates on these cut names;
+    # before the rename the charter-prefix compare found the old labels.
+    # The school-side aliases are in SCHOOL_NAME_ALIASES.
+    "state charter schools ii- brookhaven innovation acad": "7830613",
+    "state charter schools ii- international academy of s": "7830619",
+}
+
+# Year-scoped bronze-name -> district_code pins, checked before
+# MANUAL_DISTRICT_CODE_OVERRIDES. Key: (ending school year, lowercased +
+# stripped bronze district name). Use only when the same truncated bronze
+# name denotes a different entity in different years.
+YEAR_SCOPED_DISTRICT_CODE_OVERRIDES: dict[tuple[int, str], str] = {
+    # 2024-25: the truncated "State Charter Schools- Utopian Academy for the
+    # Arts " aggregate (inexperienced topic, hybrid-rescue path) is the
+    # Trilith campus. The main charter campus (7820121, inactive in the dim)
+    # publishes no 2024-25 rows, and the aggregate's Teachers rows equal the
+    # bare "Utopian Academy for the Arts Trilith" rows exactly (Total and
+    # Low Poverty TFS / TFS / 90). 2023-2024 keep the general 7820121 pin.
+    (2025, "state charter schools- utopian academy for the arts"): "7820619",
 }
 
 # GOSA truncation expansions for SCHOOL_DSTRCT_NM, applied BEFORE the
@@ -330,20 +363,18 @@ SCHOOL_NAME_ALIASES: dict[str, str] = {
     # Baker County — dim records "Learning Academy"; bronze 2018-2019 used
     # "Learning Center".
     "baker county learning center": "baker county learning academy",
-    # APS — bronze typo "Elmentary" (missing 'e') AND the current dim keeps
-    # a 35-char truncated, punctuation-stripped label for (761, 0604), so
-    # the mechanical prefix compare fails in both directions. Target the
-    # dim's current canonical truncated form; cert personnel confirms the
-    # code under the full name.
+    # APS — bronze typo "Elmentary" (missing 'e'), so neither the exact
+    # match nor the mechanical prefix compare reaches the dim label for
+    # (761, 0604), "Bazoline E. Usher/Collier Heights Elementary School";
+    # cert personnel confirms the code under the full name.
     "bazoline e. usher/collier heights elmentary school": (
-        "bazoline e usher collier heights el"
+        "bazoline e. usher/collier heights elementary school"
     ),
-    # DeKalb County — bronze 2023-2024 truncates the name at 52 chars and
-    # the current dim truncates its label at 35 chars with the "H." period
-    # stripped ("Barack H Obama Elementary Magnet Sc", 644/1103), so neither
-    # prefix direction matches mechanically.
+    # DeKalb County — bronze 2023-2024 truncates the name at 52 chars
+    # ("...Magnet School of Technolo"); the alias names the dim's full label
+    # for 644/1103, "Barack H. Obama Elementary Magnet School Of Technology".
     "barack h. obama elementary magnet school of technolo": (
-        "barack h obama elementary magnet sc"
+        "barack h. obama elementary magnet school of technology"
     ),
     # Bremen City — the 4th grade academy was reclassified to include 5th
     # grade; both bronze spacing variants point to the same dim entry.
@@ -361,13 +392,16 @@ SCHOOL_NAME_ALIASES: dict[str, str] = {
     # coexisted with the Jr. High; map it to the distinct dim entry 0106
     # "Carrollton Upper Elementary" so the two do not collide.
     "carrollton middle-upper elementary school": "carrollton upper elementary",
-    "centennial academy": "centennial place academy (charter)",
+    # APS — Centennial (761/0199): the 2026-10-24 dim rebuild relabels the
+    # code with its 2024-25 name "Centennial Academy (Charter)".
+    "centennial academy": "centennial academy (charter)",
     # DeKalb County — "Chamblee Charter High School" renamed "Chamblee
     # High School" in the current dim.
     "chamblee charter high school": "chamblee high school",
-    # APS Charles Drew — bronze 2018-2022 used JA/SA; dim and bronze 2023+
-    # use Ja/Sr (junior/senior).
-    "charles drew charter school ja/sa": "charles drew charter ja/sr academy",
+    # APS Charles Drew (761/0515) — bronze 2018-2022 used JA/SA; bronze
+    # 2023+ use JA/SR; the rebuilt dim stores "Charles Drew Charter Ja Sr
+    # Academy" (slash dropped).
+    "charles drew charter school ja/sa": "charles drew charter ja sr academy",
     # APS — renamed "Cleveland Avenue Elementary School" by 2023.
     "cleveland elementary school": "cleveland avenue elementary school",
     # State charter — Coastal Plains: dim entry is "Coastal Plains High
@@ -380,16 +414,16 @@ SCHOOL_NAME_ALIASES: dict[str, str] = {
     ),
     "coastal plains charter high school": "coastal plains high school",
     # APS — Coretta Scott King: bronze misspells "Corretta" (double-r) and
-    # sometimes omits "Young"; the current dim keeps a 35-char truncated
-    # label for the Leadership Academy entity (761/1410, "Coretta Scott
-    # King Young Womens Lea"). The separate "...Leadership Academy - C"
-    # continuation entry (0908) and the "...Academy High School" entry
-    # (0121) are different dim rows and are left for exact matches.
+    # sometimes omits "Young"; the dim labels the Leadership Academy entity
+    # 761/1410 "Coretta Scott King Young Women's Leadership Academy". The
+    # separate "...Leadership Academy - C" continuation entry (0908) and the
+    # "...Academy High School" entry (0121) are different dim rows and are
+    # left for exact matches.
     "corretta scott king womens' leadership academy": (
-        "coretta scott king young womens lea"
+        "coretta scott king young women's leadership academy"
     ),
     "corretta scott king young womens' leadership academy": (
-        "coretta scott king young womens lea"
+        "coretta scott king young women's leadership academy"
     ),
     # Richmond County — bronze short form vs dim program name.
     "davidson magnet school": "davidson fine arts magnet",
@@ -413,10 +447,10 @@ SCHOOL_NAME_ALIASES: dict[str, str] = {
     # City Schools of Decatur — bronze omits the "Upper" grade qualifier.
     "fifth avenue elementary": "fifth avenue upper elementary school",
     # Ben Hill County — bronze truncates "Academy" to "Aca" AND duplicates
-    # "School" once; the current dim keeps a 35-char truncated label
-    # (609/0291, "Fitzgerald High School College And").
+    # "School" once (609/0291, "Fitzgerald High School College And Career
+    # Academy").
     "fitzgerald high school school college and career aca": (
-        "fitzgerald high school college and"
+        "fitzgerald high school college and career academy"
     ),
     # State charter — Foothills Athens satellite. Dim records "Foothills
     # Regional High School" (district 7820613). 2023 bronze truncates the
@@ -435,66 +469,49 @@ SCHOOL_NAME_ALIASES: dict[str, str] = {
     "freedom park elementary": "freedom park k-8 school",
     # Tift County — "Primary" vs "Elementary" rename.
     "g. o. bailey primary school": "g. o. bailey elementary school",
-    # Fulton County — the June 2026 dim rebuild's "latest name wins" picked
-    # a truncated, apostrophe-less label "Georgia Baptist Childrens Home
-    # And" for (660, 0307). Bronze publishes the full punctuated name
-    # (2018-2022) and a 52-char truncation of it (2023-2024); the apostrophe
-    # ("Children's" vs "Childrens") defeats the mechanical prefix compare in
-    # both directions. certified_personnel confirms (660, 0307) under the
-    # full name in every year EXCEPT 2020 (the school is absent from that
-    # file), so the year-aware path covers 2018-2019/2021-2022 and these
-    # aliases cover 2020 plus the truncated 2023-2024 forms.
-    "georgia baptist children's home and family ministries": (
-        "georgia baptist childrens home and"
-    ),
+    # Fulton County — the dim labels (660, 0307) "Georgia Baptist Children's
+    # Home And Family Ministries", so the bronze full name (2018-2022)
+    # matches it exactly. Bronze 2023-2024 cut it at 52 chars ("...Family
+    # Ministrie"); the alias names the full label. The truncation-tolerant
+    # prefix compare would also find it, but the alias states the binding.
+    # certified_personnel confirms (660, 0307) under the full name in every
+    # year EXCEPT 2020 (the school is absent from that file).
     "georgia baptist children's home and family ministrie": (
-        "georgia baptist childrens home and"
+        "georgia baptist children's home and family ministries"
     ),
     # --- Campus-code repins after the rebuild-era schools-dim refresh ---
-    # The current schools dim carries many charter schools TWICE: under the
-    # 3-digit umbrella district (782/783) with the FULL school name, and
-    # under the specific 7-digit campus district with a 35-char TRUNCATED
-    # name. A bronze full-name match therefore lands on the umbrella entry
-    # only — the "never resolve by lowest/first code" footgun in school
-    # form. Each alias below points the bronze full name at the campus
-    # entry's truncated label so resolution binds the campus code (verified
-    # against the approved v1 gold bindings for 2023). These fire only when
-    # the year-aware certified_personnel path misses (2023's placeholder-
-    # container district rows); in other years year-aware resolves first.
-    "georgia connections academy (virtual)": "georgia connections academy",
-    "genesis innovation academy for girls": "genesis innovation academy for girl",
-    "georgia school for innovation and the classics": (
-        "georgia school for innovation and t"
+    # The schools dim carries many charter schools TWICE: under the 3-digit
+    # umbrella district (782/783) and under the specific 7-digit campus
+    # district. Where the campus entry's label differs from the bronze full
+    # name, the alias points the bronze name at it so resolution binds the
+    # campus code (verified against the approved v1 gold bindings for 2023).
+    # These fire only when the year-aware certified_personnel path misses
+    # (the 2023-2025 placeholder-container district rows); in other years
+    # year-aware resolves first. The campus labels GOSA cut at 35 characters
+    # ("Genesis Innovation Academy For Girl", "International Charter School Of
+    # Atl", "Southwest Georgia Stem Charter Acad", ...) are now completed by
+    # the dim build, so their bronze full names match the campus entry
+    # directly: the school-first fallback and the placeholder rescue prefer
+    # the 7-digit campus over the umbrella twin. (The former "georgia
+    # connections academy (virtual)" -> "georgia connections academy" alias
+    # was removed 2026-10-24: the dim now completes the campus label to
+    # "Georgia Connections Academy (Virtual)" at 7820412/0412, and the short
+    # form names only the 782 umbrella twin, so the alias redirected the
+    # bronze full name AWAY from its campus.)
+    # Two single-school charters renamed in the dim together with their
+    # district (build_dimensions DISTRICT_NAME_RENAMES, 2026-10-25): the
+    # campus 7830619/0619 is now "Jonquil Preparatory Academy" and
+    # 7830613/0613 "BIA Charter School", so the bronze names (and their
+    # 52-char cuts under the 2023-2024 placeholder label) no longer name the
+    # campus. Without these aliases "International Academy of Smyrna" would
+    # bind the only school still carrying that name, Cobb County's inactive
+    # 633/0110, and "Brookhaven Innovation Academy" the 783/0613 umbrella twin.
+    "international academy of smyrna": "jonquil preparatory academy",
+    "state charter schools ii- international academy of s": (
+        "jonquil preparatory academy"
     ),
-    "international charter school of atlanta": "international charter school of atl",
-    "southwest georgia s.t.e.m. charter academy": (
-        "southwest georgia stem charter acad"
-    ),
-    "utopian academy for the arts charter school": (
-        "utopian academy for the arts charte"
-    ),
-    # Same campus-repin pattern, added for the inexperienced topic's 2023-
-    # 2024 bare school-name rows under the generic placeholder container.
-    # The current dim keeps only a 35-char truncated label for each campus
-    # (no full-name umbrella twin exists — verified schools.parquet), so
-    # the name-only fallback misses without the alias and the row would be
-    # dropped as an unresolvable placeholder. For the emergency /
-    # out-of-field topics these aliases are inert-or-equivalent: their
-    # container-prefixed district rows resolve via the year-aware or
-    # within-district truncation-tolerant steps first, and their 2023 bare
-    # placeholder forms carry metrics identical to the prefixed
-    # republications (any divergence would trip the collision guard).
-    "international charter academy of georgia": (
-        "international charter academy of ge"
-    ),
-    "georgia fugees academy charter school": "georgia fugees academy charter scho",
-    "yi hwang academy of language excellence": (
-        "yi hwang academy of language excell"
-    ),
-    "destinations career academy of georgia (virtual)": (
-        "destinations career academy of geor"
-    ),
-    "utopian academy for the arts trilith": "utopian academy for the arts trilit",
+    "brookhaven innovation academy": "bia charter school",
+    "state charter schools ii- brookhaven innovation acad": "bia charter school",
     # APS rebrand: "Grady High School" renamed "Midtown High School" in
     # 2021; bronze rows from 2018-2021 carry the old name.
     "grady high school": "midtown high school",
@@ -516,10 +533,12 @@ SCHOOL_NAME_ALIASES: dict[str, str] = {
     "jones-wheat elementary school": "jones-wheat primary school",
     # "Elem" abbreviation not covered by the " es" mechanical suffix rule.
     "kemp elem school": "kemp elementary school",
-    # APS Kindezi — bronze bare "Kindezi" (2018-2022) maps to dim "The
-    # Kindezi School". The "Kindezi Old 4Th Ward" rows have their own dim
-    # entries and are unaffected.
-    "kindezi": "the kindezi school",
+    # APS Kindezi — bronze bare "Kindezi" (2018-2022) is 761/0123
+    # (certified_personnel: "Kindezi" 2011-2022, "The Kindezi School"
+    # 2023-2025); the rebuilt dim labels the code "Kindezi West". The
+    # "Kindezi Old 4Th Ward" rows have their own dim entries and are
+    # unaffected.
+    "kindezi": "kindezi west",
     "kipp atlanta collegiate academy": "kipp atlanta collegiate charter school",
     # APS KIPP renames (2023 dim adopts the "Charter School" forms).
     "kipp strive academy": "kipp strive charter school",
@@ -538,7 +557,13 @@ SCHOOL_NAME_ALIASES: dict[str, str] = {
     # Education High School" under district 7820108; bronze used "Center
     # School" through 2019 and "Charter High School" 2020+. Both map to the
     # canonical dim name so the district code pin (-> 7820108) resolves the
-    # school side too.
+    # school side too. The alias also keeps the 2023 bare row under the
+    # placeholder label on the campus (the school-first fallback looks up
+    # the aliased name): "Mountain Education Charter High School" is a
+    # longer form of 7820109/0108's cut label "Mountain Education Charter
+    # High Sch". (The 782/0108 umbrella twin, which carried the bronze name
+    # exactly, left the dim on 2026-10-27: build_dimensions
+    # PARENT_CODED_SCHOOL_DUPLICATES.)
     "mountain education center school": "mountain education high school",
     "mountain education charter high school": "mountain education high school",
     # State charter — Foothills Madison Campus school-side normalization
@@ -571,19 +596,21 @@ SCHOOL_NAME_ALIASES: dict[str, str] = {
     "randolph clay middle school": "randolph county middle school",
     # SAIL Charter Academy — 2023 bronze truncates the school name at 52
     # chars in two variants the mechanical truncation rules cannot catch
-    # (container prefix in one; mid-word cut in the other), and the current
-    # dim keeps a 35-char truncated label (7830618/0618, "Sail Charter
-    # Academy - School For A").
+    # (container prefix in one; mid-word cut in the other) (7830618/0618,
+    # "Sail Charter Academy - School For Arts-Infused Learning").
     "sail charter academy - school for arts-infused learn": (
-        "sail charter academy - school for a"
+        "sail charter academy - school for arts-infused learning"
     ),
     "state charter schools ii- sail charter academy - sch": (
-        "sail charter academy - school for a"
+        "sail charter academy - school for arts-infused learning"
     ),
     # City Schools of Decatur — bronze omits the "Upper" grade qualifier.
     "talley street elementary school": "talley street upper elementary school",
     # Taylor County — dim adopted the post-2023 rename.
     "taylor county upper elementary": "taylor county elementary",
+    # (Jenkins County "Virtual Preparatory Academy of GA @ Jenkins", bronze
+    # 2025, needs no alias: the dim build now completes GOSA's 35-char cut,
+    # so 682/0202 carries the bronze name exactly.)
     # Tift County — "School" vs the more specific "Elementary School".
     "j. t. reddick school": "j. t. reddick elementary school",
     # Decatur County — "...Elementary" renamed "...Primary School" in 2023.
@@ -591,9 +618,10 @@ SCHOOL_NAME_ALIASES: dict[str, str] = {
     # City Schools of Decatur — Renfroe renamed Beacon Hill in 2023;
     # mutually exclusive years.
     "renfroe middle school": "beacon hill middle school",
-    # APS — King Middle renamed to the fuller "Martin L. King Jr." form
-    # post-2022; mutually exclusive years.
-    "king middle school": "martin l. king jr. middle school",
+    # APS — King Middle (761/0373) renamed to the fuller "Martin L. King
+    # Jr." form post-2022; mutually exclusive years. The rebuilt dim stores
+    # it without periods.
+    "king middle school": "martin l king jr middle school",
     # APS — Inman renamed David T Howard in 2022; mutually exclusive years.
     "inman middle school": "david t howard middle school",
     # Clarke County — Alps Road renamed Bettye Henderson Holston in 2024;
@@ -604,9 +632,42 @@ SCHOOL_NAME_ALIASES: dict[str, str] = {
     "latin grammar school": "rise grammar school",
     "latin college prep": "rise prep school",
     # Greene County — Union Point Elementary consolidated into the
-    # district-wide Greene County Primary School in 2020; mutually
-    # exclusive years. (Greensboro Elementary has its own dim entry.)
-    "union point elementary": "greene county primary school",
+    # district-wide Greene County Primary School in 2020 (666/0201, renamed
+    # Greene County Elementary School in 2024-25, the dim's current label);
+    # mutually exclusive years. (Greensboro Elementary has its own dim
+    # entry.)
+    "union point elementary": "greene county elementary school",
+}
+
+
+# Direct (district_code, lower(school_name)) -> school_code pins for names (or
+# bronze cuts of names) the schools dim carries at MORE than one code in the
+# same district, where the evidence identifies which code the
+# educator-quality rows describe. Applies to every year. Checked
+# after the year-aware lookup and before the cardinality-guarded exact match
+# (which refuses to pick between same-named codes). FK-guarded: a pin whose
+# pair is missing from the schools dim raises.
+MANUAL_SCHOOL_CODE_PINS: dict[tuple[str, str], str] = {
+    # Clayton County — the dim carries "Charles R. Drew High School" at 0110
+    # (inactive) and 0115 (active, grades 9-12). certified_personnel lists
+    # only 0115 under the name through 2023-24 (the year-aware path resolves
+    # 2018-2024); 2024-25 lists both, but 0110 has no grades served, no
+    # teachers and no administrators (one support person), while 0115 has
+    # ~94 teachers and 6 administrators. The bronze 2025 rows (82 teacher
+    # FTE, continuing 2024's 93) are 0115's.
+    ("631", "charles r. drew high school"): "0115",
+    # Gwinnett County — GOSA cuts "Gwinnett School of Mathematics, Science
+    # and Technology" (GSMST) at 52 chars in 2023-2025, so the year-aware
+    # certified_personnel lookup (full name) misses. The dim carries the
+    # full name at two codes: 1019 (active) and 0808, an inactive row with
+    # no NCES id or grades seen only in a FY2010 Georgia Insights file. The
+    # truncation-tolerant compare (first-write-wins on a duplicate name)
+    # bound the cut form to 0808. certified_personnel lists GSMST only as
+    # 1019 in every year 2011-2025, and the 2018-2022 rows (full name,
+    # resolved by the year-aware path) use 1019, so the cut form is pinned
+    # to 1019 in every year (2023-2024 moved from 0808, decided 2026-10-25;
+    # 2025 was pinned on its own in the 2026-10-24 refresh).
+    ("667", "gwinnett school of mathematics, science and technolo"): "1019",
 }
 
 
@@ -783,11 +844,13 @@ SOURCE_GAP_SCHOOLS: frozenset[tuple[str, str]] = frozenset(
             "state charter schools- ivy prep academy at kirkwood for girls school",
             "ivy preparatory academy, inc",
         ),
-        # CCAT charter — the schools dim places "Ccat School" under district
-        # 795, which is itself missing from districts.parquet, so the FK
-        # guard rejects it. Bronze publishes the row under both the "Ccat
-        # School" label (early years) and the rebranded "Statesboro Steam
-        # Academy" label (observed in inexperienced 2024).
+        # CCAT charter — bronze 2018-2019 "CCAT School" and its 2020
+        # rebrand "Statesboro STEAM Academy" under the "Commission Charter
+        # Schools- CCAT School" label. The schools dim also carries "CCAT
+        # School" under district 795 (a different charter). These rows
+        # resolve today (district pin 7830103 plus the year-aware
+        # certified_personnel pair 7830103/0103), so the two entries do not
+        # fire; they apply only to unresolved rows.
         (
             "commission charter schools- ccat school",
             "ccat school",
@@ -796,6 +859,17 @@ SOURCE_GAP_SCHOOLS: frozenset[tuple[str, str]] = frozenset(
             "commission charter schools- ccat school",
             "statesboro steam academy",
         ),
+        # 2024-25 (bronze 2025) — Forsyth County publishes ONE "Gateway
+        # Academy" row (Leaders / Unknown, TFS / TFS / 120) while the schools
+        # dim AND certified_personnel 2024-2025 carry two Forsyth codes under
+        # that name (6002, 6501), each with its own administrators: no
+        # evidence picks one. The row carries no reportable count and an
+        # impossible 120% rate, so nothing measurable is lost.
+        ("forsyth county", "gateway academy"),
+        # 2024-25 (bronze 2025) — new Department of Juvenile Justice program
+        # with no schools-dim entry under any district and no
+        # certified_personnel row (one Leaders / Unknown row, all TFS).
+        ("department of juvenile", "georgia preparatory academy online"),
         # Duplicate name in the schools dim AND in certified_personnel 2023:
         # the dim carries two Barrow County rows for this name (0300, 0309)
         # and cert personnel 2023 itself publishes BOTH codes under the same
@@ -1096,6 +1170,17 @@ _CHARTER_CONTEXT_PREFIXES = (
 # Schools " / "State Charter Schools-").
 _TRAILING_JUNK_RE = re.compile(r"[\s\-_/]+$")
 
+# Bare container umbrella names (every CHARTER_PREFIX_REMAP source/target
+# prefix minus its trailing dash): the dim labels of the 3-digit umbrella
+# codes (782 "State Charter Schools", 783 "State Charter Schools II", 799
+# "State Schools"). Excluded as truncation-tolerant reverse-prefix targets in
+# EducatorNameResolver.resolve_district step 5.
+_CONTAINER_UMBRELLA_NAMES: frozenset[str] = frozenset(
+    _TRAILING_JUNK_RE.sub("", prefix)
+    for src_prefix, target_prefixes in CHARTER_PREFIX_REMAP
+    for prefix in (src_prefix, *target_prefixes)
+)
+
 
 def _tokenize(name: str) -> list[str]:
     """Tokenize a lowercased name on non-alphanumerics for suffix matching.
@@ -1158,6 +1243,20 @@ class EducatorNameResolver:
           5. truncation-tolerant compare on the whole name (unique-match
              guarded in both directions).
         """
+        # (-1) The generic truncated charter-container placeholders ("State
+        # Charter Schools " / "State Charter Schools-") never name a district:
+        # they stand in for whichever charter "district" GOSA cut off. Since
+        # the 2026-10-24 dim rebuild, district 782 (the 3-digit state-charter
+        # umbrella) carries the canonical name "State Charter Schools", so the
+        # trailing-junk strip below would bind every placeholder row to the
+        # umbrella: bare school rows land on the (782, xxxx) umbrella twin
+        # instead of their 7-digit campus, and the truncated "...- All Sch"
+        # district aggregates turn into unresolvable school rows. Return None
+        # so the school-first fallback / placeholder rescue / placeholder drop
+        # handle them, exactly as before the rebuild.
+        if is_state_charter_placeholder_district(district_name):
+            return None
+
         name_lo = _TRAILING_JUNK_RE.sub("", district_name.lower().strip())
         name_lo = self._expansions.get(name_lo, name_lo)
 
@@ -1170,7 +1269,10 @@ class EducatorNameResolver:
             return ya_code
 
         # (2) Direct code pin — immune to dim-name churn between rebuilds.
-        pinned = MANUAL_DISTRICT_CODE_OVERRIDES.get(name_lo)
+        # A year-scoped pin wins over the all-years pin for the same name.
+        pinned = YEAR_SCOPED_DISTRICT_CODE_OVERRIDES.get(
+            (year, name_lo), MANUAL_DISTRICT_CODE_OVERRIDES.get(name_lo)
+        )
         if pinned is not None:
             if pinned not in self._dims.district_codes:
                 # A stale pin would silently emit FK orphans the API drops
@@ -1230,10 +1332,19 @@ class EducatorNameResolver:
             ]
             if len(forward) == 1:
                 return forward[0]
+            # A bare container umbrella name ("state charter schools" = 782,
+            # "state charter schools ii" = 783, ...) is never a reverse-prefix
+            # target: a longer bronze name that starts with it is a campus
+            # UNDER the container, not the container. Since the 2026-10-24
+            # dim rebuild labels 782 "State Charter Schools", the unguarded
+            # compare bound unresolvable "State Charter Schools- <entity>"
+            # truncations (Foothills, Kirkwood) to the umbrella.
             reverse = [
                 dim_code
                 for dim_name, dim_code in self._dims.district_by_name.items()
-                if len(dim_name) >= 10 and name_lo.startswith(dim_name)
+                if len(dim_name) >= 10
+                and dim_name not in _CONTAINER_UMBRELLA_NAMES
+                and name_lo.startswith(dim_name)
             ]
             if len(reverse) == 1:
                 return reverse[0]
@@ -1255,6 +1366,7 @@ class EducatorNameResolver:
           0. year-aware cert-personnel pair lookup — accepted only when it
              agrees with ``district_code`` AND the pair exists in the
              schools dim (no FK orphans);
+          0.5. MANUAL_SCHOOL_CODE_PINS (FK-guarded, raises on a stale pin);
           1. exact case-insensitive match, cardinality-guarded: two dim
              rows with the same name in the district (e.g. Decatur's two
              "Oakhurst Elementary School" rows) return None rather than an
@@ -1280,6 +1392,18 @@ class EducatorNameResolver:
                 self._dims.school_pairs
             ):
                 return ya_sc
+
+        # (0.5) Evidence-based pin for a name the dim carries at more than
+        # one code in this district (see MANUAL_SCHOOL_CODE_PINS).
+        pinned = MANUAL_SCHOOL_CODE_PINS.get((district_code, name_lo))
+        if pinned is not None:
+            if (district_code, pinned) not in self._dims.school_pairs:
+                raise RuntimeError(
+                    f"MANUAL_SCHOOL_CODE_PINS maps ({district_code!r}, "
+                    f"{name_lo!r}) -> school_code={pinned!r}, which is not in "
+                    f"schools.parquet. Fix the pin."
+                )
+            return pinned
 
         # (1) Exact match with a duplicate-name cardinality guard.
         in_district = [

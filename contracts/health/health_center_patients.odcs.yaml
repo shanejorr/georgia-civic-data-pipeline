@@ -1,0 +1,430 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.health_center_patients
+name: health_center_patients
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Patients of federally funded health centers (Health Center Program awardees, the federally
+    qualified health centers funded by HRSA, and FQHC Look-Alikes) living in each Georgia county and the
+    state, by primary insurance, 2005-2025. HRSA''s counts of each health center''s patients are placed
+    in counties by ZIP code through the Census Bureau''s 2020 ZIP Code Tabulation Areas (ZCTAs): a ZIP''s
+    figure is split among the Georgia counties its 2020 residents live in, in proportion to their 2020
+    Census population, and the part matching residents in another state (ZCTAs 30165, 30741 and 36855
+    cross the state line) is left out. A ZIP code that is not a ZCTA (a PO box, single-organization or
+    newer ZIP) is placed in the ZCTA that HRSA''s ZIP Code to ZCTA crosswalk assigns it (the ZCTA around
+    its ZIP point; the ZIP points are Esri''s, via HRSA), and from there like any ZIP in that ZCTA. Insurance
+    (uninsured; Medicaid, CHIP or other public; Medicare; private) is reported from 2013. From HRSA''s
+    Uniform Data System, the annual report every health center files.'
+  usage: 'Star-schema fact table at state and county grain, one row per year x place x insurance; every
+    figure is allocated from home ZIP codes. Join the counties dimension on county_fips (NULL on the Georgia
+    row, the sum of the 159 published county rows); tract_geoid is always NULL. Pin insurance = ''all''
+    for total patients (the only value before insurance is reported). The four other values count the
+    patients whose insurance cell HRSA published: compare or add them with each other, never treat all
+    minus their sum as uninsured or unknown. Add counts across counties, never across years (a patient
+    seen in two years counts in both). For a rate per resident, divide by a county population series of
+    your own (none is served here). Read directly with DuckDB over Parquet.'
+  limitations: 'Our allocation, not a count by county: HRSA gives patients by home ZIP code; we split
+    each ZIP (PO boxes via HRSA''s ZIP-to-ZCTA crosswalk) among counties by 2020 Census population, every
+    year. Undercounts: suppressed cells (1-15 per center and ZIP), Other ZIP Codes rows and unplaceable
+    ZIPs are left out. Covers Georgians seen by any HRSA-funded health center or look-alike, out-of-state
+    ones included, not all clinic patients (health departments, free and rural clinics are not in UDS).
+    Insurance is reported from 2013; its rows are incomplete, because HRSA suppresses insurance cells
+    far more often than ZIP totals (in 2025 the four add up to 96.99% of all statewide), so they add up
+    to less than all, and no unknown-insurance row is computed (it would undo suppression). Patients 2005-2011
+    are HRSA''s users, the same count under an earlier name: in 2011 each center''s ZIP rows add up to
+    its total patients in UDS Table 3A; 2005-2010 workbooks have no Other ZIP Codes or Unknown Residence
+    rows, yet their ZIP rows still fall a few percent short of each center''s Table 3A total patients,
+    as later years'' rows do, so 2011 is not a break in the series. A person seen by two health centers
+    counts twice. Look-alikes report from 2012 and are summed with awardees (10,505 Georgia-ZIP patients
+    in 2025); in 2012 and 2013 one Georgia organization filed both, for mostly different ZIPs (at most
+    2 shared), and both are counted. ZIP codes that are not ZCTAs (mostly PO boxes and single-organization
+    ZIPs, 0.24%-1.22% of Georgia-ZIP patients a year) are placed through HRSA''s ZIP Code to ZCTA crosswalk:
+    each takes the ZCTA around its ZIP point (the ZIP points are Esri''s, via HRSA) and is then split
+    like that ZCTA, using the crosswalk edition of its own year, 2022-2025 (2005-2021 use the 2022 edition,
+    the nearest on 2020 ZCTAs: the 2021 edition is on 2010 ZCTAs). That places 91.8% of those patients
+    (40,267 of 43,876 patient-years, 2005-2025; 2025: 1,755 of 1,755). Left out each year: patients in
+    ZIPs neither the ZCTAs nor the crosswalk place (retired or invalid ZIPs; 0.00%-0.53% a year, at most
+    1,642 in 2012; 2025: 0), suppressed Georgia-ZIP totals (308-988 cells a year; none in 2008), Georgia
+    health centers'' Other ZIP Codes rows (2025: 20,079 patients) and Unknown Residence rows (727), and
+    the out-of-state residents'' share of the border ZCTAs 30165, 30741 and 36855 (2025: 32 patients).
+    In 2008 HRSA suppressed no cells, so small ZIPs are placed that year only. From 2020 UDS counts virtual
+    visits (Table 5), so someone seen only by video or phone may count as a patient from then (our reading).
+    2020 shares can misplace patients where a ZIP''s population has shifted since, more so in early years.
+    Out-of-state health centers'' patients in Georgia ZIPs are included (2025: 2,747). Figures are rounded
+    to whole patients after summing, so insurance rows can exceed all by up to 2 in a county, and a 0
+    can hide suppressed patients, an Other ZIP Codes row, an unplaceable ZIP or under half a patient allocated.
+    The Georgia row is the sum of the published county rows, not HRSA''s state total. tract_geoid is always
+    NULL.'
+tags:
+- health
+- health resources and services administration
+- health_center_patients
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/health_center_patients/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/health_center_patients/**/*.parquet
+  format: parquet
+schema:
+- name: health_center_patients
+  logicalType: object
+  physicalType: parquet
+  physicalName: health_center_patients
+  description: health_center_patients fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, insurance (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: hrsa
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - insurance
+  - property: key_metric
+    value: num_patients
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: false
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/health_center_patients/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM health_center_patients WHERE year = 2025 LIMIT 100
+    - description: Filter by insurance = all
+      query: SELECT * FROM health_center_patients WHERE insurance = 'all' AND year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - FQHC patients
+      - community clinic patients
+      - safety net clinics
+      - sliding fee clinics
+      - uninsured patients
+      - medicaid patients
+      - medicare patients
+      - health center insurance
+      - medical clinics
+      - HRSA health centers
+      es:
+      - pacientes de FQHC
+      - clínicas comunitarias
+      - clínicas de bajo costo
+      - pacientes sin seguro
+      - pacientes de medicaid
+      - pacientes de medicare
+      - centros de salud comunitarios
+      - centro médico comunitario
+      - asegurados y sin seguro
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'UDS reporting year: the calendar year whose patients the health centers report (2005-2025;
+      workbooks before 2005 have no patients-by-ZIP sheet). Every year is allocated with the same 2020
+      Census shares.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS code of the county the patients were allocated to. NULL on the Georgia row.
+      All 159 counties have rows, 0 where nothing was placed.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: patients are allocated to counties only. Kept for the health domain''s
+      standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: insurance
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Primary medical insurance as the health center reports it: all = every patient (the
+      ZIP total); uninsured = none or uninsured; medicaid_chip_other_public = Medicaid, CHIP or other
+      public insurance; medicare = Medicare; private = private insurance. Reported from 2013: earlier
+      years have only all. The four values are a partition of each ZIP total in HRSA''s file, but HRSA
+      suppresses insurance cells far more often than totals, so in gold they add up to less than all (96.99%
+      of all statewide in 2025).'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'uninsured'
+    - value: 'medicaid_chip_other_public'
+    - value: 'medicare'
+    - value: 'private'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Insurance
+    - property: short_description
+      value: Patients' primary medical insurance, or all.
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2005
+        last_year: 2025
+        rows: 3360
+      - value: 'uninsured'
+        first_year: 2013
+        last_year: 2025
+        rows: 2080
+      - value: 'medicaid_chip_other_public'
+        first_year: 2013
+        last_year: 2025
+        rows: 2080
+      - value: 'medicare'
+        first_year: 2013
+        last_year: 2025
+        rows: 2080
+      - value: 'private'
+        first_year: 2013
+        last_year: 2025
+        rows: 2080
+    - property: total_row_years
+      value:
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: num_patients
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Health center patients living in the county: our allocation of HRSA''s patients by home
+      ZIP code (every Health Center Program awardee and Look-Alike in the country, each counting a person
+      with at least one visit in the year) to counties by 2020 Census population, summed and rounded to
+      whole patients. PO-box and other non-ZCTA ZIPs are placed through HRSA''s ZIP Code to ZCTA crosswalk
+      (ZIP points: Esri, via HRSA; 1,755 patients in 2025). Suppressed cells (1-15), Other ZIP Codes rows
+      and ZIPs neither source places are left out, so it undercounts (Georgia 2025: 741,197 placed of
+      741,228 patients shown in Georgia ZIPs). A person seen by two health centers counts twice. 2005-2011:
+      HRSA''s users, the same count.'
+    examples:
+    - 1500
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Health Center Patients (Allocated)
+    - property: short_description
+      value: Residents seen at federally funded health centers, allocated to the county from home ZIP
+        codes.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: a county with nothing placed is 0. Suppressed cells, Other ZIP Codes rows and
+        ZIPs neither the ZCTAs nor HRSA''s crosswalk place are left out of the sums, not NULL.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: insurance_in_allowed_values
+    description: insurance is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE insurance IS NOT NULL AND insurance NOT IN ('all', 'uninsured',
+      'medicaid_chip_other_public', 'medicare', 'private')
+    mustBe: 0
+  - type: sql
+    name: num_patients_non_negative
+    description: num_patients is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_patients IS NOT NULL AND num_patients < 0
+    mustBe: 0
+  - type: sql
+    name: counties_sum_to_state_row
+    description: 'For every year and insurance value, the 159 county rows sum exactly to the Georgia row:
+      the state row is the sum of the published (rounded) county figures, so it reveals no suppressed
+      or unplaced patient.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, insurance, SUM(CASE WHEN county_fips IS NOT NULL THEN num_patients
+      END) AS c, MAX(CASE WHEN county_fips IS NULL THEN num_patients END) AS s FROM {object} GROUP BY
+      year, insurance) WHERE c IS DISTINCT FROM s
+    mustBe: 0
+  - type: sql
+    name: insurance_values_within_all
+    description: 'For every county and year with insurance rows, the four insurance values add up to at
+      most the all row plus 2 (rounding): every bronze row''s insurance cells add up to its total, and
+      suppressed insurance cells are left out, so the insurance rows are a subset of all.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, MAX(CASE WHEN insurance = 'all' THEN num_patients
+      END) AS a, SUM(CASE WHEN insurance <> 'all' THEN num_patients END) AS p, COUNT(CASE WHEN insurance
+      <> 'all' THEN 1 END) AS n FROM {object} WHERE county_fips IS NOT NULL GROUP BY year, county_fips)
+      WHERE n > 0 AND (a IS NULL OR p > a + 2)
+    mustBe: 0
+  - type: sql
+    name: complete_cube_every_place
+    description: Every year and insurance value has exactly one Georgia row and one row for each of the
+      159 counties (0 where nothing was placed); years before 2013 have only insurance = 'all', and every
+      year from 2013 has all 5 insurance values.
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM (SELECT year, insurance, COUNT(*) FILTER (WHERE county_fips IS
+      NULL) AS n_state, COUNT(DISTINCT county_fips) AS n_counties, COUNT(*) FILTER (WHERE county_fips
+      IS NOT NULL) AS n_county_rows FROM {object} GROUP BY year, insurance) WHERE n_state <> 1 OR n_counties
+      <> 159 OR n_county_rows <> 159) + (SELECT COUNT(*) FROM (SELECT year, COUNT(DISTINCT insurance)
+      AS k, BOOL_OR(insurance = 'all') AS has_all FROM {object} GROUP BY year) WHERE NOT has_all OR (year
+      < 2013 AND k <> 1) OR (year >= 2013 AND k <> 5))
+    mustBe: 0
+  - type: sql
+    name: num_patients_never_null
+    description: 'Every row has a count: a county with nothing placed is 0, and suppressed cells are left
+      out of the sums, never NULL.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_patients IS NULL
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: patients are allocated to counties only, so tract_geoid is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_not_before_first_zip_sheet
+    description: UDS workbooks have a patients-by-ZIP sheet from 2005, so no year precedes it.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2005
+    mustBe: 0
+customProperties:
+- property: title
+  value: Health Center Patients by County (Allocated)
+- property: summary
+  value: Georgia residents seen at federally funded health centers, allocated to counties from home ZIP
+    codes, by insurance.
+- property: source
+  value: 'Health Resources and Services Administration (HRSA), Bureau of Primary Health Care: Uniform
+    Data System (UDS), Health Center Program awardees (H80-YYYY.xlsx) and Look-Alikes (LAL-YYYY.xlsx),
+    patients by ZIP code sheet, data.hrsa.gov Data Downloads, retrieved 2026-10-24; ZIP to county shares
+    from U.S. Census Bureau 2020 TIGER/Line ZCTAs and blocks, the 2020 ZCTA to county relationship file
+    and 2020 Census counts; ZIPs that are not ZCTAs placed through HRSA''s GeoCare Navigator ZIP Code
+    to ZCTA Crosswalk, 2022-2025 editions (ZIP points: Esri, U.S. ZIP Code Points, via HRSA). Health Resources
+    and Services Administration, data.hrsa.gov Data Downloads.'
+- property: source_url
+  value: https://data.hrsa.gov/DataDownload/StaticDocuments/H80-{YYYY}.xlsx; https://data.hrsa.gov/data/download;
+    https://data.hrsa.gov/GeoCareNavigator/Resources
+- property: update_frequency
+  value: annual (HRSA publishes a reporting year the next summer)
+- property: year_range
+  value: 2005-2025
+- property: schema_hash
+  value: aa1b7dce478589b0434c3e9c4a34c3fc7402399106b52cc77ad6de8fcfc52cbe
+- property: available_years
+  value:
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

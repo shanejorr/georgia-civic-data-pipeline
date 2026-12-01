@@ -5,116 +5,77 @@
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: Current gold output faithfully preserves the eight Georgia Insights CCRPI Progress bronze workbooks; no required transform fixes were found.
+Summary: The gold data faithfully represents all eight analyzed bronze workbooks across both source-schema eras. Row preservation is exact, categorical mappings are complete, rate and score scales are correct, suppression and the `100.00+` marker are handled as documented, and the contract-driven validation passed every check.
 
 ## Summary
 
-- Review date: 2026-06-12
-- Review mode: Contract-and-manifest-first
-- Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH — bronze freshness gate passed for all 8 checksums; transform mtime 2026-06-12T12:53:15Z precedes manifest generation 2026-06-12T12:54:05Z; validation timestamp 2026-06-12T12:54:05Z is newer than the manifest and passed.
+- Coverage: 2018–2025, with 365,558 bronze rows and 365,558 gold rows.
+- Grain: one row per year, district, school, demographic, grade cluster, and indicator.
+- Key metric: `indicator_score`, a 0–100 score.
+- Era A (2018–2020 and 2023–2025) publishes score/target/flag fields; Era B (2021–2022) publishes the ELP score plus four band-movement shares.
+- No rows are filtered, expanded, or lost. The topic performs no joins.
 
 ## Files Reviewed
 
-- Transform: `src/etl/education/georgiainsights/ccrpi_progress/transform.py`
-- Contract: `contracts/education/ccrpi_progress.odcs.yaml`
-- Bronze files: 8 XLSX files, 2018-2025, under `data/bronze/education/georgiainsights/ccrpi_progress/`
-- Gold files: 24 parquet files, `year=2018` through `year=2025`, with `schools.parquet`, `districts.parquet`, and `states.parquet` in every year
-- Manifest: `data/gold/education/ccrpi_progress/_transform_manifest.json`
-- Validation report: `data/gold/education/ccrpi_progress/_validation.json`
-- Supporting docs: `docs/contract-creation.md`, `docs/codex-review-contract.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `.claude/skills/bronze-data-structure/SKILL.md`, `.claude/skills/transform-topic/SKILL.md`, `.claude/skills/data-review-claude/SKILL.md`, `.claude/skills/fix-from-reviews/SKILL.md`, `.claude/skills/full-pipeline/SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `src/etl/education/CLAUDE.md`
+- `src/etl/education/georgiainsights/ccrpi_progress/transform.py`
+- `data/bronze/education/georgiainsights/ccrpi_progress/bronze-data-structure.md`
+- All eight bronze XLSX workbooks, including their selected data sheets and actual source values
+- All 24 gold parquet files under `data/gold/education/ccrpi_progress/year=2018` through `year=2025`
+- `data/gold/education/ccrpi_progress/_transform_manifest.json`
+- `data/gold/education/ccrpi_progress/_validation.json`
+- `contracts/education/ccrpi_progress.odcs.yaml`
+- Relevant shared demographic, reader, transformer, metadata, contract, and validator utilities
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS — contract properties exactly match parquet order: `year`, `district_code`, `school_code`, `demographic`, `grade_cluster`, `indicator`, `ccrpi_flag`, `indicator_score`, `target`, and the four `pct_*` band columns.
-- Column roles and grain: PASS — contract grain is `year`, `district_code`, `school_code`, `demographic`, `grade_cluster`, `indicator`; `ccrpi_flag` is correctly excluded because it is a nullable target outcome attribute.
-- Metric units and derived quality checks: PASS — `indicator_score` and `target` are `score` with [0, 100] guards; the four band columns are `proportion` with [0, 1] guards.
-- Categorical enums: PASS — contract enums match manifest and gold values for demographic, grade_cluster, indicator, and ccrpi_flag.
-- Detail levels and layout metadata: PASS — contract lists `schools`, `districts`, `states`; gold has all three files in all eight year partitions.
-- Foreign-key descriptors: PASS — validation resolved all 242 district keys, 2,411 composite school keys, and 10 demographic keys.
-- Schema hash/version consistency: PASS — contract version is `1.0.0`; schema_hash is `97f8971a4768c786f30a0f203f97d4c5a4677bce2a4a71dc5d3f4b1939402662`; year_range is `2018-2025`.
+- Contract version `1.1.0` and schema hash `b319ac004bb30ea44d0fa6225397ebe585293af5ae3d8abaa5afd7e09d645e8` agree with the current emitted schema.
+- Parquet order and types match the contract: geography and demographic keys precede categorical grain columns, followed by `ccrpi_flag` and the seven metrics.
+- `indicator_score` is the sole key metric and correctly uses `unit: score` with bounds 0–100. `indicator_target` is also a bounded score; all four band-movement fields use `unit: proportion`.
+- The contract grain excludes `ccrpi_flag`, which is an attribute of the ELP result rather than a grain contributor.
+- Enums cover all observed demographics, grade clusters, indicators, and flags. The source explicitly publishes a combined Asian/Pacific Islander category, so `asian_pacific_islander` is the correct canonical value and split Asian/Pacific Islander keys are correctly absent.
+- Authored quality checks cover the material cross-column invariants: band shares sum to one within source rounding, Era-B suppression is all-or-nothing, band fields are Era-B-only, targets/flags are restricted to ELP and English learners, 2020–2022 lack targets/flags, and 2020–2022 are ELP-only.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS — `passed: true`, 21 pass / 0 fail / 0 warning, timestamp 2026-06-12T12:54:05.252352+00:00.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — `contract_parquet_schema`, `grain_uniqueness`, `contract_quality_sql`, `foreign_keys`, and `canonical_vocabulary` all passed.
-- Validator warnings explained: N/A — no validator warnings.
-- §15b quality-check coverage (cross-column invariants authored): PASS — contract includes band partition, band all-or-nothing suppression, Era B-only band columns, target/flag scope, target/flag absence in 2020-2022, and ELP-only-year demographic constraints.
+- `_validation.json` is later than the manifest generation timestamp and reports `passed: true` with 21 passes, 0 failures, and 0 warnings.
+- Contract/parquet schema, column order, data types, percentage scale, demographics, suppression-marker removal, tidy form, year non-nullness, categorical normalization, ID formatting, canonical vocabulary, and grain uniqueness all passed.
+- All 20 generated contract quality checks passed.
+- Foreign keys passed for all 242 district codes, 2,411 school codes, and 10 demographic keys.
+- State, district, and school geography-nulling checks all passed.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS — all 8 current bronze workbooks appear in `files_processed` with the expected eras and row counts; checksum audit reported all 8 files unchanged and no unanalyzed files.
-- Categorical and recode coverage: PASS — all recorded mappings have `unmapped_count: 0`; observed bronze labels cover grade cluster E/M/H, indicator label drift, ccrpi flags G/R/Y, and 14 demographic spelling variants.
-- Row-count reconciliation: PASS — manifest totals are 365,558 bronze rows and 365,558 gold rows; every year has expansion factor 1.0 and zero filtered rows.
-- Metric stats sanity: PASS — `indicator_score` range is 0.0-100.0, `target` range is 5.74-90.0, and band proportions are within 0.0-1.0 with non-null values only in 2021-2022.
+- The manifest inventories exactly the eight XLSX files documented by the bronze structure analysis and assigns the correct schema era to each.
+- Per-year bronze and gold counts match exactly: 87,480; 65,898; 3,148; 2,674; 2,721; 67,452; 68,187; and 67,998 rows for 2018–2025 respectively.
+- Total accounting is 365,558 bronze rows, 365,558 gold rows, and 0 filtered rows, with an expansion factor of 1.0 in every year.
+- All four recorded categorical domains have `unmapped_count: 0`: demographic, grade cluster, indicator, and CCRPI flag.
+- Manifest metric counts, null counts, ranges, and yearly schema gaps reconcile to the parquet data. All observed scores and targets are within 0–100; all band proportions are within 0–1.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS — 2018, 2019, 2020, 2023, 2024, and 2025 route to Era A; 2021 and 2022 route to Era B; every bronze row has a one-to-one gold row.
-- Filter accounting: N/A — no transform filters remove rows; manifest filtered counts are zero in all years.
-- Join accounting: PASS — the transform performs no data-changing joins; post-export FK joins are contract-driven and validator-verified against dimensions.
-- Deduplication accounting: PASS — an independent bronze natural-key audit found 0 duplicate key groups in each of 2018-2025 before dedup; gold grain uniqueness also passed.
-- Aggregation/unpivot accounting: N/A — the transform does not derive aggregate rows or unpivot; state/district/school rows are source-published and preserved by detail level.
+- Independent parquet inspection found 365,558 rows and zero duplicate natural-key tuples.
+- Each bronze row produces exactly one gold row. There are no filters, aggregations, row expansions, demographic collisions, or joins.
+- Gold counts match the manifest for every year and detail level. State rows have both geography keys null, district rows have only `school_code` null, and school rows retain both keys.
+- All 3,111 populated Era-B rows have all four band fields and `indicator_score` populated together. No partial band suppression occurs.
+- The maximum band-sum deviation is 0.0002, consistent with independent rounding of four bronze percentage columns and well inside the authored ±0.005 tolerance.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS — transform, manifest, validation, contract, and gold are current enough for review.
-- Contract freshness: PASS — contract matches current parquet and is emitted by the transform; no `_metadata.json` dependency.
-- Year coverage: PASS — expected years 2018-2025 are present, with no gaps or unexpected partitions.
-- Row preservation: PASS — actual gold row counts by detail level exactly match the bronze name-derived detail counts, e.g. 2024 has 53,382 school rows, 14,742 district rows, and 63 state rows in both bronze and gold.
-- Column coverage: PASS — every fact key, metric, and categorical from the bronze structure classification is represented or validly excluded as dimension-only (`System Name`, `School Name`, `Grade Configuration`) or redundant year metadata.
-- Recode accuracy: PASS — indicator drift maps to three stable time-series keys; E/M/H maps to elementary/middle/high; G/Y/R maps to green/yellow/red; `NA` and `TFS` become null.
-- Asian-family demographic recodes (§5b): PASS — bronze publishes explicit `Asian/Pacific Islander` / `Asian / Pacific Islander` combined labels and no split Asian or Pacific Islander rows; gold emits `asian_pacific_islander` only.
-- Demographic mutual exclusivity (§5a — no rollup row alongside split source rows in the same category): PASS — no natural-key group contains `asian_pacific_islander` alongside `asian` or `pacific_islander`.
-- Demographic collision aggregation before dedup (§5): N/A — observed demographic aliases map one-to-one into the 10 canonical keys; no collisions require aggregation.
-- Fact-table column order (year → geo → demographic → categoricals → metrics, §1): PASS — parquet order is year, district_code, school_code, demographic, grade_cluster, indicator, ccrpi_flag, then metrics.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS — exported parquet contains no topic, detail_level, name, school_year, or census/crosswalk columns.
-- Canonical column vocabulary (§16 — `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS — CCRPI uses canonical `indicator_score`, `target`, and `ccrpi_flag`; band metrics use clear `pct_*` proportion names.
-- Shared categorical utilities applied (§10a — `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): N/A — topic has no `grade_level` or `subject` column; demographic normalization uses the shared utility.
-- Tidy long format (§9 — no demographics/years/components as column names): PASS — demographics, grade clusters, and indicators are row values; no year- or demographic-keyed wide columns remain.
-- FK keys present in dimension tables (§13 — `district_code`, `school_code`, `demographic`): PASS — validator confirms all populated FK values resolve, including composite school keys.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS — categorical filters and FK joins are derivable from the contract; `ccrpi_flag` is filterable but excluded from the natural grain.
-- Standards compliance (catch-all for §1-§16 items not enumerated above): PASS — ID padding, aggregate geography nulling, suppression-to-null, metric units, and contract quality SQL all conform.
+- Gold contains exactly the expected 10 canonical demographic values, three grade clusters, three indicators, and three non-null flag values.
+- No forbidden name, `detail_level`, or topic-label columns leak into the fact table.
+- `indicator_target` and `ccrpi_flag` are never populated outside `progress_towards_elp`; they are also absent throughout 2020–2022 as required.
+- The four band fields are populated only in 2021–2022 and divide the bronze 0–100 values by 100. Era-A rows correctly carry null band fields.
+- `100.00+` is deterministically converted to the documented ceiling value 100. Suppression markers become null without dropping their rows.
+- The source uses the literal combined labels `Asian/Pacific Islander` or `Asian / Pacific Islander`; no separate Asian or Pacific Islander records were found.
 
 ## Spot Checks
 
-### Check 1
-
-- Bronze: `2024 CCRPI Progress Scores, Targets, and Flags by Subgroup.xlsx`, Wilcox County Elementary, `System ID=756`, `School ID=195`, `Grade Cluster=E`, `Reporting Label=Students With Disability`, `Indicator=Mathematics`, `Indicator Score=78.96`, `Target=NA`, `Flag=NA`.
-- Transform path: `_transform_era_a` lines 489-539 maps IDs, demographic, grade cluster, indicator, score, target, and flag.
-- Gold: `district_code=756`, `school_code=0195`, `demographic=students_with_disabilities`, `grade_cluster=elementary`, `indicator=mathematics_growth`, `indicator_score=78.96`, `target=NULL`, `ccrpi_flag=NULL`.
-- Result: MATCH
-
-### Check 2
-
-- Bronze: `2022 Progress Towards English Language Proficiency 11.16.22.xlsx`, Hollis Hand Elementary, `System ID=741`, `School ID=194`, `Grade Cluster=E`, band values `16.67`, `10`, `20`, `53.33`, `Progress Towards ELP Rate=100.00+`.
-- Transform path: `_transform_era_b` lines 542-612 hard-codes `progress_towards_elp`, maps `100.00+` to 100, and divides band percentages by 100.
-- Gold: `district_code=741`, `school_code=0194`, `demographic=english_learners`, `indicator_score=100.0`, band proportions `0.1667`, `0.1`, `0.2`, `0.5333`.
-- Result: MATCH
-
-### Check 3
-
-- Bronze: `2018 CCRPI Progress Scores, Targets, Flags by Subgroup 12_14_18.xlsx`, state row with `System Name=All Systems`, `School Name=All Schools`, `Reporting Label=Asian/Pacific Islander`, `Indicator=ELP Progress`, `Grade Cluster=E`, `Indicator Score=100`.
-- Transform path: `_apply_detail_level_and_ids` lines 375-404 nulls aggregate geography; `_normalize_demographic` lines 407-435 uses shared aliases.
-- Gold: `district_code=NULL`, `school_code=NULL`, `demographic=asian_pacific_islander`, `grade_cluster=elementary`, `indicator=progress_towards_elp`, `indicator_score=100.0`.
-- Result: MATCH
-
-### Check 4
-
-- Bronze: `2024 CCRPI Progress Scores, Targets, and Flags by Subgroup.xlsx`, State Charter Schools II - Northwest Classical Academy district row, `Reporting Label=Asian/Pacific Islander`, `Indicator=Mathematics`, `Indicator Score=TFS/NA after read`, `Target=NA`, `Flag=NA`.
-- Transform path: `_score_expr` lines 465-481 casts non-numeric/suppressed values to null; aggregate school sentinel handling runs at lines 393-404.
-- Gold: `district_code=7830636`, `school_code=NULL`, `demographic=asian_pacific_islander`, `indicator=mathematics_growth`, `indicator_score=NULL`, `target=NULL`, `ccrpi_flag=NULL`.
-- Result: MATCH
-
-### Check 5
-
-- Bronze: `2018 CCRPI Progress Scores, Targets, Flags by Subgroup 12_14_18.xlsx`, Appling County Elementary, `System ID=601`, `School ID=0177`, `Reporting Label=English Learners`, `Indicator=ELP Progress`, `Indicator Score=100`, `Target=89.05`, `Flag=G`.
-- Transform path: `_transform_era_a` lines 523-535 maps demographic, ELP indicator, score, target, and flag.
-- Gold: `district_code=601`, `school_code=0177`, `demographic=english_learners`, `indicator=progress_towards_elp`, `indicator_score=100.0`, `target=89.05`, `ccrpi_flag=green`.
-- Result: MATCH
+1. 2018 state aggregate, elementary, all students, ELA growth: bronze score 82.61 with `NA` target/flag becomes gold `indicator_score = 82.61`, null target/flag, and null district/school keys.
+2. 2021 state aggregate, elementary English learners, ELP: bronze score 81.05 and band percentages 31.08, 11.93, 20.81, and 36.18 become 81.05 and proportions 0.3108, 0.1193, 0.2081, and 0.3618; the four shares sum to 1.0.
+3. 2023 Appling County High School, high-school all students, mathematics: bronze `100.00+` becomes gold score 100.0, with IDs normalized from 601/103 to `601`/`0103`.
+4. 2025 Appling County High School, high-school Asian/Pacific Islander, ELA: bronze `TFS` becomes a null score while the row and canonical combined demographic key are preserved.
 
 ## Notes
 
-- No required fixes were found.
-- There are no collapsed-row formulas to recompute: all bronze rows are source-published fact observations and the transform preserves them one-to-one.
-- Worktree note: the topic artifacts are currently untracked/modified in git, but artifact timestamps and checksum validation show the on-disk review set is internally fresh.
+- The local filesystem mtimes of the checked-out transform and contract are newer than the artifacts, but repository history confirms the `1.1.0` version/value-coverage change was followed by a complete self-validating regeneration. Contract contents, manifest generation metadata, validation metadata, and gold values are mutually consistent.
+- No follow-up item or must-fix transformation defect was identified.

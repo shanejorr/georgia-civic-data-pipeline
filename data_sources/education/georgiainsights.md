@@ -10,7 +10,7 @@ The data downloads page in Georgia Insights is an embedded Microsoft PowerBI Tab
 
 ### CCRPI
 
-GOSA provides individual assessment results (Georgia Milestones, GAA) and standalone metrics (graduation rates, FESR), but does not include the CCRPI composite accountability system data. The following CCRPI subcategories are unique to Georgia Insights.
+GOSA (the `gosa` sub_topic; its publisher is now GOEWS, the Governor's Office of Education and Workforce Strategy) provides individual assessment results (Georgia Milestones, GAA) and standalone metrics (graduation rates, FESR), but does not include the CCRPI composite accountability system data. The following CCRPI subcategories are unique to Georgia Insights.
 
 #### Climate Star Rating
 

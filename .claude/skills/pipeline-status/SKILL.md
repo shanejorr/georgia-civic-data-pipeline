@@ -24,19 +24,28 @@ uv run python -c "
 import json, sys
 from pathlib import Path
 import yaml
+from src.utils.bronze_dirs import BronzeFieldError, bronze_dirs
 
 main_topic_filter = '$ARGUMENTS'.strip() or None
 bronze_root, gold_root, etl_root = Path('data/bronze'), Path('data/gold'), Path('src/etl')
 status_file = Path('topic-status.yaml')
 approval_map = (yaml.safe_load(status_file.read_text()) or {}).get('topics', {}) if status_file.exists() else {}
 
-topics = []
+topics = set()
 for mt in sorted(p for p in bronze_root.iterdir() if p.is_dir() and not p.name.startswith(('.', '_'))):
     if main_topic_filter and mt.name != main_topic_filter:
         continue
     for st in sorted(p for p in mt.iterdir() if p.is_dir() and not p.name.startswith(('.', '_'))):
         for tp in sorted(p for p in st.iterdir() if p.is_dir() and not p.name.startswith(('.', '_'))):
-            topics.append((mt.name, st.name, tp.name))
+            topics.add((mt.name, st.name, tp.name))
+# Topics built from shared bronze have no directory of their own: their
+# topic-status.yaml entry lists the directories they read (`bronze:`).
+for key, entry in approval_map.items():
+    parts = key.split('/')
+    if (entry or {}).get('bronze') and len(parts) == 3:
+        if not main_topic_filter or parts[0] == main_topic_filter:
+            topics.add(tuple(parts))
+topics = sorted(topics)
 if not topics:
     print('No topics found.'); sys.exit(0)
 
@@ -60,21 +69,28 @@ def validation_state(gold_dir):
             pass
     return '+'
 
+def has_data(d):
+    return d.exists() and any(f.is_file() and f.suffix != '.md' for f in d.rglob('*'))
+
 rows = []
 for main, sub, topic in topics:
-    bronze_dir = bronze_root / main / sub / topic
+    try:
+        dirs = bronze_dirs(main, sub, topic, status=approval_map)
+    except BronzeFieldError:
+        dirs = None  # malformed `bronze:` field: shown as 'x'
     gold_dir = gold_root / main / topic
     etl_dir = etl_root / main / sub / topic
     rows.append({
         'group': f'{main}/{sub}', 'topic': topic, 'main': main, 'sub': sub,
-        'bronze': any(bronze_dir.glob(p) for p in ('*.xlsx', '*.csv', '*.xls')),
-        'structure': (bronze_dir / 'bronze-data-structure.md').exists(),
+        'bronze': 'x' if dirs is None else all(has_data(d) for d in dirs),
+        'structure': 'x' if dirs is None else all((d / 'bronze-data-structure.md').exists() for d in dirs),
         'transform': (etl_dir / 'transform.py').exists(),
         'gold': gold_dir.exists() and any(gold_dir.glob('year=*/')),
         'validation': validation_state(gold_dir) if gold_dir.exists() else '-',
         'review_c': (etl_dir / 'data-review-claude.md').exists(),
         'review_x': (etl_dir / 'data-review-codex.md').exists(),
         'approved': bool((approval_map.get(f'{main}/{sub}/{topic}') or {}).get('approved')),
+        'retired': bool((approval_map.get(f'{main}/{sub}/{topic}') or {}).get('retired')),
     })
 
 mark = lambda v: '✓' if v is True else ('-' if v is False else v)
@@ -108,10 +124,14 @@ for r in rows:
         print(f\"  {r['topic']}: needs data review — /data-review-claude {args}\")
     elif r['transform'] and r['gold'] and r['review_c'] and not r['approved']:
         print(f\"  {r['topic']}: awaiting your approval — /approve-topic {args}\")
+    elif r['retired']:
+        pass  # retired-id tombstone (bronze feeds derived split siblings) — never actionable
     elif r['structure'] and not r['transform'] and not r['approved']:
         print(f\"  {r['topic']}: needs pipeline — /full-pipeline {args}\")
+    elif r['bronze'] == 'x' or r['structure'] == 'x':
+        print(f\"  {r['topic']}: malformed bronze: field in topic-status.yaml\")
     elif r['bronze'] and not r['structure']:
-        print(f\"  {r['topic']}: needs structure doc — /bronze-data-structure {args}\")
+        print(f\"  {r['topic']}: needs structure doc — /bronze-data-structure on each of: {bronze_dirs(r['main'], r['sub'], r['topic'], status=approval_map)}\")
 "
 ```
 

@@ -14,13 +14,17 @@ import pytest
 import yaml
 
 from src.utils.validators import (
+    CENSUS_DOMAIN_CONFIG,
+    IMMIGRATION_DOMAIN_CONFIG,
     GoldValidationError,
     ValidationRunner,
     check_canonical_vocabulary,
     check_contract_parquet_schema,
     check_contract_quality_sql,
     check_data_types,
+    check_disclosure_control,
     check_foreign_keys,
+    check_geography_nulling,
     check_grain_uniqueness,
     run_topic_validation,
 )
@@ -29,7 +33,7 @@ from src.utils.validators import (
 def _write_contract(contract_path: Path, column_names: list[str]) -> Path:
     """Write a minimal ODCS contract declaring the given columns, in order."""
     contract = {
-        "apiVersion": "v3.1.0",
+        "apiVersion": "v3.2.0",
         "kind": "DataContract",
         "id": "education.fixture_topic",
         "name": "fixture_topic",
@@ -406,6 +410,116 @@ class TestCheckForeignKeys:
         result = check_foreign_keys(pl.DataFrame({"a": [1]}), tree["gold_dir"], [])
         assert result.status == "pass"
 
+    def test_cross_domain_district_fk_from_census_gold_path(self, tree: dict):
+        """A census fact's district_code FK resolves EDUCATION's districts dim.
+
+        The dimension path comes from the DIMENSION contract's own
+        main_topic (via dimension_contracts discovery), not the fact's gold
+        path — before the fix this looked for
+        root/census/_dimensions/districts.parquet and hard-failed.
+        """
+        census_gold = tree["root"] / "census" / "fixture_census_topic"
+        census_gold.mkdir(parents=True)
+        df = pl.DataFrame({"district_code": ["601", "602"]})
+        result = check_foreign_keys(df, census_gold, [self.DISTRICT_FK])
+        assert result.status == "pass", result.details
+
+    def test_tract_fk_resolves_global_tracts_dimension(self, tree: dict):
+        pl.DataFrame({"tract_geoid": ["13001950100"]}).write_parquet(
+            tree["root"] / "_dimensions" / "tracts.parquet"
+        )
+        census_gold = tree["root"] / "census" / "fixture_census_topic"
+        census_gold.mkdir(parents=True, exist_ok=True)
+        tract_fk = {
+            "column": "tract_geoid",
+            "target_object": "tracts",
+            "target_columns": ["tract_geoid"],
+            "scope": "global",
+        }
+        ok = check_foreign_keys(
+            pl.DataFrame({"tract_geoid": ["13001950100", None]}),
+            census_gold,
+            [tract_fk],
+        )
+        assert ok.status == "pass", ok.details
+        orphan = check_foreign_keys(
+            pl.DataFrame({"tract_geoid": ["13999999999"]}), census_gold, [tract_fk]
+        )
+        assert orphan.status == "fail"
+
+
+# =============================================================================
+# check_geography_nulling — the census three-FK matrix
+# =============================================================================
+
+
+class TestCensusGeographyRules:
+    """Exactly one geography FK non-NULL per census detail level."""
+
+    RULES = CENSUS_DOMAIN_CONFIG["detail_level_geography_rules"]
+
+    @staticmethod
+    def _df(county=None, district=None, tract=None):  # noqa: ANN001
+        return pl.DataFrame(
+            {
+                "year": [2024],
+                "county_fips": [county],
+                "district_code": [district],
+                "tract_geoid": [tract],
+            }
+        )
+
+    def test_each_level_accepts_its_own_fk_only(self):
+        cases = {
+            "states": self._df(),
+            "counties": self._df(county="13121"),
+            "districts": self._df(district="601"),
+            "tracts": self._df(tract="13121011100"),
+        }
+        for level, df in cases.items():
+            result = check_geography_nulling(df, level, self.RULES)
+            assert result.status == "pass", (level, result.details)
+
+    def test_wrong_fk_populated_fails(self):
+        # A tract GEOID leaking into a county-level file must fail.
+        df = self._df(county="13121", tract="13121011100")
+        result = check_geography_nulling(df, "counties", self.RULES)
+        assert result.status == "fail"
+        assert any("tract_geoid" in d for d in result.details or [])
+
+    def test_place_level_uses_place_fips_only(self):
+        # PEP population shape: no district_code / tract_geoid columns at all.
+        def df(county=None, place=None):  # noqa: ANN001
+            return pl.DataFrame(
+                {"year": [2025], "county_fips": [county], "place_fips": [place]},
+                schema={
+                    "year": pl.Int32,
+                    "county_fips": pl.Utf8,
+                    "place_fips": pl.Utf8,
+                },
+            )
+
+        assert (
+            check_geography_nulling(df(place="1304000"), "places", self.RULES).status
+            == "pass"
+        )
+        assert (
+            check_geography_nulling(df(county="13121"), "counties", self.RULES).status
+            == "pass"
+        )
+        assert check_geography_nulling(df(), "states", self.RULES).status == "pass"
+        leaked = check_geography_nulling(
+            df(county="13121", place="1304000"), "counties", self.RULES
+        )
+        assert leaked.status == "fail"
+        assert any("place_fips" in d for d in leaked.details or [])
+        assert check_geography_nulling(df(), "places", self.RULES).status == "fail"
+
+    def test_missing_required_fk_fails(self):
+        result = check_geography_nulling(self._df(), "tracts", self.RULES)
+        assert result.status == "fail"
+        assert any("tract_geoid" in d for d in result.details or [])
+
 
 # =============================================================================
 # check_canonical_vocabulary
@@ -601,3 +715,219 @@ class TestRunTopicValidation:
         assert statuses["grain_uniqueness"] == "warning"
         assert statuses["contract_quality_sql"] == "warning"
         assert statuses["foreign_keys"] == "warning"
+
+
+# =============================================================================
+# check_disclosure_control — the immigration small-cell rule
+# =============================================================================
+
+
+class TestDisclosureControl:
+    """County-grain immigration counts may not identify individual people.
+
+    Unlike every other domain, immigration bronze arrives with no suppression
+    applied by its publisher, so the rule is the platform's own and has to be
+    enforced here rather than inherited.
+    """
+
+    RULES = IMMIGRATION_DOMAIN_CONFIG["disclosure_control"]
+
+    @staticmethod
+    def _df(counts, extra=None):  # noqa: ANN001
+        data = {
+            "year": [2025] * len(counts),
+            "county_fips": [f"131{i:02d}" for i in range(len(counts))],
+            "cases": counts,
+        }
+        if extra:
+            data.update({k: v for k, v in extra.items()})
+        return pl.DataFrame(data)
+
+    def test_passes_when_every_county_cell_is_large_enough(self):
+        result = check_disclosure_control(
+            self._df([5, 12, 400]), "counties", ["cases"], self.RULES
+        )
+        assert result.status == "pass"
+
+    def test_fails_on_a_count_below_the_minimum(self):
+        result = check_disclosure_control(
+            self._df([5, 3, 400]), "counties", ["cases"], self.RULES
+        )
+        assert result.status == "fail"
+        assert "cases" in result.details[0]
+
+    def test_zero_is_allowed(self):
+        """A published 0 is not disclosive; only 1-4 identify someone."""
+        result = check_disclosure_control(
+            self._df([0, 0, 900]), "counties", ["cases"], self.RULES
+        )
+        assert result.status == "pass"
+
+    def test_null_is_allowed(self):
+        """NULL is what correct suppression looks like."""
+        result = check_disclosure_control(
+            self._df([None, 7, 900]), "counties", ["cases"], self.RULES
+        )
+        assert result.status == "pass"
+
+    def test_state_level_is_exempt(self):
+        """State rows aggregate 159 counties and are not disclosive."""
+        result = check_disclosure_control(
+            self._df([1, 2, 3]), "states", ["cases"], self.RULES
+        )
+        assert result.status == "pass"
+
+    def test_forbidden_crossing_rejected_at_county_grain(self):
+        df = self._df([50, 60, 70], extra={"month": ["01", "02", "03"]})
+        result = check_disclosure_control(df, "counties", ["cases"], self.RULES)
+        assert result.status == "fail"
+        assert any("month" in d for d in result.details)
+
+    def test_forbidden_column_pinned_to_all_is_not_a_crossing(self):
+        """The counties file shares the contract's columns, so `month` and
+        `citizenship_country` exist there — annual rows pin them to `all`."""
+        df = self._df(
+            [50, 60, 70],
+            extra={
+                "month": ["all", "all", "all"],
+                "citizenship_country": ["all", "all", "all"],
+            },
+        )
+        result = check_disclosure_control(df, "counties", ["cases"], self.RULES)
+        assert result.status == "pass"
+
+    def test_forbidden_column_all_null_is_not_a_crossing(self):
+        df = self._df([50, 60, 70], extra={"month": [None, None, None]})
+        result = check_disclosure_control(df, "counties", ["cases"], self.RULES)
+        assert result.status == "pass"
+
+    def test_forbidden_column_mixed_all_and_breakdown_is_rejected(self):
+        df = self._df([50, 60, 70], extra={"month": ["all", "03", "all"]})
+        result = check_disclosure_control(df, "counties", ["cases"], self.RULES)
+        assert result.status == "fail"
+        assert any("month" in d and "'03'" in d for d in result.details)
+
+    def test_citizenship_country_rejected_at_county_grain(self):
+        df = self._df(
+            [50, 60, 70],
+            extra={"citizenship_country": ["mexico", "guatemala", "honduras"]},
+        )
+        result = check_disclosure_control(df, "counties", ["cases"], self.RULES)
+        assert result.status == "fail"
+        assert any("citizenship_country" in d for d in result.details)
+
+    def test_non_count_columns_are_not_checked(self):
+        """A proportion of 0.02 is not a small cell; only counts are."""
+        df = pl.DataFrame(
+            {
+                "year": [2025],
+                "county_fips": ["13121"],
+                "removal_order_rate": [0.02],
+            }
+        )
+        result = check_disclosure_control(df, "counties", [], self.RULES)
+        assert result.status == "pass"
+
+    def test_domains_without_a_rule_are_skipped(self):
+        """Education and census inherit suppression; they carry no rule."""
+        result = check_disclosure_control(
+            self._df([1, 2, 3]), "counties", ["cases"], {}
+        )
+        assert result.status == "pass"
+
+    def test_exempt_topics_is_declared_and_names_only_published_aggregates(self):
+        """The exemption list is opt-in, explicit, and small.
+
+        A topic lands here only when its SOURCE is already a published
+        government aggregate rather than microdata the platform aggregated
+        itself, so there is no person-level record behind the small cell and
+        the agency holding it chose to publish it. Anything else must be
+        suppressed like the rest of the domain.
+        """
+        exempt = self.RULES.get("exempt_topics", [])
+        assert exempt == [
+            "quarterly_detainer_reports",
+            # 2026-09-23 expansion: published aggregates or non-person rows.
+            "ice_287g_agreements",
+            "deportation_detainers",
+            "undocumented_population_estimates",
+            "daca_recipients",
+            "new_permanent_residents",
+            "naturalizations",
+            "refugee_arrivals",
+            "h2a_certifications",
+            "h2b_certifications",
+            "h1b_lca_positions",
+            # 2026-09-25: siblings of served topics, same published sources.
+            "undocumented_population_characteristics",
+            "refugee_arrivals_monthly",
+            # 2026-09-25: DOL OFLC siblings (wage offers, H-2A worker housing).
+            "h2a_wage_offers",
+            "h2b_wage_offers",
+            "h1b_wage_offers",
+            "h2a_worker_housing",
+            # 2026-09-26: H-1B LCAs listing a Georgia secondary worksite.
+            "h1b_lca_secondary_worksites",
+        ]
+        # Every exempt topic must have bronze on disk (a typo here would
+        # silently leave a real topic under the rule, or exempt nothing).
+        from pathlib import Path
+
+        bronze = Path("data/bronze/immigration")
+        if bronze.exists():
+            on_disk = {
+                p.name
+                for sub in bronze.iterdir()
+                if sub.is_dir()
+                for p in sub.iterdir()
+            }
+            missing = [t for t in exempt if t not in on_disk]
+            assert not missing, f"exempt topics with no bronze dir: {missing}"
+
+    def test_exemption_is_applied_by_gold_directory_name(self, tmp_path):
+        """A topic on the list runs the rest of the checks but not this one."""
+        gold_dir = tmp_path / "immigration" / "quarterly_detainer_reports"
+        gold_dir.mkdir(parents=True)
+        runner = ValidationRunner(
+            gold_dir=gold_dir,
+            domain_config=IMMIGRATION_DOMAIN_CONFIG,
+            topic_config={},
+            contract=None,
+        )
+        rules = IMMIGRATION_DOMAIN_CONFIG.get("disclosure_control", {})
+        assert runner.gold_dir.name in rules["exempt_topics"]
+
+        # An unexempt topic in the same domain still fails on a small cell.
+        result = check_disclosure_control(
+            self._df([1, 2, 3]), "counties", ["cases"], self.RULES
+        )
+        assert result.status == "fail"
+
+
+class TestCategoricalNormalization:
+    """snake_case applies to string vocabularies, not to typed values."""
+
+    def test_date_and_boolean_categoricals_are_exempt(self):
+        from datetime import date, datetime
+
+        from src.utils.validators import check_categorical_normalization
+
+        df = pl.DataFrame(
+            {
+                "as_of_date": [date(2026, 6, 30), date(2025, 12, 31)],
+                "as_of_ts": [datetime(2026, 6, 30, 12), datetime(2025, 12, 31)],
+                "is_active": [True, False],
+                "status": ["active", "inactive"],
+            }
+        )
+        cols = ["as_of_date", "as_of_ts", "is_active", "status"]
+        assert check_categorical_normalization(df, cols).status == "pass"
+
+    def test_string_values_still_need_snake_case(self):
+        from src.utils.validators import check_categorical_normalization
+
+        df = pl.DataFrame({"as_of_date": ["2026-06-30"], "status": ["Active"]})
+        result = check_categorical_normalization(df, ["as_of_date", "status"])
+        assert result.status == "fail"
+        # A date held as a STRING is still a vocabulary value: flagged.
+        assert any("as_of_date" in d for d in result.details)

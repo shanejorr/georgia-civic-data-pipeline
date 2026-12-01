@@ -1,0 +1,449 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: education.k12_revenues
+name: k12_revenues
+version: 1.0.0
+status: active
+domain: education
+tenant: georgia-public-data
+description:
+  purpose: 'K-12 revenues for every Georgia public school district and the state as a whole, by funding
+    source, published by the Governor''s Office of Education and Workforce Strategy (GOEWS, formerly GOSA).
+    Each row reports the total dollar amount and the per-FTE (full-time-equivalent student) dollar amount
+    for one of 6 revenue sources — local, federal, state QBE (Quality Basic Education formula), state
+    lottery, state other, and other — covering school years 2010-11 through 2024-25. District and state
+    detail only: the source never publishes school-level revenues. The spending side of the same report
+    lives in the sibling topic `k12_expenditures` (K-12 expenditures by spending function, school detail
+    included); the two topics split the retired combined `revenues_and_expenditures` topic (one measure
+    family per fact table) and share one bronze source, so they join cleanly on year and district_code.'
+  usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
+    on district_code + school_code. Read directly with DuckDB over Parquet.
+  limitations: 'District and state detail only — the source never publishes school-level revenues, so
+    school_code is always NULL (school-level finance exists only on the expenditure side; see the sibling
+    topic k12_expenditures). State rows have NULL district_code and school_code. District detail includes
+    the 16 RESA service-agency rollups (district codes 850-888) in 2011-2024 only (the 2025 file has none)
+    — exclude them when analyzing traditional districts only. 29 of the 52 single-school charters (7-character
+    district codes) have no 2025 revenue rows: the 2025 file publishes no district-level row for them,
+    so a 2025 sum over district rows is not comparable with 2024 for charters (2025 district entities:
+    180 standard districts + 23 charters; 2024: 180 + 52 charters + 16 RESAs). State rows do not always
+    equal the sum of all district rows within a revenue source: in 2011-2013 the state row equals the
+    sum of all district rows (within $0.43), but from 2014 on it equals the sum of the standard districts
+    only, excluding the charter and RESA district rows, so a sum over all district rows overstates the
+    state total (e.g. the 2025 district rows carry $129.9M of charter state_qbe revenue that the state
+    row leaves out; Talbot County (730) is absent from the 2018 file entirely, so the 2018 state row excludes
+    it too) — exclude charters and RESAs to reconcile to the state row from 2014 on, and otherwise treat
+    each detail level as its own published series. The six revenue sources look narrower than all the
+    revenue a district takes in (the figures look like general-fund scope; GOEWS has not documented the
+    scope): statewide federal revenue is $67.7M in 2025, 0.3% of the $25.0B total (0.3-0.5% in every year
+    2012-2025; 3.0% in 2011), 96 of the 180 standard districts report $0 federal revenue in 2025, DeKalb
+    County (644) reports $0 in 2015-2023 and 2025, and Cherokee County (628) falls from $10.6M in 2011
+    to $0.14M in 2025. Do not read federal as all the federal aid a district receives, or the six-source
+    sum as all district revenue. revenue_per_pupil is not a true per-pupil amount everywhere: a few dozen
+    district rows per year in 2011-2012 and 2015-2024 publish it equal to revenue_amount verbatim (exactly
+    the 16 RESA rollups, district codes 850-888, which have no FTE denominator; in 2013-2014 the same
+    RESA rows are NULL instead; none in 2025). No suppression exists in this topic — NULL never means
+    suppressed; the only NULL metric values are 192 revenue_per_pupil district rows in 2013-2014 with
+    a missing FTE denominator. Negative dollar values are legitimate budget adjustments and are preserved.'
+tags:
+- education
+- governor's office of education and workforce strategy
+- k12_revenues
+- goews
+- gosa
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/education/k12_revenues/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/education/k12_revenues/**/*.parquet
+  format: parquet
+schema:
+- name: k12_revenues
+  logicalType: object
+  physicalType: parquet
+  physicalName: k12_revenues
+  description: k12_revenues fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, district_code, school_code, revenue_source (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: gosa
+  - property: detail_levels
+    value:
+    - districts
+    - states
+  - property: default_detail
+    value: districts
+  - property: grain
+    value:
+    - year
+    - district_code
+    - school_code
+    - revenue_source
+  - property: key_metric
+    value: revenue_amount
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: education/k12_revenues/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: school_code
+      target_object: schools
+      target_columns:
+      - district_code
+      - school_code
+      attribute_columns:
+      - school_name
+      scope: domain
+  - property: example_queries
+    value:
+    - description: Latest year (2025), districts detail
+      query: SELECT * FROM k12_revenues WHERE year = 2025 LIMIT 100
+    - description: District 644 in 2025
+      query: SELECT * FROM k12_revenues WHERE district_code = '644' AND year = 2025 LIMIT 100
+    - description: Filter by revenue_source = state_qbe
+      query: SELECT * FROM k12_revenues WHERE revenue_source = 'state_qbe' AND year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - school funding
+      - school money
+      - QBE formula
+      - lottery funding
+      - federal funding
+      - state aid
+      - local funding
+      - quality basic education
+      es:
+      - financiamiento escolar
+      - fondos escolares
+      - fondos federales
+      - fondos estatales
+      - dinero para escuelas
+      - fórmula QBE
+      - fondos de la lotería
+      - ingresos escolares
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Ending (spring) calendar year of the school year (e.g. 2024 for 2023-24), parsed from
+      the source's SCHOOL_YEAR / LONG_SCHOOL_YEAR column and cross-checked against the filename year.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'GOSA district code (FK to districts dimension): 3-digit zero-padded county/city codes
+      or 7-digit compound codes for commission / state charter schools. Codes 850-888 are RESA service
+      agencies (typed ''resa'' in the dimension; present 2011-2024 only, none in 2025). NULL on state-level
+      rows — the bronze sentinel ''ALL'' is mapped to NULL.'
+    examples:
+    - '644'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: school_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: the source publishes revenues at district and state detail only — there
+      are no school-level revenue rows in any year (enforced by a quality check and a transform-time assertion).
+      The column exists so every education fact table shares the same key-column shape. For school-level
+      finance, see the sibling topic k12_expenditures (expenditures only).'
+    relationships:
+    - to: schools.district_code
+    - to: schools.school_code
+    customProperties:
+    - property: column_role
+      value: fk_school
+    - property: label
+      value: School Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: revenue_source
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Funding source of the revenue (6 values): local (local taxes and other local funds),
+      federal, state_qbe (Georgia''s Quality Basic Education formula allotment), state_lottery, state_other
+      (state funds outside QBE and lottery), and other. NOTE: state_lottery revenue_amount is published
+      as 0.0 on every row of 2011-2024 in this source (lottery dollars evidently flow outside this ledger);
+      the category is kept for grid completeness, faithful to bronze. The 2025 file publishes the first
+      nonzero lottery revenue: one district row, Cherokee County (district_code 628, 115,609.07), plus
+      the matching state row (115,609.07); every other 2025 lottery row is 0.0 (both facts enforced by
+      quality checks). Every district and state row set carries all 6 sources in every year (enforced
+      by quality checks), so summing revenue_amount over the 6 sources gives the entity''s total revenue
+      as this report counts it. The federal figures suggest that is narrower than all district revenue
+      (see limitations).'
+    examples:
+    - 'state_qbe'
+    enum:
+    - value: 'federal'
+    - value: 'local'
+    - value: 'other'
+    - value: 'state_lottery'
+    - value: 'state_other'
+    - value: 'state_qbe'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Revenue Source
+    - property: short_description
+      value: 'Funding source of the revenue: local, federal, state_qbe, state_lottery, state_other, or
+        other.'
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'federal'
+        first_year: 2011
+        last_year: 2025
+        rows: 3321
+      - value: 'local'
+        first_year: 2011
+        last_year: 2025
+        rows: 3321
+      - value: 'other'
+        first_year: 2011
+        last_year: 2025
+        rows: 3321
+      - value: 'state_lottery'
+        first_year: 2011
+        last_year: 2025
+        rows: 3321
+      - value: 'state_other'
+        first_year: 2011
+        last_year: 2025
+        rows: 3321
+      - value: 'state_qbe'
+        first_year: 2011
+        last_year: 2025
+        rows: 3321
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: revenue_amount
+    logicalType: number
+    physicalType: double
+    required: false
+    description: Total dollar amount received from this revenue source at the row's detail level. Never
+      NULL (enforced by a quality check — the source publishes no suppression). Negative values are legitimate
+      budget adjustments / corrections and are preserved; no range check applies.
+    examples:
+    - 3960000.0
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Revenue Amount
+    - property: short_description
+      value: Total dollars received from this revenue source at the row's level; negatives are real budget
+        adjustments.
+    - property: unit
+      value: currency
+    - property: key_metric
+      value: true
+  - name: revenue_per_pupil
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Per-FTE (full-time-equivalent student) dollar amount received from this revenue source.
+      Can be negative (budget adjustments). NULL only in 2013-2014 where the bronze FTE denominator was
+      missing (192 district rows; enforced by a quality check). Caution — not always a true per-pupil
+      amount: the 16 RESA service-agency district rows (codes 850-888, no FTE denominator; published 2011-2024
+      only) carry revenue_per_pupil equal to revenue_amount verbatim in 2011-2012 and 2015-2024; in 2013-2014
+      those same 96 RESA rows per year are the NULL revenue_per_pupil rows (no FTE denominator). This
+      includes the 2023-2024 DOE-OTHER-routed rows (all 438 nonzero verbatim rows across 2011-2024 are
+      exactly those RESAs). The 2025 file has no RESA rows and no verbatim rows. Standard-district and
+      state rows carry true per-FTE values. Verify revenue_per_pupil <> revenue_amount (or sanity-check
+      the magnitude) before treating a value as per-pupil revenue.'
+    examples:
+    - 6696.37
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Revenue per Pupil
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: NULL = the entity has no FTE denominator in the 2013-2014 source files (the only revenue
+        rows whose bronze FTE_COUNT was missing; 192 district rows), NOT suppression.
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: revenue_source_in_allowed_values
+    description: revenue_source is one of the 6 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE revenue_source IS NOT NULL AND revenue_source NOT IN ('federal',
+      'local', 'other', 'state_lottery', 'state_other', 'state_qbe')
+    mustBe: 0
+  - type: sql
+    name: state_rows_complete_every_year
+    description: Every year publishes exactly 6 state rows — one per revenue_source value, covering all
+      6 sources (verified across all 15 bronze files). State rows self-scope via NULL geography keys.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year FROM {object} WHERE district_code IS NULL AND school_code
+      IS NULL GROUP BY year HAVING COUNT(*) <> 6 OR COUNT(DISTINCT revenue_source) <> 6) AS bad_years
+    mustBe: 0
+  - type: sql
+    name: district_entities_carry_all_6_sources
+    description: Every district-detail entity (districts, RESA rollups through 2024, charters) carries
+      exactly 6 rows covering all 6 revenue_source values in every year it appears (verified across all
+      15 bronze files; the retired combined topic's 17-pair check restricted to the revenue family). The
+      check scopes to district rows via geography NULL-ness.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, district_code FROM {object} WHERE district_code IS NOT NULL
+      AND school_code IS NULL GROUP BY year, district_code HAVING COUNT(*) <> 6 OR COUNT(DISTINCT revenue_source)
+      <> 6) AS bad_entities
+    mustBe: 0
+  - type: sql
+    name: state_equals_district_sum_by_era
+    description: 'Within each year and revenue_source, the state row equals the sum of ALL district rows
+      in 2011-2013 (within $0.50: to the cent in 2011 and 2013, at most $0.43 off in 2012) and the sum
+      of the standard districts only in 2014-2025 (within $0.01), excluding the charter (7-character codes)
+      and RESA (codes 850-888) district rows (verified on gold). The served limitations rely on it; a
+      violation means a revised file changed how the state total is built. One scan with conditional aggregation;
+      state and district rows self-scope via geography NULL-ness.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, revenue_source, MAX(CASE WHEN district_code IS NULL THEN
+      revenue_amount END) AS state_amount, SUM(CASE WHEN district_code IS NOT NULL THEN revenue_amount
+      END) AS all_district_sum, SUM(CASE WHEN district_code IS NOT NULL AND LENGTH(district_code) = 3
+      AND district_code NOT BETWEEN '850' AND '888' THEN revenue_amount END) AS standard_district_sum
+      FROM {object} WHERE school_code IS NULL GROUP BY year, revenue_source) AS t WHERE state_amount IS
+      NOT NULL AND ((year <= 2013 AND ABS(state_amount - COALESCE(all_district_sum, 0)) > 0.5) OR (year
+      >= 2014 AND ABS(state_amount - COALESCE(standard_district_sum, 0)) > 0.01))
+    mustBe: 0
+  - type: sql
+    name: revenue_amount_never_null
+    description: 'The source publishes no suppression and no missing dollar amounts: the total-dollars
+      column is populated on every row of all 15 bronze files (verified). A NULL means a parsing regression
+      or a new suppression regime — either must be analyzed, not silently passed.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE revenue_amount IS NULL
+    mustBe: 0
+  - type: sql
+    name: revenue_per_pupil_null_only_in_2013_2014
+    description: 'revenue_per_pupil NULLs are confined to 2013-2014 — the revenue rows whose Era 3 bronze
+      FTE_COUNT denominator was NULL (192 district rows: 96 in 2013, 96 in 2014). Every other year, 2025
+      included, is fully populated (verified; the retired combined topic''s 2012 NULLs were all expenditure
+      rows, so this topic''s window is tighter). A NULL elsewhere means a parsing regression or a source
+      change.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE revenue_per_pupil IS NULL AND year NOT IN (2013, 2014)
+    mustBe: 0
+  - type: sql
+    name: school_code_always_null
+    description: 'Structural fact: this is a district/state-only topic — the source has never published
+      school-level revenues (verified across all 15 bronze files; the transform also hard-asserts it before
+      export). school_code exists only to keep the shared education key-column shape and is always NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE school_code IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: state_lottery_zero_through_2024
+    description: 'Historical fact the served revenue_source prose relies on: state_lottery revenue_amount
+      and revenue_per_pupil are published as 0.0 on every row of 2011-2024 (verified across the 14 bronze
+      files for those years; 3,117 gold rows, 0 nonzero). A nonzero lottery value in those years means
+      a revised file changed the history and the contract prose must be re-analyzed, not silently served.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year <= 2024 AND revenue_source = 'state_lottery' AND (revenue_amount
+      <> 0 OR revenue_per_pupil <> 0)
+    mustBe: 0
+  - type: sql
+    name: state_lottery_2025_nonzero_only_cherokee_and_state
+    description: 'The 2025 file (2024-25) publishes the source''s first nonzero state_lottery revenue:
+      one district row, Cherokee County (district_code 628), plus the matching state row (verified; all
+      other 2025 lottery rows are 0.0). The revenue_source prose names exactly these two rows, so a nonzero
+      2025 lottery value on any other row means a revised file and the prose must be re-analyzed.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year = 2025 AND revenue_source = 'state_lottery' AND (revenue_amount
+      <> 0 OR revenue_per_pupil <> 0) AND district_code IS NOT NULL AND district_code <> '628'
+    mustBe: 0
+  - type: sql
+    name: revenue_per_pupil_verbatim_only_on_resa_rows
+    description: 'Structural fact the served revenue_per_pupil prose relies on: a nonzero revenue_per_pupil
+      equal to revenue_amount verbatim (the source''s un-normalized per-FTE artifact) occurs only on the
+      RESA service-agency district rows (3-digit codes 850-888; 438 rows, 2011-2012 and 2015-2024); standard-district,
+      charter and state rows carry true per-FTE values in every year, 2025 included (verified). A violation
+      means the source moved the artifact onto other rows and the prose must be re-analyzed.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE revenue_amount <> 0 AND revenue_per_pupil = revenue_amount
+      AND (district_code IS NULL OR length(district_code) <> 3 OR district_code NOT BETWEEN '850' AND
+      '888')
+    mustBe: 0
+customProperties:
+- property: title
+  value: K-12 Revenues by Funding Source
+- property: summary
+  value: K-12 dollars taken in by Georgia public school districts, broken out by funding source (local,
+    federal, state QBE, lottery, other), 2011-2025.
+- property: source
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
+- property: source_url
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2011-2025
+- property: schema_hash
+  value: 4907a5512e84783b27496f5662c5871fde2c355be3931669f43f0d5d7355371c
+- property: available_years
+  value:
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

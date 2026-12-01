@@ -2,8 +2,8 @@
 
 The **data-cleaning pipeline** behind [Georgia Civic Data](https://georgiacivicdata.org):
 the code, data contracts, and provenance documentation that turn messy public-agency
-files into clean, validated, well-documented datasets about Georgia (education and
-criminal justice, with more to come).
+files into clean, validated, well-documented datasets about Georgia: education, Census
+context, immigration, and health.
 
 This repository is a **public, filtered mirror** of the pipeline half of a larger private
 monorepo. It is regenerated from that monorepo by a script, so it always reflects the
@@ -17,15 +17,18 @@ canonical source. The public serving layers (REST API, MCP server, chatbot, web 
 - `src/etl/` — per-topic `transform.py` pipelines (extraction → *bronze*, transform → *gold*).
 - `src/utils/` — the shared ETL toolkit (transformers, validators, contract emitter/reader,
   vocabulary, demographics, crosswalks, geography).
-- `contracts/` — the [ODCS](https://bitol-io.github.io/open-data-contract-standard/) v3.1
-  data contracts each approved dataset is emitted with and validated against.
-- `data/` — **provenance and structure docs only** (`bronze-data-structure.md`,
-  `_provenance.md`) describing where every source file came from and what it contains.
+- `contracts/` — the [ODCS](https://bitol-io.github.io/open-data-contract-standard/) v3.2
+  data contracts each dataset is emitted with and validated against.
+- `data/` — **provenance and structure docs** (`bronze-data-structure.md`,
+  `_provenance.md`) describing where every source file came from and what it contains,
+  plus a few small reference files the transforms read. No bulk data.
 - `data_sources/` — source-catalog / ingestion blueprint notes per domain.
 - `scripts/` — pipeline tooling (validate a topic, (re)generate contracts, freshness/drift
-  checks, approval).
+  and referential-integrity checks, approval).
+- `tests/` — the offline test suite for the ETL toolkit, contracts, and transforms.
 - `.claude/skills/` — the authoring/review workflow the pipeline is built with.
-- `docs/` — how the pipeline and contracts work.
+- `docs/` — how the pipeline and contracts work, plus notes on the county jail detainer
+  reports and the school attendance-zone data.
 
 **Not here:**
 
@@ -70,8 +73,9 @@ uv run python scripts/check_contracts.py                   # contract CI gate (l
 ```
 
 `uv run pytest` passes **without any bulk data** — the committed tests exercise the shared
-utilities and contract logic over synthetic inputs. Commands that read bronze/gold require
-the data to be hydrated first.
+utilities, contract logic, and transform helpers over synthetic inputs and small fixtures.
+Checks marked `data` read hydrated bronze/gold and run only with `uv run pytest --run-data`.
+Commands that read bronze/gold require the data to be hydrated first.
 
 ## Data lives in R2
 
@@ -83,12 +87,13 @@ for bucket layout and access details.
 
 ## Data contracts
 
-Every approved dataset has a git-tracked **ODCS v3.1** contract under `contracts/`. The
+Every dataset has a git-tracked **ODCS v3.2** contract under `contracts/`. The
 contract is the single machine-readable schema artifact: the validator derives its entire
 per-topic configuration from it, and each metric column declares a `unit`
-(`count | proportion | ratio | score | rating | currency | percentile`) from which range
-checks auto-derive. Exactly one column per fact table is the headline `key_metric`. See
-[`docs/contract-creation.md`](docs/contract-creation.md).
+(`count | signed_count | proportion | ratio | score | rating | currency | percentile |
+rate_per_population | signed_rate_per_population | rate_per_area | area`) from which range
+checks auto-derive. Exactly one column per fact table with metrics is the headline
+`key_metric`. See [`docs/contract-creation.md`](docs/contract-creation.md).
 
 ## Repository layout
 
@@ -100,13 +105,23 @@ checks auto-derive. Exactly one column per fact table is the headline `key_metri
 | `data/**/{bronze-data-structure,_provenance}.md` | Provenance + structure docs |
 | `topic-status.yaml` | Per-topic approval tracker |
 | `scripts/` | Pipeline tooling |
-| `docs/` | Pipeline + contract documentation |
+| `tests/` | Offline test suite (`--run-data` adds checks against hydrated data) |
+| `docs/` | Pipeline and contract documentation |
 
 Deeper guides: [`CLAUDE.md`](CLAUDE.md) (top-level conventions),
 [`src/etl/CLAUDE.md`](src/etl/CLAUDE.md) (the `transform.py` shape + shared toolkit),
-[`src/etl/education/CLAUDE.md`](src/etl/education/CLAUDE.md) (domain conventions),
+domain conventions in [`src/etl/education/CLAUDE.md`](src/etl/education/CLAUDE.md),
+[`src/etl/census/CLAUDE.md`](src/etl/census/CLAUDE.md),
+[`src/etl/immigration/CLAUDE.md`](src/etl/immigration/CLAUDE.md) and
+[`src/etl/health/CLAUDE.md`](src/etl/health/CLAUDE.md),
 [`docs/data-cleaning.md`](docs/data-cleaning.md) (end-to-end walkthrough).
 
 ## License
 
-[MIT](LICENSE) © 2026 Shane Orr.
+- **Code:** [MIT](LICENSE) © 2026 Shane Orr.
+- **Data and documentation:** the data contracts, provenance docs, and the
+  datasets they describe are licensed
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit
+  "Georgia Civic Data (georgiacivicdata.org)" and the dataset's original source.
+  Source data stays under its original publisher's terms (each dataset names its
+  source). Full terms: https://georgiacivicdata.org/about#license.

@@ -1,0 +1,740 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.health_care_employment
+name: health_care_employment
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: 'Jobs, establishments and pay in Georgia''s health care and social assistance industries (NAICS
+    sector 62) from the U.S. Bureau of Labor Statistics'' Quarterly Census of Employment and Wages (QCEW),
+    for the state and each of its 159 counties, 2000-2025: average employment (the headline), average
+    establishments, total wages, average annual pay and the employment location quotient, for the sector
+    and its four subsectors (ambulatory care, hospitals, nursing and residential care, social assistance),
+    by ownership (private, federal, state or local government). QCEW is a near-complete count of jobs
+    covered by unemployment insurance, compiled from employers'' tax reports and counted where people
+    work; it is a Bureau of Labor Statistics source, not a Census Bureau one. Cells that could identify
+    an employer are withheld by BLS and served as NULL.'
+  usage: 'Star-schema fact table at state and county grain. Join the counties dimension on county_fips
+    (NULL on the state row); district_code and tract_geoid are always NULL. Pin one industry and one ownership:
+    neither has a total value. For the headline figure use industry ''health_care_and_social_assistance''
+    and ownership ''private'' (82-91% of the sector''s statewide jobs), or add the four ownerships where
+    none is NULL. Never add the sector to a subsector; the four subsectors add to the sector (within rounding),
+    and health care without social assistance is ambulatory_health_care_services + hospitals + nursing_and_residential_care_facilities
+    where all three are published. Average pay for several places or rows together is approximately SUM(total_wages)
+    / SUM(num_employees), never an average of avg_annual_pay: BLS divides by unrounded employment and
+    num_employees is rounded, so the approximation is close for large cells but can be far off when the
+    rows pooled hold only a few jobs. NULL is withheld, not zero, except avg_annual_pay where BLS printed
+    a pay of 0 (undefined, not withheld). Read directly with DuckDB over Parquet.'
+  limitations: 'Counts JOBS by place of work, not residents: a person with two jobs counts twice. Source
+    is the Bureau of Labor Statistics'' Quarterly Census of Employment and Wages (QCEW), not the Census
+    Bureau, covering jobs under unemployment insurance (no self-employed). Sector 62 includes social assistance
+    (child day care, food banks), which is not health care. NULLs are cells BLS withheld for confidentiality
+    (or a pay printed as 0): never zero, never to be filled from a total minus the published parts. There
+    is no total across ownerships. Each row is one industry and one ownership (federal, state or local
+    government, or private); the four ownerships add to the industry''s total only where none is withheld.
+    BLS withheld most small county cells (about three in five county rows in 2001-2021, one in four to
+    three in ten from 2022), and in 2001-2003 it withheld the establishment count of those cells too.
+    2000 is BLS''s reconstructed NAICS history: withheld cells there have no row at all, so a missing
+    2000 row may be a withheld cell, and 26 counties have no 2000 row; from 2001 a missing row means BLS
+    counted no establishment in that industry and ownership there. The counties never add up to the state
+    row: the state also holds the withheld county cells and the jobs at establishments with no county
+    (not served). Employment is the average of the 12 monthly counts; establishments the average of the
+    four quarterly counts; wages are the year''s total, in current dollars (not adjusted for inflation).
+    Average annual pay is BLS''s total wages divided by unrounded average employment, so in a cell of
+    a few jobs it can differ a lot from total_wages / num_employees, and pay pooled over several rows
+    as SUM(total_wages) / SUM(num_employees) is an approximation that can be far off when the rows hold
+    only a few jobs. Where BLS printed a pay of 0 (only on cells whose average employment rounds to 0)
+    the pay is NULL as undefined, not withheld; other cells whose employment rounds to 0 keep BLS''s positive
+    pay. The location quotient compares the industry''s share of all of the area''s jobs with its share
+    of all U.S. jobs. BLS revises recent QCEW data, so the newest year can change. State and county geography
+    only; there is no school-district or tract geography.'
+tags:
+- census
+- u.s. bureau of labor statistics, quarterly census of employment and wages
+- health_care_employment
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/health_care_employment/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/health_care_employment/**/*.parquet
+  format: parquet
+schema:
+- name: health_care_employment
+  logicalType: object
+  physicalType: parquet
+  physicalName: health_care_employment
+  description: health_care_employment fact table, year-partitioned Parquet (split by detail level where
+    present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid, industry, ownership
+    (geography columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: bls_qcew
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+    - industry
+    - ownership
+  - property: key_metric
+    value: num_employees
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/health_care_employment/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM health_care_employment WHERE year = 2025 LIMIT 100
+    - description: Filter by industry = health_care_and_social_assistance
+      query: SELECT * FROM health_care_employment WHERE industry = 'health_care_and_social_assistance'
+        AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: industry
+      reason: 'health_care_and_social_assistance is NAICS sector 62, the sum of its four subsectors (ambulatory_health_care_services,
+        hospitals, nursing_and_residential_care_facilities, social_assistance): adding the sector to any
+        subsector counts the same jobs, establishments and wages twice. The subsectors do not overlap
+        one another; health care without social assistance is the sum of the first three where all three
+        are published.'
+  - property: pooled_rates
+    value:
+    - column: avg_annual_pay
+      numerator: total_wages
+      denominator: num_employees
+  - property: search_aliases
+    value:
+      en:
+      - health care jobs
+      - healthcare workers
+      - hospital jobs
+      - nursing home jobs
+      - medical jobs
+      - jobs
+      - health care wages
+      - health care pay
+      - social assistance jobs
+      - QCEW
+      es:
+      - empleos en salud
+      - trabajadores de la salud
+      - personal de salud
+      - empleo en hospitales
+      - hogares de ancianos
+      - salarios de salud
+      - asistencia social
+      - empleo
+      - trabajo
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Calendar year of the QCEW annual averages (January-December): employment is the average
+      of the 12 monthly job counts, establishments the average of the four quarterly counts, and wages
+      the year''s total. Served 2000-2025; 2000 is BLS''s reconstructed NAICS history (QCEW was tabulated
+      on the older SIC system before 2001), with withheld cells left out rather than flagged.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county), the county where the jobs are located.
+      Populated only on county-level rows; NULL on the state rows.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: QCEW publishes no school-district geography. Kept for the census domain''s
+      standard key shape.'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: QCEW publishes no census-tract geography. Kept for the census domain''s
+      standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: industry
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Industry (NAICS): ''health_care_and_social_assistance'' is sector 62, the whole of the
+      other four together; ''ambulatory_health_care_services'' (621: doctors'', dentists'' and other practitioners''
+      offices, outpatient centers, labs, home health care), ''hospitals'' (622), ''nursing_and_residential_care_facilities''
+      (623) and ''social_assistance'' (624: child day care, food banks, vocational rehabilitation and
+      other services, which are not health care). Never add the sector to a subsector. The subsectors
+      add to the sector within rounding (from 2001, where all are published). There is no all-industries
+      value: this topic covers sector 62 only.'
+    examples:
+    - 'health_care_and_social_assistance'
+    enum:
+    - value: 'health_care_and_social_assistance'
+    - value: 'ambulatory_health_care_services'
+    - value: 'hospitals'
+    - value: 'nursing_and_residential_care_facilities'
+    - value: 'social_assistance'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Industry
+    - property: short_description
+      value: NAICS sector 62 (health care and social assistance) or one of its four subsectors. The sector
+        already includes the subsectors.
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'health_care_and_social_assistance'
+        first_year: 2000
+        last_year: 2025
+        rows: 4296
+      - value: 'ambulatory_health_care_services'
+        first_year: 2000
+        last_year: 2025
+        rows: 4917
+      - value: 'hospitals'
+        first_year: 2000
+        last_year: 2025
+        rows: 810
+      - value: 'nursing_and_residential_care_facilities'
+        first_year: 2000
+        last_year: 2025
+        rows: 2205
+      - value: 'social_assistance'
+        first_year: 2000
+        last_year: 2025
+        rows: 2577
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: ownership
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Who owns the establishment (QCEW ownership code): ''private'' (5), ''federal_government''
+      (1, e.g. Veterans Affairs hospitals), ''state_government'' (2, e.g. state hospitals and university
+      medical centers) or ''local_government'' (3, e.g. county hospital authorities). The four do not
+      overlap, but BLS publishes no total across them for these industries: pick one, or add them where
+      none is NULL. Private holds most of the sector''s jobs (82% statewide in 2000, 91% in 2025). Not
+      every pair exists (no federal nursing and residential care; federal ambulatory care from 2004).'
+    examples:
+    - 'private'
+    enum:
+    - value: 'private'
+    - value: 'federal_government'
+    - value: 'state_government'
+    - value: 'local_government'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Ownership
+    - property: short_description
+      value: 'Employer ownership: private, or federal, state or local government. No all-ownerships total
+        is published.'
+    - property: has_total
+      value: false
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'private'
+        first_year: 2000
+        last_year: 2025
+        rows: 9837
+      - value: 'federal_government'
+        first_year: 2000
+        last_year: 2025
+        rows: 891
+      - value: 'state_government'
+        first_year: 2000
+        last_year: 2025
+        rows: 3529
+      - value: 'local_government'
+        first_year: 2000
+        last_year: 2025
+        rows: 548
+    primaryKey: true
+    primaryKeyPosition: 6
+  - name: num_employees
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Annual average employment (QCEW annual_avg_emplvl): the average of the 12 monthly counts
+      of jobs covered by unemployment insurance, each the number of workers on the payroll for the pay
+      period including the 12th of the month, counted where they work. A count of jobs, not people (a
+      person with two jobs counts twice), and it excludes the self-employed. A published 0 is real: average
+      employment under 0.5 (a job held for only a few months).'
+    examples:
+    - 613199
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Employment (Jobs)
+    - property: short_description
+      value: Average number of jobs during the year in the industry, ownership and place (place of work).
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL where BLS withheld the cell to protect employer confidentiality (disclosure code N;
+        the source prints 0): not zero, and never to be derived from a total minus the published parts.
+        In 2000 withheld cells have no row at all.'
+    - property: key_metric
+      value: true
+  - name: num_establishments
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Annual average number of establishments (QCEW annual_avg_estabs): the average of the
+      four quarterly counts of worksites (an office, clinic or hospital at one location, not a company)
+      in the industry, ownership and place. Published for most withheld cells too (from 2004). A published
+      0 is a rounded average under 0.5.'
+    examples:
+    - 35943
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Establishments
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: NULL only on withheld cells in 2001-2003, when BLS printed the establishment count of a withheld
+        cell as 0. From 2004 BLS publishes the count even when the cell's jobs and wages are withheld.
+  - name: total_wages
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Total wages paid during the year (QCEW total_annual_wages), in current dollars (not
+      adjusted for inflation): pay including bonuses, tips and some employer contributions to deferred
+      compensation, as reported for unemployment insurance. Adds across places, ownerships and subsectors
+      (never the sector plus a subsector). The numerator of the pooled average pay.'
+    examples:
+    - 39406569579
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Total Annual Wages
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: 'NULL where BLS withheld the cell to protect employer confidentiality (disclosure code N;
+        the source prints 0): not zero, and never to be derived from a total minus the published parts.
+        In 2000 withheld cells have no row at all.'
+  - name: avg_annual_pay
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Average annual pay per job (QCEW avg_annual_pay), current dollars: total wages divided
+      by the UNROUNDED annual average employment, as published. Because num_employees is rounded, a cell
+      of a few jobs can show pay well away from total_wages / num_employees; for 100 or more jobs they
+      agree within 0.5%. Pay for several places or rows together is approximately SUM(total_wages) / SUM(num_employees),
+      never an average of this column: close for large cells, but rows of only a few jobs can push it
+      far off (num_employees is rounded). BLS''s average weekly wage is this / 52 and is not served. Where
+      BLS printed 0 (only on cells whose average employment rounds to 0) the value is NULL: an average
+      over no jobs is undefined, and a 0 average beside positive wages is impossible.'
+    examples:
+    - 67024
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Annual Pay
+    - property: unit
+      value: currency
+    - property: null_meaning
+      value: 'NULL where BLS withheld the cell to protect employer confidentiality (disclosure code N;
+        the source prints 0): not zero, and never to be derived from a total minus the published parts.
+        In 2000 withheld cells have no row at all. Also NULL, though not withheld, where BLS printed a
+        pay of 0 (only on cells whose average employment rounds to 0): an average over no jobs is undefined
+        (masked). A cell whose employment rounds to 0 but whose published pay is above 0 keeps that pay.'
+  - name: employment_location_quotient
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'BLS employment location quotient (QCEW lq_annual_avg_emplvl), rounded to 2 decimals:
+      this industry-and-ownership''s share of ALL jobs in the place (every industry and ownership) divided
+      by the same share for the United States. 1.0 = the same concentration as the nation, 2.0 = twice
+      it, 0.5 = half; a county with a sizable employer in an industry-ownership pair that is rare nationally
+      (e.g. a state-run social assistance facility) can run very high (up to about 285). Compares places;
+      never add or average it.'
+    examples:
+    - 0.98
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Employment Location Quotient
+    - property: unit
+      value: ratio
+    - property: null_meaning
+      value: 'NULL where BLS withheld the cell to protect employer confidentiality (disclosure code N;
+        the source prints 0): not zero, and never to be derived from a total minus the published parts.
+        In 2000 withheld cells have no row at all.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: industry_in_allowed_values
+    description: industry is one of the 5 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE industry IS NOT NULL AND industry NOT IN ('health_care_and_social_assistance',
+      'ambulatory_health_care_services', 'hospitals', 'nursing_and_residential_care_facilities', 'social_assistance')
+    mustBe: 0
+  - type: sql
+    name: ownership_in_allowed_values
+    description: ownership is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE ownership IS NOT NULL AND ownership NOT IN ('private',
+      'federal_government', 'state_government', 'local_government')
+    mustBe: 0
+  - type: sql
+    name: num_employees_non_negative
+    description: num_employees is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_employees IS NOT NULL AND num_employees < 0
+    mustBe: 0
+  - type: sql
+    name: num_establishments_non_negative
+    description: num_establishments is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_establishments IS NOT NULL AND num_establishments <
+      0
+    mustBe: 0
+  - type: sql
+    name: employment_location_quotient_non_negative
+    description: employment_location_quotient is a ratio (>= 0; may legitimately exceed 1.0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE employment_location_quotient IS NOT NULL AND employment_location_quotient
+      < 0
+    mustBe: 0
+  - type: sql
+    name: sector_num_employees_equals_sum_of_subsectors_from_2001
+    description: From 2001, the health_care_and_social_assistance row (NAICS 62) equals the sum of its
+      subsector rows (621-624) for num_employees at the same year, place and ownership, within 2 (each
+      row's annual average is rounded separately; total wages are exact), wherever the sector and every
+      subsector row present are published (a withheld NULL anywhere in the group skips it). A subsector
+      with no row has no establishments there. Not checked for 2000, BLS's reconstructed history, which
+      leaves withheld cells out entirely. Pivot-style.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, ownership,    MAX(CASE WHEN industry = 'health_care_and_social_assistance'
+      THEN num_employees END) AS sector,    SUM(CASE WHEN industry <> 'health_care_and_social_assistance'
+      THEN num_employees END) AS subs,    COUNT(CASE WHEN industry <> 'health_care_and_social_assistance'
+      THEN 1 END) AS n_sub,    COUNT(CASE WHEN industry <> 'health_care_and_social_assistance' AND num_employees
+      IS NULL          THEN 1 END) AS null_sub  FROM {object} WHERE year >= 2001  GROUP BY year, county_fips,
+      ownership) WHERE sector IS NOT NULL AND n_sub > 0 AND null_sub = 0  AND ABS(sector - subs) > 2
+    mustBe: 0
+  - type: sql
+    name: sector_num_establishments_equals_sum_of_subsectors_from_2001
+    description: From 2001, the health_care_and_social_assistance row (NAICS 62) equals the sum of its
+      subsector rows (621-624) for num_establishments at the same year, place and ownership, within 2
+      (each row's annual average is rounded separately; total wages are exact), wherever the sector and
+      every subsector row present are published (a withheld NULL anywhere in the group skips it). A subsector
+      with no row has no establishments there. Not checked for 2000, BLS's reconstructed history, which
+      leaves withheld cells out entirely. Pivot-style.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, ownership,    MAX(CASE WHEN industry = 'health_care_and_social_assistance'
+      THEN num_establishments END) AS sector,    SUM(CASE WHEN industry <> 'health_care_and_social_assistance'
+      THEN num_establishments END) AS subs,    COUNT(CASE WHEN industry <> 'health_care_and_social_assistance'
+      THEN 1 END) AS n_sub,    COUNT(CASE WHEN industry <> 'health_care_and_social_assistance' AND num_establishments
+      IS NULL          THEN 1 END) AS null_sub  FROM {object} WHERE year >= 2001  GROUP BY year, county_fips,
+      ownership) WHERE sector IS NOT NULL AND n_sub > 0 AND null_sub = 0  AND ABS(sector - subs) > 2
+    mustBe: 0
+  - type: sql
+    name: sector_total_wages_equals_sum_of_subsectors_from_2001
+    description: From 2001, the health_care_and_social_assistance row (NAICS 62) equals the sum of its
+      subsector rows (621-624) for total_wages at the same year, place and ownership, within 0 (each row's
+      annual average is rounded separately; total wages are exact), wherever the sector and every subsector
+      row present are published (a withheld NULL anywhere in the group skips it). A subsector with no
+      row has no establishments there. Not checked for 2000, BLS's reconstructed history, which leaves
+      withheld cells out entirely. Pivot-style.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, ownership,    MAX(CASE WHEN industry = 'health_care_and_social_assistance'
+      THEN total_wages END) AS sector,    SUM(CASE WHEN industry <> 'health_care_and_social_assistance'
+      THEN total_wages END) AS subs,    COUNT(CASE WHEN industry <> 'health_care_and_social_assistance'
+      THEN 1 END) AS n_sub,    COUNT(CASE WHEN industry <> 'health_care_and_social_assistance' AND total_wages
+      IS NULL          THEN 1 END) AS null_sub  FROM {object} WHERE year >= 2001  GROUP BY year, county_fips,
+      ownership) WHERE sector IS NOT NULL AND n_sub > 0 AND null_sub = 0  AND ABS(sector - subs) > 0
+    mustBe: 0
+  - type: sql
+    name: no_subsector_above_its_sector
+    description: 'Every year (2000 included): no published subsector row (621-624) exceeds the health_care_and_social_assistance
+      row (NAICS 62) at the same year, place and ownership in employment or establishments (within 1,
+      rounding) or total wages (exact). NULL-guarded; pivot-style.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, ownership, MAX(CASE WHEN industry = 'health_care_and_social_assistance'
+      THEN num_employees END) AS s_num_employees, MAX(CASE WHEN industry <> 'health_care_and_social_assistance'
+      THEN num_employees END) AS max_num_employees, MAX(CASE WHEN industry = 'health_care_and_social_assistance'
+      THEN num_establishments END) AS s_num_establishments, MAX(CASE WHEN industry <> 'health_care_and_social_assistance'
+      THEN num_establishments END) AS max_num_establishments, MAX(CASE WHEN industry = 'health_care_and_social_assistance'
+      THEN total_wages END) AS s_total_wages, MAX(CASE WHEN industry <> 'health_care_and_social_assistance'
+      THEN total_wages END) AS max_total_wages  FROM {object} GROUP BY year, county_fips, ownership) WHERE
+      (s_num_employees IS NOT NULL AND max_num_employees IS NOT NULL AND max_num_employees > s_num_employees
+      + 1) OR (s_num_establishments IS NOT NULL AND max_num_establishments IS NOT NULL AND max_num_establishments
+      > s_num_establishments + 1) OR (s_total_wages IS NOT NULL AND max_total_wages IS NOT NULL AND max_total_wages
+      > s_total_wages + 0)
+    mustBe: 0
+  - type: sql
+    name: sector_and_subsector_rows_coexist_from_2001
+    description: From 2001, every year-place-ownership group that has a health_care_and_social_assistance
+      row has at least one subsector row and vice versa (withheld cells are rows with NULL figures, not
+      missing rows). The 2000 reconstructed history leaves withheld cells out, so it is exempt.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year, county_fips, ownership,    COUNT(CASE WHEN industry =
+      'health_care_and_social_assistance' THEN 1 END) AS n_sector,    COUNT(CASE WHEN industry <> 'health_care_and_social_assistance'
+      THEN 1 END) AS n_sub  FROM {object} WHERE year >= 2001  GROUP BY year, county_fips, ownership) WHERE
+      (n_sector = 0) <> (n_sub = 0)
+    mustBe: 0
+  - type: sql
+    name: published_county_num_employees_never_above_state
+    description: 'For each year, industry and ownership, the published (non-NULL) county num_employees
+      values sum to no more than the state row''s (within 80: each county''s annual average is rounded
+      separately; total wages are exact). The state row also holds the withheld county cells and the establishments
+      with no county (BLS area 13999, not served), so the counties are a lower bound, never a partition
+      of the state. Pivot-style, never a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, industry, ownership,    MAX(CASE WHEN county_fips IS NULL
+      THEN num_employees END) AS state,    SUM(CASE WHEN county_fips IS NOT NULL THEN num_employees END)      AS
+      county_sum  FROM {object}  GROUP BY year, industry, ownership) WHERE state IS NOT NULL AND county_sum
+      IS NOT NULL  AND county_sum > state + 80
+    mustBe: 0
+  - type: sql
+    name: published_county_num_establishments_never_above_state
+    description: 'For each year, industry and ownership, the published (non-NULL) county num_establishments
+      values sum to no more than the state row''s (within 80: each county''s annual average is rounded
+      separately; total wages are exact). The state row also holds the withheld county cells and the establishments
+      with no county (BLS area 13999, not served), so the counties are a lower bound, never a partition
+      of the state. Pivot-style, never a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, industry, ownership,    MAX(CASE WHEN county_fips IS NULL
+      THEN num_establishments END) AS state,    SUM(CASE WHEN county_fips IS NOT NULL THEN num_establishments
+      END)      AS county_sum  FROM {object}  GROUP BY year, industry, ownership) WHERE state IS NOT NULL
+      AND county_sum IS NOT NULL  AND county_sum > state + 80
+    mustBe: 0
+  - type: sql
+    name: published_county_total_wages_never_above_state
+    description: 'For each year, industry and ownership, the published (non-NULL) county total_wages values
+      sum to no more than the state row''s (within 0: each county''s annual average is rounded separately;
+      total wages are exact). The state row also holds the withheld county cells and the establishments
+      with no county (BLS area 13999, not served), so the counties are a lower bound, never a partition
+      of the state. Pivot-style, never a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year, industry, ownership,    MAX(CASE WHEN county_fips IS NULL
+      THEN total_wages END) AS state,    SUM(CASE WHEN county_fips IS NOT NULL THEN total_wages END)      AS
+      county_sum  FROM {object}  GROUP BY year, industry, ownership) WHERE state IS NOT NULL AND county_sum
+      IS NOT NULL  AND county_sum > state + 0
+    mustBe: 0
+  - type: sql
+    name: county_rows_have_a_state_row
+    description: Every industry x ownership published for a county in a year is also published for the
+      state that year (the state row may itself be withheld, i.e. NULL figures, but it exists).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year, industry, ownership,    COUNT(CASE WHEN county_fips IS
+      NULL THEN 1 END) AS n_state,    COUNT(CASE WHEN county_fips IS NOT NULL THEN 1 END) AS n_county  FROM
+      {object}  GROUP BY year, industry, ownership) WHERE n_state <> 1 AND n_county > 0
+    mustBe: 0
+  - type: sql
+    name: wages_and_location_quotient_null_exactly_with_employment
+    description: 'BLS withholds a cell''s employment, wages and location quotient together (disclosure
+      code N; the location quotient''s own flag equals it on every row): total_wages and employment_location_quotient
+      are NULL exactly when num_employees is.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_employees IS NULL) <> (total_wages IS NULL)    OR
+      (num_employees IS NULL) <> (employment_location_quotient IS NULL)
+    mustBe: 0
+  - type: sql
+    name: average_pay_null_only_when_withheld_or_no_employment
+    description: avg_annual_pay is NULL on every withheld row (num_employees NULL) and otherwise only
+      where average employment rounds to 0 (BLS prints 0 for an average over no jobs; masked as undefined).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_employees IS NULL AND avg_annual_pay IS NOT NULL)    OR
+      (avg_annual_pay IS NULL AND num_employees IS NOT NULL        AND num_employees <> 0)
+    mustBe: 0
+  - type: sql
+    name: establishments_null_only_on_2001_2003_withheld_rows
+    description: 'BLS publishes the establishment count even for withheld cells, except in 2001-2003,
+      when withheld rows print it as 0 too: num_establishments is NULL only on a withheld row (num_employees
+      NULL) in 2001-2003.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_establishments IS NULL   AND NOT (year IN (2001, 2002,
+      2003)            AND num_employees IS NULL)
+    mustBe: 0
+  - type: sql
+    name: no_withheld_cells_in_2000
+    description: 'Structural fact of BLS''s reconstructed 2000 history: withheld cells were left out entirely,
+      so every 2000 row is published (a missing 2000 row may be a withheld cell).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year IN (2000)   AND num_employees IS NULL
+    mustBe: 0
+  - type: sql
+    name: average_pay_consistent_with_wages_and_rounded_employment
+    description: 'BLS computes average annual pay as total wages / UNROUNDED average employment, then
+      rounds both: so |avg_annual_pay x num_employees - total_wages| is at most 0.5 x avg_annual_pay +
+      0.5 x num_employees + 0.25 on every row (the error bound of the two roundings). A small cell''s
+      pay can sit far from total_wages / num_employees (0.6 of a job prints as 1) and still pass; a pay
+      paired with the wrong row cannot.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_annual_pay IS NOT NULL AND num_employees IS NOT NULL   AND
+      total_wages IS NOT NULL   AND ABS(CAST(avg_annual_pay AS DOUBLE) * num_employees - total_wages)       >
+      0.5 * avg_annual_pay + 0.5 * num_employees + 0.25
+    mustBe: 0
+  - type: sql
+    name: average_pay_positive
+    description: A published average annual pay is above 0 (BLS's 0 over no jobs is masked to NULL).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_annual_pay IS NOT NULL AND avg_annual_pay <= 0
+    mustBe: 0
+  - type: sql
+    name: total_wages_non_negative
+    description: Total wages paid are never negative.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE total_wages IS NOT NULL AND total_wages < 0
+    mustBe: 0
+  - type: sql
+    name: district_code_always_null
+    description: 'Structural fact: QCEW publishes no school-district geography, so district_code is NULL
+      on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE district_code IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: QCEW publishes no census-tract geography, so tract_geoid is NULL on
+      every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Health Care and Social Assistance Employment (BLS QCEW)
+- property: summary
+  value: Jobs, establishments and pay in Georgia's health care and social assistance industries, statewide
+    and by county, 2000-2025 (Bureau of Labor Statistics QCEW).
+- property: source
+  value: 'U.S. Bureau of Labor Statistics, Quarterly Census of Employment and Wages (QCEW), annual averages:
+    open-data CSV files 2014-2025, annual-by-industry data files 2000-2013'
+- property: source_url
+  value: https://www.bls.gov/cew/downloadable-data-files.htm
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: 5e04cf0490a31ef4de818b3154eb7bfc36e18c0663da1a72645ea92a181de902
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

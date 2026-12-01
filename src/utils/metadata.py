@@ -72,7 +72,16 @@ KNOWN_CATEGORICAL_COLUMNS = frozenset(
 # so they never receive a `validValues` array no matter how few distinct values
 # a given slice happens to contain.
 IDENTIFIER_COLUMNS = frozenset(
-    {"district_code", "school_code", "county_fips", "ori", "facility_id"}
+    {
+        "district_code",
+        "school_code",
+        "county_fips",
+        "tract_geoid",
+        "block_group_geoid",
+        "place_fips",
+        "ori",
+        "facility_id",
+    }
 )
 
 # Fallback cardinality threshold for string columns NOT named in
@@ -215,14 +224,28 @@ def write_data_dictionary(
     update_frequency: str = "annual",
     year_range: tuple[int, int] | None = None,
     partitioned_by: list[str] | None = None,
-    notes: list[str] | None = None,
     limitations: str | None = None,
     usage: str | None = None,
     example_queries: list[dict[str, Any]] | None = None,
     suppressed_to_null: bool = True,
+    zero_is_real: bool = True,
+    zero_is_real_from_year: int | None = None,
+    zero_is_real_until_year: int | None = None,
     quality_checks: list[dict[str, Any]] | None = None,
     dependent_filters: list[dict[str, Any]] | None = None,
     version: str = "1.0.0",
+    default_detail: str | None = None,
+    non_additive: list[dict[str, Any]] | None = None,
+    partitions: list[dict[str, Any]] | None = None,
+    value_implications: list[dict[str, Any]] | None = None,
+    year_meaning: str | None = None,
+    pooled_rates: list[dict[str, Any]] | None = None,
+    limitations_extra: str | None = None,
+    tags: list[str] | None = None,
+    series_breaks: list[dict[str, Any]] | None = None,
+    year_window: dict[str, Any] | None = None,
+    pooled_min_count: dict[str, Any] | None = None,
+    search_aliases: dict[str, list[str]] | None = None,
 ) -> Path:
     """Emit the ODCS contract for a dataset from its in-code declaration.
 
@@ -243,10 +266,25 @@ def write_data_dictionary(
       columns fall back to the full ``description``.
 
     Each column dict may carry an optional ``"unit"`` key (one of count /
-    proportion / ratio / score / rating / currency / percentile), plus optional
-    ``"value_min"`` / ``"value_max"`` / ``"null_meaning"``. The contract emitter
-    projects ``unit`` to a per-property custom property and derives the
-    range-check quality SQL from it (omit ``unit`` for exempt columns).
+    proportion / ratio / score / rating / currency / percentile /
+    rate_per_population / signed_count / signed_rate_per_population /
+    rate_per_area / area — the two signed units are for net flows that are
+    legitimately negative, such as net international migration, and derive no
+    range check; ``rate_per_area`` is a quantity per unit of land area, such as
+    people per square mile, with the per-area factor in the column name, and
+    ``area`` a land area; both derive ``>= 0``), plus optional
+    ``"value_min"`` / ``"value_max"`` /
+    ``"null_meaning"`` / ``"jam_values"`` (a list of
+    ``{"value", "meaning"}`` dicts naming source-defined censored codes
+    PRESERVED in the data, e.g. ACS ``250001`` = "$250,000 or more" —
+    emitted as a machine-readable per-column custom property, outside the
+    ``schema_hash`` like ``null_meaning``). The contract emitter projects
+    ``unit`` to a per-property custom property and derives the range-check
+    quality SQL from it (omit
+    ``unit`` for exempt columns). Use ``rate_per_population`` — not ``ratio`` —
+    for events per N residents (deaths per 100,000, cases per 1,000): ``ratio``
+    means a rescaled 0-100 fraction and the percentage-scale check fails a
+    ``ratio`` column whose median exceeds 1.5.
 
     Three key-metric keys make the fact table's headline metric machine-readable
     (see ``src/utils/contract_emitter.py``):
@@ -279,14 +317,29 @@ def write_data_dictionary(
         year_range: Year range covered.
         partitioned_by: Accepted for backward compatibility; unused since the
             gold README was retired.
-        notes: Accepted for backward compatibility; unused since the gold README
-            was retired (transform-internal notes now live in the source only).
         limitations: Optional contract ``limitations`` override (verbatim).
+            There is no ``notes`` parameter (removed 2026-10): a caveat a
+            user needs goes here, in ``limitations_extra``, or in a column's
+            ``description`` / ``null_meaning``; maintainer detail goes in the
+            transform's docstring or comments. Passing ``notes=`` raises
+            ``TypeError``, so text can never be silently dropped again.
         usage: Optional contract ``usage`` override (verbatim).
         example_queries: Optional contract ``example_queries`` override (verbatim).
         suppressed_to_null: Pass ``False`` for a source with no suppression so
             the contract's null_semantics + derived limitations do not claim
             NULL means "suppressed".
+        zero_is_real: Pass ``False`` when a published 0 may be a suppressed
+            cell rather than a true zero (sets ``null_semantics.zero_is_real``).
+        zero_is_real_from_year: For era-dependent sources: the first year from
+            which a published 0 is a real zero (earlier zeros may be
+            suppression). Emitted as ``null_semantics.zero_is_real_from_year``
+            alongside ``zero_is_real`` (forced ``False``).
+        zero_is_real_until_year: The mirror of ``zero_is_real_from_year``: the
+            last year in which a published 0 is a real zero (later zeros may be
+            suppressed or rounded small counts). Emitted as
+            ``null_semantics.zero_is_real_until_year`` alongside
+            ``zero_is_real`` (forced ``False``). Mutually exclusive with
+            ``zero_is_real_from_year``.
         quality_checks: Optional list of extra per-topic raw-SQL quality dicts
             appended to the contract's object quality (subset/formula/
             functional-dependency invariants).
@@ -294,9 +347,96 @@ def write_data_dictionary(
             dicts declaring that ``dependent`` is only meaningful when ``primary``
             is also filtered (e.g. ``rev_exp_subcategory`` needs
             ``rev_exp_category``). Surfaced to consumers as ``filter_hints``.
+        non_additive: Optional list declaring where adding figures
+            double-counts. A grain-column entry ``{"column", "reason",
+            "metrics"?, "values"?}`` says rows with different values of the
+            column (a geography FK, the demographic FK, or a categorical) can
+            share members, so a count summed across two or more of them is not
+            a total: county rows of an LCA listing several counties, overlapping
+            offense groups, a citizenship hierarchy. ``metrics`` limits it to
+            those count columns, ``values`` to those overlapping enum values,
+            ``"overlap_share": <proportion metric>`` names the column that
+            measures the overlap (each row's group share of summed members
+            counted more than once, 0 where none), and ``"conditional": True``
+            says only some combinations of rows overlap and no row shows
+            which, so consumers state it as a possibility. A metric-column entry
+            ``{"column", "reason", "with"}`` says the metric overlaps the
+            ``with`` metrics in the same row (never add them). Served by the
+            REST schema endpoint, MCP, Data Talk and Data Explorer; outside
+            ``schema_hash`` (no version bump).
+        partitions: Optional list of ``{"column", "share", "reason"}``: the
+            grain categorical ``column`` has no total value because its values
+            partition the whole (never overlap, together every member), so
+            within a group of the other grain columns the ``share`` metric (a
+            ``proportion``) adds up to 1 across them: OASIS's payers. The Data
+            Explorer charts every value as a series by default, MCP's
+            ``recommended_query`` pins none, Data Talk shows the full mix when
+            no value is named. The emitter refuses a column with a total or a
+            share that is not a proportion and derives a
+            ``<column>_shares_add_up_to_one`` check unless one by that name is
+            authored. Outside ``schema_hash``.
+        value_implications: Optional list of ``{"when": {col: [values]},
+            "implies": {col: value}, "excludes"?: {col: [values]}, "reason"}``:
+            every row with a ``when`` value belongs to the implied value and
+            never to an excluded one (born in Puerto Rico implies native-born,
+            never noncitizen). Data Talk's pin resolution uses it; outside
+            ``schema_hash``.
+        year_meaning: Optional sentence for a topic whose ``year`` labels
+            something other than when its figures were measured ("2027 is the
+            2026-27 school year these zones are in effect for; the figures are
+            the ACS 2020-2024 5-year estimate"). Served by the REST schema
+            endpoint and MCP; Data Talk tells its narrator never to present the
+            year as the figures' date. Outside ``schema_hash``.
+        pooled_rates: Optional list of ``{"column", "numerator",
+            "denominator"}``: the rate metric ``column`` is numerator /
+            denominator on every row, so several rows pool as
+            SUM(numerator) / SUM(denominator), never an average of the rows'
+            rates (a zone's people per square mile: SUM(num_population) /
+            SUM(land_area_sq_mi)). MCP ``aggregate(agg='weighted_rate',
+            metric=column)`` and Data Talk compute it; outside ``schema_hash``.
+        limitations_extra: Optional text appended after the DERIVED
+            limitations prose, for a user caveat the derived text lacks. A
+            topic passing a custom ``limitations`` writes the caveat there
+            instead; passing both raises.
+        tags: Optional extra contract tags after the derived ones (main
+            topic, source name, topic), e.g. a former publisher name readers
+            still search by (``gosa``).
+        series_breaks: Optional list of ``{"year", "reason", "metrics"?}``:
+            figures from ``year`` on are not comparable with earlier years (a
+            revised rating method, a changed count basis), so a trend must not
+            run across the step into ``year``; ``metrics`` limits it to those
+            metric columns. Outside ``schema_hash``.
+        year_window: Optional ``{"years": N}`` for a topic whose every figure
+            pools N calendar years and whose ``year`` is the window's END year
+            (a 3-year death rate: 2024 = 2022-2024). The emitter adds
+            ``overlapping``, read from the gold years (two end years less
+            than N apart share years; a declared ``"overlapping"`` must
+            match), and for non-overlapping windows lists only missing
+            windows as ``year_gaps``. MCP and Data Talk never trend
+            overlapping windows as annual change and name each figure's
+            window. Pair it with ``year_meaning``. Outside ``schema_hash``.
+        pooled_min_count: Optional ``{"count", "reason"}``: the publisher
+            withholds a rate resting on fewer than ``count`` events (OASIS:
+            1-4), so MCP ``weighted_rate`` and Data Talk give no pooled
+            figure whose summed numerator is above 0 and below ``count`` (a
+            pooled 0 stays 0 unless ``zero_is_real`` is false). Covers the
+            key metric's ``metric_component`` pair and every ``pooled_rates``
+            entry; each covered numerator must be an event count (unit
+            ``count``). ``reason`` is one plain sentence, served as written.
+            Outside ``schema_hash``.
+        search_aliases: ``{"en": [...], "es": [...]}``, the everyday English
+            and Spanish phrases people search for this dataset by ("jobless",
+            "desempleo"): words the title does not already hold, specific to
+            this dataset. Both languages required; read only by dataset search
+            (MCP ``search_datasets``, Data Talk, the Data Explorer). Outside
+            ``schema_hash``.
         version: Contract semver (default ``1.0.0``). Bump the minor for
             additive/backward-compatible schema changes (e.g. tightening a
             column to ``required``), the major for breaking ones.
+        default_detail: Optional override for the served default detail level
+            (normally the finest level present). Census topics pass
+            ``"counties"`` so unpinned queries don't default to tract grain.
+            Must be one of the topic's detected detail levels.
 
     Returns:
         Path to the written ODCS contract.
@@ -325,9 +465,24 @@ def write_data_dictionary(
         usage=usage,
         example_queries=example_queries,
         suppressed_to_null=suppressed_to_null,
+        zero_is_real=zero_is_real,
+        zero_is_real_from_year=zero_is_real_from_year,
+        zero_is_real_until_year=zero_is_real_until_year,
         quality_checks=quality_checks,
         dependent_filters=dependent_filters,
         version=version,
+        default_detail=default_detail,
+        non_additive=non_additive,
+        partitions=partitions,
+        value_implications=value_implications,
+        year_meaning=year_meaning,
+        pooled_rates=pooled_rates,
+        limitations_extra=limitations_extra,
+        tags=tags,
+        series_breaks=series_breaks,
+        year_window=year_window,
+        pooled_min_count=pooled_min_count,
+        search_aliases=search_aliases,
     )
 
 

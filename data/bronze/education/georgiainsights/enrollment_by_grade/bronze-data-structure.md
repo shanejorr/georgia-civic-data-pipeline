@@ -4,11 +4,16 @@
 
 - Topic: enrollment_by_grade
 - Source: georgiainsights
-- Files: **66 CSVs** = the two FTE snapshot cycles merged into one topic:
-  - **Fall (October Cycle 1, `-1` suffix):** 34 files spanning fiscal years
-    2010-2026 (one District CSV + one School CSV per fiscal year, 17 years × 2).
-  - **Spring (March Cycle 3, `-3` suffix):** 32 files spanning fiscal years
-    2010-2025 (16 years × 2).
+- Files: **70 CSVs** = the two FTE snapshot cycles merged into one topic:
+  - **Fall (October Cycle 1, `-1` suffix):** 36 files spanning fiscal years
+    2010-2027 (one District CSV + one School CSV per fiscal year, 18 years × 2).
+    The FY2027 fall pair (`Fiscal Year2027-1`, the October 6, 2026 count) was
+    added on 2026-11-11 (UTC); before that the fall half stopped at 2026.
+  - **Spring (March Cycle 3, `-3` suffix):** 34 files spanning fiscal years
+    2010-2026 (17 years × 2). The FY2026 spring pair (`Fiscal Year2026-3`,
+    the March 5, 2026 count) was added on 2026-10-24; before that the spring
+    half stopped at 2025. GaDOE has not yet taken the FY2027 spring (March
+    2027) count, so fiscal year 2027 has the fall half only.
 - Unreadable files: none.
 - This topic is the union of the two former period-split topics
   `enrollment_october_grade` (fall) and `enrollment_march_grade` (spring). The
@@ -26,26 +31,55 @@
 - Filename-to-data year offset: same. Per Georgia DOE convention, fiscal year
   YYYY = school year ending in YYYY. `Fiscal Year 2010-1` is the October 2009
   count (fall of the 2009-2010 school year); `Fiscal Year 2010-3` is the March
-  2010 count (spring of the same year).
+  2010 count (spring of the same year). The newest file follows the same rule:
+  `Fiscal Year2026-3` is the March 5, 2026 count (spring of the 2025-26 school
+  year), so it maps to `year = 2026`, the same year as the October 7, 2025
+  count already held as `Fiscal Year2026-1`. `Fiscal Year2027-1` is the
+  October 6, 2026 count (fall of the 2026-27 school year), so it maps to
+  `year = 2027`, a new year.
 - Detail levels: state (single State-Wide Total row at end of every file),
   district (District file rows + the per-district `System Total` rows in the
   School file), school (per-school rows in the School file).
 - Percentage scale: N/A — every metric is an enrollment count (Int64 ≥ 0).
-- Checksums generated: 2026-05-22 (carried over from the two source topics; the
-  CSV bytes are unchanged — only the directory location changed).
+- Checksums generated: 2026-11-10 (all 70 files re-hashed; the 68 files held
+  before this refresh hash exactly as recorded on 2026-10-25, so none was
+  revised; the two `Fiscal Year2027-1` hashes match `_provenance.md`).
 
 ## Source Provenance
 
-- **Source URL**: Georgia Insights (GaDOE) public data downloads
-  (https://georgiainsights.gadoe.org/data-downloads/) — exact acquisition-time
-  page URL not recorded.
-- **Retrieved**: unknown — predates provenance tracking.
-- **Method**: manual download (assumed; not recorded at acquisition time).
+- **Source page**: Georgia Insights (GaDOE) public data downloads,
+  https://georgiainsights.gadoe.org/data-downloads/.
+- **Files held before 2026-10-24 (FY2010-1 through FY2026-1, FY2010-3 through
+  FY2025-3; 66 files)**: exact acquisition-time URLs not recorded; retrieved
+  date unknown (predates provenance tracking); method assumed manual download.
+  On 2026-10-24 the FY2025-1, FY2025-3 and FY2026-1 files were compared with
+  GaDOE's current copies and match, so they were not replaced.
+- **FY2026 spring files (added 2026-10-24)**, base URL
+  `https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20March/Grade/`:
+  - `FTE Enrollment by Grade Fiscal Year2026-3 School.csv`
+  - `FTE Enrollment by Grade Fiscal Year2026-3 District.csv`
+  - **Retrieved**: 2026-10-24.
+  - **Method**: scripted fetch (curl) of the publisher's download links, read
+    from the download page that day. File names are unchanged from the
+    publisher's.
+- **FY2027 fall files (added 2026-11-11)**, from `_provenance.md` (written by
+  `src/etl/education/georgiainsights/download.py`), base URL
+  `https://stgadoegidatadownloads.blob.core.windows.net/datadownloads/Student%20Demographics/Enrollment%20October/Grade/`:
+  - `FTE Enrollment by Grade Fiscal Year2027-1 District.csv`
+  - `FTE Enrollment by Grade Fiscal Year2027-1 School.csv`
+  - **Retrieved**: 2026-11-11T01:58:35Z and 01:58:36Z (UTC); publisher
+    Last-Modified Tue, 03 Nov 2026 17:47:11 GMT.
+  - **Method**: scripted fetch by the Georgia Insights downloader. File names
+    are unchanged from the publisher's.
+  - The same run verified the held FY2026-1 and FY2026-3 files identical to
+    the publisher's current copies (2026-11-11T00:41Z, `_provenance.md`).
 
 ## File Checksums
 
-Generated: 2026-05-22. SHA-256 unchanged from the two source topics (files were
-relocated, not re-acquired).
+Generated: 2026-11-10. All 70 files. The 68 files held before this refresh
+match the hashes recorded on 2026-10-25 (the 66 files relocated from the two
+source topics on 2026-05-22 and the FY2026 spring pair fetched 2026-10-24); the
+two `Fiscal Year2027-1` files are new.
 
 ### Fall (October Cycle 1, `-1`)
 
@@ -85,6 +119,8 @@ relocated, not re-acquired).
 | FTE Enrollment by Grade Fiscal Year2025-1 School.csv | 02de54ce36bbeb52158de4fc8d55584e838647b88cff1ee6ae560971a9feb90a |
 | FTE Enrollment by Grade Fiscal Year2026-1 District.csv | 7ba7f63018658c32ca09c7ba684d07f84be10acbbf71e341d11c7efbe456d9c5 |
 | FTE Enrollment by Grade Fiscal Year2026-1 School.csv | e1aa4723bf029061600c60ce69ffd77ff6681f6297dab9288987bc3f8206eade |
+| FTE Enrollment by Grade Fiscal Year2027-1 District.csv | 2b217092e2aee1fe0db58336ad643898d0d665432f248829cf4c08b90a9ded80 |
+| FTE Enrollment by Grade Fiscal Year2027-1 School.csv | 62adcb9e14dd4c8bbf306edacd4a0883080a2c716fa048605752cd46262361c4 |
 
 ### Spring (March Cycle 3, `-3`)
 
@@ -122,6 +158,8 @@ relocated, not re-acquired).
 | FTE Enrollment by Grade Fiscal Year2024-3 School.csv | 86f0b17a67c8396e5235155866057cf4977f1474c7cd1250d30b3142611c7ae3 |
 | FTE Enrollment by Grade Fiscal Year2025-3 District.csv | 863768e473c8e4b9a25afa95a73f6e4b3447d115d9a5cbe6cdce81a0ab3bc4e2 |
 | FTE Enrollment by Grade Fiscal Year2025-3 School.csv | bc6631bb5a2bbb4b1ef8b7a2fd365746c507902354fd74ada548481b995ff4d8 |
+| FTE Enrollment by Grade Fiscal Year2026-3 District.csv | fa6a033c7a08e44b260860e8563ca63047217eebbd10d369ca86e80d4be949cc |
+| FTE Enrollment by Grade Fiscal Year2026-3 School.csv | a2c108ccce6a32ec16582b59710ea55db968f0784f3515d69474cac93f4eba24 |
 
 ## Summary
 
@@ -130,8 +168,14 @@ school and district, broken out by grade level (Pre-K, Kindergarten,
 Grades 1-12). The single metric is **headcount enrollment per grade per entity
 per snapshot period**. Georgia takes two FTE counts per school year for
 funding-formula calculations: the **October** count (first Tuesday of October,
-Cycle 1, fall) and the **March** count (third Tuesday of March, Cycle 3,
-spring). This topic carries both, distinguished by `enrollment_period`. There
+Cycle 1, fall) and the **March** count (first week of March — the first
+Thursday in 15 of 17 years, the first Friday in 2013 and 2022, per the file
+preamble captions, e.g. "March 4, 2010 (FTE 2010-3)", "March 1, 2013 (FTE
+2013-3)", "March 6, 2025 (FTE 2025-3)", "March 5, 2026 (FTE 2026-3)"; Cycle 3,
+spring). An earlier draft
+of this sentence said "third Tuesday of March", which no spring caption
+supports (corrected 2026-09-05). This topic carries both, distinguished by
+`enrollment_period`. There
 is no demographic breakdown (no race, gender, or special-population columns) —
 the only dimensions are geography (district/school), grade, and the snapshot
 period.
@@ -148,9 +192,24 @@ split). They differ only in the filename suffix (`-1` fall vs `-3` spring), the
 preamble caption (October vs March date), and the exact bounds of the
 state-schools split era (see ETL Considerations).
 
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC (unchanged by the FY2026 spring and FY2027 fall
+  files, which carry the same 15 count columns and nothing else)
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | Students enrolled on a GaDOE FTE count date (October or March) | the 14 grade columns + `Total` (unpivoted into one `num_students` with `grade_level`) | `num_students` | `enrollment_by_grade` (existing) |
+
+The 14 grade counts are a subset hierarchy of `Total` (they sum to it exactly),
+so they are one family. The two count dates are same-event variants (the same
+enrollment headcount taken at two points in the school year), kept apart by the
+`enrollment_period` grain column and declared non-additive across it.
+
 ## Eras
 
-### Single layout, two periods (fall 2010-2026; spring 2010-2025)
+### Single layout, two periods (fall 2010-2027; spring 2010-2026)
 
 Column names are **identical across all years and both periods** for both the
 District file (17 columns) and the School file (18 columns — adds
@@ -213,6 +272,7 @@ every file plus one `System Total` row per district.)
 | 2024 | 235 | 2,557 | 234 | 2,322 |
 | 2025 | 235 | 2,558 | 234 | 2,323 |
 | 2026 | 238 | 2,554 | 237 | 2,316 |
+| 2027 | 241 | 2,562 | 240 | 2,321 |
 
 ##### Spring (`-3`)
 
@@ -234,6 +294,7 @@ every file plus one `System Total` row per district.)
 | 2023 | 227 | 2,541 | 226 | 2,314 |
 | 2024 | 235 | 2,557 | 234 | 2,322 |
 | 2025 | 235 | 2,558 | 234 | 2,323 |
+| 2026 | 238 | 2,554 | 237 | 2,316 |
 
 Each year/period's District file has exactly one State-Wide Total row at the
 end; each School file has one State-Wide Total row plus one `System Total` row
@@ -242,13 +303,166 @@ per district. The District file row count minus 1 = the School file
 
 #### Suppression Markers
 
-**None.** Verified cell-by-cell across all 66 files in both periods. The only
+**None.** Verified cell-by-cell across all 70 files in both periods (the two
+FY2026 spring files re-checked on 2026-10-25 and the two FY2027 fall files on
+2026-11-10: every `Total` and grade cell is a non-negative integer, no nulls).
+The only
 "non-numeric" value found in any column read as Utf8 is the literal `' '`
 (single space) in `System ID` on the State-Wide Total row, a structural
 sentinel, not a suppression marker. All grade columns and the `Total` column
 are clean integer counts in every row of every file. (Enrollment headcounts are
 not small-cell suppressed; suppression applies to rate metrics and demographic
 breakdowns, neither of which exists here.)
+
+### FY2026 spring files (added 2026-10-24)
+
+Analyzed 2026-10-25. **Same era**: the raw header line of both new files is
+byte-identical to every earlier file of its type (one distinct District header
+and one distinct School header across all 68 files), so the era's spring range
+simply extends to 2026. No new grade labels: the same 14 `Grade PK`..`Grade 12`
+columns plus `Total`.
+
+- **Preamble**: line 2 is `FTE Enrollment by Grade Level(PK-12) - Fiscal Year
+  2026-3 Data Report`; line 3 is `" March 5, 2026 (FTE 2026-3)"` (March 5, 2026
+  is the first Thursday of March). The caption has a leading space inside the
+  quotes, as the FY2026-1 caption (`" October 7, 2025 (FTE 2026-1)"`) does; no
+  earlier spring caption has it. The transform reads only line 2, so this does
+  not matter.
+- **Read check**: District 238 data lines → 238 parsed rows; School 2,554 →
+  2,554. No quoted multi-line fields.
+- **Rows**: District file 238 (237 districts + State-Wide Total); School file
+  2,554 (2,316 schools + 237 `System Total` + 1 State-Wide Total). Identical
+  entity set to the FY2026-1 (October) files: no district or school is added
+  or dropped between the two FY2026 counts.
+- **System ID**: 183 three-digit codes, 54 seven-digit codes, and the `' '`
+  state sentinel (District file). No other shapes. No duplicate
+  `(System ID, school code)` pair in the School file; every school row matches
+  `^\d{4}-`.
+- **Null counts**: zero in every column of both files.
+- **Statistics (District file, incl. the state row)**: `Total` min 70
+  (7830652 Simple Vue Academy Charter School), median 2,525, max 1,702,086 (the
+  State-Wide Total); grade columns min 0.
+- **Invariants re-verified on the new pair**: `Total` equals the sum of the 14
+  grades on every row of both files; the two State-Wide Total rows are equal on
+  all 15 counts; State-Wide Total = sum of the 237 district rows; every School
+  file `System Total` row equals its District file row on all 15 counts; the
+  school rows of each district sum to the district row on all 15 counts.
+- **State schools**: consolidated under district `799` (`State Schools`, with
+  schools `1893`/`1894`/`1895` under their proper names), as in every year since
+  2020. No `N/A` school names.
+- **Entity changes vs FY2025-3 (the previous spring file)**: five district
+  codes appear: four new charter campuses, `7820622` (Cherokee Classical
+  Academy School), `7830650` (Four Points Preparatory Academy), `7830651`
+  (Movement School South Fulton Elementary) and `7830652` (Simple Vue Academy
+  Charter School), plus `890` (Department of Corrections, school `0198`, 161
+  students; it also appears in FY2022 and FY2026-1). Two disappear: `7830642`
+  (Destinations Career Academy of Georgia (Virtual)) and `7830647` (RISE
+  Preparatory Charter School). Nine school keys appear and 16 disappear in all
+  (the district changes above, plus ordinary openings, closings and
+  reorganizations; e.g. McDuffie County's `0179` Maxwell Elementary and `4050`
+  Thomson Elementary drop out and a Maxwell Elementary appears under the new
+  code `0295`).
+  Every FY2026-3 district code and `(district, school)` pair is present in the
+  rebuilt education dimensions.
+- **Names** (not read by the transform; dimension concern): the charter
+  campuses carry the GaDOE prefixes `State Specialty Schools I-` (state
+  charters, `782xxxx`) and `State Specialty Schools II-` (commission charters,
+  `783xxxx`) in `System Name`. In this bronze the prefix first appears in FY2025
+  (both cycles); codes are unchanged. Two charter names differ from FY2025-3:
+  `7830613` is now `BIA Charter School` (was `Brookhaven Innovation Academy`)
+  and `7830619` `Jonquil Preparatory Academy` (was `International Academy of
+  Smyrna`). One `System Name` differs between the two FY2026-3 files:
+  `7820612` is `... Ivy Preparatory Academy  Inc` (double space, no comma) in
+  the District file and `... Ivy Preparatory Academy, Inc` in the School file.
+- **Plausibility**: the spring 2026 state total (1,702,086) is 0.75% below the
+  fall 2026 count (1,715,031). Spring has been below fall in every year
+  2010-2025, by 0.11% (2024) to 0.66% (2010), so the 2026 drop is slightly
+  larger than any earlier year's but follows the same pattern.
+
+### FY2027 fall files (added 2026-11-11)
+
+Analyzed 2026-11-10. **Same era**: the raw header line of both new files is
+byte-identical to every earlier file of its type (one distinct District header
+across the 35 District files and one distinct School header across the 35
+School files), so the era's fall range simply extends to 2027. No new grade
+labels: the same 14 `Grade PK`..`Grade 12` columns plus `Total`.
+
+- **Preamble**: line 2 is `FTE Enrollment by Grade Level(PK-12) - Fiscal Year
+  2027-1 Data Report`; line 3 is `" October 6, 2026 (FTE 2027-1)"` (October 6,
+  2026 is the first Tuesday of October), with the same leading space inside the
+  quotes as both FY2026 captions.
+- **Read check**: District 241 data lines → 241 parsed rows; School 2,562 →
+  2,562. No quoted multi-line fields.
+- **Rows**: District file 241 (240 districts + State-Wide Total); School file
+  2,562 (2,321 schools + 240 `System Total` + 1 State-Wide Total).
+- **System ID**: District file 183 three-digit codes, 57 seven-digit codes, and
+  the `' '` state sentinel; School file 2,447 rows with three-digit codes, 114
+  with seven-digit codes, 1 sentinel. No other shapes. No duplicate district
+  code in the District file and no duplicate `(System ID, school code)` pair in
+  the School file; every school row matches `^\d{4}-`.
+- **Null counts**: zero in every column of both files.
+- **Statistics**: District file (incl. the state row) `Total` min 13 (7820621
+  Southern Rivers Completion High School), median 2,407, max 1,672,651 (the
+  State-Wide Total); School file `Total` min 3 (646/0205 Dooly County Prep
+  Academy and two Department of Juvenile Justice sites); grade columns min 0.
+- **Invariants re-verified on the new pair**: `Total` equals the sum of the 14
+  grades on every row of both files; the two State-Wide Total rows are equal on
+  all 15 counts; State-Wide Total = sum of the 240 district rows; every School
+  file `System Total` row equals its District file row on all 15 counts; the
+  school rows of each district sum to the district row on all 15 counts.
+- **State schools**: consolidated under district `799` (`State Schools`, with
+  schools `1893`/`1894`/`1895` under their proper names), as in every year since
+  2020. No `N/A` school names. District `890` (Department of Corrections,
+  school `0198`, 267 students) is present, as in FY2026-1.
+- **Entity changes vs FY2026-1 (the previous fall file)**: four district codes
+  appear, all new charter campuses: `7820621` (Southern Rivers Completion High
+  School, 13 students), `7830653` (Academy for Innovation in Medicine School,
+  143), `7830654` (The Meliora School, 120) and `7830655` (Northwest Georgia
+  Charter Academy, 129). One disappears: `7830645` (Zest Preparatory Academy
+  School, 253 in fall 2026). 18 school keys appear (the four charter campuses;
+  605/0304 Baldwin Success Academy School, 625/0521 REACH Public School,
+  631/0385 Tapestry Public Charter School (Clayton), 631/0386 Riverdale Early
+  Learning Center School, 651/0391 Creekside Elementary School, 667/1822 Murphy
+  Middle School, 676/0116 Houston Connect, 710/0412 Receiving Hope Center,
+  710/0413 Crossroads Elementary School, 721/0400 Langford-Tutt Middle School,
+  725/0298 Seminole County Middle School, 727/0295 Eastanollee Elementary
+  School, 774/0413 Irish Academy, 789/0199 Georgia Digital School at
+  Thomasville City) and 13 disappear (605/0301 Midway Hills Primary, 660/0386
+  Independence High School, 682/0202 Virtual Preparatory Academy of GA @
+  Jenkins, 711/0392 Peach County Achievement Academy, 721/0301 Jenkins-White
+  Elementary, 721/2050 Barton Chapel Elementary, 721/5058 Murphey Middle,
+  721/5564 Tutt Middle, 727/0296 Stephens County Fifth Grade Academy, 758/1050
+  Wilkinson County Primary, 761/1419 KIPP Soul Primary, 761/1422 KIPP Soul
+  Academy, 7830645/0645 Zest Preparatory Academy School). The same 4 district
+  codes and 18 school keys are new against FY2026-3, and the same 1 district
+  and 13 school keys are gone.
+- **Dimension coverage** (the education dimensions built 2026-10-29, as
+  hydrated into this worktree): district code `7820621` and six school keys are
+  **not** in them: 605/0304 Baldwin Success Academy School (87 students),
+  625/0521 REACH Public School (145), 631/0386 Riverdale Early Learning Center
+  School (210), 774/0413 Irish Academy (168), 7820621/0621 Southern Rivers
+  Completion High School (13), 789/0199 Georgia Digital School at Thomasville
+  City (156). The first transform run on 2026-11-10 failed its FK-integrity
+  check on them; the dimensions were rebuilt the same day to add them, and the
+  check now passes. The other 12 new school keys and 3 new district codes were
+  already in the dimensions (most as name-only `active = false` rows from
+  `SCHOOLS_ADDED` / `DISTRICTS_ADDED` in `build_dimensions.py`, which now
+  appear in this bronze).
+- **Names** (not read by the transform; dimension concern): `7830613` is `BIA
+  Charter School` and `7830619` `Jonquil Preparatory Academy`, as in FY2026-3.
+  `7820612` still reads `... Ivy Preparatory Academy  Inc` (double space, no
+  comma) in the District file and `... Ivy Preparatory Academy, Inc` in the
+  School file. 676/0116 is `Houston Connect` here; the schools dimension names
+  that key `Houston County Win Academy` from earlier bronze.
+- **Plausibility**: the fall 2027 state total (1,672,651) is 2.47% below fall
+  2026 (1,715,031) and 1.73% below spring 2026 (1,702,086). It is the largest
+  fall-to-fall drop in the 18 fall files (the next largest are -2.24% in 2021
+  and -1.69% in 2026). The drop is broad: the largest districts all fall
+  (Gwinnett -5,229, DeKalb -3,271, Cobb -2,933, Fulton -2,438, Clayton -2,082),
+  as does every grade but grade 5 (+1.38%; kindergarten -4.96%). Jenkins County
+  falls from 2,789 to 1,120 because its virtual school (0202) closed. These are
+  the publisher's figures; nothing in the files suggests a parsing or coverage
+  problem (all invariants hold).
 
 ## ETL Considerations
 
@@ -277,6 +491,21 @@ cross-checks it against the preamble cycle) and writes it to the
 `enrollment_period` column with values `fall` / `spring` — matching the GOSA
 `enrollment_by_grade_level` vocabulary. This is the only structural difference
 between the two former topics; everything else is identical.
+
+The FY2026 spring pair needs no new mapping: suffix `-3` maps to the existing
+`spring` value, and the files land in the existing `year=2026` partition beside
+the FY2026 fall rows (the year-2026 entity block goes from one period to two).
+The transform's prose (module docstring, `main()` comment, the contract's
+description and `year` column description, file counts) was updated on
+2026-10-25 to say both periods span 2010-2026 across 68 files.
+
+The FY2027 fall pair needs no new mapping either: suffix `-1` maps to `fall`,
+and the files open a new `year=2027` partition that holds **fall rows only**
+until GaDOE publishes the March 2027 (FY2027-3) count. So 2027 is the first
+year with one period: a fall-versus-spring comparison has no 2027 pair, and
+prose saying both periods cover every year must say the spring half ends at
+2026. The table-wide `both_periods_present` check still holds (it asks only
+that each period appear somewhere).
 
 ### Column Header Quirks (whitespace + typo)
 
@@ -314,7 +543,7 @@ The three state schools (`1893-Atlanta Area School for the Deaf`,
 appear under two organizational structures depending on the year:
 
 - **Consolidated under district `799`** with proper school names: fall
-  2010-2011 and 2020-2026; spring 2010 and 2020-2025.
+  2010-2011 and 2020-2027; spring 2010 and 2020-2026.
 - **Split into three 7-digit pseudo-districts** `7991893`/`7991894`/`7991895`
   (school names `1893-N/A` etc., null/empty `System Name`): **fall 2012-2019;
   spring 2011-2019**. Note the boundary differs by one year between the two
@@ -370,6 +599,19 @@ grade_level)`:
 | `grade_level` | `pl.Utf8` | 14 grade columns + `Total`, normalized to `pk`/`k`/`01`..`12`/`all`. |
 | `num_students` | `pl.Int64` | The 14 grade cells + `Total` cell, unpivoted. Renamed from the source topics' `student_count`. |
 
+### Gold Schema Classification
+
+| Bronze Column | Gold Role | Gold Name | Notes |
+|---------------|-----------|-----------|-------|
+| `System ID` | fact_key | `district_code` | Blank → NULL (state), `zfill(3)`; FK to districts dimension |
+| `System Name` | dimension_attribute | — | `district_name` in the districts dimension |
+| `SChool Name` (4-digit prefix) | fact_key | `school_code` | `^(\d{4})-` prefix; FK to schools dimension |
+| `SChool Name` (name part) | dimension_attribute | — | `school_name` in the schools dimension |
+| `Total` | fact_metric | `num_students` at `grade_level = 'all'` | Int64 count |
+| `Grade PK` .. `Grade 12` | fact_metric | `num_students` at `grade_level` `pk`/`k`/`01`..`12` | Unpivoted; Int64 counts |
+| filename cycle suffix | fact_categorical | `enrollment_period` | `-1` → `fall`, `-3` → `spring` |
+| filename year | fact_key | `year` | Int32 |
+
 `detail_level` is carried internally for geography nulling / export splitting,
 then dropped — it is implicit in the per-detail-level filename
 (`states.parquet` / `districts.parquet` / `schools.parquet`). Output is split
@@ -393,7 +635,9 @@ This topic supersedes the two former period-split topics:
 - `enrollment_march_grade` → `enrollment_period = 'spring'`
 
 The bronze CSV bytes are unchanged (relocated from the two source bronze dirs,
-checksums identical). The transform was authored by merging the two source
+checksums identical). That covers the 66 files present at the merge; the FY2026
+spring pair was fetched directly into this directory on 2026-10-24, and the
+FY2027 fall pair on 2026-11-11. The transform was authored by merging the two source
 transforms: a single shared body now threads `enrollment_period` (from the
 cycle suffix) onto every row, renames the metric `student_count → num_students`,
 and folds both snapshot families into one gold fact table. Every per-period

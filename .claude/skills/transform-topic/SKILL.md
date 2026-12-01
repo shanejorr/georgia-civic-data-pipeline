@@ -26,7 +26,10 @@ Arguments: `$ARGUMENTS` (format: `[main_topic] [sub_topic] [topic] [--allow-stal
 Example: `education gosa act_scores`
 
 **Derived paths:**
-- Bronze: `data/bronze/$0/$1/$2/`
+- Bronze: `data/bronze/$0/$1/$2/`, or, for a topic built from shared bronze, the
+  directories its `topic-status.yaml` entry lists in a `bronze:` field. Print
+  them with `uv run python -m src.utils.bronze_dirs $0 $1 $2`; every "bronze
+  directory" below means each of these.
 - Gold: `data/gold/$0/$2/`
 - Script: `src/etl/$0/$1/$2/transform.py`
 - Contract (emitted): `contracts/$0/$2.odcs.yaml`
@@ -40,9 +43,18 @@ uv run python scripts/check_bronze_freshness.py $0 $1 $2
 ```
 
 - Exit 0 → proceed.
-- Exit 2 (no structure doc) → **stop**: tell the user to run `/bronze-data-structure $0 $1 $2` first.
+- Exit 2 (no structure doc) → **stop**: tell the user to run `/bronze-data-structure` on the bronze dir the error names (`$0 $1 $2`, a `bronze:` directory, or the shared dir for a derived topic) first.
+- Exit 2 (no bronze directory) → **stop**. A topic that reads shared bronze needs either a `bronze:` field on its `topic-status.yaml` entry naming the shared directories (the error says so), or, for a derived topic, a transform whose `BRONZE_DIR` the gate can resolve: a module-level `BRONZE_DIR = Path("data/bronze/...")`, or `BRONZE_DIR` imported from the shared module that defines it. Fix that, then re-run the gate.
 - Exit 1 with CHANGED/MISSING → **stop** unless the user passed `--allow-stale-bronze` (then re-run the script with `--allow-stale` and proceed with its warning visible).
 - Exit 1 with UNANALYZED files → **always stop**: new bronze files must go through `/bronze-data-structure` before any transform ingests them. There is no override.
+
+**Derived topics.** A topic split from a shared source has no
+`data/bronze/$0/$1/$2/` of its own. The gate then checks the bronze dir its
+existing `transform.py` names as `BRONZE_DIR` and prints `DERIVED TOPIC: …
+checking data/bronze/…`; do not map it by hand. Read that dir's
+`bronze-data-structure.md` in Step 1. A new split sibling with no transform yet
+exits 2 (nothing to map from): run the gate on the shared bronze dir's topic id
+instead (`check_bronze_freshness.py $0 $1 <shared_bronze_topic>`).
 
 ---
 
@@ -50,13 +62,17 @@ uv run python scripts/check_bronze_freshness.py $0 $1 $2
 
 Read in order:
 
-1. **`data/bronze/$0/$1/$2/bronze-data-structure.md`** (required) — eras, columns, sample data, categorical inventories, suppression markers, detail levels, year representation. This replaces manual bronze exploration; do not re-explore bronze from scratch. (Spot-reading a bronze file to resolve a specific ambiguity is fine.)
+1. **`bronze-data-structure.md` in each bronze directory** (required) — eras, columns, sample data, categorical inventories, suppression markers, detail levels, year representation. This replaces manual bronze exploration; do not re-explore bronze from scratch. (Spot-reading a bronze file to resolve a specific ambiguity is fine.)
 2. **`src/etl/$0/CLAUDE.md`** — domain conventions: fact key columns, detail levels, ID formatting, output filenames, excluded columns.
-3. **`.claude/skills/data-cleaning-standards/SKILL.md`** — universal rules. Pay particular attention to §4a (units), §4b (known-bad NULLing), §4c (key metric + numerator/denominator), §5a/§5b (demographic exclusivity, Asian/PI), §15b (required quality checks), §16 (canonical vocabulary).
+3. **`.claude/skills/data-cleaning-standards/SKILL.md`** — universal rules. Pay particular attention to §2a (one measure family per fact table), §4a (units), §4b (known-bad NULLing), §4c (key metric + numerator/denominator), §5a/§5b (demographic exclusivity, Asian/PI), §15b (required quality checks), §16 (canonical vocabulary).
 4. **Reference implementation** — the most similar completed transform: same sub_topic first (`src/etl/$0/$1/*/transform.py`), then same main_topic. Prefer consistency with existing transforms. If none exists yet (early in a rebuild), skip this — the v1-consult rules below are the fallback.
-5. **Shared utilities** — `src/utils/readers.py`, `src/utils/transformers.py`, `src/utils/demographics.py`, `src/utils/grades.py`, `src/utils/subjects.py`, `src/utils/metadata.py`, `src/utils/validators.py` (the `run_topic_validation` entry point).
+5. **Shared utilities** — `src/utils/readers.py`, `src/utils/transformers.py`, `src/utils/demographics.py`, `src/utils/grades.py`, `src/utils/subjects.py`, `src/utils/metadata.py`, `src/utils/validators.py` (the `run_topic_validation` entry point and the `DOMAIN_CONFIGS` registry), plus `src/utils/crosswalks.py` for county-name→FIPS resolution in county-grain domains.
 
-### Consulting the v1 transform (reference only)
+### Consulting the v1 transform (reference only — education topics only)
+
+**Skip this subsection for non-education topics**: the `v1-pipeline` tag
+predates every other domain (`docs/rebuild/v1-baseline.yaml` has education
+entries only), so there is no v1 transform to consult.
 
 A previous-generation transform for this topic exists in git history at the
 `v1-pipeline` tag. **Author this transform fresh from the structure doc and
@@ -76,6 +92,18 @@ blindly) and document the decision in your own words.
 
 ## Step 2: Design the Pipeline
 
+- **Confirm the topic is one measure family (§2a).** Check the structure
+  doc's Measure-Family Assessment section. A SPLIT REQUIRED verdict means
+  **stop**: this topic must not be transformed as a single unit — tell the
+  user the source needs one topic per family (the report proposes the
+  names, each unused by any other domain's topic: root `CLAUDE.md`, "Data
+  Hierarchy") and that each runs its own pipeline against the shared bronze. A
+  topic whose entry has a `bronze:` field IS one of those proposed topics:
+  the shared report's SPLIT verdict is about the source, so proceed with
+  this topic's family only (its row in the report's Measure-Family table). If
+  the report predates the assessment section (no Measure-Family section),
+  run the §2a membership criteria yourself on the metric columns before
+  proceeding, and record the verdict in the transform's module docstring.
 - **Single pipeline with conditional logic** when era differences are minor (column renaming only); **separate functions per era** when formats differ fundamentally (wide vs. long, compound IDs).
 - **Era detection by column signature** (`detect_era_by_columns`), most-specific signature first. Year ranges only as fallback.
 - **Decide the dedup tie-break now**: which row wins when overlapping bronze files cover the same key, and why. This becomes the explicit `sort_col` argument and a code comment.
@@ -172,8 +200,8 @@ Impossible values (outside the metric's defined scale) → NULL via a `_null_*` 
 
 Decide the topic's **headline metric** and mark it in the `columns=[...]` declaration (the emitter raises unless exactly one is set):
 
-- `"key_metric": True` on the single metric most users want given the description — a score/proportion over a count, the most granular over a category derived from it; a count only when the topic *is* a headcount (e.g. enrollment). For a categorical headline with no underlying numeric, also set `"key_metric_categorical": True`.
-- `"metric_component": "numerator"`/`"denominator"` on the **count** columns composing the key metric when it is a rate/average: a rate (`proportion`/`ratio`) flags both numerator + denominator counts; an average (`score`/`rating`/`percentile`) flags only the N it averages over as `denominator`; a `count`/`currency` headline flags none.
+- `"key_metric": True` on the single metric most users want given the description — a score/proportion over a count, the most granular over a category derived from it; a count only when the topic *is* a headcount (e.g. enrollment). For a categorical headline with no underlying numeric, also set `"key_metric_categorical": True`. **If the choice between two candidates feels arbitrary — both headline-worthy, neither a component/subset/variant of the other — do not pick one: that is the §2a signal that the topic holds two measure families and must be split. Stop and surface it.**
+- `"metric_component": "numerator"`/`"denominator"` on the **count** columns composing the key metric when it is a rate/average: a rate (`proportion`/`ratio`/`rate_per_population`) flags both numerator + denominator counts — but only the ones the source actually publishes (a per-100k rate with no published population denominator flags the numerator alone); an average (`score`/`rating`/`percentile`) flags only the N it averages over as `denominator`; a `count`/`currency` headline flags none. Units: `count | proportion | ratio | score | rating | currency | percentile | rate_per_population | signed_count | signed_rate_per_population | rate_per_area | area` (`data-cleaning-standards` §4a); `rate_per_area` (a density, per-area factor in the column name) and `area` (land area) never carry `metric_component` — a topic with both states its pooled density, `SUM(count) / SUM(area)`, in `usage`.
 - `key_metric_grain_contributor` is auto-derived from the grain — never author it.
 
 ---
@@ -196,19 +224,23 @@ def main() -> None:
     all_dfs = harmonize_columns(all_dfs, STANDARD_COLUMNS, TARGET_TYPES)
     combined = pl.concat(all_dfs)
 
-    # 3. Collision guard, THEN dedup with an explicit, documented tie-break
+    # 3. Collision guard, THEN dedup with an explicit, documented tie-break.
+    #    Education wrapper shown; county-grain domains use the generic
+    #    deduplicate_by_levels(combined, {"county": [...], "state": [...]}, ...)
     assert_no_natural_key_collisions(combined, NATURAL_KEYS, METRIC_COLUMNS)
     combined = deduplicate_by_detail_level(
         combined, school_keys, district_keys, state_keys, sort_col="<explicit>"
     )
 
-    # 4. Geography nulling (shared rules), §4b masks, pre-export sanity
+    # 4. Geography nulling — the domain's rules from DOMAIN_CONFIGS
+    #    (src/utils/validators.py; education shown) — then §4b masks,
+    #    pre-export sanity
     combined = null_aggregate_geography(combined, "detail_level",
         EDUCATION_DOMAIN_CONFIG["detail_level_geography_rules"])
     combined = _null_<topic_specific_masks>(combined)   # §4b, if any
     validate_output(combined, required_non_null=["year"])
 
-    # 5. Manifest stats on the FINAL DataFrame, then export
+    # 5. Manifest stats on the FINAL DataFrame, then export.
     manifest.record_gold_from_dataframe(combined)
     manifest.compute_metric_stats(combined, METRIC_COLUMNS)
     export_to_parquet(combined, GOLD_DIR, STANDARD_COLUMNS)
@@ -223,7 +255,12 @@ def main() -> None:
     #    wherever the shapes apply; a topic with genuinely none documents
     #    why in the module docstring. For a source with NO suppression, pass
     #    suppressed_to_null=False so the contract doesn't claim NULL means
-    #    "suppressed".
+    #    "suppressed". search_aliases= is REQUIRED (every contract has it;
+    #    tests/test_search_aliases.py fails without it): 4-10 everyday
+    #    English and 4-10 Spanish phrases people search for this dataset by,
+    #    words the title does not already hold, specific to it (siblings keep
+    #    phrases that tell them apart), never a concept it does not hold, a
+    #    place name or a year.
     write_data_dictionary(
         output_dir=GOLD_DIR, name=TOPIC, description=...,
         columns=[
@@ -239,6 +276,10 @@ def main() -> None:
             # e.g. partition-sums-to-one, co-null rules, component totals,
             # school_code_always_null for district-only topics, ...
         ],
+        search_aliases={
+            "en": ["ACT test", "college entrance exam", ...],
+            "es": ["examen ACT", "examen de admisión", ...],
+        },
     )
 
     # 7. ALWAYS LAST: validate against the contract just emitted.

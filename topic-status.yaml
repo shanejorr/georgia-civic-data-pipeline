@@ -10,67 +10,186 @@
 # To mark a topic approved, run:
 #   /approve-topic <main_topic> <sub_topic> <topic>
 topics:
-  criminal_justice/cdc/firearm_homicide_deaths:
+  census/acs/children_of_immigrants:
+    approved: true
+    approved_at: '2026-09-26'
+    approved_gold_sha256: 876ba2f42b506e6cab92cf5caffe9217ca5bffa40bfccb4040150a4e9ca37ed4
+  census/acs/disability_by_type:
+    approved: true
+    bronze:
+    - census/acs/disability_by_type
+    - census/acs/disability_status
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 3176d55b0c61a2749dc24b2555106008cd2ec55fb4e4c301241cdb6271023714
+  census/acs/disability_status:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 4805472c14fe2c8ad1010bf4326946f8cde6715d1582a7eb87023b963b37d9fc
+  census/acs/educational_attainment:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: 9528e568c124176675cb73808d9d5104a8cab6b61f4ade77fc296d334e49b037
+  census/acs/educational_attainment_by_nativity:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: d58119c01b87b012bdfd8ebedc5b772b2ed29922aca92b4d881cd3376ecdb376
+  census/acs/employment:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: 978d4d0402714bdfad842f9bfb3b255e1ee162ae9ff50f40d7c4d2a7753476c1
+  census/acs/english_ability_by_nativity:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: e9a8801c660fcc247689981469bed9755ffff27888ea8318ee86f54bbe436e95
+  census/acs/foreign_born_by_country_of_birth:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: e4ab6133a621f55039cd31c318a3a3a2e006d24f4041c3e2d2e4d6def6d64fc5
+  census/acs/foreign_born_population:
+    approved: true
+    approved_at: '2026-09-26'
+    approved_gold_sha256: 44a5d0f5dee2671bdc4261e539617e8a6e37c02769a39862bcb1c78ad0494c72
+  census/acs/health_insurance_by_citizenship:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: 18c96ed08da526d4766852709d4393fd629b06e00a81278ae484cf6de636c92e
+  census/acs/health_insurance_by_type:
     approved: false
-  criminal_justice/dph_oasis/overdose_deaths:
+    retired: true
+  census/acs/labor_force_by_nativity:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: fd11b6a1f78d928a45017535117d4587244597ca9ba7d2d0c7586c7bbe535943
+  census/acs/median_home_value:
+    approved: true
+    approved_at: '2026-09-08'
+    approved_gold_sha256: d5588b332414d9f274b369f48ae92cfbb34769b814d6538824025fa0a3015770
+  census/acs/median_household_income:
+    approved: true
+    approved_at: '2026-09-08'
+    approved_gold_sha256: d8342013bec3626267a97d3a8b807bcc22be64eee6bc565134ce8c724eb0052f
+  census/acs/median_household_income_by_nativity:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: 07cd6170d5d1b8d4a6b70387495a335658c966afea6134e795923d30b8f300db
+  census/acs/median_income_by_nativity:
+    approved: true
+    approved_at: '2026-09-26'
+    approved_gold_sha256: 2428bd722ea44ebd4c6718e505cc1a3cf7e0fbdd2c4b1a8849ad80f35b309855
+    bronze:
+    - census/acs/median_household_income_by_nativity
+  census/acs/nursing_facility_population:
     approved: false
-  criminal_justice/dph_oasis/violent_deaths:
+    retired: true
+  census/acs/occupation_by_nativity:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: 7707f4d465d661183c612e3dd8b7ea4e04956739bb1b6016feaeb70b072fc789
+  census/acs/population_by_age:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: aa5b2196fe3bdbc6356cc6f1f1234a42ee67758c0f49fec8aa06200e226ffd78
+  census/acs/population_by_race:
+    approved: true
+    approved_at: '2026-09-08'
+    approved_gold_sha256: 8bad3c3b18dad9656b4b603a89c64ee151f9b0db8ba3319286f85bfa254b6a53
+  census/acs/poverty:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: cfb93240c31e443c03bcee093d6022843518ae015dde459029264c62ec69ae42
+  census/acs/poverty_by_nativity:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: 6484b3bd075f567634919fdb879e75964067745277efa9950a171d830bd45443
+  census/acs/school_enrollment:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: 0185f818fac563f01f1b5f431312a83a2ff75aaee7179332b20921a02a13a4fc
+  census/acs/workers_by_citizenship:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: 31ce89869cc34874fbe5587cf52cec4b89f9ff5a969cb4f19f9a778e5365a478
+  census/bls_qcew/health_care_employment:
     approved: false
-  criminal_justice/fbi_cde/hate_crimes:
+  census/cre/community_resilience:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 18cf680be38698728c037bd4fe176ab2f97ef20ccdb6c8bb02088c17116da08a
+  census/nesd/nonemployer_owners_by_nativity:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: 9ad34f9eebee15b19fdc921eb1e77f6b193d630c1978161a711b65be81c9b906
+  census/pep/deaths:
+    approved: true
+    bronze: &id001
+    - census/pep/net_international_migration
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 09e9babb9b4bbb8c31c816037ddd53674c6fe2111d88d72f89084c4e4a5439f0
+  census/pep/estimated_births:
+    approved: true
+    bronze: *id001
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 5801a6d4e24955036a53820eff90fc3e36a2b9ef79ddc46aa1ce6e5d56db3e97
+  census/pep/net_international_migration:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: f94dcc1e30878d88f20f6b95e41c4aca4f3c5c33ff059e93a228f98094d33821
+  census/pep/resident_population:
+    approved: true
+    approved_at: '2026-11-13'
+    approved_gold_sha256: ae78543c45769e1f40614fbd227dea4e319fcd419761c0db6098e1d738be3f6b
+  census/pep/resident_population_by_age_sex_race:
+    approved: true
+    approved_at: '2026-11-13'
+    approved_gold_sha256: 9015ba836dc1a9b6a984656d80b43f0293a4120c0597e5de2c08adb44d354fc8
+  census/reference/block_groups:
     approved: false
-  criminal_justice/fbi_cde/law_enforcement_employees:
+    retired: true
+  census/reference/blocks:
     approved: false
-  criminal_justice/fbi_cde/nibrs_arrests:
+    retired: true
+  census/reference/county_subdivisions:
     approved: false
-  criminal_justice/fbi_cde/nibrs_offenses:
+    retired: true
+  census/reference/place_gazetteer:
     approved: false
-  criminal_justice/federal_justice/district_filings:
+    retired: true
+  census/reference/relationship_2010_2020:
     approved: false
-  criminal_justice/federal_justice/district_sentences:
+    retired: true
+  census/reference/school_districts:
     approved: false
-  criminal_justice/gdc/inmate_population:
+    retired: true
+  census/reference/tract_boundaries:
     approved: false
-  criminal_justice/gdc/inmate_releases_county:
+    retired: true
+  census/reference/tracts:
     approved: false
-  criminal_justice/gdc/recidivism_reconviction:
+    retired: true
+  census/reference/zcta:
     approved: false
-  criminal_justice/ice_detention/detention_population:
-    approved: false
-  criminal_justice/jails/jail_population:
-    approved: false
-  criminal_justice/juvenile_clearinghouse/decision_points:
-    approved: false
-  criminal_justice/juvenile_clearinghouse/out_of_home_placement:
-    approved: false
-  criminal_justice/juvenile_clearinghouse/placements:
-    approved: false
-  criminal_justice/ojjdp/juvenile_court_cases:
-    approved: false
-  criminal_justice/ojjdp/juvenile_population:
-    approved: false
-  criminal_justice/open_policing/gsp_traffic_stops:
-    approved: false
-  criminal_justice/pardons_paroles/parole_decisions:
-    approved: false
-  criminal_justice/traffic_safety/fatal_crashes:
-    approved: false
+    retired: true
+  census/sahie/uninsured:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 01a63aa9b7f9dd71b7b0e0f5e850b7dfe7d67e649641945d19bf6e1e7481db57
   education/georgiainsights/attendance_dashboard:
     approved: true
     serve: false
-    approved_at: '2026-06-12'
-    approved_gold_sha256: e775f9c6e19b35ce94864ebeea76649c705d86bdf2133169aa0c89eac6824390
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 13839f896ebec299df188a2c198ade7d8038acb18551c630bd7533e72fade884
   education/georgiainsights/ccrpi_climate_star_rating:
     approved: true
-    approved_at: '2026-06-23'
-    approved_gold_sha256: a80a23278947b9432752a95e477bf1840a1250b62674ba3cb9c6381da8643489
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 713b39ef6f899a1dcead0968984fe04f4307b4840ec6d7126a01b6f1957f9b12
   education/georgiainsights/ccrpi_content_mastery:
     approved: true
     approved_at: '2026-06-12'
     approved_gold_sha256: c86e5c76b237dd6028056f7bb5e9aae18002b86c389ab98d9feec06e402b6258
   education/georgiainsights/ccrpi_graduation_rate:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 596b84ab0a3a500d51c27c0084b7cbcea6613f5063cac7fe17fb1244542e1ed2
+    approved_at: '2026-09-05'
+    approved_gold_sha256: aa92a5b3465660896c666176afa2d7db685857dd40defcbdfc1f825cca1ce14c
   education/georgiainsights/ccrpi_progress:
     approved: true
     approved_at: '2026-06-12'
@@ -85,177 +204,890 @@ topics:
     approved_gold_sha256: e7652fb48c392dda31e796a3b2be4a0ca38d5580e87b433a5c37742b390c1d25
   education/georgiainsights/enrollment_by_grade:
     approved: true
-    serve: false
-    approved_at: '2026-06-24'
-    approved_gold_sha256: a904d9affd192ced95b86c7f56ded90179c7548a9c460b6108678645528a19f2
+    approved_at: '2026-11-12'
+    approved_gold_sha256: 0ff35052783342e099d43d52af05c464e53380f97f37e3f9d77cd08eeb2427f6
   education/georgiainsights/enrollment_march_gender_race_ethnicity:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: f9a119578dae958f5eb7f966b9e896fceca91fb87b7be8bd5cd4ea4f09bd4fc4
+    approved_at: '2026-10-29'
+    approved_gold_sha256: c555825f473f5c166997a36c592c582916ada7b9da5296c487a7251d86e7c922
   education/georgiainsights/enrollment_october_disability:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 6ca3fa6b241b2246002b9c1a5b26a56ae7b9322dc29f3ef804baf5ccfe035bef
+    approved_at: '2026-09-05'
+    approved_gold_sha256: 7d4ea15c9fa209fc35ca22fb7efd8036e4ee141a0813bef6a2d876dee53c853d
   education/georgiainsights/enrollment_october_gender_race_ethnicity:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 8e1bad7b76208808f2521383986a8f096e340d3f8477a42437d38d5094f052e3
+    approved_at: '2026-11-12'
+    approved_gold_sha256: 4c301ad9615fc6159a3ae9126c3a24087a78a5d6de663e9609ce9bcd2769c081
   education/georgiainsights/free_reduced_lunch:
     approved: true
     approved_at: '2026-06-12'
     approved_gold_sha256: f24b85108b73abad743b0f345c4aae7db649d04af14bc34abe0c92bbf1428a1c
   education/georgiainsights/georgia_milestones_end_of_course:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 5838202fe5cff422e31172f19801f499a56988046aa48dd93c21fb5b2f4b78ee
+    approved_at: '2026-10-29'
+    approved_gold_sha256: d75245c13aabcb0faf3b258be661b4876555ed80dc0cc2cc5266d9a6414ecd15
   education/georgiainsights/georgia_milestones_end_of_grade:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: a8fc2e52c83ebe6a58f35622d253c7df241c22cb4b1678a68921e3f8cdade726
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 7db4075ebdc540d9489982a772871b7a1c9f2816431af39e3f898139dca70f87
   education/georgiainsights/georgia_student_growth_model_end_of_course:
     approved: true
     approved_at: '2026-06-12'
     approved_gold_sha256: 8336c5bfc30f34d6d83c3b570ec3ddd06937671fd35d0426ce59503080b57d63
   education/georgiainsights/georgia_student_growth_model_end_of_grade:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: c0ac431adf35100c77d3df913a06a130462fe5b6952ac767808645adf0f6e43d
-  education/georgiainsights/pathway_graduation_rate:
+    approved_at: '2026-09-05'
+    approved_gold_sha256: 2627fae6ace708bb6031aa06ddb01d55ef3b8eccf304484e05a0ef3a887906db
+  education/georgiainsights/pathway_completion_advanced_academic:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 4fc058624f64f6078ccfe64f48caa1728d9dea4cb66e6d532f13978888f6ef68
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 7d63a32325f5dfc6403092a61881a72bdc9bc2486a274a774616586768712015
+    bronze:
+    - education/georgiainsights/pathway_graduation_rate
+  education/georgiainsights/pathway_completion_ctae:
+    approved: true
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 0b77e3aa0a181c9acd3c8cfd75d6fa640274a54c4775cbf20a408aa9cdd2dd37
+    bronze:
+    - education/georgiainsights/pathway_graduation_rate
+  education/georgiainsights/pathway_completion_fine_arts:
+    approved: true
+    approved_at: '2026-10-29'
+    approved_gold_sha256: f0a814a145195efe9ae20f799025674c439c7c1ae5a3e46e629420285c831976
+    bronze:
+    - education/georgiainsights/pathway_graduation_rate
+  education/georgiainsights/pathway_completion_world_language:
+    approved: true
+    approved_at: '2026-10-29'
+    approved_gold_sha256: f45710955bc602bd575fa468ee6f522caa3c50fabde9b392663d77f9565222fc
+    bronze:
+    - education/georgiainsights/pathway_graduation_rate
+  education/georgiainsights/pathway_graduation_rate:
+    approved: false
+    retired: true
   education/georgiainsights/wida_access:
     approved: true
-    approved_at: '2026-07-07'
-    approved_gold_sha256: e057265535edd8821b272b5220e3d6b4ab8df3047378659b92645818fe0806ce
+    approved_at: '2026-10-29'
+    approved_gold_sha256: dbe97f8fdb42c2fb8ac2f5fc5b59d334251f897323dd68fac7e41724b6283181
   education/gosa/act_scores:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 4393c9ca89809a9ec39f17701b6a6bdf73eaf19d2eebb971d482f71f7acfbb89
+    approved_at: '2026-10-29'
+    approved_gold_sha256: e9785c767e2d4489110654630f20645e116aaf9ce89b547682876867af3f9038
   education/gosa/advanced_placement_scores:
     approved: true
-    approved_at: '2026-06-24'
-    approved_gold_sha256: e971776c1302d70dc0f396918ac2631f62d98ddcbe833c1ea29566c73c369176
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 3fada97f1446a4e974eb8815143a43ac9ac4bf126273b4b83688b502787d006d
   education/gosa/attendance:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: e9e183e2a0fa70583b1c7763cca882f6c7a07436cc5b148bb29476bf511d08af
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 0699154205fd412c3e74c5b550bb6b7be0f418942b43707c234acd632064b1b7
   education/gosa/certified_personnel:
+    approved: false
+    retired: true
+  education/gosa/certified_personnel_compensation:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 184b82feb1bf1d6f7390551f9c946efb2e6df8fcf48be9b89c0a8e31b815af5a
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 7c626f4064d94871a04a1356e1bf38bbf791956fafe0fa4d3ceefed97a00e882
+    bronze:
+    - education/gosa/certified_personnel
+  education/gosa/certified_personnel_composition:
+    approved: true
+    approved_at: '2026-10-29'
+    approved_gold_sha256: d3a65430c4a2a6beb04192dce2b600a5c585cf19225d5296bbaf5b174c45f97f
+    bronze:
+    - education/gosa/certified_personnel
+  education/gosa/certified_personnel_experience:
+    approved: true
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 94bd28e83e8fd0e883e72a01148729438c18399d5a7c70e939b6573c77c062b3
+    bronze:
+    - education/gosa/certified_personnel
   education/gosa/direct_certification:
     approved: true
-    approved_at: '2026-06-23'
-    approved_gold_sha256: 05c8882aaa831716cdaa70a2405124e8dd7e0c26c6f143eea5a923c9f3ee6d13
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 3cf2efb330bc6967c692b823b09fc183755fb48d6e9d45db513c9cdb492ed125
   education/gosa/dropout_rate_7_12:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 1cde3edebef7d762840dfa5103b1439576bdd9b040f51b26ace1162a8c71c37e
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 5699b3cb0165872eca1efb07aa68d5fca8fcec5efa768b7a51958dec25791eea
   education/gosa/dropout_rate_9_12:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 48d5e943d5bbf4fd4408a69c5d7f9dab4dd9297e72d2dd803537f1599c7f342e
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 1e3ccac9b2d001c4d1eac103a2d10bb0394eacc081f753954c24e819585fc9b1
   education/gosa/educator_qualifications_emergency_and_provisional_credentials:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: f549f6eadf534ed640f8524f5ad984119c091c47c08dfe316f667cfd1e8629e9
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 1d3a6e1cac1609ef9809ff87cab727e66df6fc2fa5e1eeccbc86bdce3adf8635
   education/gosa/educator_qualifications_inexperienced_teachers_leaders:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: b47e0ac6839a42ae7a1d8a52636cb9509a74be1e1c6972674cc9a0932060ee9e
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 312f3a370f7f35547567da2d35672eea68a6fb8d6a4bc96a0e42f21727a36d95
   education/gosa/educator_qualifications_out_of_field_teachers:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: e42f579fa3182ff911a560c2a0f92478c4eb14e467cb3f27cc3ccdba13c367f9
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 352f5a67afc48e292eee279cbd7d032987615075abdc9932e8f42f3b2ef73729
   education/gosa/english_learner_exit_rate:
     approved: true
-    approved_at: '2026-06-24'
-    approved_gold_sha256: 911955b58a7643af2d24ba2a061cd5c53f05fb8c450b7bf6e593c8a0735ce425
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 7861b94eec4853043dc32a76c276cbaf5a27c7a765c32abe8ef4aa26241dfe14
   education/gosa/enrollment_by_grade_level:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: ff91a42f4ba65ba1c6f115555c3988231082257e4769d47ae0bc9859e6fe6d92
+    serve: false
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 958505b51f5c03b72ee3efaab5b77f624bb48da075c0172b03fc7655e91d2e94
   education/gosa/enrollment_by_subgroup_programs:
     approved: false
+    retired: true
   education/gosa/enrollment_demographic_shares:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: cafc488d194c3d9f7e567c7be8190576711892811f0d260c216a16a1350b9e45
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 5e5c34afdef435a67a3c4b4e3bd03e9559e49300910ab86d7abf29b406a8c576
+    bronze:
+    - education/gosa/enrollment_by_subgroup_programs
   education/gosa/enrollment_program_participation:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: c7446ced9f8dbd203542249f800389ad9dd5c5f7de1ee7159c100a64afab06f0
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 5948b4ea100f85e313c18f910ee834d2a7dd0c81a92fc82e051d2f10cc6e8bea
+    bronze:
+    - education/gosa/enrollment_by_subgroup_programs
   education/gosa/financial_efficiency_star_rating:
     approved: true
-    approved_at: '2026-06-24'
-    approved_gold_sha256: aa01c64e91407f1c5460999f5bce0f7f9be6e38757d3aaeee5186955efefce53
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 66334791f05b6471e40d05ff668f82c11fd5f08f6d5982a57fc24bb62b5e7149
   education/gosa/georgia_alternate_assessment:
     approved: true
-    approved_at: '2026-06-24'
-    approved_gold_sha256: bf516d818857da9b683740cba2ab53500e974ea7bba0aaee4df31a84419be6f9
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 9e2aa06ccb315d239652150dfe9a301346ed8f17aa0a0670543681d1828955e5
   education/gosa/georgia_milestones_end_of_course_by_grade_level:
     approved: true
-    approved_at: '2026-06-24'
-    approved_gold_sha256: 7ae6e546374b695fbe869f804663b514d0d950c307b460882d6584b4180a1ab0
+    approved_at: '2026-10-29'
+    approved_gold_sha256: b54ad1726fe27795dd6d9b3e464532ddbed6bc784a3a4efa3425b594faa04fe6
   education/gosa/georgia_milestones_end_of_course_lexile:
     approved: true
-    approved_at: '2026-06-24'
-    approved_gold_sha256: 7e04a0d85636d43ddc06cae0cae30202a18c2a9cb1273c75ddfb9df2db76df6a
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 23e89bf7c9adf8c5fff23fd88c79eeb70b04d3bc5877cfce3e39055b5b1ff66b
   education/gosa/georgia_milestones_end_of_grade_by_grade_level:
     approved: true
-    approved_at: '2026-06-24'
-    approved_gold_sha256: 3b79a6c5782193084506310ca50ba02d1f4404b9c364e866b6b20b47d4eb459a
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 640c9738dc4ead1c060c5a6d487cd935ed6771331a63ce12867682052bd4ba2c
   education/gosa/georgia_milestones_end_of_grade_lexile:
     approved: true
-    approved_at: '2026-06-24'
-    approved_gold_sha256: 297f00339bf7e9c825860a91dafee7c7202d1782ae81427c7eb27c1ac3b86afd
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 7510400912b50f9899a7971b2b927652b4962664f0f5717f8b01ecebc93fe500
   education/gosa/graduation_rate_4_year_cohort:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 7f9b45af274d1f81f1b27eb39597885612981e8ad577e0dee8a019ac1db3ab9b
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 6e3f3e5abd9b6331610a46a12bc9f1d1e03acd0adf1deeca4f6ffb55738573c5
   education/gosa/high_school_completers:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: e99d74cdb6ac3c28414fbf9bad097e731c38a2f858d5a777bcbcde273c01eef6
+    approved_at: '2026-10-29'
+    approved_gold_sha256: cbcab329a112de4c48b8857ec275246dd7e4ec008fb94ef2be019c8cd0d94a1b
   education/gosa/hope_eligible_graduates:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: c16658d2d11bb27c8760c53720a36f3dd3611c01a47106ebc64870901ba31b3e
+    approved_at: '2026-10-29'
+    approved_gold_sha256: c846311c99d44dd0710da8c046a97a0c6204c96b39deddbef3e8cf1491de07a6
+  education/gosa/k12_expenditures:
+    approved: true
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 2aec84b7d267563c393e485bd4dde7ecb9959a0a718ef4e1f4ed79000fbb3864
+    bronze:
+    - education/gosa/revenues_and_expenditures
+  education/gosa/k12_revenues:
+    approved: true
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 671a8d436704244a3cccc829d4e534a9146e3d126d8273ef0b34b701a402c1b2
+    bronze:
+    - education/gosa/revenues_and_expenditures
+  education/gosa/per_pupil_expenditure:
+    approved: true
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 8864ed3b8a16013882523b4e638f941903be76fb0606cf25f70a0fc7a7cef40d
   education/gosa/postsecondary_c11:
     approved: true
-    approved_at: '2026-06-24'
-    approved_gold_sha256: 20fcf70a53fdc991cf00169a68adeddf49634104194da41d963e25ae4fff0fce
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 8b109a9dd5952938ecd1d654bae6c01832acdf8f71ead0da1ee98394324ac7c4
   education/gosa/postsecondary_c12:
     approved: true
-    approved_at: '2026-06-24'
-    approved_gold_sha256: cf2f7975eff20a0aaa5a3c25f09c4bda5c64c955eae8cab810f696b1441b1824
+    approved_at: '2026-10-29'
+    approved_gold_sha256: cd5e58d88eca918dd8d497485eb53073e91bd8729e92285a1b776978a0e9f546
   education/gosa/retained_students:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 752dc382d8b1a2c6a14e1f8d391a30074a99799ab12c900edba3567e981c4fdb
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 075d34d14608cb31a6d8d95d4c7c835b688e3571ea4b0b10a4ea048cc2eeeb87
   education/gosa/revenues_and_expenditures:
-    approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 4b38535b8740f161295d6baa9b31d2d1f9765c56fb6cfd603342b42e74ec8911
+    approved: false
+    retired: true
   education/gosa/salaries_and_benefits:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 8afcdb7a66930f4fcc7df7380caf429df7e8c43fdeb2c73fbe4ccf7395eed632
+    approved_at: '2026-10-29'
+    approved_gold_sha256: ba0247a4d7382f70c2782c10cfc9694946fc41bef854dfdf7d0fd32a541d4546
   education/gosa/sat_scores_highest:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 64c73931ccbd4a49d7aa4baf6c7fcff32651072f6a58597194e12291b94a411b
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 9ed4d1fa14d443260a0523e758e54f25fcedfad3785edbe9ec381b5ad1f66421
   education/gosa/sat_scores_recent:
     approved: true
-    approved_at: '2026-06-12'
-    approved_gold_sha256: 5ddbac310e36c9d6f3262722703e04d522e0d07eab7c74ffc0ecaca25ca6769f
+    approved_at: '2026-10-29'
+    approved_gold_sha256: aec0ba38e756519517a8bfebfa2879f57e6e33a047a62bc2dfb9dafef02c6b92
   education/gosa/student_mobility_rate:
     approved: true
-    approved_at: '2026-06-24'
-    approved_gold_sha256: 8425063aff8e05432fbef90e69cf7b916a903eaf93461a24882cd6a0153dbbc6
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 9b6df9de81a84d025cd6e5614eb034262bcf3105751596e14a9c551856f870ee
+  education/nces/ccd_directory:
+    approved: false
+    retired: true
+  education/school_zones/school_attendance_zone_block_groups:
+    approved: true
+    explorer: false
+    approved_at: '2026-10-29'
+    approved_gold_sha256: f7ce1f87a93558f1a9b8307f3cb9b48a613c7d784ed53a1c40d3196a824e122d
+  education/school_zones/school_attendance_zone_tracts:
+    approved: true
+    explorer: false
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 3fb3ade9f31d6c12ff15fd8f8b4cd51904ac16effcdf4095d051dfb1ead80ca8
+  education/school_zones/school_attendance_zones:
+    approved: true
+    kind: geometry
+    approved_at: '2026-10-29'
+    approved_gold_sha256: aec17b63b9eceebb71e6423b5004a48882bdc307cc37e7ef1fd29be5f7fec88c
+  education/school_zones/school_zone_income:
+    approved: true
+    approved_at: '2026-10-09'
+    approved_gold_sha256: 76311105503de492d68d7639ab86c1df7fce50afa77f9115f8743a9073890f6d
+  education/school_zones/school_zone_population:
+    approved: true
+    approved_at: '2026-10-08'
+    approved_gold_sha256: dfbe41c937d3b4fa0eb35da9bf6316d3bceb19f7f4c420472508da8e211a25f2
+  education/scsc/state_charter_academic_comparison:
+    approved: true
+    approved_at: '2026-10-27'
+    approved_gold_sha256: 1b4bd953253163ce5db2ab998564d145137905982b2d8f395607ff896b1b2270
+  education/scsc/state_charter_accountability_designations:
+    approved: true
+    explorer: false
+    approved_at: '2026-10-27'
+    approved_gold_sha256: eb487f4d0f18a2452385bd9970a0f5ecc1769575c5484b17c98740d1b0c88476
+  education/scsc/state_charter_financial_performance:
+    approved: true
+    approved_at: '2026-10-27'
+    approved_gold_sha256: e63027b0f3e4a27d3f96cef02b9e696ff10cf87247120c6709a42f13e74a1965
+  health/cancer/cancer_incidence:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: c2060643dba45ce2375f19eeb7e18716633d760a7fd2c876830b9ee035493971
+  health/cancer/cancer_mortality:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 3118344e7ba6f8d17a733fe0eba6ebaf6ad2deed6924bcb8da4e70215055bfac
+  health/cdc_atlas/heart_disease_mortality:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: a0a160bd625fc769213ac6b546cafa377d5d156b6f784d9b1e92146a36fd0c98
+  health/cdc_atlas/heart_stroke_trends:
+    approved: false
+    retired: true
+  health/cdc_atlas/stroke_mortality:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: a67824a9e3b589cc69782513e358b262315723b67eae33948bd33adbfea278e4
+  health/cdc_miov/firearm_deaths:
+    approved: true
+    bronze: &id002
+    - health/cdc_miov/miov_county
+    approved_at: '2026-10-30'
+    approved_gold_sha256: e898d89e42e12e53451ba4085b188a42551277f7c5e8f39e129cbbe8d1a1ee3d
+  health/cdc_miov/homicide_deaths:
+    approved: true
+    bronze: *id002
+    approved_at: '2026-10-30'
+    approved_gold_sha256: c001ee42ee138e567dd6d55c428f4d4f391ce03e17c6c9c35f4183fae9cd5b37
+  health/cdc_miov/miov_county:
+    approved: false
+    retired: true
+  health/cdc_miov/miov_tract_group:
+    approved: false
+    retired: true
+  health/cdc_miov/overdose_deaths:
+    approved: true
+    bronze: *id002
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 4f3b2cc6e73cab18a130ee0b88fc0fd961fc8d4366bac97d8dc48efaa8933ce0
+  health/cdc_miov/suicide_deaths:
+    approved: true
+    bronze: *id002
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 8545f4015e947daedf4729055829a0ccaa90b20422382f1e61eda4d6a4461c19
+  health/cdc_places/chronic_conditions:
+    approved: true
+    bronze: &id003
+    - health/cdc_places/places
+    approved_at: '2026-10-30'
+    approved_gold_sha256: b9797a12e4ca3ac254a02bdb9f1ff18bc20f7a7364d2af0ad1f3e0c685170ee0
+  health/cdc_places/health_related_social_needs:
+    approved: true
+    bronze: *id003
+    approved_at: '2026-10-30'
+    approved_gold_sha256: b2c5b828069922721cb8afd2b30f9c1c15c008c3290f49822bbf556b73aa92e9
+  health/cdc_places/places:
+    approved: false
+    retired: true
+  health/cdc_places/prevention_services:
+    approved: true
+    bronze: *id003
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 96d98910a1c44be0b32404997fb7f90fec289a53bb843baa2cfe063c6017369b
+  health/cdc_places/risk_behaviors:
+    approved: true
+    bronze: *id003
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 77863183563f03e52ecf7423b1347973baa4cef41c2562843227598cac2d90be
+  health/cms/dialysis_facility_quality:
+    approved: false
+  health/cms/geographic_variation:
+    approved: false
+    retired: true
+  health/cms/home_health_quality:
+    approved: false
+  health/cms/hospice_quality:
+    approved: false
+  health/cms/hospital_care_compare:
+    approved: false
+    retired: true
+  health/cms/inpatient_rehab_quality:
+    approved: false
+  health/cms/medicare_clinicians:
+    approved: true
+    bronze:
+    - health/cms/medicare_clinicians
+    - census/reference/zcta
+    - census/reference/blocks
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 127a5ee4c930ab7bd94bce464922edbb1bb2f6b13552835824238ca7812d32de
+  health/cms/medicare_dual_eligibles:
+    approved: true
+    bronze: &id004
+    - health/cms/medicare_monthly_enrollment
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 2cf9d12c2a9ac9ca403145836758e4e6a66cf2b39210b90e6c174d5a956900e8
+  health/cms/medicare_enrollment:
+    approved: true
+    bronze: *id004
+    approved_at: '2026-10-30'
+    approved_gold_sha256: f531a428feb4be65a8767c0341b4b41eee2cff2ca65c3e2f6a3f52d5cf812123
+  health/cms/medicare_er_visits:
+    approved: true
+    bronze: &id005
+    - health/cms/geographic_variation
+    approved_at: '2026-10-30'
+    approved_gold_sha256: af5cd14220c2573637e9e17af9ec882380a9729fd50ad8bee20b0a6b56d691d2
+  health/cms/medicare_monthly_enrollment:
+    approved: false
+    retired: true
+  health/cms/medicare_readmissions:
+    approved: true
+    bronze: *id005
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 96c7b4a8f82f3dcbce3b26396be6381890509092f8258072fbed0614224f34cb
+  health/cms/medicare_service_utilization:
+    approved: true
+    bronze: *id005
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 10842a8d0ab23a01fcb17fa963af7db58ae9bd4aaeed0b46216ce11787cdfbf6
+  health/cms/medicare_spending_per_capita:
+    approved: true
+    bronze: *id005
+    approved_at: '2026-10-30'
+    approved_gold_sha256: ada783ee8025d2773a9897dc6048634a98f262c2f53cec2c478ff83a8a62c29c
+  health/cms/nursing_home_compare:
+    approved: false
+    retired: true
+  health/cms/nursing_home_staffing:
+    approved: false
+  health/cms/provider_of_services:
+    approved: false
+    retired: true
+  health/dch/health_planning_surveys:
+    approved: false
+    retired: true
+  health/dch/licensed_facilities:
+    approved: false
+    retired: true
+  health/dph/adolescent_immunization_coverage:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: b784737521e7fc99efa011d96d958d5c7fedc8f962c154ed7feb3ba42cd7e552
+  health/dph/child_immunization_coverage:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 03c6cf421ba3dec09ba7bb1341d85f0cfa852a603f4d22d6901103d1ddd14af3
+  health/dph/hiv_new_diagnoses:
+    approved: true
+    bronze: &id006
+    - health/dph/hiv_surveillance
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 2decb981e382421ff5b2536280fd28d67ee799f8461b6cd4527cfffc22c7f209
+  health/dph/hiv_surveillance:
+    approved: false
+    retired: true
+  health/dph/people_living_with_hiv:
+    approved: true
+    bronze: *id006
+    approved_at: '2026-10-30'
+    approved_gold_sha256: b8e2a2eb10474c095cb0a2137c45502cd4708be7249a7bff9cb63ee546314a44
+  health/epa/air_quality_days:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: bdfecbf6c06558cc8b0e7140a2b874bc76994b8de6f5e366bfcec026995cf746
+  health/hrsa/health_center_patients:
+    approved: true
+    bronze:
+    - health/hrsa/health_center_patients
+    - census/reference/zcta
+    - census/reference/blocks
+    - health/reference/hrsa_zip_zcta_crosswalk
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 5611e2d64ed7d61e4349a423c84004aa9908e3676d2c2b42222692b7a920ab26
+  health/hrsa/health_center_sites:
+    approved: false
+  health/hrsa/hpsa_designations:
+    approved: true
+    bronze:
+    - health/hrsa/hpsa_designations
+    - census/reference/relationship_2010_2020
+    - census/reference/blocks
+    - census/reference/county_subdivisions
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 7815a30c76bb7cef8636198996b51a71cfb34360775fffca5de0875bc08793f3
+  health/hrsa/mua_designations:
+    approved: true
+    bronze:
+    - health/hrsa/mua_designations
+    - census/reference/relationship_2010_2020
+    - census/reference/blocks
+    - census/reference/county_subdivisions
+    approved_at: '2026-10-30'
+    approved_gold_sha256: e0e852b0251ce411f9061e9c6146fec648fd2cb72794f4d5404fbb51f230a58d
+  health/injury/traffic_fatalities:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: eb15694befead4dab3b9f1144d1fa2283824416f7039a0394b2cf67e3d423ca2
+  health/oasis/birth_outcomes:
+    approved: true
+    bronze:
+    - health/oasis/dtt_birth
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 804d212bbabdd98dc39b93f8f5f6b1debc90c72720a23c336a9790fe666888f8
+  health/oasis/births:
+    approved: true
+    bronze:
+    - health/oasis/dtt_birth
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: f292a6c5aa70b7ca7519783849e4a46671a73de30f7573fd8a1f97531be3dad4
+  health/oasis/births_by_payer:
+    approved: true
+    bronze:
+    - health/oasis/dtt_birth
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 656c2e9642975fce20651504eb4e24665838370768515115110fb1c6f919ae36
+  health/oasis/breastfeeding:
+    approved: true
+    bronze: &id008
+    - health/oasis/dtt_birth
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 5cb628aeb3eb85bc93706aa8b7d120e19ba94afddb8cac88bf9579f5c6d7dece
+  health/oasis/congenital_syphilis:
+    approved: true
+    bronze:
+    - health/oasis/dtt_std
+    - health/oasis/dtt_birth
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 2d0dd925403f7fdbf6ce07021e4280f91dab077256ab15089924877b408cb795
+  health/oasis/deaths_all_causes_tract:
+    approved: true
+    explorer: false
+    bronze: &id009
+    - health/oasis/maps_mortality
+    approved_at: '2026-10-30'
+    approved_gold_sha256: e6bb44d0ce1d755b0e01efc0845a43d630b71cc66080834ea4ec72c96b596ebe
+  health/oasis/deaths_by_cause_detailed:
+    approved: true
+    bronze: &id007
+    - health/oasis/dtt_mortality
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 8f86ee610ddafd0e6557f99cc03145e9b71cfb5a0c294c2171f4ceb6a01ce0e5
+  health/oasis/deaths_by_cause_georgia_rankable:
+    approved: true
+    bronze: *id007
+    approved_at: '2026-10-30'
+    approved_gold_sha256: cb869a29d50171bb8db63a8768a210c2725659f4e904216e993599b3e03d414c
+  health/oasis/deaths_by_cause_nchs_rankable:
+    approved: true
+    bronze:
+    - health/oasis/dtt_mortality
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: d0e9b8f9d6bf9d649836b77b7cc735c19358757d20a1e26bdeb7338c5a1643bf
+  health/oasis/dementia_deaths:
+    approved: true
+    bronze:
+    - health/oasis/dtt_mortalityadrd
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: d493a147a59a1fb63f2843e80d6cdec61fe28ff770a1d32d79b0523e5266a7a4
+  health/oasis/dementia_er_visits:
+    approved: true
+    bronze:
+    - health/oasis/dtt_eradrd
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 1650fe1a135a0fa25eea9f275f9044b62f1cc2084754cb901b65290bac51dbf4
+  health/oasis/dementia_hospital_discharges:
+    approved: true
+    bronze:
+    - health/oasis/dtt_dischargeadrd
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 7c7148bbf1b42ddeca6d96ffea06af0a5189f922d256bacbe50aecb9d0d4c08e
+  health/oasis/drug_overdose_deaths:
+    approved: true
+    bronze:
+    - health/oasis/dtt_mortalitydrugoverdoses
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: ac462086a482f0a066b75b575904dc3870216384f1952d98a7f28d23a0dc97f9
+  health/oasis/drug_overdose_hospital_visits:
+    approved: true
+    bronze:
+    - health/oasis/dtt_erinpatientdrugoverdoses
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: f07871a0120cb4e7818a76ffe1c9b78424594a4f919dd2e4b1b9e5cf5bd053d5
+  health/oasis/dtt_acsc:
+    approved: false
+    retired: true
+  health/oasis/dtt_birth:
+    approved: false
+    retired: true
+  health/oasis/dtt_discharge:
+    approved: false
+    retired: true
+  health/oasis/dtt_dischargeadrd:
+    approved: false
+    retired: true
+  health/oasis/dtt_er:
+    approved: false
+    retired: true
+  health/oasis/dtt_eradrd:
+    approved: false
+    retired: true
+  health/oasis/dtt_erinpatientdrugoverdoses:
+    approved: false
+    retired: true
+  health/oasis/dtt_fetaldeath:
+    approved: false
+    retired: true
+  health/oasis/dtt_infantmortality:
+    approved: false
+    retired: true
+  health/oasis/dtt_infantmortcohort:
+    approved: false
+    retired: true
+  health/oasis/dtt_mortality:
+    approved: false
+    retired: true
+  health/oasis/dtt_mortalityadrd:
+    approved: false
+    retired: true
+  health/oasis/dtt_mortalitydrugoverdoses:
+    approved: false
+    retired: true
+  health/oasis/dtt_population:
+    approved: false
+    retired: true
+  health/oasis/dtt_pregnancy:
+    approved: false
+    retired: true
+  health/oasis/dtt_std:
+    approved: false
+    retired: true
+  health/oasis/er_visits_by_cause:
+    approved: true
+    bronze:
+    - health/oasis/dtt_er
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: af296e33262ba24438762d04708c5c893300d6332d2e91c24be2b125d2591204
+  health/oasis/er_visits_by_payer:
+    approved: true
+    bronze:
+    - health/oasis/dtt_er
+    approved_at: '2026-10-30'
+    approved_gold_sha256: ef859a24a97a8e4c935478fee17480503e861bcf7ab80a979926ce63a4af3dc9
+  health/oasis/fetal_deaths:
+    approved: true
+    bronze:
+    - health/oasis/dtt_fetaldeath
+    - health/oasis/dtt_birth
+    approved_at: '2026-10-30'
+    approved_gold_sha256: a753462057cf49c5096c2daf8ab8cb72d9bd09af80a6723ffffcbcbce23aeee9
+  health/oasis/hospital_discharges_by_cause:
+    approved: true
+    bronze:
+    - health/oasis/dtt_discharge
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 50e3382990395653e1618406417a92b7de75188ba3ffa3c20bc9412416fa865c
+  health/oasis/hospital_discharges_by_payer:
+    approved: true
+    bronze:
+    - health/oasis/dtt_discharge
+    approved_at: '2026-10-30'
+    approved_gold_sha256: f818976ca57f26d149d55f586f37a73a621d587abbf6a8efe056bc793b252eb6
+  health/oasis/infant_deaths:
+    approved: true
+    bronze:
+    - health/oasis/dtt_infantmortality
+    - health/oasis/dtt_birth
+    - health/oasis/dtt_mortality
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 7e00c6a21623aa93d5abf4e6573c134d032edefb6c8fccaf970cac661b3913b4
+  health/oasis/maps_mortality:
+    approved: false
+    retired: true
+  health/oasis/maps_mortalitydrugoverdoses:
+    approved: false
+    retired: true
+  health/oasis/maternal_tobacco_use:
+    approved: true
+    bronze: *id008
+    approved_at: '2026-10-30'
+    approved_gold_sha256: ffe6b9353b66263e0262425abe4098a3699962481c270e84363056d0aa7a0a88
+  health/oasis/pregnancies:
+    approved: true
+    bronze:
+    - health/oasis/dtt_pregnancy
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 3279891043cd68333c5a332c74672a5b999c4271b5c1b07a5c2760ef9da95413
+  health/oasis/premature_death_ypll_georgia_rankable:
+    approved: true
+    bronze:
+    - health/oasis/dtt_mortality
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 9a5a2847d2fc5cb9ba5d5bfe32d793b4e3208e9c8fad059faf5ce245ee5205fe
+  health/oasis/premature_death_ypll_nchs_rankable:
+    approved: true
+    bronze:
+    - health/oasis/dtt_mortality
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 234b93ac63021dd6500e2e5969facc91ce4350a6feab4376f82f00acabb19ac8
+  health/oasis/premature_death_ypll_tract:
+    approved: true
+    explorer: false
+    bronze: *id009
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 78be3d6558484bf3a2013ac1e87d2db00ebfd50e44ea26e0d692aa8f15c449eb
+  health/oasis/prenatal_care:
+    approved: true
+    bronze: *id008
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 459cf6359377133005c3c2955985879cd93769531fd0a640235db08dade07cd3
+  health/oasis/preventable_er_visits:
+    approved: true
+    bronze:
+    - health/oasis/dtt_acsc
+    - health/oasis/dtt_er
+    approved_at: '2026-10-30'
+    approved_gold_sha256: e45a99e5d823b52f8778a610ef85ea5356641d289cd80365296e62bf86589e9c
+  health/oasis/preventable_hospitalizations:
+    approved: true
+    bronze:
+    - health/oasis/dtt_acsc
+    - health/oasis/dtt_discharge
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 88125de2670fa198fd827f8e6d9a75381403aadc1c1ceff28178066c684f2c14
+  health/oasis/sexually_transmitted_infections:
+    approved: true
+    bronze:
+    - health/oasis/dtt_std
+    - health/oasis/dtt_population
+    approved_at: '2026-10-30'
+    approved_gold_sha256: bb2ae8152912a0761a04de4bc574422ebc9b37ecac9ad73d1e2d206d61bff068
+  health/reference/county_health_districts:
+    approved: false
+    retired: true
+  health/reference/forhp_rural:
+    approved: false
+    retired: true
+  health/reference/hrsa_zip_zcta_crosswalk:
+    approved: false
+    retired: true
+  health/reference/nchs_urban_rural:
+    approved: false
+    retired: true
+  health/samhsa/treatment_facilities:
+    approved: true
+    bronze:
+    - health/samhsa/treatment_facilities
+    - census/reference/zcta
+    - census/reference/blocks
+    - health/reference/hrsa_zip_zcta_crosswalk
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 3ef9b9edb2bdbebf89b50b5b8fd30d058fc8beb1aea3ff98b133923fdcbb372c
+  health/usda/food_access:
+    approved: true
+    bronze: &id010
+    - health/usda/food_access_sram
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 86b3fefb2aeda51ca36615dab4896fbaf67f991c5f5181f44fed3896ba206822
+  health/usda/food_access_2019:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: c4cf791e54863a2a35241c175357f84f5dbb32149c288e5147829027d7abb24b
+  health/usda/food_access_sram:
+    approved: false
+    retired: true
+  health/usda/food_environment_atlas:
+    approved: false
+    retired: true
+  health/usda/low_income_low_access_tracts:
+    approved: true
+    bronze: *id010
+    approved_at: '2026-10-30'
+    approved_gold_sha256: f8f3930e65e67bc784a993f0ba3270ff5983f3c01da7a9dc9789e32dbd4d3d56
+  health/workforce/physicians_by_specialty:
+    approved: true
+    approved_at: '2026-10-30'
+    approved_gold_sha256: 67ea74f7d53ef14feddf84a3e7aba11e37ff10fd797128c96d2712a9d9182b0a
+  immigration/deportation_data/aclu_2012_2023:
+    approved: false
+    retired: true
+  immigration/deportation_data/eoir_case_outcomes:
+    approved: true
+    approved_at: '2026-09-08'
+    approved_gold_sha256: bc7cd1acb76595ca1c7dc8c0049490bf71ddd61b9481a17bf44c03c420437da3
+  immigration/deportation_data/eoir_cases:
+    approved: false
+    retired: true
+  immigration/deportation_data/ice_287g_agreements:
+    approved: true
+    approved_at: '2026-09-26'
+    approved_gold_sha256: b14e670ad7758021bcc7f7fb9129de1807e34e30c515fdb576f09e8b487d0bc4
+  immigration/deportation_data/ice_arrests:
+    approved: true
+    approved_at: '2026-09-23'
+    approved_gold_sha256: b903813ff820d01fb9dfda62e36078c479643e9605d155c2cfaf9c6a5b7a8e59
+  immigration/deportation_data/ice_arrests_with_detention_stays:
+    approved: false
+    retired: true
+  immigration/deportation_data/ice_detainers:
+    approved: true
+    approved_at: '2026-09-23'
+    approved_gold_sha256: add84e86e2ebb4dff63672c4f81ac7ff7ade2f2146bbf4e4f04b5c04fae64b59
+  immigration/deportation_data/ice_detention_stays:
+    approved: true
+    approved_at: '2026-10-29'
+    approved_gold_sha256: 5c1d20be0c34a403356cd78e30cdfbf98de2ec1891a194c2ff34a29acf268917
+  immigration/deportation_data/ice_detention_stints:
+    approved: true
+    approved_at: '2026-09-23'
+    approved_gold_sha256: e187300b0453076ec47a0a997f44cbf4962de1bb0e61efa0a5cf55c192996d58
+  immigration/deportation_data/ice_encounters:
+    approved: false
+    retired: true
+  immigration/deportation_data/ice_facilities:
+    approved: false
+    retired: true
+  immigration/deportation_data/ice_removals:
+    approved: true
+    approved_at: '2026-09-08'
+    approved_gold_sha256: 701dda15f1c7f1387f262c81340e3873e3417684515e2f890fa4cf6f6bb078c4
+  immigration/dhs_ohss/naturalizations:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: 58c6ed394cfcb1a64c4a340aa764072251d713b7d6796f00c40ac85370b05a89
+  immigration/dhs_ohss/new_permanent_residents:
+    approved: true
+    approved_at: '2026-09-26'
+    approved_gold_sha256: fb5ed0655e7deff298b469f77fa5feb1540d1b3fa8e8102b1c5e7ddbc2f690c8
+  immigration/dol_oflc/h1b_lca_positions:
+    approved: true
+    approved_at: '2026-09-27'
+    approved_gold_sha256: bf0b887b43943e303f319672961976f71b1196e8f1fd36cb0a48837ecb7ea116
+  immigration/dol_oflc/h1b_lca_secondary_worksites:
+    approved: true
+    approved_at: '2026-09-27'
+    approved_gold_sha256: c4c1c24aabdb85647419dcb12e44593cfb7e1e0f5b88cb1061012664bc6f344a
+  immigration/dol_oflc/h1b_wage_offers:
+    approved: true
+    approved_at: '2026-09-27'
+    approved_gold_sha256: 12ba0fea02432228519322d84a7027a70ffb4e339e771c951ef1a918fcad2f19
+  immigration/dol_oflc/h2a_certifications:
+    approved: true
+    approved_at: '2026-09-27'
+    approved_gold_sha256: 5c944b4408ab90dcb6402ee5d3a65f90ee9c5343cc003e2f2fe5f09e87e5090a
+  immigration/dol_oflc/h2a_wage_offers:
+    approved: true
+    approved_at: '2026-09-27'
+    approved_gold_sha256: 9554c9af21463bb9afc251e643d160dcf06e046a51ce6aec6d12e2aef77c32f3
+  immigration/dol_oflc/h2a_worker_housing:
+    approved: true
+    approved_at: '2026-09-26'
+    approved_gold_sha256: 174452fc1443f20af4a912ceac0a2c6e046980076c2a36013e9fdc42db20cacd
+  immigration/dol_oflc/h2b_certifications:
+    approved: true
+    approved_at: '2026-09-26'
+    approved_gold_sha256: 8c731ac7737078e5dfd1178c8359cf546c86698e4418730d2339d8aefda20ee4
+  immigration/dol_oflc/h2b_wage_offers:
+    approved: true
+    approved_at: '2026-09-26'
+    approved_gold_sha256: dd1a967e5591d43b76202fb7fbd8abcb69cb04d8546de22f716d267595e66122
+  immigration/ga_jails/quarterly_detainer_reports:
+    approved: true
+    serve: false
+    approved_at: '2026-09-16'
+    approved_gold_sha256: f73fcbb0ada1ff9adf089119f7cef5e11ea595fcb50738453d0c4a3ff563fb8a
+  immigration/gdc/deportation_detainers:
+    approved: true
+    approved_at: '2026-11-12'
+    approved_gold_sha256: 6c07359ff658e3f58cc49bcb8286e98fa93c5b3254996d4907894b4aaa4af7a7
+  immigration/population_estimates/undocumented_population_characteristics:
+    approved: true
+    approved_at: '2026-09-26'
+    approved_gold_sha256: a9fd02d4f1a2bcca1bb4a11511f07bf7eb56e74a5e478b118a56a78b3aa54b1e
+  immigration/population_estimates/undocumented_population_estimates:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: a360d956216b52f6151c59b1f54343db924d5f3043ce1f3114ac8ebcad8cedd1
+  immigration/reference/law_enforcement_agencies:
+    approved: false
+    retired: true
+  immigration/state_rpc/refugee_arrivals:
+    approved: true
+    approved_at: '2026-09-24'
+    approved_gold_sha256: 4e1ec7dcf1b7a46c79497120d42d82dce392acd17e81467f92a9df948dce20b4
+  immigration/state_rpc/refugee_arrivals_monthly:
+    approved: true
+    approved_at: '2026-09-26'
+    approved_gold_sha256: 2eb4f524d10fdabf1a4d45059350b849d956f9c4650e8d51e86959478ed4b35e
+  immigration/uscis/daca_recipients:
+    approved: true
+    approved_at: '2026-09-26'
+    approved_gold_sha256: 84606cb50236285b8cf3723a6791f882039a1802ea41fbaaaaba1a83c5f1d56f
 dimensions:
-  districts: 4c33e0dac84f019d315c29ccf08c21a60d9919c575c34313563b9c57da36f63a
-  schools: 5792c413b2f0778e6a894cb252f76f05530053d3315bc15e8b8e486cac8aa384
-  demographics: ef696f014f8b9a831dd99b2a05967cfbe7a1adde83424516035d5a715ae44f94
+  districts: c6287f8ea7b75ec1a19016c3c3c7885cd11bd2e84a6b568b210bbc8f4c8a4a02
+  schools: 3b64635fdc736deaa9c094687947847949be7d46a1220d6b696c5f798d0758fc
+  demographics: b219e08c91e6b74b616ad3541ebcb2d70315e7d01a91cbe100c1eaa951eefd6e
   counties: 0a15df5a75c4f1dd0d7c4741e3a9b9a04fa749d11979d0175519db478d20d5c3
+  tracts: 96007c9cc2d8af36a88cb429ab398a24e7fa7fd547e36c2d1dcd8c2668b469af
+  block_groups: 4b881925a56c2bd9fb08290b225297201d44575ad920990f347a1d131dce172a
+  places: 0971eb5e3db59a1cf10fd26b228d7c7299e6cb75c4e67b611d78f0622484837f
+  place_counties: 8852ff0104ccc974ad50b944cb387e158898b7fe680e04df50d49926a1f97a1b
+  school_district_boundaries: c0cd4131b772e878e5c685728c10e63b3e46cf5e6420da60d7886c82a55ee358
+  census_tract_boundaries: 8c66ad3ae56e54e872580e18c6c8b53c499ae229680e9c3ae2e04c540425ebcb
+  census_blocks_2020: 46f3be92fa1bfe3a9f1a851d2e882d6b582d291e5001c972ad7e133c6721b406

@@ -1,116 +1,142 @@
-# Data Review: georgia_milestones_end_of_grade_eog_lexile_scores
+# Data Review: georgia_milestones_end_of_grade_lexile
 
 ## Verdict
 
 **Status**: PASS
 **Must-fix count**: 0
 
-Summary: Bronze-to-gold row coverage, schema, recodes, metric values, geography nulling, and validator output all reconcile; no must-fix transformation defects found.
+Summary: The 2025 refresh preserves every source row, key, and metric value; the full 2015–2025 bronze-to-gold reconciliation also has no discrepancies.
 
 ## Summary
 
-- Review date: 2026-06-11
-- Review mode: Contract-and-manifest-first
+- Review date: 2026-10-25
+- Review mode: Contract-and-manifest-first, with priority on the new 2025 (2024-25 school year) file
 - Scope: bronze -> transform.py -> contract -> validator -> gold accuracy review
-- Artifact freshness: FRESH - bronze checksum gate passed for all 9 CSVs; transform mtime `2026-06-12T00:04:10Z`, manifest `generated_at=2026-06-12T00:04:24Z`, validation `timestamp=2026-06-12T00:04:24Z`, validation passed.
+- Artifact freshness: FRESH — all ten CSV checksums match the 2026-10-25 bronze profile; the current transform predates the manifest and contract, and validation follows the manifest.
+- Independently matched all 67,818 bronze rows to gold on natural keys and compared all five metrics, including NULLs. There were no missing or extra keys and no metric mismatches. The 2025 subset contributes 6,910 exact matches.
 
 ## Files Reviewed
 
-- Transform: `src/etl/education/gosa/georgia_milestones_end_of_grade_eog_lexile_scores/transform.py`
-- Contract: `contracts/education/georgia_milestones_end_of_grade_eog_lexile_scores.odcs.yaml`
-- Bronze files: 9 CSVs for years 2015, 2016, 2017, 2018, 2019, 2021, 2022, 2023, 2024 under `data/bronze/education/gosa/georgia_milestones_end_of_grade_eog_lexile_scores/`
-- Gold files: 27 parquet files, one `states.parquet`, `districts.parquet`, and `schools.parquet` for each processed year under `data/gold/education/georgia_milestones_end_of_grade_eog_lexile_scores/`
-- Manifest: `data/gold/education/georgia_milestones_end_of_grade_eog_lexile_scores/_transform_manifest.json`
-- Validation report: `data/gold/education/georgia_milestones_end_of_grade_eog_lexile_scores/_validation.json`
-- Supporting docs: `docs/contract-creation.md`, `docs/codex-review-contract.md`, `.claude/skills/data-cleaning-standards/SKILL.md`, `.claude/skills/data-cleaning-standards/code-review-checklist.md`, `.claude/skills/bronze-data-structure/SKILL.md`, `.claude/skills/transform-topic/SKILL.md`, `.claude/skills/data-review-claude/SKILL.md`, `.claude/skills/fix-from-reviews/SKILL.md`, `.claude/skills/full-pipeline/SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `src/etl/education/CLAUDE.md`, relevant utility modules, and sibling Lexile/Milestones transforms.
+- Transform: `src/etl/education/gosa/georgia_milestones_end_of_grade_lexile/transform.py`
+- Contract: `contracts/education/georgia_milestones_end_of_grade_lexile.odcs.yaml`
+- Bronze files: all ten `data/bronze/education/gosa/georgia_milestones_end_of_grade_lexile/georgia_milestones_end_of_grade_eog_lexile_scores_YYYY.csv` files for 2015–2019 and 2021–2025, with detailed inspection of 2015, 2021, 2024, and 2025
+- Gold files: all 30 `year=YYYY/{schools,districts,states}.parquet` files under `data/gold/education/georgia_milestones_end_of_grade_lexile/`
+- Manifest: `data/gold/education/georgia_milestones_end_of_grade_lexile/_transform_manifest.json`
+- Validation report: `data/gold/education/georgia_milestones_end_of_grade_lexile/_validation.json`
+- Supporting docs: `data/bronze/education/gosa/georgia_milestones_end_of_grade_lexile/bronze-data-structure.md`, `docs/codex-review-contract.md`, `docs/contract-creation.md`, the ETL standards and education domain instructions, and the districts and schools dimension contracts and Parquet files
+- Semantic cross-check: 2024 and 2025 EOG by-grade achievement gold, restricted to `demographic=all` and `subject=english_language_arts`.
 
 ## Contract Verification
 
-- Schema/parquet column match: PASS - all 27 parquet files match contract order: `year`, `district_code`, `school_code`, `grade_level`, `subject`, `num_tested`, `num_with_lexile`, `num_at_or_above_lexile_midpoint`, `num_without_lexile`, `avg_lexile_score`.
-- Column roles and grain: PASS - contract roles match the transform declaration; grain is `year`, `district_code`, `school_code`, `grade_level`, `subject`, with nullable geography keys for aggregate levels.
-- Metric units and derived quality checks: PASS - four counts use `unit: count`; `avg_lexile_score` uses `unit: score`, `value_min: 0`, `value_max: 2000`; all derived range/non-negative checks are present.
-- Categorical enums: PASS - `grade_level` enum is `03`-`08`, `subject` enum is `english_language_arts`; both match manifest and gold distinct values.
-- Detail levels and layout metadata: PASS - `detail_levels=['schools','districts','states']`, default detail `schools`, partition column `year`, and path template match current layout.
-- Foreign-key descriptors: PASS - `district_code -> districts`; `school_code -> schools` with composite target `(district_code, school_code)`.
-- Schema hash/version consistency: PASS - contract version is `1.0.0`, schema hash is present (`971f8f1c82d6b245c78083940fd83a5c5f13c30c86c1051d6cc24a1426f20420`), and contract mtime follows the manifest from the same transform run.
+- Schema/parquet column match: PASS — the ten contract properties equal the ten columns, in order and type, in every inspected gold file; the validator confirms all 30 files.
+- Column roles and grain: PASS — `year`, two education geography FKs, `grade_level`, `subject`, then five metrics; the natural key is `(year, district_code, school_code, grade_level, subject)` with aggregate geography NULLs. `avg_lexile_score` is the key metric and `num_with_lexile` its denominator count.
+- Metric units and derived quality checks: PASS — four nonnegative counts and one Lexile score bounded to 0–2000; the contract also checks average/count co-nullness and the three source-supported count inequalities, including the 2025 tolerance of three for `num_with_lexile` over `num_tested`.
+- Categorical enums: PASS — six `grade_level` values `03`–`08` and sole `subject` value `english_language_arts` match source, manifest, and gold. `detail_level` is encoded by file, not a gold column.
+- Detail levels and layout metadata: PASS — schools, districts, and states exist for every source year; the `year={year}/{detail}.parquet` path, default schools detail, and `2015-2025` range agree with disk. There is correctly no 2020 partition.
+- Foreign-key descriptors: PASS — district joins on `district_code`; school joins on composite `(district_code, school_code)`.
+- Schema hash/version consistency: PASS — contract version `1.1.0`, hash `971f8f1c82d6b245c78083940fd83a5c5f13c30c86c1051d6cc24a1426f20420`, and 2025 example queries are present; current contract, manifest, and gold were emitted after the current transform file and pass contract schema validation.
 
 ## Validator Verification
 
-- `_validation.json` fresh + passing: PASS - validation timestamp is after manifest generation and reports `passed: true`.
-- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS - validator reports 20 pass, 0 fail, 1 warning; schema, grain uniqueness, quality SQL, foreign keys, geography nulling, and canonical vocabulary all pass.
-- Validator warnings explained: PASS - the only warning is `num_without_lexile` null-rate spikes in 2021-2024; raw bronze has 6,387 / 6,766 / 6,837 / 6,870 nulls in that column after `TFS` suppression for 2021-2024, matching the transform notes and contract caveat.
-- section 15b quality-check coverage (cross-column invariants authored): PASS - authored checks enforce the valid subset relationships; the stronger `num_with_lexile + num_without_lexile = num_tested` identity is correctly not authored because source aggregate rows demonstrably fail it.
+- `_validation.json` fresh + passing: PASS — manifest generated `2026-10-25T15:08:40.963368+00:00`; validation timestamp `2026-10-25T15:10:18.370693+00:00`, with `passed: true`.
+- Contract-driven checks (schema, grain, quality SQL, FKs, vocabulary): PASS — all reported checks pass, including `contract_parquet_schema`, `grain_uniqueness`, `contract_quality_sql`, `foreign_keys`, and `canonical_vocabulary`.
+- Validator warnings explained: N/A — no validator warnings. The transform documents the post-2020 `num_without_lexile` NULL spike and logs the 18 source-published 2025 count exceptions; neither is a validation failure.
+- §15b quality-check coverage (cross-column invariants authored): PASS — average/count co-nullness, midpoint subset, without-Lexile subset, and the year-scoped with-Lexile bound are authored as SQL checks. A `with + without = tested` identity is correctly absent: published values violate it, including both unsuppressed 2025 `NO_LEXILE_SCORE` cells.
 
 ## Manifest Verification
 
-- Files processed coverage: PASS - manifest lists exactly the 9 current bronze CSVs; `check_bronze_freshness.py` reports all checksums match and no unanalyzed files.
-- Categorical and recode coverage: PASS - `detail_level`, `grade_level`, and fixed `subject` all have `unmapped_count=0`; manifest produced values match gold and contract enums.
-- Row-count reconciliation: PASS - manifest reports 60,908 bronze rows and 60,908 gold rows, zero filtered rows, and per-year expansion factor `1.0` for every processed year.
-- Metric stats sanity: PASS - counts are non-negative; `avg_lexile_score` ranges 300.0-1435.0, within the 0-2000 contract range; no metric scale issue.
+- Files processed coverage: PASS — ten CSV files on disk, ten matching `files_processed` entries with the same years, row counts, and twelve-column header; their SHA-256 values all match the bronze profile. No source data file is ignored. Physical CSV line counts equal parsed rows plus one header in every year; no `read_loss` event exists.
+- Categorical and recode coverage: PASS — three observed detail labels and six grades agree with actual CSV distinct values. The subject is a documented EOG ELA constant. Each mapping has `unmapped_count: 0`, and its produced values agree with gold and the relevant contract enums.
+- Row-count reconciliation: PASS — `total_bronze = total_gold = 67,818`, `total_filtered = 0`, ten years. Each yearly manifest count agrees with its CSV and three Parquet files; all expansion factors are 1.0.
+- Metric stats sanity: PASS — 2025 manifest non-NULL counts and min/max equal actual Parquet values for all five metrics. Source has 114 `TFS` cells each for tested, with-Lexile, and average; 437 for midpoint; and 6,908 for without-Lexile. Gold has exactly those NULL counts. All counts are nonnegative and 2025 averages span 364.6–1432.3.
 
 ## Row and Join Accounting
 
-- Bronze file/year disposition: PASS - all source years on disk are processed; 2020 is absent in bronze and absent in gold, with source-backed COVID testing-suspension rationale.
-- Filter accounting: N/A - the transform records no filters and direct reconstruction shows one output row per source row.
-- Join accounting: N/A - the transform performs no joins/lookups; validator FK checks confirm all populated district and composite school keys resolve in dimensions.
-- Deduplication accounting: PASS - duplicate natural-key count is 0 in every bronze file and 0 in gold; `deduplicate_by_detail_level(..., sort_col="num_tested")` is a no-op safety net.
-- Aggregation/unpivot accounting: N/A - no unpivot or row collapse occurs; state and district rows are source-published aggregate rows and are preserved, not recomputed.
+| Year | Bronze | Schools | Districts | States | Gold | Missing/extra keys | Metric mismatches |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2015 | 6,641 | 5,471 | 1,164 | 6 | 6,641 | 0 | 0 |
+| 2016 | 6,664 | 5,481 | 1,177 | 6 | 6,664 | 0 | 0 |
+| 2017 | 6,692 | 5,493 | 1,193 | 6 | 6,692 | 0 | 0 |
+| 2018 | 6,741 | 5,519 | 1,216 | 6 | 6,741 | 0 | 0 |
+| 2019 | 6,758 | 5,533 | 1,219 | 6 | 6,758 | 0 | 0 |
+| 2021 | 6,768 | 5,514 | 1,248 | 6 | 6,768 | 0 | 0 |
+| 2022 | 6,846 | 5,580 | 1,260 | 6 | 6,846 | 0 | 0 |
+| 2023 | 6,881 | 5,599 | 1,276 | 6 | 6,881 | 0 | 0 |
+| 2024 | 6,917 | 5,613 | 1,298 | 6 | 6,917 | 0 | 0 |
+| **2025** | **6,910** | **5,601** | **1,303** | **6** | **6,910** | **0** | **0** |
+
+- Bronze file/year disposition: PASS — one CSV per listed year, one source row per entity and grade, all retained. The 2025 school/district/state grade counts reconcile: `03` 1,255/221/1; `04` 1,259/219/1; `05` 1,253/217/1; `06` 613/218/1; `07` 609/216/1; `08` 612/212/1.
+- Filter accounting: N/A — no source-row filter. No source value is silently dropped by a read, map, or cast; all nonnumeric 2025 metric tokens are `TFS` and become NULL.
+- Join accounting: N/A for transformation — it has no row-producing join or lookup. Independent 2025 dimension probes found 0 unmatched among 230 district keys and 1,816 composite school keys; dimension key tables have 0 duplicate keys. Validation checks FKs across all years.
+- Deduplication accounting: PASS — source and gold both have 0 duplicate natural-key groups in every year. Deduplication removes 0 rows; its tie-break has no effect on these files.
+- Aggregation/unpivot accounting: N/A — state and district aggregates are published as their own bronze rows; the transform neither collapses nor expands source rows and does not recompute their averages. Each source aggregate is compared directly with its gold row.
 
 ## Reconciliation Checks
 
-- Artifact freshness: PASS - transform, contract, manifest, validation, bronze inventory, and gold inventory are current and mutually consistent.
-- Contract freshness: PASS - contract was emitted from the current transform/gold run; no `_metadata.json` dependency.
-- Year coverage: PASS - gold years are 2015-2019 and 2021-2024, matching bronze and contract `available_years`; 2020 is correctly absent.
-- Row preservation: PASS - independently reconstructed expected rows from bronze matched actual gold exactly: 60,908 expected rows, 60,908 gold rows, 0 missing, 0 extra.
-- Column coverage: PASS - every fact key, categorical, and metric field from the bronze profile is represented or validly excluded as a dimension/non-gold attribute; no names or `SCHOOL_YEAR` leak into gold.
-- Recode accuracy: PASS - `State/District/School Level` map to `state/district/school`; grades `03`-`08` remain canonical; fixed ELA subject is source-backed by the Lexile EOG topic.
-- Asian-family demographic recodes (section 5b): N/A - no demographic/race axis in bronze or gold.
-- Demographic mutual exclusivity (section 5a - no rollup row alongside split source rows in the same category): N/A - no demographic column.
-- Demographic collision aggregation before dedup (section 5): N/A - no demographic normalization/collisions.
-- Fact-table column order (year -> geo -> demographic -> categoricals -> metrics, section 1): PASS - parquet order is `year`, geography keys, categoricals, metrics; no demographic column applies.
-- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, section 11/section 12): PASS - parquet files contain no `topic`, `detail_level`, `district_name`, `school_name`, `district_census_id`, or `school_year`.
-- Canonical column vocabulary (section 16 - `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS - column names are canonical for assessment/Lexile topics.
-- Shared categorical utilities applied (section 10a - `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): PASS - transform uses `normalize_grade_column` and `apply_subject_normalization`.
-- Tidy long format (section 9 - no demographics/years/components as column names): PASS - rows are one year/geography/grade/subject observation; no year or demographic values are encoded as columns.
-- FK keys present in dimension tables (section 13 - `district_code`, `school_code`, `demographic`): PASS - validator reports 236 district keys and 1,968 school keys resolve; no demographic FK applies.
-- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS - contract exposes `grade_level` and `subject` as categoricals and declares the expected district/school FK joins.
-- Standards compliance (catch-all for section 1-section 16 items not enumerated above): PASS - percentages do not apply, suppression markers become null, IDs remain strings with leading zeroes preserved, and aggregate geography nulling validates.
+- Artifact freshness: PASS — profile lists exactly the present CSV inventory and all ten SHA-256 checksums match; manifest, contract, validation report, and 30 gold files describe this same run.
+- Contract freshness: PASS — emitted from the current transform/gold run and validation passed; no `_metadata.json` dependency.
+- Year coverage: PASS — source, manifest, contract availability, and gold contain 2015–2019 and 2021–2025; no 2020 or unexpected year.
+- Row preservation: PASS — independent NULL-equal anti-joins found no missing or extra source keys in any year; comparison of all five cast metrics found zero mismatches across 67,818 rows.
+- Column coverage: PASS — `SCHOOL_YEAR`, both geography codes, grade, and all five measures have direct lineage. `DETAIL_LEVEL` selects the output file. Both name columns belong to dimensions; the source year is represented by `year`. Fixed ELA subject is documented by the source's EOG Lexile scope.
+- Recode accuracy: PASS — 2025 uppercase `ALL` yields NULL geography on six state and 1,303 district rows; earlier `All` does likewise. Grade codes remain zero-padded. Source `TFS` yields NULL, not zero or an invented value.
+- Asian-family demographic recodes (§5b): N/A — source has no demographic field.
+- Demographic mutual exclusivity (§5a — no rollup row alongside split source rows in the same category): N/A — fact has no demographic field.
+- Demographic collision aggregation before dedup (§5): N/A — no demographic labels or collisions.
+- Fact-table column order (year → geo → demographic → categoricals → metrics, §1): PASS — `year`, `district_code`, `school_code`, `grade_level`, `subject`, then five measures in contract and Parquet.
+- Forbidden columns absent (`topic`, `detail_level`, name columns, census IDs, §11/§12): PASS — none occurs in gold.
+- Canonical column vocabulary (§16 — `num_tested`, `grade_level`, `subject`, `indicator_score`, proficiency-band names, `_or_above`, rate columns without `_pct`, etc.): PASS — applicable names are `num_tested`, zero-padded `grade_level`, ELA `subject`, `avg_lexile_score`, and count names with `num_` / `_or_above`.
+- Shared categorical utilities applied (§10a — `normalize_grade_column`, `apply_subject_normalization` when the gold output has those columns): PASS — both are called and recorded in the manifest.
+- Tidy long format (§9 — no demographics/years/components as column names): PASS — grade is a row key; all five measure columns describe the same EOG Lexile cell.
+- FK keys present in dimension tables (§13 — `district_code`, `school_code`, `demographic`): PASS — 2025 unmatched district keys 0 and unmatched `(district_code, school_code)` keys 0; no demographic FK applies.
+- Contract-driven API semantics (row grain, filterable categoricals, FK joins): PASS — contract declares grade and subject enums, natural grain, and composite school FK; actual gold conforms.
+- Standards compliance (catch-all for §1–§16 items not enumerated above): PASS — IDs remain strings, year is Int32, counts Int64, score Float64, suppressed cells are NULL, no percentage scaling is applied to counts or Lexile scores, and no impossible metric values were found.
 
 ## Spot Checks
 
-### Check 1
+### Check 1 — 2025 state aggregate and count exception
 
-- Bronze: `georgia_milestones_end_of_grade_eog_lexile_scores_2024.csv`, Clayton County / Roberta T. Smith Elementary (`SCHOOL_DSTRCT_CD=631`, `INSTN_NUMBER=0200`), grade `04`: tested `132`, with Lexile `132`, midpoint `19`, no Lexile `TFS`, average `607`.
-- Transform path: `_transform_era1()` lines 280-348 maps detail/grade/subject and casts metrics with `strict=False`; `export_to_parquet()` drops detail level to `schools.parquet`.
-- Gold: `year=2024/schools.parquet`, `district_code=631`, `school_code=0200`, `grade_level=04`, `subject=english_language_arts`: `num_tested=132`, `num_with_lexile=132`, `num_at_or_above_lexile_midpoint=19`, `num_without_lexile=NULL`, `avg_lexile_score=607.0`.
-- Result: MATCH
+- Bronze: 2025 CSV, `State Level`, `ALL`/`ALL`, grade `04`: tested 124,338, with Lexile 124,341, midpoint 51,736, without Lexile 17, average 789.3.
+- Transform path: `_resolve_year`, `_transform_era1` case-insensitive `ALL` nulling and direct metric casts; `null_aggregate_geography` and export to `states.parquet`.
+- Gold: 2025 state grade `04`, both geography keys NULL, ELA subject, `124338 / 124341 / 51736 / 17 / 789.3` in the same metric order.
+- Result: MATCH — published +3 with-Lexile excess is retained and satisfies the 2025-specific quality bound.
 
-### Check 2
+### Check 2 — 2025 school row with suppression and count exception
 
-- Bronze: `georgia_milestones_end_of_grade_eog_lexile_scores_2015.csv`, state aggregate grade `03`: district/school sentinels `All`, tested `132718`, with Lexile `131772`, midpoint `61786`, without Lexile `1272`, average `639.2`.
-- Transform path: lines 295-309 convert `All` geography sentinels to NULL and set `year`; lines 425-431 apply shared aggregate geography nulling.
-- Gold: `year=2015/states.parquet`, `district_code=NULL`, `school_code=NULL`, `grade_level=03`: `num_tested=132718`, `num_with_lexile=131772`, `num_at_or_above_lexile_midpoint=61786`, `num_without_lexile=1272`, `avg_lexile_score=639.2`.
-- Result: MATCH
+- Bronze: 2025 CSV, Bibb (`611`), Burdell (`0104`), grade `05`: `62 / 63 / 32 / TFS / 938`.
+- Transform path: `_transform_era1` preserves string keys, uses shared grade and subject normalizers, and casts the five measures; `TFS` becomes NULL.
+- Gold: 2025 school `(611,0104,05)`: `62 / 63 / 32 / NULL / 938.0`.
+- Result: MATCH — no count was capped or fabricated.
 
-### Check 3
+### Check 3 — 2025 district `ALL` and suppressed measure
 
-- Bronze: `georgia_milestones_end_of_grade_eog_lexile_scores_2019.csv`, Taliaferro County district row (`SCHOOL_DSTRCT_CD=731`, `INSTN_NUMBER=All`), grade `03`: all five metric cells blank/null.
-- Transform path: lines 339-346 cast metric columns with `strict=False`, preserving blanks as NULL; lines 417-423 dedup by detail level without changing the row.
-- Gold: `year=2019/districts.parquet`, `district_code=731`, `school_code=NULL`, `grade_level=03`: all five metrics are NULL.
-- Result: MATCH
+- Bronze: 2025 CSV, Bibb (`611`), district `INSTN_NUMBER=ALL`, grade `05`: `1625 / 1626 / 626 / TFS / 884.8`.
+- Transform path: `_is_all_sentinel` nulls `school_code` before padding; explicit detail mapping sends row to `districts.parquet`.
+- Gold: 2025 district `(611,NULL,05)`: `1625 / 1626 / 626 / NULL / 884.8`.
+- Result: MATCH.
 
-### Check 4
+### Check 4 — prior suppression regime
 
-- Bronze: `georgia_milestones_end_of_grade_eog_lexile_scores_2023.csv`, state aggregate grade `03`: tested `123974`, with Lexile `123891`, midpoint `56992`, without Lexile `166`, average `645.4`; the source-published with+without total does not reconcile to tested.
-- Transform path: lines 343-348 maps the published metrics straight across; lines 643-685 author only the subset checks, not the invalid sum identity.
-- Gold: `year=2023/states.parquet`, `district_code=NULL`, `school_code=NULL`, `grade_level=03`: the same five published metric values are preserved exactly.
-- Result: MATCH
+- Bronze: 2021 CSV, Price Academy `(611,0307)`, grade `03`: all five source measures `TFS`.
+- Transform path: all-string read and non-strict numeric casts preserve the row and NULL the measures.
+- Gold: 2021 school `(611,0307,03)` exists with all five measures NULL.
+- Result: MATCH.
 
-## Needs Follow-up
+### Check 5 — earliest file with empty fields
 
-- The bronze profile and transform/contract prose understate blank metric cells before 2019: direct reads show blank/null metric cells in 2015-2018 as well as 2019. The transformation is still accurate because those blanks are preserved as NULL and the full reconstructed bronze frame matches gold exactly; this is documentation/metadata precision, not a must-fix data defect.
+- Bronze: 2015 CSV, Price Academy `(611,0307)`, grade `04`: five empty metric cells.
+- Transform path: `_transform_era1` retains the source key and casts empty cells to NULL.
+- Gold: 2015 school `(611,0307,04)` exists with all five measures NULL.
+- Result: MATCH.
+
+### Check 6 — 2024 comparison cell
+
+- Bronze: 2024 CSV, state grade `08`, title-case `All`: `142381 / 129724 / 79953 / 496 / 1163.8`.
+- Transform path: same direct mapping and aggregate-geography handling used for 2025.
+- Gold: 2024 state grade `08`: identical measures and NULL geography keys.
+- Result: MATCH — the tested-count change into 2025 is present in source, not introduced by the refresh.
 
 ## Notes
 
-- Prior `data-review-claude.md` / existing `data-review-codex.md` content was not read before these findings.
-- No deeper optional checks were deferred; no early-stop condition triggered.
+- The 2025 Lexile `num_tested` equals the separate EOG by-grade achievement ELA, All Students count in all 6,796 cells where both publish a number: 6 state, 1,298 district, and 5,492 school cells. In 2024 only 4,600 of 6,808 jointly published cells were equal. This supports the contract's explanation of the 2025 counting-basis break; the Lexile transform itself does not join to that topic.
+- Source publishes 18 cells where `STUDENTS_WITH_LEXILE > TOTAL_STUDENTS_TESTED` in 2025 (8 school, 8 district, 2 state; excess 1–3), versus none earlier. Manifest lists all 18, gold preserves them, and contract documents the exception. Source publishes `NO_LEXILE_SCORE` in only two 2025 cells; other 6,908 are `TFS` and NULL in gold.
+- This is an audit of local, checksum-verified bronze files against local gold and contracts. Publisher acquisition and the meaning of its changed 2025 counting rule are documented in the bronze profile; they were not independently re-established from a fresh publisher download.

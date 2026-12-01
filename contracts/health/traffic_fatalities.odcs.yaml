@@ -1,0 +1,403 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.traffic_fatalities
+name: traffic_fatalities
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: People killed in motor-vehicle traffic crashes in Georgia and in each of its 159 counties,
+    2000-2024, from the National Highway Traffic Safety Administration's Fatality Analysis Reporting System
+    (FARS), the census of every crash on a public road in which someone died within 30 days. The headline
+    is the number of people killed; the number of fatal crashes they died in is served beside it. Counted
+    in the county where the crash happened. Read from NHTSA's Final Files 2000-2023 and the 2024 Annual
+    Report File (preliminary); file_status marks each year's release.
+  usage: Star-schema fact table at state and county grain. Join the counties dimension on county_fips;
+    tract_geoid is always NULL. The Georgia row (county_fips NULL) is the state total, including crashes
+    whose county is unknown; never add it to the county rows. County rows cover all 159 counties every
+    year, 0 where no fatal crash happened. num_deaths and num_fatal_crashes add across counties and years.
+    Filter file_status = 'final' to leave out the preliminary year. For a rate per resident, divide by
+    a population from the census topics (our calculation). Read directly with DuckDB over Parquet.
+  limitations: 'Counted where the crash happened, not where the people killed lived, so county figures
+    differ from death-certificate counts by county of residence (such as DPH OASIS motor vehicle deaths).
+    2024 is NHTSA''s preliminary Annual Report File (file_status ''annual_report_file''): its counts will
+    change when NHTSA replaces it with the Final File, about a year later. FARS is a census of fatal crashes,
+    so every county has a row every year and a 0 is a real zero (4 to 13 counties a year had no fatal
+    crash). Final files are revised too: NHTSA re-posts past years'' files (the files read here were posted
+    2026-02-04 for 2000-2020, 2026-04-01 for 2022 and 2023, and 2026-06-24 for 2021), and the 2023 national
+    total moved from 40,901 to 41,025 when it became final. County rows fall short of the Georgia row
+    by exactly 5 crashes (6 deaths) whose county FARS left unknown (code 0 in 2001, 2004, 2005 and 2006;
+    code 999 in 2002), counted in the Georgia row only. Only crashes involving a motor vehicle in transport
+    on a trafficway open to the public, in which someone (a vehicle occupant or not, such as a pedestrian
+    or cyclist) died within 30 days, are counted; crashes on private property such as driveways and parking
+    lots are not. A death is counted in the year of the crash. Counts only, no rate: counties differ greatly
+    in population and traffic, so compare them per resident with a population from the census topics (a
+    rate so made is our calculation, not NHTSA''s). Small counties have few deaths and swing from year
+    to year. Deaths come in clusters (up to 7 in one crash, though about 9 in 10 fatal crashes killed
+    one person), so they are not independent events and a test that treats them as such overstates its
+    certainty. These files are as retrieved 2026-10-24. tract_geoid is always NULL.'
+tags:
+- health
+- national highway traffic safety administration
+- traffic_fatalities
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/traffic_fatalities/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/traffic_fatalities/**/*.parquet
+  format: parquet
+schema:
+- name: traffic_fatalities
+  logicalType: object
+  physicalType: parquet
+  physicalName: traffic_fatalities
+  description: traffic_fatalities fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid (geography columns are NULL at
+    higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: injury
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+  - property: key_metric
+    value: num_deaths
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/traffic_fatalities/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2024), counties detail
+      query: SELECT * FROM traffic_fatalities WHERE year = 2024 LIMIT 100
+    - description: Filter by file_status = final
+      query: SELECT * FROM traffic_fatalities WHERE file_status = 'final' AND year = 2023 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - car crash deaths
+      - traffic deaths
+      - road death toll
+      - dying on roads
+      - traffic mortality
+      - fatal crashes
+      - killed in crashes
+      - motor vehicle deaths
+      - FARS
+      - NHTSA crashes
+      es:
+      - muertes de tráfico
+      - muertes en carretera
+      - muerte en carretera
+      - accidentes mortales
+      - choques fatales
+      - mortalidad vial
+      - defunciones de tránsito
+      - muertos en choques
+      - FARS
+      - accidentes de carro
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of the crash (FARS YEAR, equal to the file's data year). A person who died
+      within 30 days of a late-December crash counts in the crash's year. Every year is an NHTSA Final
+      File except the latest, the preliminary Annual Report File (see file_status).
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS code of the county where the crash happened ('13' + FARS's 3-digit COUNTY
+      code), NULL on the Georgia row. Every county has a row every year, 0 when it had no fatal crash.
+      Crashes whose FARS county code names no county are counted in the Georgia row only (listed in limitations).
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    - property: null_meaning
+      value: 'Georgia row: the state total, including crashes whose county is unknown.'
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: crashes are counted by state and county only. Kept for the health domain''s
+      standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    - property: null_meaning
+      value: Always NULL (no tract figures in this topic).
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: num_deaths
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'People killed in motor-vehicle crashes on public roads that happened in the place (Georgia,
+      or the county) during the year: the sum of FARS''s FATALS, the people who died within 30 days of
+      the crash, in a vehicle or not (pedestrians and cyclists included), over the year''s crash records.
+      Counted where the crash happened, not where the person lived. 0 on a county row is a real zero:
+      no fatal crash in the county that year.'
+    examples:
+    - 1403
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Traffic Deaths
+    - property: short_description
+      value: People killed in motor-vehicle crashes on public roads that happened in the place during
+        the year.
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: FARS publishes every fatal crash with no suppression, and a county with no fatal
+        crash in a year has a row with 0.'
+    - property: key_metric
+      value: true
+  - name: num_fatal_crashes
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Fatal crashes that happened in the place during the year: the number of FARS crash records
+      (one per crash in which at least one person died within 30 days). Every fatal crash killed at least
+      one person, so num_deaths is never below it.'
+    examples:
+    - 1312
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Fatal Crashes
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL: FARS publishes every fatal crash with no suppression, and a county with no fatal
+        crash in a year has a row with 0.'
+  - name: file_status
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Release status of the year''s FARS file, the same on every row of a year: final (NHTSA''s
+      Final File) or annual_report_file (the Annual Report File, NHTSA''s preliminary release of the latest
+      year, replaced by the Final File about a year later, when counts change). Describes the year, not
+      part of the row''s key; filter it to ''final'' to leave out preliminary counts.'
+    examples:
+    - 'final'
+    enum:
+    - value: 'final'
+    - value: 'annual_report_file'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: File Status
+    - property: short_description
+      value: 'Whether the year''s counts are final or preliminary (annual_report_file: NHTSA''s Annual
+        Report File, to be revised).'
+    - property: has_total
+      value: false
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: num_deaths_non_negative
+    description: num_deaths is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths IS NOT NULL AND num_deaths < 0
+    mustBe: 0
+  - type: sql
+    name: num_fatal_crashes_non_negative
+    description: num_fatal_crashes is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_fatal_crashes IS NOT NULL AND num_fatal_crashes < 0
+    mustBe: 0
+  - type: sql
+    name: file_status_in_allowed_values
+    description: file_status is one of the 2 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE file_status IS NOT NULL AND file_status NOT IN ('final',
+      'annual_report_file')
+    mustBe: 0
+  - type: sql
+    name: deaths_at_least_crashes
+    description: 'num_deaths >= num_fatal_crashes on every row: every fatal crash killed at least one
+      person.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths IS NOT NULL AND num_fatal_crashes IS NOT NULL
+      AND num_deaths < num_fatal_crashes
+    mustBe: 0
+  - type: sql
+    name: zero_deaths_exactly_when_zero_crashes
+    description: num_deaths is 0 exactly when num_fatal_crashes is 0 (a county with no fatal crash that
+      year).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths IS NOT NULL AND num_fatal_crashes IS NOT NULL
+      AND ((num_deaths = 0) <> (num_fatal_crashes = 0))
+    mustBe: 0
+  - type: sql
+    name: complete_grid_each_year
+    description: 'Every year has exactly one Georgia row (county_fips NULL) and one row for each of the
+      159 counties (zeros included: FARS is a census of fatal crashes).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) FILTER (WHERE county_fips IS NULL) AS state_rows,
+      COUNT(DISTINCT county_fips) AS counties, COUNT(*) AS n FROM {object} GROUP BY year) WHERE state_rows
+      <> 1 OR counties <> 159 OR n <> 160
+    mustBe: 0
+  - type: sql
+    name: county_rows_sum_to_state_less_unknown_county
+    description: 'Per year, the Georgia row minus the sum of the county rows equals exactly the crashes
+      and deaths whose FARS county code names no county (counted in the Georgia row only): 2001: 1 crash(es),
+      1 death(s); 2002: 1 crash(es), 1 death(s); 2004: 1 crash(es), 1 death(s); 2005: 1 crash(es), 1 death(s);
+      2006: 1 crash(es), 2 death(s); 0 in every other year.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, MAX(CASE WHEN county_fips IS NULL THEN num_fatal_crashes
+      END) AS state_crashes, SUM(CASE WHEN county_fips IS NOT NULL THEN num_fatal_crashes END) AS county_crashes,
+      MAX(CASE WHEN county_fips IS NULL THEN num_deaths END) AS state_deaths, SUM(CASE WHEN county_fips
+      IS NOT NULL THEN num_deaths END) AS county_deaths FROM {object} GROUP BY year) t LEFT JOIN (VALUES
+      (2001, 1, 1), (2002, 1, 1), (2004, 1, 1), (2005, 1, 1), (2006, 1, 2)) AS u(year, crashes, deaths)
+      USING (year) WHERE t.state_crashes - t.county_crashes <> COALESCE(u.crashes, 0) OR t.state_deaths
+      - t.county_deaths <> COALESCE(u.deaths, 0) OR t.state_crashes IS NULL OR t.county_crashes IS NULL
+    mustBe: 0
+  - type: sql
+    name: metrics_never_null
+    description: FARS publishes every crash with no suppression and county rows with no crash are 0, so
+      a NULL count can only be a transform defect.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE NOT (num_deaths IS NOT NULL AND num_fatal_crashes IS NOT
+      NULL)
+    mustBe: 0
+  - type: sql
+    name: file_status_constant_within_year
+    description: file_status describes the year's FARS file, so every row of a year carries the same,
+      non-NULL value.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING COUNT(DISTINCT file_status)
+      <> 1 OR COUNT(*) FILTER (WHERE file_status IS NULL) > 0)
+    mustBe: 0
+  - type: sql
+    name: annual_report_file_only_after_final_years
+    description: NHTSA finalizes years in order, so an Annual Report File (preliminary) year is later
+      than every Final File year.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE file_status = 'annual_report_file' AND year <= (SELECT
+      COALESCE(MAX(year), 0) FROM {object} WHERE file_status = 'final')
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: FARS crashes are aggregated to state and county only, so tract_geoid
+      is NULL on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_not_before_2000
+    description: Health topics start in calendar year 2000 (the domain floor).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+customProperties:
+- property: title
+  value: Traffic Fatalities (NHTSA FARS)
+- property: summary
+  value: People killed in motor-vehicle crashes on public roads in Georgia and each county, by crash location,
+    with the number of fatal crashes.
+- property: source
+  value: 'National Highway Traffic Safety Administration (NHTSA), Fatality Analysis Reporting System (FARS),
+    national CSV files, crash file (accident.csv): Final Files 2000-2023 and the 2024 Annual Report File
+    (preliminary)'
+- property: source_url
+  value: https://www.nhtsa.gov/file-downloads?p=nhtsa/downloads/FARS/
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2024
+- property: schema_hash
+  value: cc2e79e89f9decc59c534b64375bfb24574bb148b627f1d637d42c4e28d239b9
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+- property: year_gaps
+  value: []

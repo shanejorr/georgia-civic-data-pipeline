@@ -1,0 +1,569 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.mua_designations
+name: mua_designations
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'How much of each Georgia county is a Medically Underserved Area (MUA), each year from 2000,
+    from HRSA''s designation file: the share of the county''s residents (2020 Census) living in a geographic
+    MUA, our calculation, with the county''s coverage status (whole county; whole county for a population
+    group only, a Medically Underserved Population or MUP; part of the county; none), the number of area
+    and population-group designations, and the lowest Index of Medical Underservice (IMU) score behind
+    the status. HRSA uses MUA/P designations to decide where Health Center Program (community health center)
+    grants can go. Past years are rebuilt from designation and withdrawal dates.'
+  usage: 'Star-schema fact table at county grain (tract_geoid always NULL), one row per county and year
+    2000-2026. Join the counties dimension on county_fips. pct_population_in_geographic_mua is the headline;
+    coverage_status says whether the whole county, a population group across the whole county, part of
+    it, or none of it is designated. For several counties, pool as SUM(num_population_in_geographic_mua)
+    / SUM(num_population) within one year, never an average of shares; never sum the designation counts
+    across counties (a multi-county designation counts in each). min_imu_score: lower is more underserved;
+    NULL where the year''s score is not in HRSA''s file. Read directly with DuckDB over Parquet.'
+  limitations: 'Our calculation, not an HRSA figure: the share of a county''s residents (2020 Census)
+    in a geographic Medically Underserved Area (MUA), rebuilt yearly from HRSA''s designation and withdrawal
+    dates. It counts geographic designations only (population-group MUPs show in coverage_status) and
+    is not a count of designations. MUAs are designated once on an Index of Medical Underservice (IMU)
+    score of 62 or less and rarely re-scored: 130 of the 169 in effect in 2026 date from 1978 or 1994.
+    A county wholly in a geographic MUA counts as 1. Tract and county-subdivision designations are weighted
+    by 2020 Census population: each resident of a covered 2020 census block counts once, however many
+    designations name the block, and a resident is placed in the county of the 2020 block. HRSA''s own
+    designation population is never used: it is not split by county (a multi-county designation repeats
+    it on each county). Some designations still list 2010 census tracts. A designation with any tract
+    code that is a 2010 tract and not a 2020 tract is read entirely as 2010 tracts, whose 2020 Census
+    residents come from the Census Bureau''s 2010-to-2020 block relationship file (a 2020 block split
+    between 2010 tracts is split by land area). Seven 1994 designations list only codes valid in both
+    2010 and 2020; they are read as 2010 tracts too, like the other designations of their time (read as
+    2020 tracts, Muscogee would gain 27 residents). One designation, from 2026, uses 2020 tracts. Each
+    year is rebuilt from HRSA''s designation and withdrawal dates: the designations in effect on December
+    31 (the latest year: on October 23, 2026, the date HRSA built the file). A designation proposed for
+    withdrawal is still designated. HRSA keeps withdrawn designations in its file but only each designation''s
+    current list of areas, so past years use today''s lists; whether every old withdrawal is still in
+    the file is not stated. County-subdivision designations are read as 2020 census county divisions (Georgia''s
+    division codes are the same in 2010 and 2020), each 2020 census block counted in the division that
+    contains it. Five withdrawn designations have no withdrawal date; we date each withdrawal by HRSA''s
+    last update of the record (every dated withdrawal in the file was last updated on its withdrawal date),
+    which keeps Early County wholly designated through 2006 and a Chatham tract through 2004. A Georgia
+    designation''s Alabama tract (South Columbus Service Area, Russell County) is left out. min_imu_score
+    is the lowest IMU score (lower is more underserved) among the designations behind coverage_status,
+    set when each was designated or last updated from the data of that time (most in 1978 or 1994), so
+    it is not a current measure. It shows only in years on or after every one of those designations''
+    last update (HRSA''s file holds no earlier score), and governor''s exceptions have no score. Clayton
+    County''s part_of_county status from 2013 rests only on the Hartsfield-Jackson airport tract, which
+    has no residents, listed in a Fulton low-income designation. Georgia''s pooled share stays between
+    37.16% and 37.74% in every year. A designation covering several counties counts in each county''s
+    designation counts: never add counts across counties.'
+tags:
+- health
+- health resources and services administration
+- mua_designations
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/mua_designations/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/mua_designations/**/*.parquet
+  format: parquet
+schema:
+- name: mua_designations
+  logicalType: object
+  physicalType: parquet
+  physicalName: mua_designations
+  description: mua_designations fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid.
+  customProperties:
+  - property: sub_topic
+    value: hrsa
+  - property: detail_levels
+    value:
+    - counties
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+  - property: key_metric
+    value: pct_population_in_geographic_mua
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/mua_designations/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Every county's coverage in the latest year, highest share first
+      query: SELECT * FROM mua_designations WHERE year = 2026 ORDER BY pct_population_in_geographic_mua
+        DESC
+    - description: Georgia's share of residents in a geographic MUA by year (pooled over counties)
+      query: SELECT year, SUM(num_population_in_geographic_mua)::DOUBLE / SUM(num_population) AS share
+        FROM mua_designations GROUP BY year ORDER BY year
+    - description: Fulton County's status over time
+      query: SELECT year, coverage_status, pct_population_in_geographic_mua, min_imu_score FROM mua_designations
+        WHERE county_fips = '13121' ORDER BY year
+  - property: non_additive
+    value:
+    - column: county_fips
+      reason: A designation whose areas lie in several counties counts once in each county's designation
+        counts, so a sum across counties counts it more than once and is not the number of designations.
+      metrics:
+      - num_geographic_designations
+      - num_population_designations
+  - property: year_meaning
+    value: year Y (2000-2025) gives the Medically Underserved Area and Population designations in effect
+      on December 31 of Y, rebuilt from HRSA's designation and withdrawal dates; 2026 gives those in effect
+      on October 23, 2026, the date HRSA built the file (its current list), so 2026 is not a full year.
+      Every year counts 2020 Census residents and each designation's current list of areas; an IMU score
+      shows only from its designation's last update on.
+  - property: pooled_rates
+    value:
+    - column: pct_population_in_geographic_mua
+      numerator: num_population_in_geographic_mua
+      denominator: num_population
+  - property: search_aliases
+    value:
+      en:
+      - underserved communities
+      - medical deserts
+      - health care deserts
+      - lack of doctors
+      - no doctor nearby
+      - MUA
+      - MUP
+      - IMU score
+      - health center eligibility
+      - underserved populations
+      es:
+      - comunidades desatendidas
+      - desiertos médicos
+      - falta de médicos
+      - sin médico cerca
+      - poblaciones desatendidas
+      - MUA
+      - MUP
+      - índice IMU
+      - elegibilidad centros de salud
+      - acceso a la salud
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'The designations in effect on December 31 of the year (2026: on October 23, 2026, the
+      date HRSA built its file), rebuilt from designation and withdrawal dates, 2000 on (see year_meaning).'
+    examples:
+    - 2026
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 5-digit county FIPS code (FK to the counties dimension). Every Georgia county has a row
+      every year.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: this table has county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    - property: null_meaning
+      value: 'County row: the table has no tract rows.'
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: coverage_status
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The widest kind of designation in effect in the county, first that applies: whole_county
+      (a Medically Underserved Area, or a governor''s exception area, covering the whole county); whole_county_population_group
+      (a Medically Underserved Population covering a group of the whole county''s residents: in Georgia
+      always low-income residents); part_of_county (area or population designations of some census tracts
+      or county subdivisions: the share is 0 where only population ones apply, as in Gwinnett, and Clayton''s
+      status from 2013 rests only on the airport tract, which has no residents); none. MUA/P has no facility
+      designations. An attribute of the row, not part of its key. Population-group designations show here,
+      not in the share.'
+    examples:
+    - 'whole_county'
+    enum:
+    - value: 'whole_county'
+    - value: 'whole_county_population_group'
+    - value: 'part_of_county'
+    - value: 'none'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Coverage Status
+    - property: short_description
+      value: Whether the whole county, a population group across it, part of it, or none of it is designated.
+    - property: has_total
+      value: false
+  - name: num_population_in_geographic_mua
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Residents (2020 Census) living in a geographic Medically Underserved Area in effect
+      in the county: the whole county population for a whole-county designation, otherwise the residents
+      of the covered census tracts (2010 or 2020 tracts, through 2020 blocks) and county subdivisions
+      (2020 census county divisions), each counted once and rounded to a whole person. Our calculation;
+      the numerator of pct_population_in_geographic_mua. Never HRSA''s designation population.'
+    examples:
+    - 138390
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Residents in a Geographic MUA
+    - property: unit
+      value: count
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: The county's 2020 Census population (the sum of its 2020 blocks; equal to the tracts
+      dimension's population_2020), the same in every year; Georgia 10,711,908. The denominator of pct_population_in_geographic_mua.
+    examples:
+    - 1066710
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: County Population (2020 Census)
+    - property: unit
+      value: count
+  - name: pct_population_in_geographic_mua
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Share of the county''s residents (2020 Census) living in a geographic Medically Underserved
+      Area (including governor''s exception areas) in effect at the year''s as-of date: our calculation,
+      num_population_in_geographic_mua / num_population, on the 0-1 scale (0.1297 = 12.97%). 1 for a county
+      wholly designated; between 0 and 1 where some tracts or county subdivisions are; 0 where none is,
+      including counties designated only for a population group (see coverage_status). 2026, Georgia pooled:
+      37.61%. For several counties, pool as SUM(num_population_in_geographic_mua) / SUM(num_population)
+      within one year.'
+    examples:
+    - 0.1297
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Share of Residents in a Geographic MUA
+    - property: short_description
+      value: Share of the county's residents living in a geographic Medically Underserved Area.
+    - property: unit
+      value: proportion
+    - property: key_metric
+      value: true
+  - name: num_geographic_designations
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Medically Underserved Areas (including governor''s exception areas) in effect with any
+      area in the county. Detail only: a designation spanning several counties counts in each.'
+    examples:
+    - 1
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Area Designations
+    - property: unit
+      value: count
+  - name: num_population_designations
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Medically Underserved Populations in effect with any area in the county: in Georgia,
+      low-income residents, apart from Gwinnett''s governor''s exception for another group (and three
+      withdrawn 2007 county MUPs HRSA types as areas). Detail only; a designation spanning several counties
+      counts in each.'
+    examples:
+    - 1
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Population-Group Designations
+    - property: unit
+      value: count
+  - name: min_imu_score
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'The lowest Index of Medical Underservice score (0-100; 62 or less qualifies; lower is
+      more underserved) among the designations behind the coverage status: the whole-county area ones,
+      the whole-county population ones, or the tract and subdivision ones. HRSA sets the score when it
+      designates (or updates) an area from the poverty, age 65+, infant mortality and primary care provider
+      data of that time, mostly 1978 or 1994 in Georgia, so it is not a current measure. Shown only for
+      years on or after the last update of every designation behind the status.'
+    examples:
+    - 56.7
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Lowest IMU Score
+    - property: unit
+      value: score
+    - property: value_min
+      value: 0
+    - property: value_max
+      value: 100
+    - property: null_meaning
+      value: 'coverage_status none; only governor''s exceptions behind the status (they have no IMU score;
+        HRSA shows 0); or a designation behind the status was last updated after the year''s as-of date,
+        so its score then is not in HRSA''s file (always the case for a designation later withdrawn: the
+        withdrawal is its last update).'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: coverage_status_in_allowed_values
+    description: coverage_status is one of the 4 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE coverage_status IS NOT NULL AND coverage_status NOT IN
+      ('whole_county', 'whole_county_population_group', 'part_of_county', 'none')
+    mustBe: 0
+  - type: sql
+    name: num_population_in_geographic_mua_non_negative
+    description: num_population_in_geographic_mua is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_in_geographic_mua IS NOT NULL AND num_population_in_geographic_mua
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: pct_population_in_geographic_mua_within_unit_interval
+    description: pct_population_in_geographic_mua is a bounded proportion on the [0, 1] scale.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE pct_population_in_geographic_mua IS NOT NULL AND (pct_population_in_geographic_mua
+      < 0 OR pct_population_in_geographic_mua > 1)
+    mustBe: 0
+  - type: sql
+    name: num_geographic_designations_non_negative
+    description: num_geographic_designations is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_geographic_designations IS NOT NULL AND num_geographic_designations
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_designations_non_negative
+    description: num_population_designations is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_designations IS NOT NULL AND num_population_designations
+      < 0
+    mustBe: 0
+  - type: sql
+    name: min_imu_score_within_range
+    description: min_imu_score is within its declared [0, 100] range.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE min_imu_score IS NOT NULL AND (min_imu_score < 0 OR min_imu_score
+      > 100)
+    mustBe: 0
+  - type: sql
+    name: key_metric_is_covered_over_population
+    description: pct_population_in_geographic_mua equals num_population_in_geographic_mua / num_population
+      (within 1e-09), our calculation; num_population is always above 0.
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NULL OR num_population <= 0 OR ((pct_population_in_geographic_mua
+      IS NULL) <> (num_population_in_geographic_mua IS NULL)) OR ABS(pct_population_in_geographic_mua
+      - num_population_in_geographic_mua::DOUBLE / num_population) > 1e-09
+    mustBe: 0
+  - type: sql
+    name: share_never_null
+    description: 'pct_population_in_geographic_mua and num_population_in_geographic_mua are never NULL:
+      every geographic designation''s area is weighted, county subdivisions included (each 2020 block
+      placed in its 2020 census county division).'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE pct_population_in_geographic_mua IS NULL OR num_population_in_geographic_mua
+      IS NULL
+    mustBe: 0
+  - type: sql
+    name: whole_county_status_is_share_one
+    description: 'coverage_status whole_county means a geographic designation of the whole county: pct_population_in_geographic_mua
+      is exactly 1, num_population_in_geographic_mua equals num_population, and num_geographic_designations
+      is at least 1.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE coverage_status = 'whole_county' AND (pct_population_in_geographic_mua
+      IS DISTINCT FROM 1.0 OR num_population_in_geographic_mua IS DISTINCT FROM num_population OR num_geographic_designations
+      < 1)
+    mustBe: 0
+  - type: sql
+    name: status_matches_designation_counts
+    description: 'none: no designation and a share of 0; whole_county_population_group: num_population_designations
+      at least 1; part_of_county: num_geographic_designations or num_population_designations at least
+      1 and a share below 1. There is no facility tier (MUA/P has no facility designations).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (coverage_status = 'none' AND (num_geographic_designations
+      + num_population_designations <> 0 OR pct_population_in_geographic_mua <> 0)) OR (coverage_status
+      = 'whole_county_population_group' AND num_population_designations < 1) OR (coverage_status = 'part_of_county'
+      AND (num_geographic_designations + num_population_designations < 1 OR pct_population_in_geographic_mua
+      >= 1))
+    mustBe: 0
+  - type: sql
+    name: positive_share_needs_geographic_designation
+    description: 'A pct_population_in_geographic_mua above 0 needs at least one geographic designation
+      in effect in the county (num_geographic_designations >= 1): population-group designations never
+      count toward the share.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE pct_population_in_geographic_mua > 0 AND num_geographic_designations
+      < 1
+    mustBe: 0
+  - type: sql
+    name: covered_within_population
+    description: 'num_population_in_geographic_mua is between 0 and the county''s num_population: each
+      resident counts once.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population_in_geographic_mua < 0 OR num_population_in_geographic_mua
+      > num_population
+    mustBe: 0
+  - type: sql
+    name: one_population_per_county
+    description: num_population (2020 Census) is the same on every row of a county, and the 159 counties
+      add up to Georgia's 2020 Census count, 10,711,908, in every year.
+    dimension: consistency
+    query: SELECT (SELECT COUNT(*) FROM (SELECT county_fips FROM {object} GROUP BY county_fips HAVING
+      MIN(num_population) <> MAX(num_population))) + (SELECT COUNT(*) FROM (SELECT year FROM {object}
+      GROUP BY year HAVING SUM(num_population) <> 10711908))
+    mustBe: 0
+  - type: sql
+    name: complete_grid
+    description: 'Every year 2000-2026 has 159 county rows and nothing else: a county with no designation
+      has a row with zeros.'
+    dimension: completeness
+    query: SELECT (SELECT COUNT(*) FROM (SELECT year FROM {object} GROUP BY year HAVING COUNT(DISTINCT
+      county_fips) <> 159 OR COUNT(*) <> 159)) + ABS((SELECT COUNT(DISTINCT year) FROM {object}) - 27)
+      + (SELECT COUNT(*) FROM {object} WHERE year < 2000 OR year > 2026 OR county_fips IS NULL)
+    mustBe: 0
+  - type: sql
+    name: score_only_behind_a_status
+    description: 'min_imu_score is set only where the coverage status names designations (whole_county,
+      whole_county_population_group, part_of_county), never for none; when set it qualifies: above 0 and
+      at most 62.0 (governor''s exceptions, which have no score, are left out).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE min_imu_score IS NOT NULL AND (coverage_status NOT IN ('whole_county',
+      'whole_county_population_group', 'part_of_county') OR min_imu_score <= 0 OR min_imu_score > 62.0)
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'County rows only: tract_geoid is never set.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: counts_never_null
+    description: num_population and the two designation counts are never NULL (0 where the county has
+      none).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NULL OR num_geographic_designations IS
+      NULL OR num_population_designations IS NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Medically Underserved Areas (HRSA)
+- property: summary
+  value: Share of each county's residents living in a Medically Underserved Area, and how the county is
+    designated, 2000 on.
+- property: source
+  value: 'Health Resources and Services Administration (HRSA), Bureau of Health Workforce: Medically Underserved
+    Areas/Populations detail file (data.hrsa.gov Data Downloads, built 2026-10-23, retrieved 2026-10-24);
+    U.S. Census Bureau, 2020 Census P.L. 94-171 block and county subdivision populations, the 2010-to-2020
+    tract and block relationship files and the 2020 TIGER/Line block and county subdivision layers (our
+    calculation of residents covered). Citation: Health Resources and Services Administration, data.hrsa.gov
+    Data Downloads.'
+- property: source_url
+  value: https://data.hrsa.gov/data/download
+- property: update_frequency
+  value: daily (re-pulled on demand)
+- property: year_range
+  value: 2000-2026
+- property: schema_hash
+  value: 4592c43a9dcc5a9a50fcabed368e33ff602a0e42d7f76b4bd28ab174c0130afe
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+  - 2026
+- property: year_gaps
+  value: []

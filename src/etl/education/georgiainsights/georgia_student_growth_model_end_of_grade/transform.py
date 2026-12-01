@@ -21,8 +21,8 @@ are probed, never the filename year):
   and row 2 the unprefixed metric names; read with pandas ``header=[1, 2]``.
 
 Reads use pandas ``dtype=str`` with the topic suppression markers as
-``na_values`` (``----`` 2015-2017, ``TFS`` 2017-2018, true null 2019, ``--``
-2023); whole-sheet Excel reads cannot drop records at parse time, so
+``na_values`` (``----`` 2015-2017, ``TFS`` 2017-2019, ``--`` 2023); whole-sheet
+Excel reads cannot drop records at parse time, so
 read-loss raw == parsed by construction and no read-loss events are
 recorded. Every sheet in this bronze is pure data — an authoring-time scan
 of all 79 sheets found zero footnote/legend/empty rows — so the only row
@@ -61,11 +61,25 @@ Design decisions (each re-verified against bronze during authoring):
   DISTRICT-level rows exist anywhere in this bronze — even the 2015-2017
   system files already publish the 7-digit campus codes as district rows
   (verified per file) — so the promotion only ever fires on school rows.
-  The single ``799`` ("State Schools") district row in 2015-2017 system
-  files is a genuine umbrella aggregate (one row per sheet, named "State
-  Schools") — unlike the Milestones bronze there is no shared-code
-  ambiguity, so no 799 remap is needed; ``799`` is a valid districts-
-  dimension FK.
+
+- **State-school campus promotion.** The three Georgia state schools
+  (Atlanta Area School for the Deaf ``1893``, Georgia Academy for the Blind
+  ``1894``, Georgia School for the Deaf ``1895``) show the same umbrella-vs-
+  campus split: 2015-2017 school rows key them under the bare ``799``
+  ("State Schools") system code via the KEY prefix, while 2018-2019 publish
+  the 7-digit campus codes ``7991893`` / ``7991894`` / ``7991895`` — the
+  form the Milestones EOG, attendance and enrollment-by-grade topics use
+  through 2019 (SGM EOC and Milestones EOC still key 2015-2017 on 799).
+  ``_promote_state_school_rows`` rewrites
+  the 2015-2017 school-level rows to ``"799" + school_code`` (ledgered per
+  year as manifest ``reclassified`` events) so each school's time series is
+  continuous within this topic and joins to the siblings. 2023 school rows
+  stay on bare ``799``, matching the repo-wide 2020+ convention (Milestones
+  EOG 2021+, attendance / enrollment 2020+). The single ``799`` DISTRICT-
+  level row in the 2015-2017 system files is a genuine umbrella aggregate
+  (one row per sheet, named "State Schools") and is left as is — it is a
+  different aggregate from the 2018-2019 per-campus district rows, and both
+  key forms are valid districts-dimension FKs.
 
 - **Percent scale.** All ``%`` columns ship 0-100 in every era (integers
   2015-2018, decimals 2019+) and are divided by 100 to the canonical 0-1
@@ -149,8 +163,20 @@ BRONZE_DIR = Path(
 GOLD_DIR = Path("data/gold/education/georgia_student_growth_model_end_of_grade")
 
 # Topic suppression markers on top of the shared set (`TFS` etc.):
-# `----` (2015-2017) and `--` (2023). 2019 uses true null (no marker).
+# `----` (2015-2017) and `--` (2023). 2019 uses the `TFS` string marker
+# (same as 2018; 0 true blanks), handled via the shared SUPPRESSION_VALUES.
 _TOPIC_SUPPRESSION_VALUES: set[str] = SUPPRESSION_VALUES | {"----", "--"}
+
+# Georgia's three state schools report under the umbrella system code 799
+# ("State Schools"). Repo-wide convention: school-level rows are keyed on the
+# 7-digit CAMPUS code (799 + school code) through 2019 and on the bare
+# umbrella code from 2020 on. This bronze publishes the umbrella code on the
+# 2015-2017 school rows (via the KEY prefix) but the campus codes in
+# 2018-2019, so the early rows are promoted in `_promote_state_school_rows`.
+_STATE_SCHOOL_UMBRELLA_CODE = "799"
+_STATE_SCHOOL_CODES: tuple[str, ...] = ("1893", "1894", "1895")
+_STATE_SCHOOL_CAMPUS_KEY_LAST_YEAR = 2019
+_STATE_SCHOOL_PROMOTION_REASON = "state_school_umbrella_799_promoted_to_campus_district"
 
 # =============================================================================
 # Normalization maps
@@ -499,6 +525,51 @@ def _format_ids(df: pl.DataFrame) -> pl.DataFrame:
                 .alias(col)
             )
     return df.with_columns(exprs) if exprs else df
+
+
+def _promote_state_school_rows(
+    df: pl.DataFrame, *, manifest: TransformManifest
+) -> pl.DataFrame:
+    """Promote umbrella-coded state-school SCHOOL rows to their campus codes.
+
+    2015-2017 school files key the three state schools as ``(799, 1893)`` /
+    ``(799, 1894)`` / ``(799, 1895)`` — the KEY prefix is the umbrella system
+    code — while 2018-2019 files publish the 7-digit campus codes ``7991893``
+    / ``7991894`` / ``7991895``, as do the Milestones EOG, attendance and
+    enrollment-by-grade topics through 2019.
+    School-level rows at or before ``_STATE_SCHOOL_CAMPUS_KEY_LAST_YEAR``
+    with ``district_code == "799"`` and a state-school ``school_code`` get
+    ``district_code = "799" + school_code`` (the same string-concat rewrite
+    as the shared charter promotion). District-level ``799`` aggregate rows
+    (NULL ``school_code``) and the 2023 rows (bare ``799`` per the repo-wide
+    2020+ convention) are untouched; ``school_code`` is never modified.
+    Ledgered per year as manifest ``reclassified`` events. Both key forms
+    exist in the districts and schools dimensions, so the rewrite is FK-safe;
+    the contract FK check re-verifies it on every run.
+    """
+    eligible = (
+        (pl.col("year") <= _STATE_SCHOOL_CAMPUS_KEY_LAST_YEAR)
+        & (pl.col("district_code") == _STATE_SCHOOL_UMBRELLA_CODE)
+        & pl.col("school_code").is_in(list(_STATE_SCHOOL_CODES))
+    )
+    per_year = (
+        df.filter(eligible).group_by("year").agg(pl.len().alias("n")).sort("year")
+    )
+    if per_year.is_empty():
+        return df
+    for year, n in per_year.iter_rows():
+        manifest.record_reclassified(int(year), int(n), _STATE_SCHOOL_PROMOTION_REASON)
+    logger.info(
+        "Promoted %d school-level state-school row(s) (district_code 799) to "
+        "7-digit campus district codes",
+        int(per_year["n"].sum()),
+    )
+    return df.with_columns(
+        pl.when(eligible)
+        .then(pl.col("district_code") + pl.col("school_code"))
+        .otherwise(pl.col("district_code"))
+        .alias("district_code")
+    )
 
 
 def _cast_and_scale_metrics(df: pl.DataFrame) -> pl.DataFrame:
@@ -857,6 +928,14 @@ def main() -> None:
     # is surfaced by the standard machinery.
     combined = promote_charter_system_to_campus_district(combined, manifest=manifest)
 
+    # State-school umbrella 799 -> 7-digit campus codes on 2015-2017 school
+    # rows (the same umbrella-vs-campus split as 782/783: 2018-2019 already
+    # publish 7991893/7991894/7991895, as do the Milestones EOG, attendance
+    # and enrollment-by-grade topics through 2019). 2023 stays on bare 799 per the
+    # repo-wide 2020+ convention. Ledgered per year as reclassified events;
+    # also runs BEFORE the collision guard + dedup.
+    combined = _promote_state_school_rows(combined, manifest=manifest)
+
     # Guard BEFORE dedup: duplicate keys with DIVERGENT metrics mean an
     # alias/promotion bug and must fail loudly, never be silently resolved.
     assert_no_natural_key_collisions(combined, NATURAL_KEYS, METRIC_COLUMNS)
@@ -901,6 +980,7 @@ def main() -> None:
             logger.warning(f"NULL rate spike: {detail}")
 
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -944,7 +1024,16 @@ def main() -> None:
                     "preserved in full; 2015-2017 school-level rows published "
                     "under the bare charter SYSTEM codes 782/783 are promoted "
                     "to the 7-digit campus code (system + school code) used "
-                    "by 2018+ files. NULL for state-level rows."
+                    "by 2018+ files. State schools: 2015-2019 school-level "
+                    "rows are keyed on the 7-digit campus codes "
+                    "7991893/7991894/7991895 (the 2015-2017 rows are promoted "
+                    "from the bare umbrella code 799, matching 2018-2019 and "
+                    "the Milestones EOG, attendance and enrollment-by-grade "
+                    "topics; SGM EOC and Milestones EOC still key 2015-2017 "
+                    "on 799); 2023 school-level rows stay on the "
+                    "bare 799 per the repo-wide 2020+ convention; the "
+                    "2015-2017 district-level 799 aggregate row is retained. "
+                    "NULL for state-level rows."
                 ),
                 "nullable": True,
                 "example": "601",
@@ -1012,8 +1101,7 @@ def main() -> None:
                 "type": "int64",
                 "description": (
                     "Number of students who took the EOG assessment. NULL in "
-                    "2023 (Era 6 does not report this column — see "
-                    "bronze-data-structure.md §Era 6)."
+                    "2023 (the 2023 report does not publish tested counts)."
                 ),
                 "nullable": True,
                 "example": 180,
@@ -1057,14 +1145,14 @@ def main() -> None:
                     "default [0, 100] to [1, 99]). "
                     "NOT converted to 0-1 — it's a percentile rank, "
                     "preserved verbatim per data-cleaning-standards §4. "
-                    "Statewide median is 50 by construction. Values can be "
+                    "50 is the statewide reference (typical) percentile; "
+                    "published state grade/subject medians can differ from "
+                    "it (e.g. 49 or 51 in 2015-2016). Values can be "
                     "`.5` halves (e.g., 44.5). NULL on empty-cohort rows "
                     "(num_sgp_received == 0): a median is undefined with no "
                     "students, and bronze's sentinel 0 there is outside the "
                     "valid 1-99 scale, so it is nulled rather than carried "
-                    "(which is why the tightened [1, 99] guard holds). The "
-                    "mask is recorded in the transform manifest "
-                    "(masked_values)."
+                    "(which is why the tightened [1, 99] guard holds)."
                 ),
                 "short_description": (
                     "Median student growth percentile (1-99); 50 is average "
@@ -1155,48 +1243,6 @@ def main() -> None:
         update_frequency="annual",
         year_range=(int(combined["year"].min()), int(combined["year"].max())),
         partitioned_by=["year"],
-        notes=[
-            (
-                "No GSGM data exists for 2020-2022 — GSGM was not reported "
-                "during those COVID-era years. The gold fact table emits "
-                "year partitions only for 2015, 2016, 2017, 2018, 2019, "
-                "and 2023."
-            ),
-            (
-                "Only grades 4-8 have SGP data because an SGP requires a "
-                "prior-year score (grade 3 is the first tested grade at "
-                "EOG). The 2015-2019 publications also include an "
-                'AllGrades aggregate row, preserved here as grade_level="all" '
-                "so the published sgp_median for the full grade-4-8 "
-                "cohort survives. 2023 does not publish an AllGrades row."
-            ),
-            (
-                "2015-2016 report four subjects (ELA, Math, Science, Social "
-                "Studies). Starting 2017, only ELA and Math are reported."
-            ),
-            (
-                "Era 1-5 and Era 6 report different growth metrics. "
-                "pct_sgp_typical_or_high_growth (2015-2019) is the share with "
-                "SGP >= 35 — a single two-bucket flag. Era 6 (2023) "
-                "replaces that with three buckets: pct_sgp_low_growth "
-                "(SGP < 35), pct_sgp_typical_growth (35 <= SGP <= 65), "
-                "and pct_sgp_high_growth (SGP > 65). pct_sgp_typical_growth "
-                "is NOT equivalent to pct_sgp_typical_or_high_growth — the 2023 "
-                "typical excludes high."
-            ),
-            (
-                "All percent columns are on 0-1 decimal scale per data-"
-                "cleaning-standards §4 (bronze ships on 0-100; we divide by "
-                "100). sgp_median is preserved on its natural 1-99 "
-                "ordinal scale."
-            ),
-            (
-                "Suppression markers differ across eras: ---- in "
-                "2015-2017 (mixed with TFS in 2017), TFS in 2018, true "
-                "null in 2019, and -- in 2023. All land as NULL in gold "
-                "via na_values on read and strict=False on cast."
-            ),
-        ],
         quality_checks=[
             {
                 "name": "num_sgp_received_le_num_tested",
@@ -1268,6 +1314,29 @@ def main() -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "student growth percentile",
+                "SGP",
+                "academic growth",
+                "learning gains",
+                "median growth",
+                "elementary and middle growth",
+                "growth model",
+                "SGM",
+                "typical growth",
+            ],
+            "es": [
+                "percentil de crecimiento",
+                "crecimiento académico",
+                "crecimiento estudiantil",
+                "ganancias de aprendizaje",
+                "mediana de crecimiento",
+                "crecimiento en primaria",
+                "modelo de crecimiento",
+                "crecimiento típico",
+            ],
+        },
     )
 
     summary = manifest.tracker.summary()

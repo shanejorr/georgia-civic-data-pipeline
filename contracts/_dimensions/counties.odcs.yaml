@@ -1,4 +1,4 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: _dimensions.counties
 name: counties
@@ -42,6 +42,24 @@ schema:
     value: global
   - property: physical_basename
     value: counties
+  - property: search_aliases
+    value:
+      en:
+      - county codes
+      - county FIPS
+      - FIPS codes
+      - list of counties
+      - county names
+      - county lookup
+      - county ID numbers
+      es:
+      - códigos de condado
+      - códigos FIPS
+      - FIPS de condado
+      - lista de condados
+      - nombres de condados
+      - búsqueda de condado
+      - números de condado
   properties:
   - name: county_fips
     logicalType: string

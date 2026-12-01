@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.georgia_milestones_end_of_grade_by_grade_level
 name: georgia_milestones_end_of_grade_by_grade_level
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -12,7 +12,7 @@ description:
     subgroup x subject) cell reporting the number of students tested plus the count and percentage of
     test-takers at each of four achievement levels (Beginning, Developing, Proficient, Distinguished),
     with derived cumulative developing-or-above and proficient-or-above shares. State, district, and school
-    detail levels. School years 2014-15 through 2023-24; 2019-20 is absent (EOG administration cancelled,
+    detail levels. School years 2014-15 through 2024-25; 2019-20 is absent (EOG administration cancelled,
     COVID-19).
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code; the demographics dimension on demographic. Read directly with DuckDB
@@ -20,16 +20,29 @@ description:
   limitations: 'Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code;
     district rows have NULL school_code. 2020 has no rows (EOG cancelled during COVID-19). Grade x subject
     coverage is naturally sparse and changes over time (science/social_studies grades 5+8 only from 2017,
-    social_studies grade 8 only from 2021, physical_science grade 8 only). Foster Care caveat (2022-2024):
-    the foster_care rows are the only rows whose four per-level shares can fail to sum to 1 — 28 fully-unsuppressed
-    state-level rows carry level counts summing below num_tested (students tested but not assigned a performance
-    level at publication), and partially- or fully-suppressed foster_care cells publish shares covering
-    only the unsuppressed levels, including an all-four-zeros placeholder pattern. The published GOSA
-    values are preserved exactly rather than reconciled.'
+    social_studies grade 8 only from 2021, physical_science grade 8 only). Foster Care caveats (2022-2025):
+    the source publishes foster_care rows at grade x subject cells no one was tested in (no all-students
+    row, mostly science and social studies grades where the test is not given); these placeholders are
+    not in this table (149 / 168 / 4,053 / 4,871 rows in 2022-2025). Where a row has a suppressed level
+    count, its four shares sum outside 1 +/- 0.02, and either num_tested is suppressed or a suppressed
+    level shows a share of 0, the shares are source placeholders and are NULL here, as are both cumulative
+    shares (48 / 93 / 663 / 871 rows in 2022-2025, all foster_care). Other foster_care rows whose shares
+    sum below 1 are kept as published, because some tested students were not assigned a performance level
+    at publication: 43 fully published state-level rows and 77 rows with a suppressed count. not_economically_disadvantaged
+    rows thin out in 2025 (7,162 against 10,104 in 2024): the source publishes no row for that group where
+    it counts every tested student as economically disadvantaged, which held for 2,264 district and 7,921
+    school grade x subject cells in 2025 against 1,611 and 5,646 in 2024. economically_disadvantaged is
+    not a like-for-like group across years: statewide it is 66.0% of ELA test-takers in 2019, 64.3% in
+    2021, 56.6% in 2022, 65.0% in 2023, 70.5% in 2024 and 73.5% in 2025; Cobb County (633) counts all
+    of its tested students in the group in 2021 (100%, against 45.2% in 2019, 25.6% in 2022 and 46.0%
+    in 2023). GOEWS does not document these shifts; check the group''s share before comparing it across
+    years or districts.'
 tags:
 - education
-- governor's office of student achievement
+- governor's office of education and workforce strategy
 - georgia_milestones_end_of_grade_by_grade_level
+- goews
+- gosa
 servers:
 - server: s3_gold
   type: s3
@@ -106,14 +119,34 @@ schema:
       scope: global
   - property: example_queries
     value:
-    - description: Latest year (2024), schools detail
-      query: SELECT * FROM georgia_milestones_end_of_grade_by_grade_level WHERE year = 2024 LIMIT 100
-    - description: District 601 in 2024
+    - description: Latest year (2025), schools detail
+      query: SELECT * FROM georgia_milestones_end_of_grade_by_grade_level WHERE year = 2025 LIMIT 100
+    - description: District 601 in 2025
       query: SELECT * FROM georgia_milestones_end_of_grade_by_grade_level WHERE district_code = '601'
-        AND year = 2024 LIMIT 100
+        AND year = 2025 LIMIT 100
     - description: Filter by grade_level = 05
       query: SELECT * FROM georgia_milestones_end_of_grade_by_grade_level WHERE grade_level = '05' AND
-        year = 2024 LIMIT 100
+        year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - EOG by grade
+      - proficient or above
+      - achievement levels
+      - EOG proficiency
+      - scores by subgroup
+      - grade-by-grade results
+      - GMAS
+      - test scores by demographic
+      es:
+      - exámenes finales por grado
+      - nivel de dominio
+      - niveles de logro
+      - competentes o superior
+      - exámenes por subgrupo
+      - resultados por grado
+      - pruebas estatales
+      - puntajes por demografía
   properties:
   - name: year
     logicalType: integer
@@ -182,28 +215,28 @@ schema:
     relationships:
     - to: demographics.demographic
     enum:
-    - 'active_duty'
-    - 'all'
-    - 'asian'
-    - 'black'
-    - 'economically_disadvantaged'
-    - 'english_learners'
-    - 'female'
-    - 'foster_care'
-    - 'hispanic'
-    - 'homeless'
-    - 'male'
-    - 'migrant'
-    - 'military_connected'
-    - 'multiracial'
-    - 'native_american'
-    - 'not_economically_disadvantaged'
-    - 'not_english_learners'
-    - 'not_migrant'
-    - 'pacific_islander'
-    - 'students_with_disabilities'
-    - 'students_without_disabilities'
-    - 'white'
+    - value: 'active_duty'
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'economically_disadvantaged'
+    - value: 'english_learners'
+    - value: 'female'
+    - value: 'foster_care'
+    - value: 'hispanic'
+    - value: 'homeless'
+    - value: 'male'
+    - value: 'migrant'
+    - value: 'military_connected'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'not_economically_disadvantaged'
+    - value: 'not_english_learners'
+    - value: 'not_migrant'
+    - value: 'pacific_islander'
+    - value: 'students_with_disabilities'
+    - value: 'students_without_disabilities'
+    - value: 'white'
     customProperties:
     - property: column_role
       value: fk_demographic
@@ -218,6 +251,108 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'active_duty'
+        first_year: 2021
+        last_year: 2021
+        rows: 1025
+      - value: 'all'
+        first_year: 2015
+        last_year: 2025
+        rows: 189060
+      - value: 'asian'
+        first_year: 2015
+        last_year: 2025
+        rows: 44315
+      - value: 'black'
+        first_year: 2015
+        last_year: 2025
+        rows: 159983
+      - value: 'economically_disadvantaged'
+        first_year: 2015
+        last_year: 2025
+        rows: 183164
+      - value: 'english_learners'
+        first_year: 2015
+        last_year: 2025
+        rows: 77074
+      - value: 'female'
+        first_year: 2015
+        last_year: 2025
+        rows: 185692
+      - value: 'foster_care'
+        first_year: 2022
+        last_year: 2025
+        rows: 13399
+      - value: 'hispanic'
+        first_year: 2015
+        last_year: 2025
+        rows: 118356
+      - value: 'homeless'
+        first_year: 2021
+        last_year: 2025
+        rows: 29852
+      - value: 'male'
+        first_year: 2015
+        last_year: 2025
+        rows: 186135
+      - value: 'migrant'
+        first_year: 2015
+        last_year: 2025
+        rows: 8343
+      - value: 'military_connected'
+        first_year: 2022
+        last_year: 2025
+        rows: 20292
+      - value: 'multiracial'
+        first_year: 2015
+        last_year: 2025
+        rows: 63105
+      - value: 'native_american'
+        first_year: 2015
+        last_year: 2025
+        rows: 9413
+      - value: 'not_economically_disadvantaged'
+        first_year: 2015
+        last_year: 2025
+        rows: 107972
+      - value: 'not_english_learners'
+        first_year: 2015
+        last_year: 2025
+        rows: 188818
+      - value: 'not_migrant'
+        first_year: 2015
+        last_year: 2025
+        rows: 189052
+      - value: 'pacific_islander'
+        first_year: 2015
+        last_year: 2025
+        rows: 4888
+      - value: 'students_with_disabilities'
+        first_year: 2015
+        last_year: 2025
+        rows: 143771
+      - value: 'students_without_disabilities'
+        first_year: 2015
+        last_year: 2025
+        rows: 188160
+      - value: 'white'
+        first_year: 2015
+        last_year: 2025
+        rows: 147561
+    - property: total_row_years
+      value:
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
     primaryKey: true
     primaryKeyPosition: 4
   - name: grade_level
@@ -226,28 +361,53 @@ schema:
     required: true
     description: Grade of the test-takers in this row, as a canonical 2-char zero-padded string. Bronze
       ACDMC_LVL is unpadded (3-8) in 2015 and 2019 and zero-padded (03-08) in all other years; gold normalizes
-      both to 03-08. This column is the grain difference vs the all-grades rollup sibling topic.
+      both to 03-08. There is no all-grades row. Lexile measures from the same test are in georgia_milestones_end_of_grade_lexile.
     examples:
     - '05'
     enum:
-    - '03'
-    - '04'
-    - '05'
-    - '06'
-    - '07'
-    - '08'
+    - value: '03'
+    - value: '04'
+    - value: '05'
+    - value: '06'
+    - value: '07'
+    - value: '08'
     customProperties:
     - property: column_role
       value: categorical
     - property: label
       value: Grade Level
     - property: short_description
-      value: Grade tested, 03-08; this is the grade-by-grade breakout that distinguishes this topic from
-        the all-grades rollup.
+      value: Grade tested, 03-08; one row per grade (no all-grades row).
     - property: has_total
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: '03'
+        first_year: 2015
+        last_year: 2025
+        rows: 407096
+      - value: '04'
+        first_year: 2015
+        last_year: 2025
+        rows: 405152
+      - value: '05'
+        first_year: 2015
+        last_year: 2025
+        rows: 587150
+      - value: '06'
+        first_year: 2015
+        last_year: 2025
+        rows: 233573
+      - value: '07'
+        first_year: 2015
+        last_year: 2025
+        rows: 228977
+      - value: '08'
+        first_year: 2015
+        last_year: 2025
+        rows: 397482
     primaryKey: true
     primaryKeyPosition: 5
   - name: subject
@@ -257,16 +417,17 @@ schema:
     description: EOG academic subject. english_language_arts and mathematics span grades 3-8 in every
       year; science and social_studies are restricted to grades 5 and 8 from 2017 (social_studies to grade
       8 only from 2021); physical_science (2022+) is an 8th-grade accelerated option. The natural grade
-      x subject sparsity is preserved — untested combinations have no rows; rare out-of-pattern audit/retest
-      cells are retained.
+      x subject sparsity is preserved — untested combinations have no rows (from 2022 the source also
+      publishes foster_care placeholder rows at untested combinations; they are dropped). Genuine out-of-pattern
+      audit/retest cells are rare (12-96 rows a year from 2017) and are retained.
     examples:
     - 'mathematics'
     enum:
-    - 'english_language_arts'
-    - 'mathematics'
-    - 'physical_science'
-    - 'science'
-    - 'social_studies'
+    - value: 'english_language_arts'
+    - value: 'mathematics'
+    - value: 'physical_science'
+    - value: 'science'
+    - value: 'social_studies'
     customProperties:
     - property: column_role
       value: categorical
@@ -279,6 +440,28 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'english_language_arts'
+        first_year: 2015
+        last_year: 2025
+        rows: 807031
+      - value: 'mathematics'
+        first_year: 2015
+        last_year: 2025
+        rows: 806315
+      - value: 'physical_science'
+        first_year: 2022
+        last_year: 2025
+        rows: 20727
+      - value: 'science'
+        first_year: 2015
+        last_year: 2025
+        rows: 354971
+      - value: 'social_studies'
+        first_year: 2015
+        last_year: 2025
+        rows: 270386
     primaryKey: true
     primaryKeyPosition: 6
   - name: num_tested
@@ -286,8 +469,8 @@ schema:
     physicalType: bigint
     required: false
     description: Number of students tested in this (entity x grade x subgroup x subject) cell. NULL when
-      GOSA suppressed the cell (TFS); in 2024 GOSA extended suppression to this column (~30% of rows)
-      while still publishing the rounded percentage distribution.
+      GOSA suppressed the cell (TFS); from 2024 GOSA extended suppression to this column (~30% of rows
+      in 2024-2025) while still publishing the rounded percentage distribution.
     examples:
     - 144
     customProperties:
@@ -298,7 +481,7 @@ schema:
     - property: unit
       value: count
     - property: null_meaning
-      value: Suppressed by GOSA (TFS, too few students). Rare before 2024; ~30%% of 2024 rows.
+      value: Suppressed by GOSA (TFS, too few students). Rare before 2024; ~30% of 2024-2025 rows.
     - property: metric_component
       value: denominator
   - name: num_beginning_learner
@@ -375,10 +558,12 @@ schema:
     physicalType: double
     required: false
     description: 'Share of tested students at the Beginning level, 0-1 scale (bronze 0-100 divided by
-      100). Published shares are exact to one decimal on the 0-100 scale against num_tested. CAVEAT: on
-      foster_care rows from 2022 onward the four level shares can sum below 1 (students tested but not
-      assigned a level, plus all-zero placeholder rows on fully-suppressed cells) — published GOSA values
-      are preserved exactly.'
+      100). Published shares are exact to one decimal on the 0-100 scale against num_tested. FOSTER CARE
+      CAVEAT (2022-2025): where a row has a suppressed level count, its four shares sum outside 1 +/-
+      0.02, and either num_tested is suppressed or a suppressed level shows a share of 0, the shares are
+      source placeholders and are NULL here, as are both cumulative shares (only foster_care rows match).
+      Other foster_care rows whose shares sum below 1 are real: some tested students were not assigned
+      a level (43 fully published state rows and 77 rows with a suppressed count).'
     examples:
     - 0.157
     customProperties:
@@ -389,7 +574,8 @@ schema:
     - property: unit
       value: proportion
     - property: null_meaning
-      value: Suppressed by GOSA (whole-cell suppression; never NULL in 2024).
+      value: Suppressed by GOSA (whole-cell suppression), or a placeholder share NULLed here (foster_care
+        rows, 2022-2025; see pct_beginning_learner). Outside those rows, never NULL in 2024-2025.
   - name: pct_developing_learner
     logicalType: number
     physicalType: double
@@ -406,7 +592,8 @@ schema:
     - property: unit
       value: proportion
     - property: null_meaning
-      value: Suppressed by GOSA (whole-cell suppression; never NULL in 2024).
+      value: Suppressed by GOSA (whole-cell suppression), or a placeholder share NULLed here (foster_care
+        rows, 2022-2025; see pct_beginning_learner). Outside those rows, never NULL in 2024-2025.
   - name: pct_proficient_learner
     logicalType: number
     physicalType: double
@@ -423,7 +610,8 @@ schema:
     - property: unit
       value: proportion
     - property: null_meaning
-      value: Suppressed by GOSA (whole-cell suppression; never NULL in 2024).
+      value: Suppressed by GOSA (whole-cell suppression), or a placeholder share NULLed here (foster_care
+        rows, 2022-2025; see pct_beginning_learner). Outside those rows, never NULL in 2024-2025.
   - name: pct_distinguished_learner
     logicalType: number
     physicalType: double
@@ -440,7 +628,8 @@ schema:
     - property: unit
       value: proportion
     - property: null_meaning
-      value: Suppressed by GOSA (whole-cell suppression; never NULL in 2024).
+      value: Suppressed by GOSA (whole-cell suppression), or a placeholder share NULLed here (foster_care
+        rows, 2022-2025; see pct_beginning_learner). Outside those rows, never NULL in 2024-2025.
   - name: pct_developing_learner_or_above
     logicalType: number
     physicalType: double
@@ -590,17 +779,23 @@ schema:
       < 0 OR pct_proficient_learner_or_above > 1)
     mustBe: 0
   - type: sql
-    name: pct_levels_sum_to_one_excluding_foster_care
+    name: pct_levels_sum_to_one_except_foster_care_shortfall
     description: 'The four achievement-level shares partition the tested population: where all four are
-      non-NULL they must sum to 1.0 within rounding (+/-0.02) on every row except demographic = ''foster_care''
-      (the documented source quirk where partially-suppressed and unassigned-level rows sum below 1).
-      Verified in bronze: every deviating row in every year is a Foster Care row; all other rows deviate
+      non-NULL they must sum to 1.0 within rounding (+/-0.02), except on foster_care rows without the
+      placeholder signature (no suppressed level count; or num_tested reported and no suppressed level
+      showing a share of 0), where 18 fully published state rows and 77 rows with a suppressed count fall
+      short because some tested students were not assigned a level. A row with the signature fails the
+      check (the transform NULLs its shares), whatever its subgroup. Outside foster_care every row deviates
       by at most 0.002.'
     dimension: consistency
-    query: SELECT COUNT(*) FROM {object} WHERE demographic != 'foster_care' AND pct_beginning_learner
-      IS NOT NULL AND pct_developing_learner IS NOT NULL AND pct_proficient_learner IS NOT NULL AND pct_distinguished_learner
-      IS NOT NULL AND ABS((pct_beginning_learner + pct_developing_learner + pct_proficient_learner + pct_distinguished_learner)
-      - 1.0) > 0.02
+    query: SELECT COUNT(*) FROM {object} WHERE (demographic <> 'foster_care' OR ((num_beginning_learner
+      IS NULL OR num_developing_learner IS NULL OR num_proficient_learner IS NULL OR num_distinguished_learner
+      IS NULL) AND (num_tested IS NULL OR (num_beginning_learner IS NULL AND pct_beginning_learner = 0)
+      OR (num_developing_learner IS NULL AND pct_developing_learner = 0) OR (num_proficient_learner IS
+      NULL AND pct_proficient_learner = 0) OR (num_distinguished_learner IS NULL AND pct_distinguished_learner
+      = 0)))) AND pct_beginning_learner IS NOT NULL AND pct_developing_learner IS NOT NULL AND pct_proficient_learner
+      IS NOT NULL AND pct_distinguished_learner IS NOT NULL AND ABS((pct_beginning_learner + pct_developing_learner
+      + pct_proficient_learner + pct_distinguished_learner) - 1.0) > 0.020000001
     mustBe: 0
   - type: sql
     name: pct_developing_or_above_equals_level_sum
@@ -643,8 +838,8 @@ schema:
   - type: sql
     name: level_counts_sum_never_exceed_num_tested
     description: Where all four level counts and num_tested are non-NULL, the level counts sum to at most
-      num_tested (the four levels partition test-takers; the only source deviation — 28 state-level foster_care
-      rows — falls short, never over).
+      num_tested (the four levels partition test-takers; the only source deviation — 43 state-level foster_care
+      rows, 2022-2025 — falls short, never over).
     dimension: consistency
     query: SELECT COUNT(*) FROM {object} WHERE num_tested IS NOT NULL AND num_beginning_learner IS NOT
       NULL AND num_developing_learner IS NOT NULL AND num_proficient_learner IS NOT NULL AND num_distinguished_learner
@@ -655,7 +850,7 @@ schema:
     name: level_counts_sum_equals_num_tested_below_state
     description: 'On district- and school-level rows (district_code IS NOT NULL — quality SQL self-scopes
       by geography NULL-ness), fully-unsuppressed cells reconcile exactly: the four level counts sum to
-      num_tested. The only source exceptions are 28 STATE-level foster_care rows (2022-2024), excluded
+      num_tested. The only source exceptions are 43 STATE-level foster_care rows (2022-2025), excluded
       by the scope and documented in limitations.'
     dimension: consistency
     query: SELECT COUNT(*) FROM {object} WHERE district_code IS NOT NULL AND num_tested IS NOT NULL AND
@@ -679,20 +874,32 @@ schema:
       NOT NULL AND num_distinguished_learner IS NOT NULL AND ABS(pct_distinguished_learner - CAST(num_distinguished_learner
       AS DOUBLE) / num_tested) > 0.0006))
     mustBe: 0
+  - type: sql
+    name: subgroup_rows_have_all_students_row
+    description: 'Every row with demographic other than ''all'' has an ''all'' row in the same cell (same
+      year, district_code, school_code, grade_level and subject): a subgroup cannot have test-takers where
+      all students has none. The foster_care rows the source publishes at untested cells are dropped by
+      the transform.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} t WHERE t.demographic <> 'all' AND NOT EXISTS (SELECT 1 FROM
+      {object} a WHERE a.demographic = 'all' AND a.year = t.year AND a.grade_level = t.grade_level AND
+      a.subject = t.subject AND a.district_code IS NOT DISTINCT FROM t.district_code AND a.school_code
+      IS NOT DISTINCT FROM t.school_code)
+    mustBe: 0
 customProperties:
 - property: title
   value: Georgia Milestones End-of-Grade Assessment by Grade
 - property: summary
   value: Georgia Milestones End-of-Grade achievement levels by grade, subject, and demographic for schools,
-    districts, and the state, 2015-2024.
+    districts, and the state, 2015-2025.
 - property: source
-  value: Governor's Office of Student Achievement (GOSA)
+  value: Governor's Office of Education and Workforce Strategy (GOEWS, formerly GOSA)
 - property: source_url
-  value: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data
+  value: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data
 - property: update_frequency
   value: annual
 - property: year_range
-  value: 2015-2024
+  value: 2015-2025
 - property: schema_hash
   value: 692af1c294d3905d0aeceba72f51ac9e4ab6c34b14fd9c9eb4fff20a69a28c7f
 - property: available_years
@@ -706,6 +913,7 @@ customProperties:
   - 2022
   - 2023
   - 2024
+  - 2025
 - property: year_gaps
   value:
   - 2020

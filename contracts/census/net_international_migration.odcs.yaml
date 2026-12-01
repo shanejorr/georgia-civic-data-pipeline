@@ -1,0 +1,369 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: census.net_international_migration
+name: net_international_migration
+version: 1.0.0
+status: active
+domain: census
+tenant: georgia-public-data
+description:
+  purpose: Net international migration - the number of people who moved into a geography from abroad minus
+    the number who left for abroad - as modeled by the U.S. Census Bureau's Population Estimates Program
+    (PEP), Vintage 2025, for Georgia and each of its 159 counties, estimate years 2021-2025 (each covering
+    July 1 of the prior year through June 30). Served as a signed count (negative = net out-migration),
+    the average July 1 population the rate divides by, and the published rate per 1,000 residents (the
+    headline metric). The component covers non-U.S.-born migration, U.S.-born movement to and from abroad,
+    moves to and from Puerto Rico, and Armed Forces movement.
+  usage: Star-schema fact table at state and county grain. Join the counties dimension on county_fips
+    (NULL on the state row); district_code and tract_geoid are always NULL. Read directly with DuckDB
+    over Parquet.
+  limitations: 'Net international migration is a MODELED estimate, not a count: the Census Bureau''s Population
+    Estimates Program (PEP) derives it from survey, administrative, and immigration-court records. Every
+    vintage restates the whole series: this table serves Vintage 2025 only (released March 2026), a future
+    vintage will revise 2021-2025, and values must never be mixed with or differenced against an earlier
+    vintage. year is the ESTIMATE year, covering July 1 of the prior year through June 30 (2025 = July
+    1, 2024 to June 30, 2025); the partial April-June 2020 period is not served. The method changes between
+    vintages: Vintage 2024 first added humanitarian migrants, and Vintage 2025 changed the emigration
+    inputs for estimate year 2025 and, for estimate years 2022-2024, places humanitarian migrants by county
+    using EOIR immigration-court address records (the same EOIR data behind this platform''s immigration
+    eoir_case_outcomes topic), so county values for those years partly reflect where court filings list
+    an address. Negative values are real net out-migration (more residents left for abroad than arrived),
+    not errors or suppression, and occur in 6 to 27 counties per year (Bacon County 2025: -2 people, -0.18
+    per 1,000). Rates are per 1,000 residents, computed on the average of the beginning and ending July
+    1 populations, served here as avg_population - a derived column that can end in .5 and is not itself
+    a published estimate. PEP publishes point estimates only: there are no margins of error, no suppression,
+    and no NULLs. Counties reflect boundaries as of January 1, 2025; there is no school-district or tract
+    geography. The state row is published separately, and the 159 county values sum exactly to it in every
+    year.'
+tags:
+- census
+- u.s. census bureau, population estimates program, vintage 2025 county totals
+- net_international_migration
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/census/net_international_migration/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/census/net_international_migration/**/*.parquet
+  format: parquet
+schema:
+- name: net_international_migration
+  logicalType: object
+  physicalType: parquet
+  physicalName: net_international_migration
+  description: net_international_migration fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, district_code, tract_geoid (geography columns
+    are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: pep
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - district_code
+    - tract_geoid
+  - property: key_metric
+    value: net_international_migration_rate_per_1k
+  - property: null_semantics
+    value:
+      suppressed_to_null: false
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: census/net_international_migration/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: district_code
+      target_object: districts
+      target_columns:
+      - district_code
+      attribute_columns:
+      - district_name
+      - district_census_id
+      - district_type
+      scope: domain
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM net_international_migration WHERE year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - net migration
+      - international migration
+      - immigration
+      - immigrants
+      - migrants
+      - moving from abroad
+      - arrivals from abroad
+      - migration rate
+      - newcomers from abroad
+      es:
+      - migración neta
+      - migración internacional
+      - inmigración
+      - inmigrantes
+      - migrantes
+      - llegadas del extranjero
+      - tasa de migración
+      - recién llegados
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: 'Estimate year: covers July 1 of the prior year through June 30 of this year (2025 =
+      July 1, 2024 to June 30, 2025). All years are from PEP Vintage 2025, which restates every earlier
+      year; the partial April-June 2020 period is not served.'
+    examples:
+    - 2025
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit county FIPS code (state 13 + county). Populated only on county-level rows; NULL
+      on the state row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: district_code
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: the Population Estimates Program publishes no school-district geography.
+      Kept for the census domain''s standard key shape.'
+    relationships:
+    - to: districts.district_code
+    customProperties:
+    - property: column_role
+      value: fk_district
+    - property: label
+      value: District Code
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: the Population Estimates Program publishes no census-tract geography. Kept
+      for the census domain''s standard key shape.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: net_international_migration
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Net international migration during the estimate year (July 1 to June 30), as published:
+      arrivals from abroad minus departures to abroad, including U.S.-born and foreign-born movers, moves
+      to and from Puerto Rico, and Armed Forces movement. A SIGNED count: negative values are real net
+      out-migration and are served as published (never clipped or NULLed). Modeled by the Census Bureau,
+      not enumerated; the numerator of net_international_migration_rate_per_1k.'
+    examples:
+    - 52
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Net International Migration
+    - property: short_description
+      value: People who moved in from abroad minus people who left, net; negative means more left than
+        arrived.
+    - property: unit
+      value: signed_count
+    - property: null_meaning
+      value: 'Never NULL in the served vintage: PEP publishes a complete point estimate for every geography
+        and year with no suppression.'
+    - property: metric_component
+      value: numerator
+  - name: avg_population
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'DERIVED denominator of the rate: the mean of the July 1 resident population estimates
+      ending the prior and the current estimate year (POPESTIMATE of year-1 and year in the Vintage 2025
+      source), which is exactly the population the Census Bureau divides by to compute the published per-1,000
+      rate. Not itself a published estimate; kept as a float (it ends in .5 when the two estimates differ
+      by an odd number) so the rate reproduces exactly. Use it to compute population-weighted rates across
+      counties (sum of counts / sum of avg_population * 1000), never sum it as a headcount.'
+    examples:
+    - 18942.5
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Average Population
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'Never NULL in the served vintage: both July 1 population estimates it averages are always
+        published.'
+    - property: metric_component
+      value: denominator
+  - name: net_international_migration_rate_per_1k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'Net international migration rate per 1,000 residents, served verbatim from the source
+      (RINTERNATIONALMIG): net_international_migration divided by avg_population, times 1,000. A SIGNED
+      rate: negative values are real net out-migration. Modeled, with no margin of error published; comparable
+      across counties of different sizes, which the raw count is not.'
+    examples:
+    - 2.745149795
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Net International Migration Rate per 1,000
+    - property: short_description
+      value: Net international migration per 1,000 residents; negative means net out-migration.
+    - property: unit
+      value: signed_rate_per_population
+    - property: null_meaning
+      value: 'Never NULL in the served vintage: PEP publishes the rate for every geography in every full
+        estimate year.'
+    - property: key_metric
+      value: true
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: avg_population_non_negative
+    description: avg_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE avg_population IS NOT NULL AND avg_population < 0
+    mustBe: 0
+  - type: sql
+    name: county_counts_sum_to_state_row_per_year
+    description: 'Strict partition: the 159 county net_international_migration values sum EXACTLY to the
+      state row (county_fips IS NULL) in every estimate year - the Census publishes the state total as
+      the sum of its counties (no tolerance; NULL-guarded, though the source publishes no NULLs). Pivot-style,
+      never a self-join.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (  SELECT year,    MAX(CASE WHEN county_fips IS NULL        THEN net_international_migration
+      END) AS state_total,    SUM(CASE WHEN county_fips IS NOT NULL        THEN net_international_migration
+      END) AS county_sum,    COUNT(CASE WHEN county_fips IS NOT NULL          AND net_international_migration
+      IS NULL THEN 1 END)      AS null_counties  FROM {object}  GROUP BY year) WHERE state_total IS NOT
+      NULL AND null_counties = 0  AND county_sum IS NOT NULL AND county_sum <> state_total
+    mustBe: 0
+  - type: sql
+    name: one_state_row_and_159_county_rows_per_year
+    description: 'Shape the partition check assumes: every estimate year carries exactly one state row
+      (county_fips IS NULL) and exactly 159 county rows, so a missing or duplicated geography surfaces
+      as a failure instead of a silently skipped year.'
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (  SELECT year,    COUNT(CASE WHEN county_fips IS NULL THEN 1 END) AS
+      n_state,    COUNT(CASE WHEN county_fips IS NOT NULL THEN 1 END) AS n_county  FROM {object}  GROUP
+      BY year) WHERE n_state <> 1 OR n_county <> 159
+    mustBe: 0
+  - type: sql
+    name: rate_reproduces_from_count_and_avg_population
+    description: 'Component reconciliation: the published per-1,000 rate equals net_international_migration
+      * 1000 / avg_population within 1e-6 on every row (the source computes it exactly this way, from
+      the mean of the beginning and ending July 1 populations), and avg_population is strictly positive.
+      Guards the derived denominator against a mis-paired population year.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE net_international_migration_rate_per_1k IS NOT NULL   AND
+      net_international_migration IS NOT NULL   AND avg_population IS NOT NULL   AND (avg_population <=
+      0        OR ABS(net_international_migration_rate_per_1k               - net_international_migration
+      * 1000.0                 / avg_population) > 1e-06)
+    mustBe: 0
+  - type: sql
+    name: metrics_never_null
+    description: PEP publishes a complete point estimate for every county and year with no suppression,
+      so a NULL in any metric column can only be a transform defect (a mis-paired column, a failed cast)
+      and fails validation.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE net_international_migration IS NULL    OR avg_population
+      IS NULL    OR net_international_migration_rate_per_1k IS NULL
+    mustBe: 0
+  - type: sql
+    name: district_code_always_null
+    description: 'Structural fact: the source publishes no school-district geography, so district_code
+      is NULL on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE district_code IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: 'Structural fact: the source publishes no census-tract geography, so tract_geoid is NULL
+      on every row.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+customProperties:
+- property: title
+  value: Net International Migration (Census PEP)
+- property: summary
+  value: Yearly net migration from abroad into each Georgia county - signed count and rate per 1,000 residents,
+    Census Population Estimates Vintage 2025.
+- property: source
+  value: U.S. Census Bureau, Population Estimates Program, Vintage 2025 county totals (CO-EST2025-ALLDATA)
+- property: source_url
+  value: https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/counties/totals/co-est2025-alldata.csv
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2021-2025
+- property: schema_hash
+  value: bc7bc6880af9315870cabe7f4bf86ae46d47ad05b83889a0007e170d923142b2
+- property: available_years
+  value:
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

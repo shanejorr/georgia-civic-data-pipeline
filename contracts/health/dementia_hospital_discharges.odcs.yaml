@@ -1,0 +1,1040 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.dementia_hospital_discharges
+name: dementia_hospital_discharges
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Inpatient hospital stays of Georgia residents whose principal diagnosis is Alzheimer''s disease
+    or a related dementia, in Georgia DPH OASIS''s ADRD cause list: all (every ADRD stay), 8 cause groups
+    (Alzheimer''s disease, unspecified dementia, vascular dementia, Parkinson''s disease, other degenerative
+    diseases of the nervous system such as Lewy body dementia, dementia in other diseases, Huntington''s
+    disease and Creutzfeldt-Jakob disease) and the subtypes listed in three of them. Georgia and each
+    of its 159 counties, 2016-2025, overall, by race and ethnicity and by sex: the age-adjusted discharge
+    rate per 100,000 (key metric), the crude discharge rate per 100,000, the number of discharges and
+    the population. A discharge is one stay in a Georgia non-federal hospital, by the patient''s county
+    of residence: a person admitted twice counts twice. Principal diagnosis only: a stay for another condition
+    in a patient with dementia is not counted. These stays are also counted in hospital_discharges_by_cause
+    (alzheimers_disease is the same stays): never add across the two.'
+  usage: 'Follow dementia hospitalizations in a place over time, or compare counties, race groups or sexes,
+    with age_adjusted_discharge_rate_per_100k on cause = ''all'': it removes differences in age mix, and
+    never adds or averages across rows. Read vascular_dementia and unspecified_dementia together from
+    2022 on, when coding moved stays between them, and follow alzheimers_disease rather than its subtypes
+    over time (coding moves stays among them). Causes nest, so never sum num_discharges or num_population
+    across causes; for one cause, combine places or groups by adding the counts of rows that have one:
+    SUM(num_discharges) * 100000 / SUM(num_population) over rows where num_discharges is not NULL is their
+    crude rate (pooled_rates), equal to discharge_rate_per_100k on a single row where OASIS publishes
+    it. The race mask NULLs a race group''s counts in the county-years it covers (not Georgia''s), so
+    pool only rows that have a count: a race group pooled over counties then leaves those county-years
+    out and is not Georgia''s figure; use Georgia''s own row. Compare causes only within one level: the
+    8 groups with each other, or the subtypes of one group. Pin demographic = ''all'' and cause = ''all''
+    for totals. These are stays, not people, and every one is also a stay in hospital_discharges_by_cause:
+    never add figures across the two. Read directly with DuckDB over Parquet.'
+  limitations: 'Inpatient stays of Georgia residents in Georgia''s non-federal hospitals whose principal
+    diagnosis is in OASIS''s ADRD list (dementias plus Parkinson''s, Huntington''s and CJD), by home county:
+    counted per stay, not per person; stays in other states are missing. all is OASIS''s total and the
+    8 groups add up to it, but subtypes nest and overlap: never add causes. OASIS withholds rates on 1-4
+    stays. Stays of unknown ethnicity count only in race_unknown, so race-group rates run low (NULL above
+    20%). Age-adjusted rates are OASIS''s: weighted averages of age-specific rates with the year 2000
+    U.S. standard million as weights, so places and groups with different age mixes compare fairly; they
+    never add or average across rows. OASIS publishes every count, however small, and withholds rates
+    based on 1-4 events (NULL here); the platform adds no suppression of its own and never recomputes
+    a withheld rate. A group with no residents in a place (num_population 0) has no rate (NULL): OASIS
+    shows a crude rate of 0 there (and withholds the age-adjusted rate itself), but a rate on no population
+    is undefined and would rank as the lowest (our mask; the count stays 0). 70% of rows with residents
+    and at least one stay have no age-adjusted rate, every one of them on 1-4 stays (small counties, small
+    groups and rare causes); every row with residents and 5 or more stays has both rates (race_unknown
+    never has a rate). On 80,662 rows with no stays OASIS also codes the age-adjusted rate -2 (NULL),
+    because one of the group''s age groups has no residents in the place (mostly small race groups in
+    small counties): the crude rate of 0 stands beside it. Principal diagnosis (OASIS''s page; its alzheimers_disease
+    is the same stays as hospital_discharges_by_cause''s in every place, year and group): a stay for another
+    condition in a patient with dementia is not counted, and every stay here is also a stay in hospital_discharges_by_cause,
+    so never add the two topics. The groups never overlap (one principal diagnosis per stay). Within them,
+    the subtypes of alzheimers_disease and dementia_in_other_diseases add up exactly, but those of other_degenerative_nervous_system_diseases
+    add to more than the group (Georgia 262 stays in 2024, its subtypes 370): neurocognitive_disorder_with_lewy_bodies
+    and corticobasal_degeneration (103 and 6 in 2024) are also counted in other_specified_degenerative_nervous_system_diseases
+    (146), as OASIS''s own selected total, which counts each stay once, confirms; counted once, the subtypes
+    fall 1 to 6 stays a year short of the group in Georgia. A discharge is one inpatient stay in a non-federal
+    acute-care hospital in Georgia, counted in the year the patient left (alive or dead), by the patient''s
+    county of residence: a person admitted twice counts twice, newborns'' birth stays and deliveries are
+    included, and stays of Georgia residents in other states'' hospitals or in federal (VA and military)
+    hospitals are not, so counties near another state''s hospitals may look low. OASIS''s hospital data
+    records ethnicity from 2016, this module''s first year (Georgia: 28 Hispanic stays in 2016, 112 in
+    2025), but some hospitals still record none: race_unknown is 11.2% of Georgia''s stays in 2016 and
+    0.2% to 5.5% a year since, up to 68% of a county''s in a year (counties with 50 or more stays); OASIS
+    advises caution with Hispanic figures (https://oasis.state.ga.us/dtt/content/KDIADRDMorb.html). Where
+    race or ethnicity is unknown for more than 20% of a place-year''s stays (race_unknown / all), the
+    race groups'' counts and rates for that place and year are NULL (our mask, OASIS''s own 20% threshold
+    for missing items): each group''s count would miss its share of the unknowns, so its rate runs low
+    and its trend follows the recording, not the group. The all, sex and race_unknown rows are kept, so
+    the unknown share stays visible. It applies to 78 county-years (55 counties, never Georgia). race_unknown
+    is our calculation, all minus the seven race groups (unknown ethnicity, or non-Hispanic of unknown
+    race): a count with no population or rate. dementia_with_mood_disturbance and dementia_with_psychotic_disturbance
+    are ICD-10-CM codes added in October 2022, so no stay could carry them before: they have no rows before
+    2022 (rows dropped, not served as zeros; 2022 covers October-December only), and no stay before 2024
+    (psychotic: 2 stays in Georgia that year) or 2025 (mood: 1). Causes are coded in ICD-10-CM throughout
+    (the October 2015 switch from ICD-9-CM is before the module''s first year). Coding moved stays between
+    causes: Georgia''s vascular_dementia fell from 567 stays in 2021 and 437 in 2022 (the last quarter
+    of 2022 already used the new codes, our reading) to 85 in 2023, while unspecified_dementia rose from
+    1,026 to 1,215 and 1,551, after ICD-10-CM expanded its dementia codes in October 2022 (our reading),
+    and vascular_dementia was back to 294 in 2025: read the two together, or all, from 2022 on. The Alzheimer''s
+    subtypes also shift with coding while alzheimers_disease holds steady (1,204 stays in 2024, 1,201
+    in 2025): other_alzheimers_disease fell from 197 to 60 as alzheimers_disease_unspecified rose from
+    838 to 954, and alzheimers_disease_late_onset ran from 134 (2016) to 356 (2019): follow alzheimers_disease,
+    not its subtypes, over time. parkinsons_disease_only nearly doubled (376 stays in 2016, 738 in 2025),
+    as in OASIS''s Discharge module, and is part of all, so all''s rise (3,839 stays in 2016, 4,484 in
+    2025) is partly Parkinson''s. num_population is OASIS''s own population (its population module) for
+    the place, year and group, the denominator of every crude rate (num_discharges / num_population x
+    100,000 reproduces each published crude rate); the race groups'' populations add to all, as do male
+    and female. 2025, the newest year (4,057 stays in 2024, 4,484 in 2025), carries the same alzheimers_disease
+    stays as OASIS''s Discharge module, which added it on 2026-09-03; OASIS marks no year provisional.
+    Counties add up to Georgia, except race groups, whose counts are NULL in the county-years the race
+    mask covers (Georgia''s race rows count every county, so a race group''s counties add up to less there).
+    Not served: OASIS''s SES-vulnerability rows and payer ''rates'' (each divides by the whole place''s
+    population; the payer rows stay in bronze) and its age breakdown. tract_geoid is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- dementia_hospital_discharges
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/dementia_hospital_discharges/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/dementia_hospital_discharges/**/*.parquet
+  format: parquet
+schema:
+- name: dementia_hospital_discharges
+  logicalType: object
+  physicalType: parquet
+  physicalName: dementia_hospital_discharges
+  description: dementia_hospital_discharges fact table, year-partitioned Parquet (split by detail level
+    where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, cause (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - cause
+  - property: key_metric
+    value: age_adjusted_discharge_rate_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/dementia_hospital_discharges/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM dementia_hospital_discharges WHERE year = 2025 LIMIT 100
+    - description: Filter by cause = all
+      query: SELECT * FROM dementia_hospital_discharges WHERE cause = 'all' AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: cause
+      reason: 'Causes nest: all contains the 8 groups; alzheimers_disease, dementia_in_other_diseases
+        and other_degenerative_nervous_system_diseases contain their subtypes; and other_specified_degenerative_nervous_system_diseases
+        also contains neurocognitive_disorder_with_lewy_bodies and corticobasal_degeneration. Stays summed
+        across causes count the same stays more than once; num_population is the place and group''s whole
+        population, repeated on every cause row.'
+  - property: pooled_rates
+    value:
+    - column: discharge_rate_per_100k
+      numerator: num_discharges
+      denominator: num_population
+  - property: pooled_min_count
+    value:
+      count: 5
+      reason: OASIS withholds rates based on 1-4 stays (shown as * on OASIS), so no figure combined from
+        fewer than 5 stays is given.
+  - property: search_aliases
+    value:
+      en:
+      - alzheimer's hospital stays
+      - dementia hospitalizations
+      - dementia inpatient stays
+      - hospital admissions dementia
+      - parkinson's hospitalizations
+      - ADRD hospitalizations
+      - lewy body dementia
+      - vascular dementia
+      - huntington's disease
+      es:
+      - hospitalizaciones por demencia
+      - demencia en hospitales
+      - ingresos por alzheimer
+      - hospitalización parkinson
+      - altas hospitalarias demencia
+      - demencia de lewy
+      - demencia vascular
+      - enfermedad de huntington
+      - estancias hospitalarias
+      - enfermedades neurodegenerativas
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of discharge, 2016-2025.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the patient's county of residence (FK to the counties dimension); NULL
+      on Georgia's statewide row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The group: all; race groups hispanic (any race) and non-Hispanic white, black, asian,
+      native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian or Other Pacific
+      Islander) and multiracial, plus race_unknown (our calculation: all minus those seven; mostly stays
+      of unknown ethnicity); gender male and female. The race groups add up to all (except in the county-years
+      the race mask NULLs), and so do male and female. Where race or ethnicity is unknown for more than
+      20% of a county-year''s stays, the race groups'' counts and rates are NULL (limitations).'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'female'
+    - value: 'hispanic'
+    - value: 'male'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'race_unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2016
+        last_year: 2025
+        rows: 28760
+      - value: 'asian'
+        first_year: 2016
+        last_year: 2025
+        rows: 17515
+      - value: 'black'
+        first_year: 2016
+        last_year: 2025
+        rows: 29638
+      - value: 'female'
+        first_year: 2016
+        last_year: 2025
+        rows: 30085
+      - value: 'hispanic'
+        first_year: 2016
+        last_year: 2025
+        rows: 30977
+      - value: 'male'
+        first_year: 2016
+        last_year: 2025
+        rows: 29564
+      - value: 'multiracial'
+        first_year: 2016
+        last_year: 2025
+        rows: 28752
+      - value: 'native_american'
+        first_year: 2016
+        last_year: 2025
+        rows: 7332
+      - value: 'pacific_islander'
+        first_year: 2016
+        last_year: 2025
+        rows: 1712
+      - value: 'white'
+        first_year: 2016
+        last_year: 2025
+        rows: 27845
+    - property: total_row_years
+      value:
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: cause
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Principal diagnosis of the stay in OASIS''s ADRD list, nested: all (every ADRD stay:
+      OASIS''s All ADRD Causes, including Parkinson''s, Huntington''s and Creutzfeldt-Jakob disease),
+      then 8 groups, three of them containing the subtypes listed after them. creutzfeldt_jakob_disease
+      (A81.0); vascular_dementia (F01); dementia_in_other_diseases (F02, dementia in diseases classified
+      elsewhere; its four subtypes add up to it exactly) contains dementia_with_behavioral_disturbance
+      (an F02 subcode), dementia_with_mood_disturbance (an F02 subcode, added to ICD-10-CM in October
+      2022 by our reading; its first stay is in 2025), dementia_with_psychotic_disturbance (an F02 subcode,
+      added to ICD-10-CM in October 2022 by our reading; its first stays are in 2024), dementia_without_behavioral_disturbance
+      (an F02 subcode); unspecified_dementia (F03); huntingtons_disease (G10); parkinsons_disease_only
+      (OASIS: Parkinson''s Disease Only, probably G20 alone (our reading: never above hospital_discharges_by_cause''s
+      parkinsons_disease, G20-G21); every Parkinson''s stay counts, whether or not dementia is recorded);
+      alzheimers_disease (G30; the same stays as alzheimers_disease in hospital_discharges_by_cause; its
+      four subtypes add up to it exactly) contains alzheimers_disease_early_onset (G30.0), alzheimers_disease_late_onset
+      (G30.1), other_alzheimers_disease (G30.8), alzheimers_disease_unspecified (G30.9); other_degenerative_nervous_system_diseases
+      (OASIS: Other Degenerative Diseases of the Nervous System, G31) contains frontotemporal_dementia
+      (G31.09), senile_degeneration_of_brain (G31.1), alcoholic_degeneration_of_nervous_system (OASIS:
+      Degeneration of Nervous System Due to Alcohol, G31.2), other_specified_degenerative_nervous_system_diseases
+      (G31.8, which also holds every stay of neurocognitive_disorder_with_lewy_bodies and corticobasal_degeneration),
+      neurocognitive_disorder_with_lewy_bodies (G31.83, also counted in other_specified_degenerative_nervous_system_diseases),
+      corticobasal_degeneration (G31.85, also counted in other_specified_degenerative_nervous_system_diseases),
+      degenerative_nervous_system_disease_unspecified (OASIS: Degenerative Disease of Nervous System,
+      G31.9). The groups never overlap and add up to all exactly. The subtypes of alzheimers_disease and
+      dementia_in_other_diseases add up to their group exactly; those of other_degenerative_nervous_system_diseases
+      add to more than it, because two of them are also inside other_specified_degenerative_nervous_system_diseases.
+      Never sum across causes. OASIS''s dementia_with_anxiety never has a stay and is not served. ICD-10-CM
+      codes are our reading of OASIS''s labels (it publishes no code list for this module).'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'creutzfeldt_jakob_disease'
+    - value: 'vascular_dementia'
+    - value: 'dementia_in_other_diseases'
+    - value: 'dementia_with_behavioral_disturbance'
+    - value: 'dementia_with_mood_disturbance'
+    - value: 'dementia_with_psychotic_disturbance'
+    - value: 'dementia_without_behavioral_disturbance'
+    - value: 'unspecified_dementia'
+    - value: 'huntingtons_disease'
+    - value: 'parkinsons_disease_only'
+    - value: 'alzheimers_disease'
+    - value: 'alzheimers_disease_early_onset'
+    - value: 'alzheimers_disease_late_onset'
+    - value: 'other_alzheimers_disease'
+    - value: 'alzheimers_disease_unspecified'
+    - value: 'other_degenerative_nervous_system_diseases'
+    - value: 'frontotemporal_dementia'
+    - value: 'senile_degeneration_of_brain'
+    - value: 'alcoholic_degeneration_of_nervous_system'
+    - value: 'other_specified_degenerative_nervous_system_diseases'
+    - value: 'neurocognitive_disorder_with_lewy_bodies'
+    - value: 'corticobasal_degeneration'
+    - value: 'degenerative_nervous_system_disease_unspecified'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Cause
+    - property: short_description
+      value: Alzheimer's or related dementia diagnosis (nested)
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2016
+        last_year: 2025
+        rows: 8721
+      - value: 'creutzfeldt_jakob_disease'
+        first_year: 2016
+        last_year: 2025
+        rows: 11287
+      - value: 'vascular_dementia'
+        first_year: 2016
+        last_year: 2025
+        rows: 8665
+      - value: 'dementia_in_other_diseases'
+        first_year: 2016
+        last_year: 2025
+        rows: 11420
+      - value: 'dementia_with_behavioral_disturbance'
+        first_year: 2016
+        last_year: 2025
+        rows: 11468
+      - value: 'dementia_with_mood_disturbance'
+        first_year: 2022
+        last_year: 2025
+        rows: 4827
+      - value: 'dementia_with_psychotic_disturbance'
+        first_year: 2022
+        last_year: 2025
+        rows: 4817
+      - value: 'dementia_without_behavioral_disturbance'
+        first_year: 2016
+        last_year: 2025
+        rows: 11616
+      - value: 'unspecified_dementia'
+        first_year: 2016
+        last_year: 2025
+        rows: 7768
+      - value: 'huntingtons_disease'
+        first_year: 2016
+        last_year: 2025
+        rows: 11340
+      - value: 'parkinsons_disease_only'
+        first_year: 2016
+        last_year: 2025
+        rows: 8789
+      - value: 'alzheimers_disease'
+        first_year: 2016
+        last_year: 2025
+        rows: 8030
+      - value: 'alzheimers_disease_early_onset'
+        first_year: 2016
+        last_year: 2025
+        rows: 10980
+      - value: 'alzheimers_disease_late_onset'
+        first_year: 2016
+        last_year: 2025
+        rows: 9508
+      - value: 'other_alzheimers_disease'
+        first_year: 2016
+        last_year: 2025
+        rows: 10014
+      - value: 'alzheimers_disease_unspecified'
+        first_year: 2016
+        last_year: 2025
+        rows: 8124
+      - value: 'other_degenerative_nervous_system_diseases'
+        first_year: 2016
+        last_year: 2025
+        rows: 9095
+      - value: 'frontotemporal_dementia'
+        first_year: 2016
+        last_year: 2025
+        rows: 10681
+      - value: 'senile_degeneration_of_brain'
+        first_year: 2016
+        last_year: 2025
+        rows: 11499
+      - value: 'alcoholic_degeneration_of_nervous_system'
+        first_year: 2016
+        last_year: 2025
+        rows: 10705
+      - value: 'other_specified_degenerative_nervous_system_diseases'
+        first_year: 2016
+        last_year: 2025
+        rows: 9811
+      - value: 'neurocognitive_disorder_with_lewy_bodies'
+        first_year: 2016
+        last_year: 2025
+        rows: 10126
+      - value: 'corticobasal_degeneration'
+        first_year: 2016
+        last_year: 2025
+        rows: 11562
+      - value: 'degenerative_nervous_system_disease_unspecified'
+        first_year: 2016
+        last_year: 2025
+        rows: 11327
+    - property: total_row_years
+      value:
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: age_adjusted_discharge_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s age-adjusted discharge rate: inpatient stays per 100,000 residents of the place
+      and group, weighted by the year 2000 U.S. standard million, the fair comparison across places, groups
+      and years with different age mixes. Never add or average it across rows. Published on every row
+      with residents and 5 or more stays (race_unknown never has a rate); 0 where the group had no stays,
+      unless one of its age groups has no residents in the place (OASIS codes it -2: NULL, the crude rate
+      of 0 beside it); NULL where the group has no residents (num_population 0). Georgia 2024, all ADRD:
+      30.5. The highest, 666.1 (all, alzheimers_disease and alzheimers_disease_unspecified, black, county
+      13019, 2020: 12 stays each), is preserved as published: a small group''s rate on few stays.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Age Adjusted Discharge Rate per 100k
+    - property: short_description
+      value: Dementia hospital stays per 100,000 residents, adjusted for age
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the population OASIS divides by is zero in one of the place and group''s age groups,
+        so a crude rate can exist where this one does not (code -2, 90,384 rows); the count exceeds the
+        population OASIS divides by in one of the place and group''s age groups (code -3, 44 rows); OASIS
+        withholds rates based on 1-4 events (shown as * on OASIS) (code -5, 35,137 rows) (row counts are
+        totals over all years). race_unknown rows never have one (there is no population for unknown race
+        or ethnicity). Never recompute a withheld rate from the counts. NULL on the race groups'' rows
+        (hispanic and the six non-Hispanic groups) of 78 county-years where race or ethnicity is unknown
+        for more than 20% of the county-year''s stays (race_unknown / all on the topic''s total): our
+        mask, OASIS''s own 20% threshold for missing items; the all, sex and race_unknown rows and the
+        population are kept.'
+    - property: key_metric
+      value: true
+  - name: discharge_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s crude discharge rate: stays per 100,000 residents of the place and group (num_discharges
+      / num_population x 100,000). Combine places or groups as SUM(num_discharges) * 100000 / SUM(num_population)
+      over rows with a count, within one cause (a race group pooled over counties leaves out the county-years
+      the race mask NULLs, so it is not Georgia''s). 0 where the group had no stays; NULL where it has
+      no residents in the place (num_population 0). Georgia 2024, all ADRD: 36.2.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Discharge Rate per 100k
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the population OASIS divides by is zero (code -2, 2 rows); OASIS withholds rates
+        based on 1-4 events (shown as * on OASIS) (code -5, 35,292 rows); no residents in the group (population
+        0) and no stays, where OASIS shows 0: a rate on no population is undefined (our mask, 5,078 rows)
+        (row counts are totals over all years). race_unknown rows never have one (there is no population
+        for unknown race or ethnicity). NULL on the race groups'' rows (hispanic and the six non-Hispanic
+        groups) of 78 county-years where race or ethnicity is unknown for more than 20% of the county-year''s
+        stays (race_unknown / all on the topic''s total): our mask, OASIS''s own 20% threshold for missing
+        items; the all, sex and race_unknown rows and the population are kept.'
+  - name: num_discharges
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Inpatient stays (discharges) of residents of the place and group whose principal diagnosis
+      is the cause or group: a person admitted twice counts twice. OASIS publishes every count, however
+      small; NULL only by the race mask. A group''s count includes its subtypes and all includes every
+      group, so never sum across causes. race_unknown is our subtraction from OASIS''s counts. Georgia
+      2024, all ADRD: 4,057.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Discharges
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL on the race groups'' rows (hispanic and the six non-Hispanic groups) of 78 county-years
+        where race or ethnicity is unknown for more than 20% of the county-year''s stays (race_unknown
+        / all on the topic''s total): our mask, OASIS''s own 20% threshold for missing items; the all,
+        sex and race_unknown rows and the population are kept.'
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: OASIS's population of the place and group (all ages; OASIS's population module), the
+      crude rate's denominator. The same on every cause row of a place and group, so never sum it across
+      causes. 0 for a group with no residents in the place, whose rates are then NULL.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL only on race_unknown rows: OASIS has no population for unknown race or ethnicity.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 11 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian', 'black', 'female', 'hispanic', 'male', 'multiracial', 'native_american', 'pacific_islander',
+      'race_unknown', 'white')
+    mustBe: 0
+  - type: sql
+    name: cause_in_allowed_values
+    description: cause is one of the 24 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE cause IS NOT NULL AND cause NOT IN ('all', 'creutzfeldt_jakob_disease',
+      'vascular_dementia', 'dementia_in_other_diseases', 'dementia_with_behavioral_disturbance', 'dementia_with_mood_disturbance',
+      'dementia_with_psychotic_disturbance', 'dementia_without_behavioral_disturbance', 'unspecified_dementia',
+      'huntingtons_disease', 'parkinsons_disease_only', 'alzheimers_disease', 'alzheimers_disease_early_onset',
+      'alzheimers_disease_late_onset', 'other_alzheimers_disease', 'alzheimers_disease_unspecified', 'other_degenerative_nervous_system_diseases',
+      'frontotemporal_dementia', 'senile_degeneration_of_brain', 'alcoholic_degeneration_of_nervous_system',
+      'other_specified_degenerative_nervous_system_diseases', 'neurocognitive_disorder_with_lewy_bodies',
+      'corticobasal_degeneration', 'degenerative_nervous_system_disease_unspecified')
+    mustBe: 0
+  - type: sql
+    name: age_adjusted_discharge_rate_per_100k_non_negative
+    description: age_adjusted_discharge_rate_per_100k is a population-scaled rate (>= 0; events per N
+      residents, e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE age_adjusted_discharge_rate_per_100k IS NOT NULL AND age_adjusted_discharge_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: discharge_rate_per_100k_non_negative
+    description: discharge_rate_per_100k is a population-scaled rate (>= 0; events per N residents, e.g.
+      per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE discharge_rate_per_100k IS NOT NULL AND discharge_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_discharges_non_negative
+    description: num_discharges is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_discharges IS NOT NULL AND num_discharges < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: crude_rate_is_discharges_over_population
+    description: discharge_rate_per_100k = num_discharges / num_population x 100,000 wherever published
+      and the population is positive (the pooled_rates declaration).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE discharge_rate_per_100k IS NOT NULL AND num_population
+      > 0 AND ABS(discharge_rate_per_100k - num_discharges * 100000.0 / num_population) > 1e-6 * GREATEST(1,
+      discharge_rate_per_100k)
+    mustBe: 0
+  - type: sql
+    name: rates_withheld_on_1_to_4_stays
+    description: 'OASIS withholds rates on 1-4 stays: both rates NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_discharges BETWEEN 1 AND 4 AND (discharge_rate_per_100k
+      IS NOT NULL OR age_adjusted_discharge_rate_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: both_rates_on_5_or_more_stays
+    description: Every row with residents and 5 or more stays has both rates.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE num_discharges >= 5 AND demographic <> 'race_unknown' AND
+      num_population > 0 AND (discharge_rate_per_100k IS NULL OR age_adjusted_discharge_rate_per_100k
+      IS NULL)
+    mustBe: 0
+  - type: sql
+    name: zero_stays_zero_rates
+    description: A group with no stays has rates of 0 where published; where it has no residents they
+      are NULL (no_rate_without_population), and OASIS codes the age-adjusted rate -2 where an age group
+      has none.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_discharges = 0 AND (COALESCE(discharge_rate_per_100k,
+      0) <> 0 OR COALESCE(age_adjusted_discharge_rate_per_100k, 0) <> 0)
+    mustBe: 0
+  - type: sql
+    name: no_rate_without_population
+    description: 'No rate where the group has no residents (num_population 0): OASIS shows 0 there, which
+      is undefined, so both rates are NULL (our mask).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_population = 0 AND (discharge_rate_per_100k IS NOT
+      NULL OR age_adjusted_discharge_rate_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: race_unknown_has_no_population_or_rate
+    description: 'race_unknown is a count only: no population, no rate.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'race_unknown' AND (num_population IS NOT
+      NULL OR (discharge_rate_per_100k IS NOT NULL OR age_adjusted_discharge_rate_per_100k IS NOT NULL))
+    mustBe: 0
+  - type: sql
+    name: population_present_except_race_unknown
+    description: Every row but race_unknown carries num_population.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE demographic <> 'race_unknown' AND num_population IS NULL
+    mustBe: 0
+  - type: sql
+    name: population_same_on_every_cause
+    description: num_population is the place and group's, the same on every cause.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, COUNT(DISTINCT num_population)
+      AS n FROM {object} GROUP BY year, county_fips, demographic) WHERE n > 1
+    mustBe: 0
+  - type: sql
+    name: groups_add_up_to_all
+    description: 'The 8 groups never overlap and add up to cause = ''all'' exactly, in every place, year
+      and group (every group present): one principal diagnosis per stay. Rows the race mask NULLs are
+      left out.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, SUM(CASE WHEN cause = 'all' THEN
+      num_discharges END) AS total, SUM(CASE WHEN cause IN ('creutzfeldt_jakob_disease', 'vascular_dementia',
+      'dementia_in_other_diseases', 'unspecified_dementia', 'huntingtons_disease', 'parkinsons_disease_only',
+      'alzheimers_disease', 'other_degenerative_nervous_system_diseases') THEN num_discharges END) AS
+      grps, COUNT(CASE WHEN cause IN ('creutzfeldt_jakob_disease', 'vascular_dementia', 'dementia_in_other_diseases',
+      'unspecified_dementia', 'huntingtons_disease', 'parkinsons_disease_only', 'alzheimers_disease',
+      'other_degenerative_nervous_system_diseases') THEN 1 END) AS n FROM (SELECT * FROM {object} WHERE
+      num_discharges IS NOT NULL) GROUP BY year, county_fips, demographic) WHERE total IS NULL OR grps
+      IS NULL OR grps <> total OR n <> 8
+    mustBe: 0
+  - type: sql
+    name: complete_groups_add_up
+    description: The subtypes of dementia_in_other_diseases, alzheimers_disease add up to their group
+      exactly, in every place, year and group. Rows the race mask NULLs are left out.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, h.grp, SUM(CASE WHEN cause = h.grp
+      THEN num_discharges END) AS total, SUM(CASE WHEN cause <> h.grp THEN num_discharges END) AS listed
+      FROM (SELECT * FROM {object} WHERE num_discharges IS NOT NULL) JOIN (VALUES ('dementia_in_other_diseases',
+      'dementia_in_other_diseases'), ('dementia_with_behavioral_disturbance', 'dementia_in_other_diseases'),
+      ('dementia_with_mood_disturbance', 'dementia_in_other_diseases'), ('dementia_with_psychotic_disturbance',
+      'dementia_in_other_diseases'), ('dementia_without_behavioral_disturbance', 'dementia_in_other_diseases'),
+      ('alzheimers_disease', 'alzheimers_disease'), ('alzheimers_disease_early_onset', 'alzheimers_disease'),
+      ('alzheimers_disease_late_onset', 'alzheimers_disease'), ('other_alzheimers_disease', 'alzheimers_disease'),
+      ('alzheimers_disease_unspecified', 'alzheimers_disease')) AS h(code, grp) ON cause = h.code GROUP
+      BY year, county_fips, demographic, h.grp) WHERE total IS NULL OR listed IS NULL OR listed <> total
+    mustBe: 0
+  - type: sql
+    name: no_listed_cause_exceeds_its_group
+    description: No subtype has more stays than its group (the subtypes of other_degenerative_nervous_system_diseases
+      add to more, because two of them are also inside other_specified_degenerative_nervous_system_diseases,
+      but none alone exceeds it). Rows the race mask NULLs are left out.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, h.grp, SUM(CASE WHEN cause = h.grp
+      THEN num_discharges END) AS total, MAX(CASE WHEN cause <> h.grp THEN num_discharges END) AS listed
+      FROM (SELECT * FROM {object} WHERE num_discharges IS NOT NULL) JOIN (VALUES ('dementia_in_other_diseases',
+      'dementia_in_other_diseases'), ('dementia_with_behavioral_disturbance', 'dementia_in_other_diseases'),
+      ('dementia_with_mood_disturbance', 'dementia_in_other_diseases'), ('dementia_with_psychotic_disturbance',
+      'dementia_in_other_diseases'), ('dementia_without_behavioral_disturbance', 'dementia_in_other_diseases'),
+      ('alzheimers_disease', 'alzheimers_disease'), ('alzheimers_disease_early_onset', 'alzheimers_disease'),
+      ('alzheimers_disease_late_onset', 'alzheimers_disease'), ('other_alzheimers_disease', 'alzheimers_disease'),
+      ('alzheimers_disease_unspecified', 'alzheimers_disease'), ('other_degenerative_nervous_system_diseases',
+      'other_degenerative_nervous_system_diseases'), ('frontotemporal_dementia', 'other_degenerative_nervous_system_diseases'),
+      ('senile_degeneration_of_brain', 'other_degenerative_nervous_system_diseases'), ('alcoholic_degeneration_of_nervous_system',
+      'other_degenerative_nervous_system_diseases'), ('other_specified_degenerative_nervous_system_diseases',
+      'other_degenerative_nervous_system_diseases'), ('neurocognitive_disorder_with_lewy_bodies', 'other_degenerative_nervous_system_diseases'),
+      ('corticobasal_degeneration', 'other_degenerative_nervous_system_diseases'), ('degenerative_nervous_system_disease_unspecified',
+      'other_degenerative_nervous_system_diseases')) AS h(code, grp) ON cause = h.code GROUP BY year,
+      county_fips, demographic, h.grp) WHERE total IS NULL OR listed IS NULL OR listed > total
+    mustBe: 0
+  - type: sql
+    name: other_specified_holds_lewy_body_and_corticobasal_stays
+    description: other_specified_degenerative_nervous_system_diseases (G31.8) is never below neurocognitive_disorder_with_lewy_bodies
+      + corticobasal_degeneration (G31.83, G31.85), whose stays it also counts (OASIS's Selected Causes
+      Total, which counts each stay once, shows it). Rows the race mask NULLs are left out.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, SUM(CASE WHEN cause = 'other_specified_degenerative_nervous_system_diseases'
+      THEN num_discharges END) AS os, SUM(CASE WHEN cause IN ('neurocognitive_disorder_with_lewy_bodies',
+      'corticobasal_degeneration') THEN num_discharges END) AS inside FROM (SELECT * FROM {object} WHERE
+      num_discharges IS NOT NULL) GROUP BY year, county_fips, demographic) WHERE os IS NULL OR inside
+      IS NULL OR inside > os
+    mustBe: 0
+  - type: sql
+    name: degenerative_subtypes_counted_once_within_group
+    description: Leaving out neurocognitive_disorder_with_lewy_bodies, corticobasal_degeneration (already
+      in other_specified_degenerative_nervous_system_diseases), the subtypes of other_degenerative_nervous_system_diseases
+      add to no more than the group (a few stays are in none of them). Rows the race mask NULLs are left
+      out.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, SUM(CASE WHEN cause = 'other_degenerative_nervous_system_diseases'
+      THEN num_discharges END) AS grp, SUM(CASE WHEN cause IN ('frontotemporal_dementia', 'senile_degeneration_of_brain',
+      'alcoholic_degeneration_of_nervous_system', 'other_specified_degenerative_nervous_system_diseases',
+      'degenerative_nervous_system_disease_unspecified') THEN num_discharges END) AS once FROM (SELECT
+      * FROM {object} WHERE num_discharges IS NOT NULL) GROUP BY year, county_fips, demographic) WHERE
+      grp IS NULL OR once IS NULL OR once > grp
+    mustBe: 0
+  - type: sql
+    name: new_dementia_subcodes_zero_before_first_stay
+    description: 'The F02 subcodes added to ICD-10-CM in October 2022 have no stay anywhere before their
+      first: dementia_with_mood_disturbance 2025; dementia_with_psychotic_disturbance 2024.'
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE ((cause = 'dementia_with_mood_disturbance' AND year < 2025)
+      OR (cause = 'dementia_with_psychotic_disturbance' AND year < 2024)) AND num_discharges <> 0
+    mustBe: 0
+  - type: sql
+    name: georgia_all_adrd_rates_published
+    description: OASIS publishes both rates of all ADRD causes for Georgia every year, overall and by
+      sex (unlike all causes in hospital_discharges_by_cause, nothing is withheld).
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE county_fips IS NULL AND cause = 'all' AND demographic IN
+      ('all', 'male', 'female') AND (age_adjusted_discharge_rate_per_100k IS NULL OR discharge_rate_per_100k
+      IS NULL)
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all
+    description: The seven race groups plus race_unknown add up to all (county-years the race mask NULLs
+      left out).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_discharges END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial', 'race_unknown') THEN num_discharges END) AS
+      parts, COUNT(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial',
+      'race_unknown') AND num_discharges IS NULL THEN 1 END) AS masked FROM {object} GROUP BY year, county_fips,
+      cause) WHERE masked = 0 AND (total IS NULL OR parts IS NULL OR total <> parts OR n <> 8)
+    mustBe: 0
+  - type: sql
+    name: sexes_add_to_all
+    description: male + female = all (OASIS has no unknown sex).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_discharges END) AS total, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_discharges
+      END) AS parts, COUNT(CASE WHEN demographic IN ('male', 'female') THEN 1 END) AS n FROM {object}
+      GROUP BY year, county_fips, cause) WHERE total IS NULL OR parts IS NULL OR total <> parts OR n <>
+      2
+    mustBe: 0
+  - type: sql
+    name: race_group_populations_add_to_all
+    description: The seven race groups' populations add up to all's.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_population END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial') THEN num_population END) AS parts, COUNT(CASE
+      WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') THEN 1 END) AS n FROM {object} GROUP BY year, county_fips, cause) WHERE total IS
+      NULL OR parts IS NULL OR total <> parts
+    mustBe: 0
+  - type: sql
+    name: sex_populations_add_to_all
+    description: male + female populations = all's.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_population END) AS total, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_population
+      END) AS parts, COUNT(CASE WHEN demographic IN ('male', 'female') THEN 1 END) AS n FROM {object}
+      GROUP BY year, county_fips, cause) WHERE total IS NULL OR parts IS NULL OR total <> parts
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia
+    description: 'County stays add up to Georgia''s row (a race group with a masked county is left out:
+      the two race-group checks below test it).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, cause, SUM(CASE WHEN county_fips IS NULL THEN
+      num_discharges END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_discharges END) AS
+      counties, COUNT(CASE WHEN num_discharges IS NULL THEN 1 END) AS nulls FROM {object} GROUP BY year,
+      demographic, cause) WHERE nulls = 0 AND (state IS NULL OR counties IS NULL OR state <> counties)
+    mustBe: 0
+  - type: sql
+    name: race_group_counties_bounded_by_georgia
+    description: 'For each race group, year and cause: Georgia''s stays minus the unmasked counties''
+      are at least 0 and at most the masked counties'' known-race stays (all minus race_unknown), so 0
+      where the race mask NULLs no county: there the race groups'' counties add up to Georgia.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, f.cause, SUM(CASE WHEN f.county_fips IS
+      NULL THEN f.num_discharges END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL THEN
+      f.num_discharges END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.num_discharges
+      IS NULL THEN k.known END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_discharges
+      IS NULL AND k.known IS NULL THEN 1 END) AS open, COUNT(CASE WHEN f.county_fips IS NOT NULL THEN
+      1 END) AS n FROM {object} f LEFT JOIN (SELECT year, county_fips, cause, SUM(CASE WHEN demographic
+      = 'all' THEN num_discharges END) - SUM(CASE WHEN demographic = 'race_unknown' THEN num_discharges
+      END) AS known FROM {object} WHERE county_fips IS NOT NULL GROUP BY year, county_fips, cause) k ON
+      f.year = k.year AND f.county_fips = k.county_fips AND f.cause = k.cause WHERE f.demographic IN ('hispanic',
+      'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') GROUP BY f.year,
+      f.demographic, f.cause) WHERE state IS NULL OR open > 0 OR n <> 159 OR state - shown < 0 OR state
+      - shown > hidden
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_counties_exact
+    description: 'For each year and cause with race rows: Georgia''s race groups'' stays minus the unmasked
+      counties'' race groups'' equal the masked counties'' known-race stays (all minus race_unknown) exactly,
+      and 0 where the race mask NULLs no county.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.cause, SUM(CASE WHEN f.county_fips IS NULL AND f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      THEN f.num_discharges END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      THEN f.num_discharges END), 0) AS shown, COALESCE(SUM(CASE WHEN m.county_fips IS NOT NULL AND f.demographic
+      = 'all' THEN f.num_discharges END), 0) - COALESCE(SUM(CASE WHEN m.county_fips IS NOT NULL AND f.demographic
+      = 'race_unknown' THEN f.num_discharges END), 0) AS hidden, COUNT(CASE WHEN f.demographic IN ('hispanic',
+      'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') THEN 1 END) AS
+      n FROM {object} f LEFT JOIN (SELECT DISTINCT year, county_fips FROM {object} WHERE county_fips IS
+      NOT NULL AND demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND num_discharges IS NULL) m ON f.year = m.year AND f.county_fips = m.county_fips
+      GROUP BY f.year, f.cause) WHERE n > 0 AND (state IS NULL OR state - shown <> hidden)
+    mustBe: 0
+  - type: sql
+    name: county_populations_add_to_georgia
+    description: County populations add up to Georgia's for every group but race_unknown (the race mask
+      keeps them), so the pooled crude rate of all counties is Georgia's for all, male and female.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, cause, SUM(CASE WHEN county_fips IS NULL THEN
+      num_population END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_population END) AS
+      counties FROM {object} WHERE demographic <> 'race_unknown' GROUP BY year, demographic, cause) WHERE
+      state IS NULL OR counties IS NULL OR state <> counties
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: Every year has 160 places x 11 groups x 24 causes, less dementia_with_mood_disturbance,
+      dementia_with_psychotic_disturbance before 2022.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n FROM {object} GROUP BY year) WHERE n <> CASE
+      year WHEN 2016 THEN 38720 WHEN 2017 THEN 38720 WHEN 2018 THEN 38720 WHEN 2019 THEN 38720 WHEN 2020
+      THEN 38720 WHEN 2021 THEN 38720 WHEN 2022 THEN 42240 WHEN 2023 THEN 42240 WHEN 2024 THEN 42240 WHEN
+      2025 THEN 42240 ELSE -1 END
+    mustBe: 0
+  - type: sql
+    name: no_rows_of_october_2022_f02_codes_before_2022
+    description: 'dementia_with_mood_disturbance, dementia_with_psychotic_disturbance are ICD-10-CM codes
+      added in October 2022: no rows before 2022 (no stay could carry them).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (cause = 'dementia_with_mood_disturbance' AND year IN (2016,
+      2017, 2018, 2019, 2020, 2021)) OR (cause = 'dementia_with_psychotic_disturbance' AND year IN (2016,
+      2017, 2018, 2019, 2020, 2021))
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_race_mostly_unknown
+    description: No race group's figures where race or ethnicity is unknown for more than 20% of the place-year's
+      total (our mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_discharges END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_discharges
+      END) AS t_unknown FROM {object} WHERE cause = 'all' GROUP BY year, county_fips) t ON f.year = t.year
+      AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE t.t_all > 0 AND t.t_unknown > 0.2 * t.t_all
+      AND f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND (f.age_adjusted_discharge_rate_per_100k IS NOT NULL OR f.discharge_rate_per_100k
+      IS NOT NULL OR f.num_discharges IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: counts_null_only_where_race_mostly_unknown
+    description: num_discharges are NULL only on the race groups' rows of a place-year whose unknown share
+      is above 20% (the race mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic
+      = 'all' THEN num_discharges END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_discharges
+      END) AS t_unknown FROM {object} WHERE cause = 'all' GROUP BY year, county_fips) t ON f.year = t.year
+      AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE (f.num_discharges IS NULL) AND NOT (f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      AND COALESCE(t.t_all, 0) > 0 AND t.t_unknown > 0.2 * t.t_all)
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2016
+    description: The module starts in 2016.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2016
+    mustBe: 0
+customProperties:
+- property: title
+  value: Dementia Hospital Discharges (Alzheimer's Disease and Related Dementias)
+- property: summary
+  value: Age-adjusted and crude hospital discharge rates and inpatient stays with a principal diagnosis
+    of Alzheimer's disease or a related dementia (OASIS's ADRD causes, nested), by race and ethnicity
+    and sex, Georgia and its counties, 2016-2025 (DPH OASIS).
+- property: source
+  value: 'Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS
+    Data Table Tool, Alzheimer''s Disease and Related Dementia (ADRD) Hospital Discharges (Georgia Hospital
+    Association billing data); population: OASIS population module (Census Bureau estimates as OASIS publishes
+    them)'
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/dischargeadrd
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2016-2025
+- property: schema_hash
+  value: 3ae263aa58624bfb14e323ae5f7f606b607e51e86b6a7e61135629a88ef6773c
+- property: available_years
+  value:
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

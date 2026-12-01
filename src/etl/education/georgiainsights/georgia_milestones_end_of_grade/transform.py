@@ -28,9 +28,11 @@ authoring):
 - ``state_all_grades_single_sheet`` — 2015-2021 state files: one sheet,
   all six grades as ROWS in a ``Grade`` column; 2018+ append a Lexile
   legend + footnotes below the data.
-- ``consolidated_multi_sheet`` — 2022-2025 workbooks (every detail
+- ``consolidated_multi_sheet`` — 2022-2026 workbooks (every detail
   level): six per-grade sheets (``State - Grade 3`` … ``School -
-  Grade 8``), grade parsed from the sheet name.
+  Grade 8``), grade parsed from the sheet name. The 2026 workbooks
+  repeat the 2025 layout exactly (sheet names, blocks, sub-headers),
+  so they need no new branch.
 
 Design decisions (each re-verified against bronze during authoring):
 
@@ -62,6 +64,23 @@ Design decisions (each re-verified against bronze during authoring):
   blocks (e.g. 2016 grade-6 system Science-EOC, all '--'); genuine
   small-N suppression survives because such groups still contain
   unsuppressed entities. Both drops are ledgered.
+
+- **Withheld release blocks (2026 ELA).** The Spring 2026 workbooks ship
+  the English Language Arts, Reading Status and SGP English Language Arts
+  blocks with every cell '--' at every level, state rows included: GaDOE
+  withheld the 2025-26 ELA results pending a later release, it did not
+  skip the test. The same two drops above remove those rows (so 2026 has
+  no english_language_arts rows), but they are ledgered under
+  ``<block>_results_withheld_block`` instead of the placeholder reasons.
+  The rule is data-driven (``_detect_withheld_blocks``): a (year, block,
+  assessment_type) is withheld when the state file carries it with every
+  row all-NULL AND no district or school row of it has any value. Across
+  2015-2025 no block meets it (every earlier placeholder still has data at
+  some level or grade), so earlier years keep their ledger reasons. When
+  GaDOE re-issues the 2026 files with ELA, the blocks stop qualifying and
+  the ELA rows (with Reading Status / SGP ELA folded on) flow through as
+  in 2024-2025; the contract prose about the withheld release is built
+  from the same detection and disappears with it.
 
 - **Metric-family folding (§16 "Assessment subject").** Bronze ships
   ``Reading Status`` (Lexile, 2018+) and ``SGP English Language Arts`` /
@@ -460,14 +479,38 @@ _FOLD_JOIN_KEYS = [
 ]
 _NULLABLE_JOIN_KEYS = ("district_code", "school_code")
 
+# A published subject block within one year's files (interim subject labels,
+# so Reading Status / SGP blocks are distinct from their fold parents). The
+# unit at which _detect_withheld_blocks decides "withheld release".
+_BLOCK_KEYS = ["year", "subject", "assessment_type"]
+
+# Publisher context for a withheld release, keyed by year (contract prose
+# only; detection never reads it). Source: bronze-data-structure.md Source
+# Provenance / Era 8. Remove the entry once the re-issued files carry the
+# results (the detection then finds nothing and the prose disappears).
+_WITHHELD_CONTEXT: dict[int, str] = {
+    2026: (
+        "GaDOE withheld the 2025-26 English Language Arts results pending "
+        "additional test development for the first ELA tests aligned to the "
+        "new K-12 ELA standards, and planned to release them in early "
+        "December 2026"
+    ),
+}
+
 
 @dataclass
 class CategoricalLedgers:
-    """Raw-label → gold-value ledgers accumulated across files for the manifest."""
+    """Ledgers accumulated across files for the manifest.
+
+    Raw-label → gold-value maps per categorical, plus the state rows the
+    state readers dropped as all-NULL (keys only). Those drops are ledgered
+    in main(), once the withheld-release detection has seen every level.
+    """
 
     subject: dict[str, str] = field(default_factory=dict)
     assessment_type: dict[str, str] = field(default_factory=dict)
     grade_level: dict[str, str] = field(default_factory=dict)
+    state_all_null_rows: list[pl.DataFrame] = field(default_factory=list)
 
 
 # =============================================================================
@@ -807,19 +850,28 @@ def _cast_and_scale_metrics(df: pl.DataFrame) -> pl.DataFrame:
     return df.with_columns(exprs) if exprs else df
 
 
-def _drop_all_null_metric_rows(df: pl.DataFrame) -> tuple[pl.DataFrame, int]:
-    """Drop rows whose every present metric column is NULL (post-cast).
+def _drop_state_all_null_rows(
+    df: pl.DataFrame, ledgers: CategoricalLedgers
+) -> pl.DataFrame:
+    """Drop state rows whose every present metric column is NULL (post-cast).
 
     State readers only: a state aggregate cannot be small-N suppressed, so
     an all-'--' state row is a non-administered placeholder (e.g. the EOC
-    columns for grades 3-5 in the 2016-2021 state files), not data.
+    columns for grades 3-5 in the 2016-2021 state files) or a withheld
+    release (2026 ELA), not data. The dropped rows' block keys are stashed
+    on the ledgers; main() ledgers them under the right reason once it can
+    tell the two apart (``_record_drops_by_reason``). Returns the filtered
+    frame.
     """
     present = [c for c in METRIC_COLUMNS if c in df.columns]
     if not present or df.height == 0:
-        return df, 0
-    keep = pl.any_horizontal([pl.col(c).is_not_null() for c in present])
-    filtered = df.filter(keep)
-    return filtered, df.height - filtered.height
+        return df
+    has_metric = pl.any_horizontal([pl.col(c).is_not_null() for c in present])
+    dropped = df.filter(~has_metric)
+    if dropped.height:
+        ledgers.state_all_null_rows.append(dropped.select(_BLOCK_KEYS))
+        logger.info(f"  Dropped {dropped.height} all-null state row(s)")
+    return df.filter(has_metric)
 
 
 # =============================================================================
@@ -1028,13 +1080,7 @@ def _read_state_all_grades_single_sheet(
         manifest=manifest,
         ledgers=ledgers,
     )
-    df, n_placeholder = _drop_all_null_metric_rows(df)
-    if n_placeholder:
-        manifest.record_filtered(
-            year, n_placeholder, "state_non_administered_placeholder_row"
-        )
-        logger.info(f"  Dropped {n_placeholder} all-null state placeholder row(s)")
-    return df, n_footnotes
+    return _drop_state_all_null_rows(df, ledgers), n_footnotes
 
 
 def _read_zip_per_grade(
@@ -1099,12 +1145,13 @@ def _read_consolidated_multi_sheet(
     manifest: TransformManifest,
     ledgers: CategoricalLedgers,
 ) -> tuple[pl.DataFrame, int]:
-    """Read a 2022-2025 consolidated workbook: six per-grade sheets.
+    """Read a 2022+ consolidated workbook: six per-grade sheets.
 
     Grade comes from the sheet name; the redundant in-sheet Grade column on
     state sheets is dropped. State sheets drop post-cast all-NULL rows
-    (non-administered placeholders); system/school sheets preserve them
-    (small-N suppression).
+    (non-administered placeholders or withheld blocks); system/school
+    sheets preserve them (small-N suppression; whole all-NULL blocks are
+    handled in main()).
     """
     xl = pd.ExcelFile(path)
     frames: list[pl.DataFrame] = []
@@ -1131,11 +1178,7 @@ def _read_consolidated_multi_sheet(
             ledgers=ledgers,
         )
         if detail_level == "state":
-            df, n_placeholder = _drop_all_null_metric_rows(df)
-            if n_placeholder:
-                manifest.record_filtered(
-                    year, n_placeholder, "state_non_administered_placeholder_row"
-                )
+            df = _drop_state_all_null_rows(df, ledgers)
         frames.append(df)
     if not frames:
         raise ValueError(f"{path.name}: no sheets read")
@@ -1211,39 +1254,198 @@ def transform_file(
 # =============================================================================
 
 
+def _row_has_metric() -> pl.Expr:
+    """True where at least one metric column is non-NULL."""
+    return pl.any_horizontal([pl.col(c).is_not_null() for c in METRIC_COLUMNS])
+
+
+def _withheld_reason(subject: str) -> str:
+    """Manifest filter reason for the rows of a withheld block."""
+    return f"{subject}_results_withheld_block"
+
+
+def _detect_withheld_blocks(
+    combined: pl.DataFrame, state_all_null: pl.DataFrame
+) -> pl.DataFrame:
+    """Return the (year, subject, assessment_type) blocks GaDOE withheld.
+
+    A block is withheld when (a) the year's state file carries it and the
+    state readers dropped every state row of it as all-NULL (a state
+    aggregate is never small-N suppressed) and (b) the block appears in the
+    district/school files but no row of it carries any metric value. Both
+    must hold: a non-administered placeholder fails (b) because the block
+    has data at another grade or level (e.g. Science-EOC at grade 8 while
+    grades 3-7 are blank). Verified 2026-10-24 to match exactly the 2026
+    English Language Arts, Reading Status and SGP English Language Arts
+    blocks and no 2015-2025 block.
+    """
+    blank_state = state_all_null.select(_BLOCK_KEYS).unique()
+    no_data = (
+        combined.group_by(_BLOCK_KEYS)
+        .agg(_row_has_metric().any().alias("_any"))
+        .filter(~pl.col("_any"))
+        .drop("_any")
+    )
+    withheld = blank_state.join(no_data, on=_BLOCK_KEYS, how="inner").sort(_BLOCK_KEYS)
+    if withheld.height:
+        logger.warning(
+            f"Withheld release blocks (every cell '--' at every level, state "
+            f"included): {withheld.rows()}"
+        )
+    return withheld
+
+
+def _record_drops_by_reason(
+    dropped: pl.DataFrame,
+    withheld: pl.DataFrame,
+    placeholder_reason: str,
+    manifest: TransformManifest,
+) -> None:
+    """Ledger dropped all-NULL rows: withheld-block rows vs placeholders.
+
+    Rows of a withheld block are recorded per (year, subject) under
+    ``_withheld_reason(subject)``; every other row keeps the long-standing
+    ``placeholder_reason`` per year (so 2015-2025 ledgers are unchanged).
+    """
+    if dropped.height == 0:
+        return
+    marked = dropped.join(
+        withheld.with_columns(pl.lit(True).alias("_withheld")),
+        on=_BLOCK_KEYS,
+        how="left",
+    ).with_columns(pl.col("_withheld").fill_null(False))
+    placeholders = marked.filter(~pl.col("_withheld"))
+    for yr, n in (
+        placeholders.group_by("year").agg(pl.len().alias("n")).sort("year").iter_rows()
+    ):
+        manifest.record_filtered(int(yr), int(n), placeholder_reason)
+    for yr, subject, n in (
+        marked.filter(pl.col("_withheld"))
+        .group_by("year", "subject")
+        .agg(pl.len().alias("n"))
+        .sort("year", "subject")
+        .iter_rows()
+    ):
+        manifest.record_filtered(int(yr), int(n), _withheld_reason(subject))
+
+
 def _drop_all_null_placeholder_groups(
-    combined: pl.DataFrame, manifest: TransformManifest
+    combined: pl.DataFrame, manifest: TransformManifest, withheld: pl.DataFrame
 ) -> pl.DataFrame:
     """Drop (year, detail, grade, subject, assessment) groups with no data.
 
     A group in which EVERY row has all metric columns NULL is a
     non-administered placeholder block (e.g. 2016 grade-6 system
-    Science-EOC: the columns exist but every cell is '--'), not a set of
-    suppressed observations — genuine small-N suppression leaves at least
-    one unsuppressed entity in the group. Ledgered per year.
+    Science-EOC: the columns exist but every cell is '--') or part of a
+    withheld release (2026 ELA), not a set of suppressed observations —
+    genuine small-N suppression leaves at least one unsuppressed entity in
+    the group. Ledgered per year, withheld-block rows under their own
+    reason (see ``_record_drops_by_reason``).
     """
     group_keys = ["year", "detail_level", "grade_level", "subject", "assessment_type"]
-    has_metric = pl.any_horizontal(
-        [pl.col(c).is_not_null() for c in METRIC_COLUMNS]
-    ).alias("_row_has_metric")
-    combined = combined.with_columns(has_metric).with_columns(
-        pl.col("_row_has_metric").any().over(group_keys).alias("_group_has_metric")
+    combined = combined.with_columns(
+        _row_has_metric().any().over(group_keys).alias("_group_has_metric")
     )
     dropped = combined.filter(~pl.col("_group_has_metric"))
     if dropped.height:
-        per_year = dropped.group_by("year").agg(pl.len().alias("n")).sort("year")
-        for yr, n in per_year.iter_rows():
-            manifest.record_filtered(
-                int(yr), int(n), "non_administered_placeholder_block"
-            )
+        _record_drops_by_reason(
+            dropped.select(_BLOCK_KEYS),
+            withheld,
+            "non_administered_placeholder_block",
+            manifest,
+        )
         sample = dropped.select(group_keys).unique().sort(group_keys).head(8).rows()
         logger.info(
-            f"Dropped {dropped.height:,} rows from all-null placeholder "
-            f"blocks (sample groups: {sample})"
+            f"Dropped {dropped.height:,} rows from all-null placeholder / "
+            f"withheld blocks (sample groups: {sample})"
         )
-    return combined.filter(pl.col("_group_has_metric")).drop(
-        ["_row_has_metric", "_group_has_metric"]
-    )
+    return combined.filter(pl.col("_group_has_metric")).drop("_group_has_metric")
+
+
+def _join_words(words: list[str], conj: str = "and") -> str:
+    """Join as prose: 'a', 'a and b', 'a, b and c'."""
+    if len(words) <= 1:
+        return "".join(words)
+    return f"{', '.join(words[:-1])} {conj} {words[-1]}"
+
+
+def _withheld_prose(
+    withheld: pl.DataFrame, ledgers: CategoricalLedgers, combined: pl.DataFrame
+) -> dict[str, str]:
+    """Contract prose for the withheld blocks, built from the detection.
+
+    Returns sentences keyed by where they go: "dataset" (description),
+    "summary", "subject" (subject column), and one key per metric column a
+    withheld metric-family block would have filled (Lexile / SGP columns).
+    Every value is "" when nothing is withheld, so the prose disappears by
+    itself once the source re-issues the results. Block names are the
+    bronze super-headers (shortest raw label per block, footnote daggers
+    stripped); the why comes from _WITHHELD_CONTEXT.
+    """
+    prose: dict[str, str] = {"dataset": "", "summary": "", "subject": ""}
+    if withheld.height == 0:
+        return prose
+    names: dict[str, str] = {}
+    for raw, interim in ledgers.subject.items():
+        label = raw.replace("*", "").replace("^", "").strip()
+        if interim not in names or len(label) < len(names[interim]):
+            names[interim] = label
+    family_cols = {child: cols for child, _, cols in _METRIC_FAMILY_FOLDS}
+
+    for (year,), block in withheld.group_by(["year"], maintain_order=True):
+        subjects = block["subject"].to_list()
+        own = [s for s in subjects if s not in _FOLD_PARENT]
+        families = [names[s] for s in subjects if s in _FOLD_PARENT]
+        missing = []
+        if own:
+            missing.append(f"no {_join_words(own)} rows")
+        if families:
+            missing.append(f"no {_join_words(families, 'or')} values")
+        others = (
+            combined.filter(pl.col("year") == year)["subject"].unique().sort().to_list()
+        )
+        context = _WITHHELD_CONTEXT.get(year)
+        prose["dataset"] += (
+            f" {year} has {' and '.join(missing)}: GaDOE published the Spring "
+            f"{year} {_join_words([names[s] for s in subjects])} blocks with "
+            f"every cell suppressed ('--') at every level, state rows "
+            f"included. That is a withheld release, not small-N suppression, "
+            f"so those rows are left out rather than published as all-NULL"
+            + (f" ({context})" if context else "")
+            + f". The {year} {_join_words(others)} rows are published normally."
+        )
+        if own:
+            prose["subject"] += (
+                f" {year} has no {_join_words(own)} rows: the source withheld "
+                f"that release (see the dataset description)."
+            )
+            prose["summary"] += (
+                f" ({year} {_join_words([names[s] for s in own])} withheld)"
+            )
+        for s in subjects:
+            for col in family_cols.get(s, []):
+                prose[col] = prose.get(col, "") + (
+                    f" The source withheld the {year} {names[s]} block, so "
+                    f"{year} has no values from it (see the dataset "
+                    f"description)."
+                )
+    return prose
+
+
+def _count_sgp_eligible_without_sgp(combined: pl.DataFrame) -> int:
+    """Rows that could carry SGP (ELA / Math, grades 4-8, 2024+) but don't.
+
+    These carry num_tested while the folded SGP count is '--' (or the SGP
+    block row is absent), the NULL-tolerance the
+    num_sgp_received_le_num_tested check documents.
+    """
+    return combined.filter(
+        pl.col("num_tested").is_not_null()
+        & pl.col("num_sgp_received").is_null()
+        & pl.col("subject").is_in(["english_language_arts", "mathematics"])
+        & (pl.col("grade_level") != "03")
+        & (pl.col("year") >= 2024)
+    ).height
 
 
 def _fold_metric_family_rows(
@@ -1361,10 +1563,26 @@ def main() -> None:
     combined = pl.concat(frames, how="vertical")
     logger.info(f"Combined all frames: {combined.height:,} rows")
 
-    # Drop non-administered placeholder blocks (whole all-null groups),
-    # then fold the Reading Status / SGP metric families onto their parent
+    # Tell withheld release blocks (2026 ELA: blank at every level, state
+    # included) from non-administered placeholders, then ledger the state
+    # readers' all-null drops and drop the whole all-null district/school
+    # groups, each under its reason. Earlier years only ever hit the
+    # placeholder reasons (see _detect_withheld_blocks).
+    state_all_null = (
+        pl.concat(ledgers.state_all_null_rows)
+        if ledgers.state_all_null_rows
+        else pl.DataFrame(
+            schema={"year": pl.Int32, "subject": pl.Utf8, "assessment_type": pl.Utf8}
+        )
+    )
+    withheld = _detect_withheld_blocks(combined, state_all_null)
+    _record_drops_by_reason(
+        state_all_null, withheld, "state_non_administered_placeholder_row", manifest
+    )
+    combined = _drop_all_null_placeholder_groups(combined, manifest, withheld)
+
+    # Fold the Reading Status / SGP metric families onto their parent
     # academic subject rows (interim labels never reach gold).
-    combined = _drop_all_null_placeholder_groups(combined, manifest)
     combined = _fold_metric_family_rows(combined, manifest)
 
     # §10a backstop: the local maps already produce canonical values (and
@@ -1465,9 +1683,9 @@ def main() -> None:
     manifest.write(GOLD_DIR)
 
     # Known legitimate NULL spikes (warnings only): scale_score_std_dev is
-    # null pre-2022; Lexile metrics are null outside ELA rows / pre-2018;
-    # enrolled_tested_rate is null outside 2021; SGP metrics are null
-    # outside 2024+ ELA/Math grades 4-8.
+    # null pre-2022; Lexile metrics are null outside ELA rows / pre-2018 and
+    # for all of 2026 (ELA withheld); enrolled_tested_rate is null outside
+    # 2021; SGP metrics are null outside 2024+ ELA/Math grades 4-8.
     spike = check_null_rate_spikes(combined, METRIC_COLUMNS)
     if spike.status == "warning":
         for detail in spike.details or []:
@@ -1475,8 +1693,13 @@ def main() -> None:
 
     year_min = int(combined["year"].min())
     year_max = int(combined["year"].max())
+    # Prose derived from the run: the withheld-release sentences (empty
+    # when nothing is withheld) and the SGP NULL-tolerance count.
+    withheld_text = _withheld_prose(withheld, ledgers, combined)
+    n_sgp_gap = _count_sgp_eligible_without_sgp(combined)
 
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -1498,15 +1721,16 @@ def main() -> None:
             "drops the EOC variants (moved to the "
             "georgia_milestones_end_of_course topic), adds a Standard "
             "Deviation metric per subject, and adds Physical Science for "
-            "grade 8. 2024-2025 adds Student Growth Percentile (SGP) metrics "
-            "— num_sgp_received, sgp_median, pct_sgp_low_growth, "
+            "grade 8. 2024 onward adds Student Growth Percentile (SGP) "
+            "metrics — num_sgp_received, sgp_median, pct_sgp_low_growth, "
             "pct_sgp_typical_growth, pct_sgp_high_growth — reported on the "
-            "parent ELA / Mathematics rows for grades 4-8."
+            "parent ELA / Mathematics rows for grades 4-8." + withheld_text["dataset"]
         ),
         title="Georgia Milestones End-of-Grade (EOG) Results",
         summary=(
             "Georgia Milestones grades 3-8 test results by school, district, "
-            "grade, and subject, 2015-2025."
+            f"grade, and subject, {year_min}-{year_max}"
+            f"{withheld_text['summary']}."
         ),
         columns=[
             {
@@ -1529,9 +1753,15 @@ def main() -> None:
                     "are preserved in full; 2015 school-level rows published "
                     "under the bare charter SYSTEM codes 782/783 are promoted "
                     "to the 7-digit campus code (system + school code), and "
-                    "the 2015 shared state-school code 799 is remapped to the "
-                    "unique 7991893/7991894/7991895 codes used from 2016. "
-                    "NULL for state-level rows."
+                    "the state schools follow two conventions: 2015 "
+                    "(remapped from the shared 799) through 2019 key each "
+                    "state school as its own 7-digit district "
+                    "7991893/7991894/7991895, while from 2021 the source "
+                    "publishes a single 799 'State Schools' system aggregate "
+                    "at district level and the three campuses as "
+                    "(799, 1893/1894/1895) school rows - a time series for "
+                    "these entities must union both keys. NULL for "
+                    "state-level rows."
                 ),
                 "nullable": True,
                 "example": "601",
@@ -1580,7 +1810,13 @@ def main() -> None:
                     "parent ELA / Mathematics row "
                     "(pct_below_grade_level_lexile, "
                     "pct_grade_level_or_above_lexile, num_sgp_received, "
-                    "sgp_median, pct_sgp_*) and drops the parallel rows."
+                    "sgp_median, pct_sgp_*) and drops the parallel rows. "
+                    "Coverage by grade: english_language_arts and "
+                    "mathematics cover grades 3-8 in every year they are "
+                    "published; science and social_studies cover grades 3-8 "
+                    "in 2015-2016 and grades 5 and 8 from 2017, with "
+                    "social_studies at grade 8 only from 2021."
+                    + withheld_text["subject"]
                 ),
                 "short_description": (
                     "The content area tested (english_language_arts, "
@@ -1739,6 +1975,7 @@ def main() -> None:
                     "for grades 3 / 4 / 5 / 6 / 7 / 8 — documented here "
                     "rather than encoded in the column name so the schema "
                     "stays grade-agnostic."
+                    + withheld_text.get("pct_below_grade_level_lexile", "")
                 ),
                 "nullable": True,
                 "example": 0.354,
@@ -1752,6 +1989,7 @@ def main() -> None:
                     "above the grade-specific Lexile threshold; complement "
                     "of pct_below_grade_level_lexile. Populated only on "
                     "english_language_arts rows (2018 onward)."
+                    + withheld_text.get("pct_grade_level_or_above_lexile", "")
                 ),
                 "nullable": True,
                 "example": 0.646,
@@ -1782,6 +2020,7 @@ def main() -> None:
                     "rows at grades 4-8 from 2024 onward. Counted on the "
                     "SGP-scored subset of test takers — distinct from "
                     "num_tested. NULL elsewhere."
+                    + withheld_text.get("num_sgp_received", "")
                 ),
                 "nullable": True,
                 "example": 139,
@@ -1795,6 +2034,7 @@ def main() -> None:
                     "preserved on its natural scale per "
                     "data-cleaning-standards §4). Float64 because "
                     "even-population groups yield half-integer medians."
+                    + withheld_text.get("sgp_median", "")
                 ),
                 "nullable": True,
                 "example": 51.5,
@@ -1805,6 +2045,7 @@ def main() -> None:
                 "type": "float64",
                 "description": (
                     "Share of SGP-scored students in the Low Growth band (0-1 scale)."
+                    + withheld_text.get("pct_sgp_low_growth", "")
                 ),
                 "nullable": True,
                 "example": 0.33,
@@ -1813,7 +2054,10 @@ def main() -> None:
                 "name": "pct_sgp_typical_growth",
                 "unit": "proportion",
                 "type": "float64",
-                "description": "Share in the Typical Growth band (0-1 scale).",
+                "description": (
+                    "Share in the Typical Growth band (0-1 scale)."
+                    + withheld_text.get("pct_sgp_typical_growth", "")
+                ),
                 "nullable": True,
                 "example": 0.34,
             },
@@ -1821,7 +2065,10 @@ def main() -> None:
                 "name": "pct_sgp_high_growth",
                 "unit": "proportion",
                 "type": "float64",
-                "description": "Share in the High Growth band (0-1 scale).",
+                "description": (
+                    "Share in the High Growth band (0-1 scale)."
+                    + withheld_text.get("pct_sgp_high_growth", "")
+                ),
                 "nullable": True,
                 "example": 0.33,
             },
@@ -1833,56 +2080,24 @@ def main() -> None:
         update_frequency="annual",
         year_range=(year_min, year_max),
         partitioned_by=["year"],
-        notes=[
-            (
-                "No 2020 data: the Spring 2020 administration was cancelled "
-                "due to the COVID-19 pandemic. 2021 uniquely includes "
-                "enrolled_tested_rate reflecting participation drops."
-            ),
-            (
-                "Reading Status is reported on the parent "
-                "english_language_arts row via pct_below_grade_level_lexile "
-                "/ pct_grade_level_or_above_lexile (2018 onward). Bronze "
-                'ships these as a parallel "Reading Status" block; the '
-                "transform folds them onto the academic ELA row. The Reading "
-                "Status block's own Number Tested is not carried — the ELA "
-                "row keeps its own count (the two are equal in current "
-                "bronze)."
-            ),
-            (
-                "SGP metrics are reported on the parent "
-                "english_language_arts / mathematics rows (grades 4-8, "
-                '2024+). Bronze ships them as parallel "SGP …" blocks; the '
-                "transform folds them onto the parent rows."
-            ),
-            (
-                "2016-2021 grades 6-8 include assessment_type values eoc and "
-                "eog_and_eoc_combined alongside the regular eog rows "
-                "(middle-schoolers taking end-of-course exams early). For a "
-                "clean EOG-only time series, filter assessment_type = 'eog'."
-            ),
-            (
-                "Subject coverage varies by year and grade: Science and "
-                "Social Studies cover all grades 3-8 only in 2015-2016, then "
-                "narrow to grades 5 and 8 (Social Studies grade 8 only from "
-                "2021, grade 5 dropping after 2019; Science grade 5+8 except "
-                "2022's grade-8-and-5-only layout). Physical Science exists "
-                "only at grade 8 from 2022."
-            ),
-            (
-                "All percent columns are on the 0-1 decimal scale per "
-                "data-cleaning-standards §4 (bronze ships 0-100). Scale "
-                "scores, standard deviation, and SGP median preserve their "
-                "natural scales."
-            ),
-            (
-                "Legitimate NULL metric spikes: scale_score_std_dev is NULL "
-                "pre-2022; Reading Status metrics are NULL outside ELA rows "
-                "and pre-2018; enrolled_tested_rate is NULL outside 2021; SGP "
-                "metrics are NULL outside 2024+ ELA/Math grades 4-8."
-            ),
-        ],
         quality_checks=[
+            {
+                "name": "num_sgp_received_le_num_tested",
+                "description": (
+                    "num_sgp_received never exceeds num_tested - SGP recipients are a "
+                    "subset of tested students (the SGP block is folded onto the "
+                    "parent row, so a fold misalignment would violate this). "
+                    f"NULL-tolerant: {n_sgp_gap} SGP-eligible rows (ELA / "
+                    "Mathematics, grades 4-8, 2024 onward) carry num_tested "
+                    "with a '--' SGP count."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE num_sgp_received IS NOT NULL "
+                    "AND num_tested IS NOT NULL AND num_sgp_received > num_tested"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "achievement_levels_sum_to_one",
                 "description": (
@@ -2117,6 +2332,31 @@ def main() -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "EOG tests",
+                "grades 3-8 tests",
+                "third grade reading",
+                "8th grade math",
+                "elementary school tests",
+                "middle school tests",
+                "state test scores",
+                "GMAS",
+                "scale scores",
+                "science test",
+            ],
+            "es": [
+                "exámenes finales de grado",
+                "pruebas de primaria",
+                "pruebas de tercer grado",
+                "examen de matemáticas",
+                "examen de lectura",
+                "pruebas estatales",
+                "puntaje de escala",
+                "calificaciones de exámenes",
+                "pruebas de escuela intermedia",
+            ],
+        },
     )
 
     # ALWAYS LAST: validate the gold just written against the contract just

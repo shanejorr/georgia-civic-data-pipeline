@@ -4,23 +4,30 @@
 
 - Topic: sat_scores_highest
 - Source: gosa
-- Files: 22 files spanning 2004–2024 (21 publication years; 2016 published in two complementary files covering the old-SAT and redesigned-SAT test components side-by-side during the redesign year)
+- Files: 23 files spanning 2004–2025 (22 publication years; 2016 published in two complementary files covering the old-SAT and redesigned-SAT test components side-by-side during the redesign year)
 - Unreadable files: none (2005 and 2006 are `.csv`-extension wrappers that are actually XLS binary workbooks — readable with `xlrd`)
-- Year representation: filename year is the publication year; from 2011 onward, an in-file `LONG_SCHOOL_YEAR` column holds the school-year string (e.g., `2023-24`). 2004–2010 files have no year column — only the filename conveys the year.
-- Filename-to-data year offset: **filename year = spring of the school year's ending year**. For 2011+ files, `LONG_SCHOOL_YEAR` like `2010-11` accompanies `sat_scores_highest_2011.csv`, and `2023-24` accompanies `sat_scores_highest_2024.csv`. No offset — filename year always equals the ending calendar year of the school year.
+- Year representation: filename year is the publication year; from 2011 onward, an in-file `LONG_SCHOOL_YEAR` column holds the school-year string (e.g., `2023-24`, `2024-25`). 2004–2010 files have no year column — only the filename conveys the year.
+- Filename-to-data year offset: **filename year = spring of the school year's ending year**. For 2011+ files, `LONG_SCHOOL_YEAR` like `2010-11` accompanies `sat_scores_highest_2011.csv`, `2023-24` accompanies `sat_scores_highest_2024.csv`, and `2024-25` accompanies `sat_scores_highest_2025.csv`. No offset — filename year always equals the ending calendar year of the school year.
 - Detail levels: state (via `STATE_*` columns), district (via `DSTRCT_*` columns or `:ALL` sentinels), school (via `INSTN_*` columns or explicit school rows). Eras 1–3 encode detail levels via the `SysSchoolID` pattern (`district:ALL` vs `district:school`); Eras 4–5 encode them via separate fact-table columns, one row per (district, school, test) and report district/state context on every row via `DSTRCT_*` and `STATE_*` columns. Era 5 adds NATIONAL context via `NATIONAL_*` columns.
 - Percentage scale: n/a — all metrics are raw SAT score points (old-SAT 200–800 per section / 600–2400 V+M+W composite; redesigned-SAT 200–800 per section / 400–1600 Combined; Essay sub-scores 2–8, Essay Total 6–24) or counts of tested students. No percent columns in any era.
-- Checksums generated: 2026-05-22
+- Checksums generated: 2026-10-25
 
 ## Source Provenance
 
-- **Source URL**: https://gosa.georgia.gov/dashboards-data-report-card/downloadable-data (GOSA Downloadable Data page)
-- **Retrieved**: unknown — predates provenance tracking
-- **Method**: manual download (assumed; not recorded at acquisition time)
+- **Publisher**: Governor's Office of Education and Workforce Strategy (GOEWS, formerly the Governor's Office of Student Achievement, GOSA).
+- **Source URL**: https://goews.georgia.gov/dashboards-data-report-card/downloadable-data (GOEWS Downloadable Data page; the old `gosa.georgia.gov` page redirects there). Files are served from `https://download.gosa.ga.gov/<year>/<file>`.
+- **2004-2024 files**:
+  - **Retrieved**: unknown — predates provenance tracking
+  - **Method**: manual download (assumed; not recorded at acquisition time)
+  - The held `sat_scores_highest_2024.csv` was compared on 2026-10-24 with the file the download page currently links for 2023-24 and matches it (no revision; checksum unchanged).
+- **2025 file** (`sat_scores_highest_2025.csv`, school year 2024-25):
+  - **Source file URL**: https://download.gosa.ga.gov/2025/SAT_2024-25_Highest_2026-03-10_12_35_30.csv (renamed to the directory's `sat_scores_highest_<year>.csv` pattern)
+  - **Retrieved**: 2026-10-24
+  - **Method**: scripted fetch (curl) of the publisher's download link, read from the download page that day
 
 ## File Checksums
 
-Generated: 2026-05-22
+Generated: 2026-10-25
 
 | File | SHA-256 |
 |------|---------|
@@ -46,6 +53,7 @@ Generated: 2026-05-22
 | sat_scores_highest_2022.csv | 36c7e5705fcc1e8c8c0b821e4ffce0d1798599c8b01cbcebfccb8103ef32b94a |
 | sat_scores_highest_2023.csv | 98dbb0bdf9dffe06186635fe57d6cca2e4c2c90e374cf3aa358e3c415ea10605 |
 | sat_scores_highest_2024.csv | 40b7eef93ef37cd2496f23abf1ffe52c43764d589a1ad76c7b73e9e1a57c60e1 |
+| sat_scores_highest_2025.csv | 7f516e7517a13dc6461098a493cad503b38d3d4a2e16f30de0ea078d3de6775c |
 
 ## Excel Sheet Structure
 
@@ -63,6 +71,19 @@ No data is split across multiple sheets — every workbook has a single populate
 ## Summary
 
 Per-school and per-district SAT score averages and test-taker counts for Georgia public high schools, reporting the highest recent score achieved by each student. Metrics across eras include old-SAT score averages (Total V+M / Verbal / Math / Writing V+M+W / Critical Reading, pre-2016) and redesigned-SAT metrics (2016+): Combined Test Score, Math Section Score, Reading Test Score, Writing-Language Test Score, Evidence-Based Reading and Writing, and four Essay sub-scores (Reading, Analysis, Writing, Total). Counts of students tested are reported at national, state, district, and school detail levels.
+
+**The digital SAT (2024-25 file).** College Board moved U.S. students to the digital SAT in March 2024 (international students in 2023). The digital SAT keeps the 400–1600 total and the two 200–800 section scores (Reading and Writing, Math) but reports no separate Reading Test / Writing and Language Test scores and has no essay. The 2024-25 file (graduating class of 2025) shows exactly that: it keeps the Era 5 header but drops the `Reading Test  Score - New` and `WritLang Test  Score - New` components, brings back `Evidence Based Reading and Writing - New` (last published in 2019; on the digital SAT this is the Reading and Writing section score), and keeps the four essay components on only 9 schools (statewide count 9, every school and district value `TFS` — presumably students whose highest record comes from a paper SAT with essay taken before March 2024; the bronze does not say). Highest scores for the class of 2025 can therefore mix paper-SAT (through early 2024) and digital-SAT attempts; the bronze does not say which. The 2023-24 file (class of 2024) is already partly digital: its Reading Test / WritLang Test counts (30,895 / 30,900 statewide) fall well below the Math count (37,143), most likely because digital-SAT takers have no test sub-scores. See ETL Considerations 18–23.
+
+## Measure-Family Assessment
+
+- **Families found**: 1
+- **Verdict**: SINGLE TOPIC
+
+| Family | Event measured | Metric columns | Proposed key metric | Proposed topic name |
+|--------|----------------|----------------|--------------------|--------------------|
+| 1 | Students' SAT results on the HIGHEST basis (each student's highest score across SAT administrations), by SAT section / composite | `avg_score` (from `High {Total,Verbal,Math,Writing}*` in 2004–2010 and the `*_AVG_SCORE_VAL` columns in 2011+), `num_tested` (from `Number Taken*` and the `*_NUM_TESTED_CNT` columns) | `avg_score` | (current topic `sat_scores_highest`) |
+
+`num_tested` is the key metric's **component** (the N behind each average, `metric_component: denominator`). The section split (`test_component`) is a categorical of the same event, not a separate family. The `Recent *` columns of the 2004–2010 wide files measure the most-recent-attempt basis and belong to the sibling `sat_scores_recent` topic (its own bronze). The `NATIONAL_*` columns measure the same event for a different population and are out of scope (dropped), not split into a topic. The 2025 file adds no new metric columns, so it does not change the verdict.
 
 ## Eras
 
@@ -339,9 +360,11 @@ Two `TEST_CMPNT_TYP_CD` values have **double spaces** between "Test" and "Score"
 
 The 2011 and 2018 files also contain `TFS` in numeric count columns (a polars parse failure occurs on default-typed read of 2011 and 2018 because of the `TFS` strings — must use `infer_schema_length=0` or explicit string schema, then cast with `strict=False`). Treat `TFS` (abbreviation of "Too Few Students") as the universal suppression marker across Era 4 — convert to null in numeric metric and count columns.
 
-### Era 5: 2023–2024 (tidy format, adds assessment / indicator / national-avg columns)
+### Era 5: 2023–2025 (tidy format, adds assessment / indicator / national-avg columns)
 
-Files: `sat_scores_highest_2023.csv`, `sat_scores_highest_2024.csv`.
+Files: `sat_scores_highest_2023.csv`, `sat_scores_highest_2024.csv`, `sat_scores_highest_2025.csv`.
+
+**2025 (`sat_scores_highest_2025.csv`, 2024-25) has exactly the 2024 header** — the same 17 column names in the same order (byte-identical header line), same quoting (every value double-quoted, LF line endings, no BOM), same `TFS` marker — so it extends Era 5 rather than starting a new era. Column diff vs 2024: none. What changed is the `TEST_CMPNT_TYP_CD` row vocabulary (digital SAT); see the 2025 subsection at the end of this era.
 
 17 columns — adds three new columns over Era 4 and **renames** `SCHOOL_DISTRCT_CD` (Era 4 spelling with `I`) to `SCHOOL_DSTRCT_CD` (Era 5 spelling, matches the abbreviation used in `SCHOOL_DSTRCT_NM`). This is a **breaking column rename** between Era 4 and Era 5.
 
@@ -355,8 +378,8 @@ Files: `sat_scores_highest_2023.csv`, `sat_scores_highest_2024.csv`.
 | INSTN_NUMBER | School code (4 chars, zero-padded) |
 | INSTN_NAME | School name |
 | SUBGRP_DESC | Always `All Students` |
-| TEST_CMPNT_TYP_CD | Test component (same 8-value new-SAT vocabulary as Era 4 2020–2022) |
-| NATIONAL_NUM_TESTED_CNT | Nationwide tested count (in 2024 recorded as `"1973891."` with trailing period) |
+| TEST_CMPNT_TYP_CD | Test component (2023–2024: same 8-value new-SAT vocabulary as Era 4 2020–2022; 2025: 7 values — digital SAT, see the 2025 subsection) |
+| NATIONAL_NUM_TESTED_CNT | Nationwide tested count (recorded with a trailing period: `"1973891."` in 2024, `"2004965."` in 2025; essay rows `"250976.0"` / `"251537.0"`) |
 | STATE_NUM_TESTED_CNT | Georgia tested count |
 | DSTRCT_NUM_TESTED_CNT | District tested count |
 | INSTN_NUM_TESTED_CNT | School tested count |
@@ -384,6 +407,7 @@ shape: (5, 10) — abridged to left columns
 
 - 2023: 2204 rows.
 - 2024: 1866 rows.
+- 2025: 1389 rows (fewer components — see the 2025 subsection below).
 
 Score ranges in 2024:
 - Combined Test Score: state avg 505.4; district avg 192–1162; school avg 782–1347.
@@ -417,10 +441,74 @@ Score ranges in 2024:
 | NATIONAL_AVG_SCORE_VAL | `N/A` (870 rows — specifically all `Reading Test Score - New` and `WritLang Test Score - New` rows, for which College Board does not publish a national average) |
 | NATIONAL_NUM_TESTED_CNT | All rows in 2024 contain `"1973891."` with trailing period — strip before casting |
 
+#### 2025 (`sat_scores_highest_2025.csv`, school year 2024-25)
+
+Same 17 columns as 2024 (no column diff). 1,389 data rows (1,390 lines incl. header): 451 schools in 185 districts (178 three-digit codes, 7 seven-digit state-charter codes); 23 schools are new vs 2024 and 10 are gone. No school appears twice for a component. Every school and district key is present in the rebuilt dimensions (checked against `data/gold/education/_dimensions/` on 2026-10-25).
+
+Sample (abridged to key columns):
+
+```
+LONG_SCHOOL_YEAR | DIST | INSTN | INSTN_NAME                | TEST_CMPNT_TYP_CD                        | NAT_NUM   | ST_NUM | DST_NUM | SCH_NUM | NAT_AVG | ST_AVG | DST_AVG | SCH_AVG
+2024-25          | 615  | 0182  | Richmond Hill High School | Evidence Based Reading and Writing - New | 2004965.  | 44721  | 302     | 262     | 521     | 532.9  | 545.4   | 548.6
+2024-25          | 776  | 3050  | Gainesville High School   | Math Section Score - New                 | 2004965.  | 44722  | 174     | 174     | 508     | 504.1  | 496.6   | 496.6
+2024-25          | 624  | 0287  | Charlton County High Sch. | Combined Test Score                      | 2004965.  | 44722  | 19      | 18      | 1029    | 1037   | 1011.1  | 1019.4
+2024-25          | 628  | 0197  | Woodstock High School     | Combined Test Score                      | 2004965.  | 44722  | 1428.5  | 247.5   | 1029    | 1037   | 1079.6  | 1078.2
+2024-25          | 660  | 0205  | Alpharetta High School    | Essay Writing Score - New                | 251537.0  | 9      | TFS     | TFS     | 4       | 5      | TFS     | TFS
+```
+
+**Categorical values** (all with counts):
+
+| Column | Distinct values |
+|--------|-----------------|
+| #ASSMT_CD | `SAT` (1,389) |
+| HIGHEST_RECENT_IND | `Highest` (1,389) |
+| LONG_SCHOOL_YEAR | `2024-25` (1,389) |
+| SUBGRP_DESC | `All Students` (1,389) |
+| TEST_CMPNT_TYP_CD | `Combined Test Score` (451), `Evidence Based Reading and Writing - New` (451), `Math Section Score - New` (451), `Essay Analysis Score - New` (9), `Essay Reading Score - New` (9), `Essay Writing Score - New` (9), `Essay Total` (9) |
+
+**Values new or changed vs 2024** (no label is new to the source — every 2025 label already appears in an earlier file and in the transform's map):
+- `Evidence Based Reading and Writing - New` **returns** (published 2016–2019, absent 2020–2024). On the digital SAT it is the Reading and Writing section score (200–800).
+- `Reading Test  Score - New` and `WritLang Test  Score - New` are **gone** (the digital SAT reports no test sub-scores).
+- The four essay components cover only 9 schools (Colquitt County HS, Dougherty Comprehensive HS, Sandy Creek HS, Johns Creek HS, Alpharetta HS, Discovery HS, Coahulla Creek HS, Buford HS, Dublin HS); every school and district value is `TFS`; the statewide values are published on a count of 9 (state avg: Reading 4.9, Analysis 3.2, Writing 5.0, Total 13.1).
+
+**Statewide and national context per component** (constant within each component in 2025; 2023–2024 for comparison):
+
+| Component | 2023 state avg / n | 2024 state avg / n | 2025 state avg / n | 2025 national avg / n |
+|-----------|-------------------|-------------------|-------------------|----------------------|
+| Combined Test Score | 1035.4 / 38,401 | 1043.6 / 32,979 (3 rows carry 505.4 / 37,143 — the known 2024 mix-up) | 1037 / 44,722 | 1029 / 2,004,965 |
+| Math Section Score | 505.6 / 38,511 | 505.4 / 37,143 | 504.1 / 44,722 | 508 / 2,004,965 |
+| Evidence Based Reading and Writing | — | — | 532.9 / 44,721 | 521 / 2,004,965 |
+| Reading Test Score | 268.2 / 38,346 | 272.2 / 30,895 | — | — |
+| WritLang Test Score | 261.6 / 38,347 | 266 / 30,900 | — | — |
+| Essay Total | 13.7 / 194 | 13.3 / 33 | 13.1 / 9 | 11 / 251,537 |
+
+Note: the 2023 and 2024 national Combined averages (508 / 505) are section-scale values (a source defect); 2025's 1029 is on the 400–1600 scale. National columns are out of scope for gold either way.
+
+**Score ranges (2025)**: Combined school avg 777.1–1342.5, district 786.3–1155.2; Math school 376.8–675.2, district 392.5–565.5; EBRW school 393.8–667.3, district 393.8–606.0. All inside the 200–800 / 400–1600 scales. Essay school/district values all `TFS`.
+
+**Internal consistency (2025)**:
+- `Combined = Math + EBRW` holds at every level: 397 complete school groups and 171 district groups, max abs diff 0.1; state 504.1 + 532.9 = 1037.0 exactly. (For comparison, on the highest basis the 2016–2017 files do *not* satisfy this — 206 gold groups differ by more than 1 point, up to 7 — while 2018–2019 hold within 1.0 on all 582 + 570 complete groups; 2020–2024 publish no EBRW.)
+- The Combined count is the mean of the **two** section counts (Math, EBRW) — no longer three — so its fractional values are halves: 3 school values (e.g. 628/0197: (247 + 248) / 2 = 247.5) and 3 district values (628, 644, 660 — e.g. 644: (4213 + 4214) / 2 = 4213.5; 50 bronze rows carry them as repeated context). All 397 school and 171 district Combined counts equal the two-section mean within 0.05. Fractional counts occur only on `Combined Test Score`. The statewide Combined count 44,722 is integral (mean 44,721.5 rounded).
+- District context (`DSTRCT_NUM_TESTED_CNT`, `DSTRCT_AVG_SCORE_VAL`) is constant within every (district, component) group and state context is constant within every component — **no repeat of the 2024 component mix-up**.
+- `TFS` always pairs: a suppressed count always has a suppressed average (school and district), and vice versa.
+
+**Null counts (2025)**: 0 literal nulls in all 17 columns; suppression is the `TFS` string only.
+
+**Suppression markers (2025)**:
+
+| Column | Non-Numeric Values |
+|--------|-------------------|
+| INSTN_NUM_TESTED_CNT | `TFS` (198 rows; 54 of 451 schools are `TFS` on every component) |
+| INSTN_AVG_SCORE_VAL | `TFS` (198 rows) |
+| DSTRCT_NUM_TESTED_CNT | `TFS` (78 rows) |
+| DSTRCT_AVG_SCORE_VAL | `TFS` (78 rows) |
+| NATIONAL_AVG_SCORE_VAL | none (the `N/A` rows of 2023–2024 were the Reading/WritLang test rows, which 2025 no longer has) |
+| NATIONAL_NUM_TESTED_CNT | none — trailing `.` (`"2004965."`) and `.0` (`"251537.0"`) forms only |
+
 ## ETL Considerations
 
 1. **Four distinct file readers needed.**
-   - CSV: 2004, 2011–2024 (including both 2016 files). 2004 needs `encoding='latin-1'` and quote / embedded-newline handling (the polars CSV parser chokes on the embedded newlines; use Python `csv` module or pass `infer_schema_length=0` with careful quote handling).
+   - CSV: 2004, 2011–2025 (including both 2016 files). 2004 needs `encoding='latin-1'` and quote / embedded-newline handling (the polars CSV parser chokes on the embedded newlines; use Python `csv` module or pass `infer_schema_length=0` with careful quote handling).
    - XLS via `xlrd`: 2007 (`Sheet1`), 2008 (`Sheet1`, skip row 1 sub-header), 2009 (`SAT`, skip row 1), 2010 (`Sheet1`, skip row 1).
    - XLS via `xlrd` but with `.csv` extension: **2005 (`SAT` sheet) and 2006 (`Sheet1`)** — the files are binary Excel workbooks mis-named with `.csv`. `polars.read_csv` fails with "invalid utf-8 sequence". Detect by file magic (`D0 CF 11 E0`) or special-case these two filenames.
 
@@ -449,7 +537,7 @@ Score ranges in 2024:
 
 10. **Header typos to preserve-and-normalize.**
     - `High Verbal  Asian` (double space) in 2004, 2005, 2006.
-    - `Reading Test  Score - New` (double space) and `WritLang Test  Score - New` (double space) in 2016_new_format and 2017–2024.
+    - `Reading Test  Score - New` (double space) and `WritLang Test  Score - New` (double space) in 2016_new_format and 2017–2024 (neither component appears in 2025).
     - `SchoolNme` (missing `a`) in 2007 vs `School Name` in 2004–2006 / 2008–2010.
     - `SysSchoolID` (Eras 1–2, capital `D`) vs `SysSchoolId` (Era 3, lowercase `d`).
     - Match on exact strings when filtering/joining bronze; normalize to a single canonical tidy name in gold (e.g., `reading_score`, `writing_language_score`).
@@ -460,13 +548,25 @@ Score ranges in 2024:
 
 13. **`NATIONAL_*` columns are not available pre-2023 for averages.** Eras 1–3 have no national-level context; Era 4 has `NATIONAL_NUM_TESTED_CNT` (a single national count per file) but not `NATIONAL_AVG_SCORE_VAL`; Era 5 has both. The gold schema should permit nulls for national metrics in earlier years.
 
-14. **`NATIONAL_NUM_TESTED_CNT` formatting in Era 5.** Values in 2024 include a trailing period (`"1973891."`). Strip the period before numeric cast, or verify that `cast(pl.Float64, strict=False)` handles this correctly on the installed polars version.
+14. **`NATIONAL_NUM_TESTED_CNT` formatting in Era 5.** Values in 2024 include a trailing period (`"1973891."`), as do 2025's (`"2004965."`; essay rows `"251537.0"`). Strip the period before numeric cast, or verify that `cast(pl.Float64, strict=False)` handles this correctly on the installed polars version.
 
 15. **Essay score scale vs section score scale.** Essay sub-scores (Reading, Analysis, Writing) use a 2–8 scale; Essay Total uses a 6–24 scale; Math Section / Reading Test / WritLang Test use a 200–800 scale; Combined Test Score uses 400–1600. These are not mutually comparable — the gold fact table should keep the per-component scale as-is, and downstream consumers should be aware.
 
 16. **"Recent" vs "Highest" distinction in Eras 1–3.** The columns `Recent Total/Verbal/Math/Writing` report the most-recent test attempt's average; `High Total/Verbal/Math/Writing` reports the highest single attempt. The topic is `sat_scores_highest`, so the gold metric should be the `High` variant. However, Era 3 `High {Total,Verbal,Math,Writing}0` is the only highest-score column with any data (the demographic-split `High` columns exist only in Eras 1–2). Gold should filter to `High` columns for this topic and drop or ignore `Recent*`.
 
 17. **Suppressed `0.0` values in Eras 1–2.** Some demographic cells in 2004–2007 contain the literal `0.0` — these may represent "zero students in this demographic" rather than a real zero score. Only treat `0.0` as a real score if the paired `Number Taken{demographic}` is non-zero; otherwise convert to null during transform.
+
+18. **2025 is read by the existing Era 5 path unchanged.** Same header, same `TFS` marker, same constants (`SAT`, `Highest`, `All Students`), a single `LONG_SCHOOL_YEAR` (`2024-25` → year 2025, matching the filename). Every 2025 `TEST_CMPNT_TYP_CD` label already exists in the component map, so no new `test_component` value is needed: `Evidence Based Reading and Writing - New` → the existing `evidence_based_reading_and_writing`, and no new enum value or column (no contract schema change).
+
+19. **Component coverage by year changes (digital SAT).** 2025 publishes `combined_test_score`, `math_section_score`, `evidence_based_reading_and_writing` and the four essay components; it does **not** publish `reading_test_score` / `writlang_test_score`. `evidence_based_reading_and_writing` is now published 2016–2019 and 2025 (absent 2020–2024). Any year-coverage rule that pins EBRW to 2016–2019 must be widened to admit 2025. Downstream, a 2016–2025 trend in `reading_test_score` / `writlang_test_score` ends at 2024, and an EBRW trend has a 2020–2024 gap.
+
+20. **Composite invariants in 2025.** The redesigned-SAT `Combined = Math + Reading Test + WritLang Test` relation cannot be tested in 2025 (no test sub-scores). `Combined = Math + EBRW` holds in 2025 within 0.1 at school, district and state level, but does not hold on the highest basis in 2016–2017 (206 groups more than 1 point off, up to 7; 2018–2019 hold within 1.0), so a check of it must be scoped to exclude 2016–2017 (the transform scopes it to the digital-SAT years, 2025 onward).
+
+21. **Combined-score count is a two-section mean in 2025.** In 2016–2024 the Combined Test Score count is the mean of the three section counts (Math, Reading Test, WritLang Test); in 2025 it is the mean of the two section counts (Math, EBRW), so its fractional values are halves (.5): 3 school and 3 district values. Fractional counts still occur only on `Combined Test Score`. Any description of the count as "the mean of the three section counts" needs to cover 2025.
+
+22. **Essay rows in 2025 are state-only in effect.** The four essay components appear for 9 schools; every school and district value is `TFS`, so gold gets suppressed school/district essay rows and one non-NULL state row per essay component (n = 9). Values are inside the 2–8 / 6–24 scales.
+
+23. **No 2024-style rollup mix-up in 2025.** District context is constant within every (district, component) group and state context within every component, so the modal-pair rollup vote is unanimous in 2025 (no out-voted or overridden rows expected).
 
 ## Gold Schema Classification
 
@@ -484,7 +584,7 @@ For each bronze column (across all eras), classify its role in the gold star sch
 | (filename year) | 1, 2, 3 | fact_key | year | Parse from filename `sat_scores_highest_{YYYY}.{ext}` |
 | SUBGRP_DESC | 4, 5 | fact_key | demographic | Always `All Students` in these eras — still include as FK to demographics dimension for uniformity |
 | (demographic suffix `0/A/B/F/H/M/N/O/R/W` in wide columns) | 1, 2, 3 | fact_key | demographic | Derive from the column name during unpivot; map `0→all_students`, `A→asian`, `B→black`, `F→female`, `H→hispanic`, `M→male`, `N→american_indian`, `O→other`, `R→no_response`, `W→white` |
-| TEST_CMPNT_TYP_CD | 4, 5 | fact_categorical | test_component | Normalize old-SAT and new-SAT codes to canonical tidy names (e.g., `reading`, `mathematics`, `writing_language`, `combined`, `math_section`, `reading_test`, `evidence_based_reading_writing`, `essay_reading`, `essay_analysis`, `essay_writing`, `essay_total`); collapse the double-space typos to single space |
+| TEST_CMPNT_TYP_CD | 4, 5 | fact_categorical | test_component | Normalize old-SAT and new-SAT codes to canonical tidy names (e.g., `reading`, `mathematics`, `writing_language`, `combined`, `math_section`, `reading_test`, `evidence_based_reading_writing`, `essay_reading`, `essay_analysis`, `essay_writing`, `essay_total`); collapse the double-space typos to single space. 2025 (digital SAT) uses only labels already in the map (Combined, Math Section, EBRW, the essay components) |
 | (measure prefix `Recent / High` + `Total / Verbal / Math / Writing` from wide columns) | 1, 2, 3 | fact_categorical | test_component | Derive during unpivot; gold should use `High*` columns as the primary metric for this topic |
 | INSTN_AVG_SCORE_VAL | 4, 5 | fact_metric | avg_score (school detail level) | Numeric; preserve decimal places; suppress `TFS` → null |
 | DSTRCT_AVG_SCORE_VAL | 4, 5 | fact_metric | avg_score (district detail level) | Either emit as a separate row at district detail level or keep as a secondary column; `TFS` → null |

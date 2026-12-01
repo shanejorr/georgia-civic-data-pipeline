@@ -1,0 +1,953 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: health.dementia_deaths
+name: dementia_deaths
+version: 1.0.0
+status: active
+domain: health
+tenant: georgia-public-data
+description:
+  purpose: 'Deaths of Georgia residents whose underlying cause is Alzheimer''s disease or a related dementia,
+    in Georgia DPH OASIS''s ADRD cause list: all (every ADRD death), 7 cause groups (Alzheimer''s disease,
+    unspecified dementia, vascular dementia, Parkinson''s disease, other degenerative diseases of the
+    nervous system such as senile degeneration of the brain, Huntington''s disease and Creutzfeldt-Jakob
+    disease) and the subtypes listed in two of them. Georgia and each of its 159 counties, 2000-2025,
+    overall, by race and ethnicity and by sex: the age-adjusted death rate per 100,000 (key metric), the
+    crude death rate per 100,000, the number of deaths and the population. Underlying cause only: a death
+    dementia contributed to, but that another disease started, is not counted. Use cause = ''all'' to
+    follow dementia deaths over time: it shows no break across the coding changes since 2014 that moved
+    deaths from unspecified dementia to Alzheimer''s and then to senile degeneration of the brain. alzheimers_disease
+    is the same deaths as in deaths_by_cause_detailed and the two rankable lists: never add across those
+    topics.'
+  usage: 'Follow dementia deaths in a place over time, or compare counties, race groups or sexes, with
+    age_adjusted_death_rate_per_100k on cause = ''all'': it removes differences in age mix, and never
+    adds or averages across rows. Never read alzheimers_disease, unspecified_dementia, senile_degeneration_of_brain
+    or other_degenerative_nervous_system_diseases as a trend after 2013: coding has moved deaths among
+    them since 2014. Causes nest, so never sum num_deaths or num_population across causes; for one cause,
+    combine places or groups by adding the counts of the rows that have one: SUM(num_deaths) * 100000
+    / SUM(num_population) over rows where num_deaths is not NULL is their crude death rate (pooled_rates),
+    which equals death_rate_per_100k wherever OASIS publishes that rate. Never compute it for a single
+    row: where OASIS withholds a rate (1-4 deaths), that would rebuild what OASIS withholds. Race rows
+    the race mask NULLs (county-years with over 20% of ADRD deaths of unknown race or ethnicity) are left
+    out of both sums, so a race group pooled over counties in those years is not Georgia''s: use Georgia''s
+    own row. Compare causes only within one level: the 7 groups with each other, or the subtypes of one
+    group. Pin demographic = ''all'' and cause = ''all'' for totals. The mortality cause topics count
+    the same deaths: never add figures across them. Read directly with DuckDB over Parquet.'
+  limitations: 'Deaths whose underlying cause (not a contributing one) is in OASIS''s ADRD list (Alzheimer''s
+    and related dementias, plus Parkinson''s, Huntington''s, CJD), by home county. Causes nest: never
+    add them. From 2014 coding moved deaths from unspecified_dementia to alzheimers_disease, then to senile_degeneration_of_brain:
+    only cause all is a trend. OASIS withholds rates on 1-4 deaths. race_unknown is our count, with no
+    rate. Race groups are NULL in 35 county-years (2000-2006) with over 20% unknown race. Age-adjusted
+    rates are OASIS''s: weighted averages of age-specific rates with the year 2000 U.S. standard million
+    as weights, so places and groups with different age mixes compare fairly; they never add or average
+    across rows. OASIS publishes every count, however small, and withholds rates based on 1-4 events (NULL
+    here); the platform adds no small-cell suppression of its own and never recomputes a withheld rate.
+    A group with no residents in a place (num_population 0) has no rate (NULL): OASIS shows 0 there, but
+    a rate on no population is undefined and would rank as the lowest (our mask; the count stays 0 unless
+    the race mask NULLs it). 56% of rows with at least one death have no age-adjusted rate, every one
+    of them on 1-4 deaths (small counties, small groups and rare causes). Dementia deaths moved between
+    causes in 2014-2016 (our reading: a change in how they were coded, not in how many people died): Georgia''s
+    alzheimers_disease nearly doubled, from 2,042 in 2013 to 4,017 in 2016, while unspecified_dementia
+    fell from 4,225 to 2,354; all, every ADRD death, kept its course (7,356 deaths in 2013, 8,093 in 2016;
+    age-adjusted 90.7, 94.7, 90.9, 90.9 in 2013-2016). From 2014 on, deaths also moved into senile_degeneration_of_brain
+    (G31.1, in other_degenerative_nervous_system_diseases): 5 Georgia deaths in 2013, 75 in 2014, 354
+    in 2016 and 3,947 in 2025, while alzheimers_disease''s age-adjusted rate fell from 47.8 (2018) to
+    30.9 (2025) and unspecified_dementia''s from 21.7 to 11.4; the three together stayed between 73.9
+    and 80.2 a year in 2013-2025 (86.9 in 2020, the COVID-19 year), so this is probably coding too (our
+    reading). Read none of the three, nor other_degenerative_nervous_system_diseases, as a trend after
+    2013: follow dementia over time with cause = ''all''. The 7 groups never overlap and add up to all
+    exactly. Within alzheimers_disease and other_degenerative_nervous_system_diseases the listed subtypes
+    never overlap but need not add up: Alzheimer''s subtypes fall 1 to 24 deaths short of it on 183 rows,
+    all in 2009-2014; the other degenerative subtypes fall short every year (Georgia: 2 to 88 deaths a
+    year), probably mostly frontotemporal dementia (ICD-10 G31.0), which has no subtype here (our reading).
+    The subtypes follow how specifically the cause was written: alzheimers_disease_late_onset rose from
+    44 deaths in 2015 to 806 in 2025 while alzheimers_disease_unspecified went from 3,557 to 3,043, so
+    don''t read subtypes as trends. vascular_dementia is erratic before 2008 (Georgia: 7 deaths in 2001,
+    none in 2002-2004, 48 in 2005, 207 in 2006, 73 in 2007), probably coding too (our reading). OASIS''s
+    list has 9 more causes with no death in any place, year or group, left out here rather than served
+    as zeros: dementia_in_other_diseases and its five subtypes, frontotemporal_dementia, neurocognitive_disorder_with_lewy_bodies,
+    corticobasal_degeneration. They name codes deaths are not coded to (F02, never an underlying cause,
+    and ICD-10-CM codes used for hospital records); Lewy body deaths are in other_specified_degenerative_nervous_system_diseases
+    (G31.8) and frontotemporal dementia in the group''s unlisted remainder (our reading). Race groups
+    follow the platform convention from OASIS''s race x ethnicity cross: hispanic is Hispanic of any race;
+    white, black, asian, native_american (American Indian or Alaska Native), pacific_islander (Native
+    Hawaiian or Other Pacific Islander) and multiracial are non-Hispanic. race_unknown is our calculation,
+    the total minus those seven (unknown ethnicity, or non-Hispanic of unknown race), so the race groups
+    add up to all wherever the race mask (below) leaves them; it has no population and so no rate. Hispanic
+    ethnicity is under-reported on death certificates (OASIS''s known-issues note cites a 35% drop between
+    Hispanic at birth and Hispanic at death in linked Georgia records), so hispanic counts and rates may
+    be low. Few ADRD deaths fall in the smaller race groups (Georgia 2024: native_american 7, pacific_islander
+    5, multiracial 23), so their rates swing widely, and the smaller groups'' death series have recording
+    breaks before 2015 (deaths_by_cause_nchs_rankable). From 2013 on, multiracial rates (where published)
+    stay far below every other group''s (Georgia 2024: 11.1 against 89.4 for all), probably because death
+    certificates record more than one race far less often than population estimates do (our reading).
+    Where race or ethnicity is unknown for more than 20% of a place-year''s ADRD deaths (race_unknown
+    / all), the race groups'' counts and rates for that place and year are NULL (our mask, OASIS''s own
+    20% threshold for missing items): each group''s count would miss its share of the unknowns, so its
+    rate runs low and its trend follows the recording, not the group. The all, sex and race_unknown rows
+    are kept, so the unknown share stays visible. It applies to 35 county-years (19 counties, 2000-2006,
+    never Georgia), on every cause: in those years a race group''s county deaths can add up to less than
+    Georgia''s race row, which counts every county. OASIS also warns that 2008 deaths may mismatch cause
+    and demographics (collection and processing issues; https://oasis.state.ga.us/dtt/content/KDIADRDMort.htm).
+    num_population is OASIS''s own population (its population module) for the place, year and group, the
+    denominator of every crude rate (num_deaths / num_population x 100,000 reproduces each published crude
+    rate); the race groups'' populations add to all, as do male and female. Deaths are placed by county
+    of residence as OASIS geocodes it. 2025, the newest year, carries the same Alzheimer''s deaths as
+    OASIS''s Mortality module, which added it on 2026-07-29; OASIS marks no year provisional. Counties
+    add up to Georgia, except a race group''s deaths in a year the race mask NULLs some of its county
+    rows. Not served: OASIS''s SES-vulnerability rows (its SES ''rates'' divide by the whole place''s
+    population), age and education breakdowns, and the percent-of-deaths-by-cause measure. tract_geoid
+    is always NULL.'
+tags:
+- health
+- georgia department of public health, office of health indicators for planning
+- dementia_deaths
+servers:
+- server: s3_gold
+  type: s3
+  location: s3://georgia-data-gold/health/dementia_deaths/**/*.parquet
+  format: parquet
+- server: local_gold
+  type: local
+  path: data/gold/health/dementia_deaths/**/*.parquet
+  format: parquet
+schema:
+- name: dementia_deaths
+  logicalType: object
+  physicalType: parquet
+  physicalName: dementia_deaths
+  description: dementia_deaths fact table, year-partitioned Parquet (split by detail level where present).
+  dataGranularityDescription: One row per year, county_fips, tract_geoid, demographic, cause (geography
+    columns are NULL at higher aggregation levels).
+  customProperties:
+  - property: sub_topic
+    value: oasis
+  - property: detail_levels
+    value:
+    - counties
+    - states
+  - property: default_detail
+    value: counties
+  - property: grain
+    value:
+    - year
+    - county_fips
+    - tract_geoid
+    - demographic
+    - cause
+  - property: key_metric
+    value: age_adjusted_death_rate_per_100k
+  - property: null_semantics
+    value:
+      suppressed_to_null: true
+      zero_is_real: true
+  - property: partition_columns
+    value:
+    - year
+  - property: path_template
+    value: health/dementia_deaths/year={year}/{detail}.parquet
+  - property: foreign_keys
+    value:
+    - column: county_fips
+      target_object: counties
+      target_columns:
+      - county_fips
+      attribute_columns:
+      - county_name
+      scope: global
+    - column: tract_geoid
+      target_object: tracts
+      target_columns:
+      - tract_geoid
+      attribute_columns:
+      - tract_name
+      scope: global
+    - column: demographic
+      target_object: demographics
+      target_columns:
+      - demographic
+      attribute_columns:
+      - demographic_label
+      - demographic_category
+      scope: global
+  - property: example_queries
+    value:
+    - description: Latest year (2025), counties detail
+      query: SELECT * FROM dementia_deaths WHERE year = 2025 LIMIT 100
+    - description: Filter by cause = all
+      query: SELECT * FROM dementia_deaths WHERE cause = 'all' AND year = 2025 LIMIT 100
+  - property: non_additive
+    value:
+    - column: cause
+      reason: 'Causes nest: all contains the 7 groups and alzheimers_disease and other_degenerative_nervous_system_diseases
+        contain their subtypes, so deaths summed across causes count the same deaths more than once; num_population
+        is the place and group''s whole population, repeated on every cause row.'
+  - property: pooled_rates
+    value:
+    - column: death_rate_per_100k
+      numerator: num_deaths
+      denominator: num_population
+  - property: pooled_min_count
+    value:
+      count: 5
+      reason: OASIS withholds rates based on 1-4 deaths (shown as * on OASIS), so no figure combined from
+        fewer than 5 deaths is given.
+  - property: search_aliases
+    value:
+      en:
+      - alzheimer's deaths
+      - dying of dementia
+      - dementia mortality
+      - dementia death rates
+      - ADRD deaths
+      - parkinson's deaths
+      - vascular dementia
+      - senile dementia
+      - huntington's disease
+      es:
+      - muertes por alzheimer
+      - morir de demencia
+      - mortalidad por demencia
+      - defunciones por demencia
+      - muerte por alzheimer
+      - muertes por parkinson
+      - demencia vascular
+      - demencia senil
+      - enfermedad de alzheimer
+      - enfermedades neurodegenerativas
+  properties:
+  - name: year
+    logicalType: integer
+    physicalType: int
+    required: true
+    description: Calendar year of death, 2000-2025.
+    examples:
+    - 2024
+    customProperties:
+    - property: column_role
+      value: year
+    - property: label
+      value: Year
+    primaryKey: true
+    primaryKeyPosition: 1
+  - name: county_fips
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 5-digit FIPS of the decedent's county of residence (FK to the counties dimension); NULL
+      on Georgia's statewide row.
+    examples:
+    - '13121'
+    relationships:
+    - to: counties.county_fips
+    customProperties:
+    - property: column_role
+      value: fk_county
+    - property: label
+      value: County FIPS
+    primaryKey: true
+    primaryKeyPosition: 2
+  - name: tract_geoid
+    logicalType: string
+    physicalType: string
+    required: false
+    description: 'Always NULL: state and county rows only.'
+    relationships:
+    - to: tracts.tract_geoid
+    customProperties:
+    - property: column_role
+      value: fk_tract
+    - property: label
+      value: Tract GEOID
+    primaryKey: true
+    primaryKeyPosition: 3
+  - name: demographic
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'The group: all; race groups hispanic (any race) and non-Hispanic white, black, asian,
+      native_american (American Indian or Alaska Native), pacific_islander (Native Hawaiian or Other Pacific
+      Islander) and multiracial, plus race_unknown (our calculation: all minus those seven; unknown ethnicity,
+      or non-Hispanic of unknown race); gender male and female. The race groups add up to all (except
+      in the county-years the race mask NULLs), and so do male and female.'
+    examples:
+    - 'all'
+    relationships:
+    - to: demographics.demographic
+    enum:
+    - value: 'all'
+    - value: 'asian'
+    - value: 'black'
+    - value: 'female'
+    - value: 'hispanic'
+    - value: 'male'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'pacific_islander'
+    - value: 'race_unknown'
+    - value: 'white'
+    customProperties:
+    - property: column_role
+      value: fk_demographic
+    - property: label
+      value: Demographic
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 53620
+      - value: 'asian'
+        first_year: 2000
+        last_year: 2025
+        rows: 64244
+      - value: 'black'
+        first_year: 2000
+        last_year: 2025
+        rows: 55231
+      - value: 'female'
+        first_year: 2000
+        last_year: 2025
+        rows: 54050
+      - value: 'hispanic'
+        first_year: 2000
+        last_year: 2025
+        rows: 63611
+      - value: 'male'
+        first_year: 2000
+        last_year: 2025
+        rows: 52596
+      - value: 'multiracial'
+        first_year: 2000
+        last_year: 2025
+        rows: 65470
+      - value: 'native_american'
+        first_year: 2000
+        last_year: 2025
+        rows: 65506
+      - value: 'pacific_islander'
+        first_year: 2000
+        last_year: 2025
+        rows: 56699
+      - value: 'white'
+        first_year: 2000
+        last_year: 2025
+        rows: 53275
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 4
+  - name: cause
+    logicalType: string
+    physicalType: string
+    required: true
+    description: 'Underlying cause of death in OASIS''s ADRD list, nested: all (every ADRD death: OASIS''s
+      All ADRD Causes), then 7 groups, two of them containing the subtypes listed after them. creutzfeldt_jakob_disease
+      (A81.0); vascular_dementia (F01); unspecified_dementia (F03); huntingtons_disease (G10); parkinsons_disease_only
+      (OASIS: Parkinson''s Disease Only, probably G20 alone (our reading: never above deaths_by_cause_detailed''s
+      parkinsons_disease, G20-G21, and a few deaths a year below it); every death from Parkinson''s disease
+      counts, whether or not dementia is recorded); alzheimers_disease (G30; the same deaths as alzheimers_disease
+      in the mortality cause topics) contains alzheimers_disease_early_onset (G30.0), alzheimers_disease_late_onset
+      (G30.1), other_alzheimers_disease (G30.8), alzheimers_disease_unspecified (G30.9); other_degenerative_nervous_system_diseases
+      (OASIS: Other Degenerative Diseases of the Nervous System, G31) contains senile_degeneration_of_brain
+      (G31.1), alcoholic_degeneration_of_nervous_system (OASIS: Degeneration of Nervous System Due to
+      Alcohol, G31.2), other_specified_degenerative_nervous_system_diseases (G31.8, which in death coding
+      includes Lewy body dementia), degenerative_nervous_system_disease_unspecified (OASIS: Degenerative
+      Disease of Nervous System, G31.9). The groups never overlap and add up to all exactly. A group''s
+      subtypes never overlap and never add to more than it, but need not add up to it. Never sum across
+      causes. OASIS''s other 9 ADRD causes never have a death and are not served (see limitations). ICD-10
+      codes are our reading of OASIS''s labels (it publishes no code list for this module).'
+    examples:
+    - 'all'
+    enum:
+    - value: 'all'
+    - value: 'creutzfeldt_jakob_disease'
+    - value: 'vascular_dementia'
+    - value: 'unspecified_dementia'
+    - value: 'huntingtons_disease'
+    - value: 'parkinsons_disease_only'
+    - value: 'alzheimers_disease'
+    - value: 'alzheimers_disease_early_onset'
+    - value: 'alzheimers_disease_late_onset'
+    - value: 'other_alzheimers_disease'
+    - value: 'alzheimers_disease_unspecified'
+    - value: 'other_degenerative_nervous_system_diseases'
+    - value: 'senile_degeneration_of_brain'
+    - value: 'alcoholic_degeneration_of_nervous_system'
+    - value: 'other_specified_degenerative_nervous_system_diseases'
+    - value: 'degenerative_nervous_system_disease_unspecified'
+    customProperties:
+    - property: column_role
+      value: categorical
+    - property: label
+      value: Cause
+    - property: short_description
+      value: Alzheimer's or related dementia cause (nested)
+    - property: has_total
+      value: true
+    - property: total_value
+      value: 'all'
+    - property: key_metric_grain_contributor
+      value: true
+    - property: value_coverage
+      value:
+      - value: 'all'
+        first_year: 2000
+        last_year: 2025
+        rows: 34300
+      - value: 'creutzfeldt_jakob_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 39951
+      - value: 'vascular_dementia'
+        first_year: 2000
+        last_year: 2025
+        rows: 35475
+      - value: 'unspecified_dementia'
+        first_year: 2000
+        last_year: 2025
+        rows: 31605
+      - value: 'huntingtons_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 39045
+      - value: 'parkinsons_disease_only'
+        first_year: 2000
+        last_year: 2025
+        rows: 32000
+      - value: 'alzheimers_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 32357
+      - value: 'alzheimers_disease_early_onset'
+        first_year: 2000
+        last_year: 2025
+        rows: 39901
+      - value: 'alzheimers_disease_late_onset'
+        first_year: 2000
+        last_year: 2025
+        rows: 36892
+      - value: 'other_alzheimers_disease'
+        first_year: 2000
+        last_year: 2025
+        rows: 40744
+      - value: 'alzheimers_disease_unspecified'
+        first_year: 2000
+        last_year: 2025
+        rows: 32205
+      - value: 'other_degenerative_nervous_system_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 35445
+      - value: 'senile_degeneration_of_brain'
+        first_year: 2000
+        last_year: 2025
+        rows: 37261
+      - value: 'alcoholic_degeneration_of_nervous_system'
+        first_year: 2000
+        last_year: 2025
+        rows: 40360
+      - value: 'other_specified_degenerative_nervous_system_diseases'
+        first_year: 2000
+        last_year: 2025
+        rows: 37548
+      - value: 'degenerative_nervous_system_disease_unspecified'
+        first_year: 2000
+        last_year: 2025
+        rows: 39213
+    - property: total_row_years
+      value:
+      - 2000
+      - 2001
+      - 2002
+      - 2003
+      - 2004
+      - 2005
+      - 2006
+      - 2007
+      - 2008
+      - 2009
+      - 2010
+      - 2011
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
+    primaryKey: true
+    primaryKeyPosition: 5
+  - name: age_adjusted_death_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s age-adjusted death rate per 100,000 residents of the place and group (weighted
+      by the year 2000 U.S. standard million): the fair comparison across places, groups and years with
+      different age mixes. Never add or average it across rows. 0 where the group had no deaths; NULL
+      where it has no residents in the place (num_population 0). Georgia 2024, all ADRD: 89.4. The highest,
+      546.2 (all, male, county 13125, 2012: 5 deaths), is preserved as published: a small group''s rate
+      on few deaths.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Age Adjusted Death Rate per 100k
+    - property: short_description
+      value: Deaths per 100,000 residents, adjusted for age
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: the population OASIS divides by is zero in one of the place and group''s age groups,
+        here only on rows with 1-4 deaths, where the crude rate is withheld too (code -2, 283 rows); OASIS
+        withholds rates based on 1-4 events (shown as * on OASIS) (code -5, 67,593 rows); no residents
+        in the group (population 0) and no deaths, where OASIS shows 0: a rate on no population is undefined
+        (our mask, 9,616 rows) (row counts are totals over all years). race_unknown rows never have one
+        (there is no population for unknown race or ethnicity). Never recompute a withheld rate from the
+        counts. Also NULL on the race groups'' rows (hispanic and the six non-Hispanic groups) of 35 county-years
+        where race or ethnicity is unknown for more than 20% of the county-year''s ADRD deaths (race_unknown
+        / all on the topic''s total): our mask, OASIS''s own 20% threshold for missing items; the all,
+        sex and race_unknown rows and the population are kept.'
+    - property: key_metric
+      value: true
+  - name: death_rate_per_100k
+    logicalType: number
+    physicalType: double
+    required: false
+    description: 'OASIS''s crude death rate: deaths per 100,000 residents of the place and group (num_deaths
+      / num_population x 100,000). Combine places or groups as SUM(num_deaths) * 100000 / SUM(num_population),
+      within one cause, over the rows with a num_deaths (race rows the race mask NULLs left out). 0 where
+      the group had no deaths; NULL where it has no residents in the place (num_population 0). Georgia
+      2024, all ADRD: 96.5.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Death Rate per 100k
+    - property: unit
+      value: rate_per_population
+    - property: null_meaning
+      value: 'No rate: OASIS withholds rates based on 1-4 events (shown as * on OASIS) (code -5, 67,876
+        rows); no residents in the group (population 0) and no deaths, where OASIS shows 0: a rate on
+        no population is undefined (our mask, 9,616 rows) (row counts are totals over all years). race_unknown
+        rows never have one (there is no population for unknown race or ethnicity). Also NULL on the race
+        groups'' rows (hispanic and the six non-Hispanic groups) of 35 county-years where race or ethnicity
+        is unknown for more than 20% of the county-year''s ADRD deaths (race_unknown / all on the topic''s
+        total): our mask, OASIS''s own 20% threshold for missing items; the all, sex and race_unknown
+        rows and the population are kept.'
+  - name: num_deaths
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: 'Deaths of residents of the place and group whose underlying cause is the cause or group.
+      OASIS publishes every count, however small; NULL only by the race mask. A group''s count includes
+      its subtypes and all includes every group, so never sum across causes. race_unknown is our subtraction
+      from OASIS''s counts. Georgia 2024, all ADRD: 10,815.'
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Deaths
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL on the race groups'' rows (hispanic and the six non-Hispanic groups) of 35 county-years
+        where race or ethnicity is unknown for more than 20% of the county-year''s ADRD deaths (race_unknown
+        / all on the topic''s total): our mask, OASIS''s own 20% threshold for missing items; the all,
+        sex and race_unknown rows and the population are kept.'
+  - name: num_population
+    logicalType: integer
+    physicalType: bigint
+    required: false
+    description: OASIS's population of the place and group (all ages; OASIS's population module), the
+      crude rate's denominator. The same on every cause row of a place and group, so never sum it across
+      causes. 0 for a group with no residents in the place, whose rates are then NULL.
+    customProperties:
+    - property: column_role
+      value: metric
+    - property: label
+      value: Number Population
+    - property: unit
+      value: count
+    - property: null_meaning
+      value: 'NULL only on race_unknown rows: OASIS has no population for unknown race or ethnicity.'
+  quality:
+  - type: sql
+    name: non_empty
+    description: The dataset has at least one row.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object}
+    mustBeGreaterThan: 0
+  - type: sql
+    name: demographic_in_allowed_values
+    description: demographic is one of the 11 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE demographic IS NOT NULL AND demographic NOT IN ('all',
+      'asian', 'black', 'female', 'hispanic', 'male', 'multiracial', 'native_american', 'pacific_islander',
+      'race_unknown', 'white')
+    mustBe: 0
+  - type: sql
+    name: cause_in_allowed_values
+    description: cause is one of the 16 canonical codes.
+    dimension: conformity
+    query: SELECT COUNT(*) FROM {object} WHERE cause IS NOT NULL AND cause NOT IN ('all', 'creutzfeldt_jakob_disease',
+      'vascular_dementia', 'unspecified_dementia', 'huntingtons_disease', 'parkinsons_disease_only', 'alzheimers_disease',
+      'alzheimers_disease_early_onset', 'alzheimers_disease_late_onset', 'other_alzheimers_disease', 'alzheimers_disease_unspecified',
+      'other_degenerative_nervous_system_diseases', 'senile_degeneration_of_brain', 'alcoholic_degeneration_of_nervous_system',
+      'other_specified_degenerative_nervous_system_diseases', 'degenerative_nervous_system_disease_unspecified')
+    mustBe: 0
+  - type: sql
+    name: age_adjusted_death_rate_per_100k_non_negative
+    description: age_adjusted_death_rate_per_100k is a population-scaled rate (>= 0; events per N residents,
+      e.g. per 100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE age_adjusted_death_rate_per_100k IS NOT NULL AND age_adjusted_death_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: death_rate_per_100k_non_negative
+    description: death_rate_per_100k is a population-scaled rate (>= 0; events per N residents, e.g. per
+      100,000 — NOT on the 0-1 scale).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k IS NOT NULL AND death_rate_per_100k
+      < 0
+    mustBe: 0
+  - type: sql
+    name: num_deaths_non_negative
+    description: num_deaths is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths IS NOT NULL AND num_deaths < 0
+    mustBe: 0
+  - type: sql
+    name: num_population_non_negative
+    description: num_population is a count (>= 0).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE num_population IS NOT NULL AND num_population < 0
+    mustBe: 0
+  - type: sql
+    name: crude_rate_is_deaths_over_population
+    description: death_rate_per_100k = num_deaths / num_population x 100,000 wherever published and the
+      population is positive (the pooled_rates declaration).
+    dimension: accuracy
+    query: SELECT COUNT(*) FROM {object} WHERE death_rate_per_100k IS NOT NULL AND num_population > 0
+      AND ABS(death_rate_per_100k - num_deaths * 100000.0 / num_population) > 1e-6 * GREATEST(1, death_rate_per_100k)
+    mustBe: 0
+  - type: sql
+    name: rates_withheld_on_1_to_4_deaths
+    description: 'OASIS withholds rates on 1-4 deaths: both rates NULL.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths BETWEEN 1 AND 4 AND (death_rate_per_100k IS
+      NOT NULL OR age_adjusted_death_rate_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: zero_deaths_zero_rates
+    description: A group with no deaths has rates of 0 where published; where it has no residents they
+      are NULL (no_rate_without_population).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_deaths = 0 AND (COALESCE(death_rate_per_100k, 0) <>
+      0 OR COALESCE(age_adjusted_death_rate_per_100k, 0) <> 0)
+    mustBe: 0
+  - type: sql
+    name: no_rate_without_population
+    description: 'No rate where the group has no residents (num_population 0): OASIS shows 0 there, which
+      is undefined, so both rates are NULL (our mask).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE num_population = 0 AND (death_rate_per_100k IS NOT NULL
+      OR age_adjusted_death_rate_per_100k IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: race_unknown_has_no_population_or_rate
+    description: 'race_unknown is a count only: no population, no rate.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE demographic = 'race_unknown' AND (num_population IS NOT
+      NULL OR (death_rate_per_100k IS NOT NULL OR age_adjusted_death_rate_per_100k IS NOT NULL))
+    mustBe: 0
+  - type: sql
+    name: population_present_except_race_unknown
+    description: Every row but race_unknown carries num_population.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM {object} WHERE demographic <> 'race_unknown' AND num_population IS NULL
+    mustBe: 0
+  - type: sql
+    name: population_same_on_every_cause
+    description: num_population is the place and group's, the same on every cause.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, COUNT(DISTINCT num_population)
+      AS n FROM {object} GROUP BY year, county_fips, demographic) WHERE n > 1
+    mustBe: 0
+  - type: sql
+    name: listed_causes_never_exceed_their_group
+    description: 'In every place, year and demographic, the causes listed in a group add to no more than
+      the group''s deaths (so none exceeds it): they never overlap, and the group may hold more. Rows
+      the race mask NULLs are left out.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, h.grp, SUM(CASE WHEN cause = h.grp
+      THEN num_deaths END) AS total, SUM(CASE WHEN cause <> h.grp THEN num_deaths END) AS listed, COUNT(CASE
+      WHEN cause <> h.grp THEN 1 END) AS n FROM (SELECT * FROM {object} WHERE num_deaths IS NOT NULL)
+      JOIN (VALUES ('alzheimers_disease', 'alzheimers_disease'), ('alzheimers_disease_early_onset', 'alzheimers_disease'),
+      ('alzheimers_disease_late_onset', 'alzheimers_disease'), ('other_alzheimers_disease', 'alzheimers_disease'),
+      ('alzheimers_disease_unspecified', 'alzheimers_disease'), ('other_degenerative_nervous_system_diseases',
+      'other_degenerative_nervous_system_diseases'), ('senile_degeneration_of_brain', 'other_degenerative_nervous_system_diseases'),
+      ('alcoholic_degeneration_of_nervous_system', 'other_degenerative_nervous_system_diseases'), ('other_specified_degenerative_nervous_system_diseases',
+      'other_degenerative_nervous_system_diseases'), ('degenerative_nervous_system_disease_unspecified',
+      'other_degenerative_nervous_system_diseases')) AS h(code, grp) ON cause = h.code GROUP BY year,
+      county_fips, demographic, h.grp) WHERE total IS NULL OR listed IS NULL OR listed > total
+    mustBe: 0
+  - type: sql
+    name: groups_add_up_to_all
+    description: The 7 groups never overlap and add up to cause = 'all' exactly, in every place, year
+      and group (every group present). Rows the race mask NULLs are left out.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, SUM(CASE WHEN cause = 'all' THEN
+      num_deaths END) AS total, SUM(CASE WHEN cause IN ('creutzfeldt_jakob_disease', 'vascular_dementia',
+      'unspecified_dementia', 'huntingtons_disease', 'parkinsons_disease_only', 'alzheimers_disease',
+      'other_degenerative_nervous_system_diseases') THEN num_deaths END) AS grps, COUNT(CASE WHEN cause
+      IN ('creutzfeldt_jakob_disease', 'vascular_dementia', 'unspecified_dementia', 'huntingtons_disease',
+      'parkinsons_disease_only', 'alzheimers_disease', 'other_degenerative_nervous_system_diseases') THEN
+      1 END) AS n FROM (SELECT * FROM {object} WHERE num_deaths IS NOT NULL) GROUP BY year, county_fips,
+      demographic) WHERE total IS NULL OR grps IS NULL OR grps <> total OR n <> 7
+    mustBe: 0
+  - type: sql
+    name: alzheimers_subtypes_add_up_outside_2009_2014
+    description: The four Alzheimer's subtypes add up to alzheimers_disease in every place, year and group
+      outside 2009-2014 (OASIS's subtypes fall short of it on some rows in those years). Rows the race
+      mask NULLs are left out.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, demographic, SUM(CASE WHEN cause = 'alzheimers_disease'
+      THEN num_deaths END) AS grp, SUM(CASE WHEN cause IN ('alzheimers_disease_early_onset', 'alzheimers_disease_late_onset',
+      'other_alzheimers_disease', 'alzheimers_disease_unspecified') THEN num_deaths END) AS listed FROM
+      (SELECT * FROM {object} WHERE num_deaths IS NOT NULL) WHERE year < 2009 OR year > 2014 GROUP BY
+      year, county_fips, demographic) WHERE grp IS NULL OR listed IS NULL OR grp <> listed
+    mustBe: 0
+  - type: sql
+    name: race_groups_add_to_all
+    description: The seven race groups plus race_unknown add up to all (county-years the race mask NULLs
+      left out).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_deaths END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american',
+      'pacific_islander', 'multiracial', 'race_unknown') THEN num_deaths END) AS parts, COUNT(CASE WHEN
+      demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial',
+      'race_unknown') THEN 1 END) AS n, COUNT(CASE WHEN demographic IN ('hispanic', 'white', 'black',
+      'asian', 'native_american', 'pacific_islander', 'multiracial', 'race_unknown') AND num_deaths IS
+      NULL THEN 1 END) AS masked FROM {object} GROUP BY year, county_fips, cause) WHERE masked = 0 AND
+      (total IS NULL OR parts IS NULL OR total <> parts OR n <> 8)
+    mustBe: 0
+  - type: sql
+    name: sexes_add_to_all
+    description: male + female = all (OASIS has no unknown sex).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_deaths END) AS total, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_deaths END) AS
+      parts, COUNT(CASE WHEN demographic IN ('male', 'female') THEN 1 END) AS n FROM {object} GROUP BY
+      year, county_fips, cause) WHERE total IS NULL OR parts IS NULL OR total <> parts OR n <> 2
+    mustBe: 0
+  - type: sql
+    name: race_group_populations_add_to_all
+    description: The seven race groups' populations add up to all's.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_population END) AS total, SUM(CASE WHEN demographic IN ('hispanic', 'white', 'black', 'asian',
+      'native_american', 'pacific_islander', 'multiracial') THEN num_population END) AS parts, COUNT(CASE
+      WHEN demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') THEN 1 END) AS n FROM {object} GROUP BY year, county_fips, cause) WHERE total IS
+      NULL OR parts IS NULL OR total <> parts
+    mustBe: 0
+  - type: sql
+    name: sex_populations_add_to_all
+    description: male + female populations = all's.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_population END) AS total, SUM(CASE WHEN demographic IN ('male', 'female') THEN num_population
+      END) AS parts, COUNT(CASE WHEN demographic IN ('male', 'female') THEN 1 END) AS n FROM {object}
+      GROUP BY year, county_fips, cause) WHERE total IS NULL OR parts IS NULL OR total <> parts
+    mustBe: 0
+  - type: sql
+    name: counties_add_to_georgia
+    description: 'County deaths add up to Georgia''s row (groups the race mask NULLs left out: race_group_counties_bounded_by_georgia
+      bounds them).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, cause, SUM(CASE WHEN county_fips IS NULL THEN
+      num_deaths END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_deaths END) AS counties,
+      COUNT(CASE WHEN num_deaths IS NULL THEN 1 END) AS nulls FROM {object} GROUP BY year, demographic,
+      cause) WHERE nulls = 0 AND (state IS NULL OR counties IS NULL OR state <> counties)
+    mustBe: 0
+  - type: sql
+    name: race_group_counties_bounded_by_georgia
+    description: 'For each race group, year and cause, Georgia''s deaths minus the unmasked counties''
+      are at least 0 and at most the masked counties'' known-race deaths (all minus race_unknown): 0 where
+      the race mask NULLs no county, so the race groups'' counties add up to Georgia there.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.demographic, f.cause, SUM(CASE WHEN f.county_fips IS
+      NULL THEN f.num_deaths END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL THEN f.num_deaths
+      END), 0) AS shown, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.num_deaths IS NULL THEN
+      k.known END), 0) AS hidden, COUNT(CASE WHEN f.county_fips IS NOT NULL AND f.num_deaths IS NULL AND
+      k.known IS NULL THEN 1 END) AS open, COUNT(CASE WHEN f.county_fips IS NOT NULL THEN 1 END) AS n
+      FROM {object} f LEFT JOIN (SELECT year, county_fips, cause, SUM(CASE WHEN demographic = 'all' THEN
+      num_deaths END) - SUM(CASE WHEN demographic = 'race_unknown' THEN num_deaths END) AS known FROM
+      {object} WHERE county_fips IS NOT NULL GROUP BY year, county_fips, cause) k ON f.year = k.year AND
+      f.county_fips = k.county_fips AND f.cause = k.cause WHERE f.demographic IN ('hispanic', 'white',
+      'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') GROUP BY f.year, f.demographic,
+      f.cause) WHERE state IS NULL OR open > 0 OR n <> 159 OR state - shown < 0 OR state - shown > hidden
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_counties_exact
+    description: 'For each year and cause with race rows: Georgia''s race groups'' deaths minus the unmasked
+      counties'' race groups'' equal the masked counties'' known-race deaths (all minus race_unknown)
+      exactly, and 0 where the race mask NULLs no county.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT f.year, f.cause, SUM(CASE WHEN f.county_fips IS NULL AND f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      THEN f.num_deaths END) AS state, COALESCE(SUM(CASE WHEN f.county_fips IS NOT NULL AND f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      THEN f.num_deaths END), 0) AS shown, COALESCE(SUM(CASE WHEN m.county_fips IS NOT NULL AND f.demographic
+      = 'all' THEN f.num_deaths END), 0) - COALESCE(SUM(CASE WHEN m.county_fips IS NOT NULL AND f.demographic
+      = 'race_unknown' THEN f.num_deaths END), 0) AS hidden, COUNT(CASE WHEN f.demographic IN ('hispanic',
+      'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial') THEN 1 END) AS
+      n FROM {object} f LEFT JOIN (SELECT DISTINCT year, county_fips FROM {object} WHERE county_fips IS
+      NOT NULL AND demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND num_deaths IS NULL) m ON f.year = m.year AND f.county_fips = m.county_fips GROUP
+      BY f.year, f.cause) WHERE n > 0 AND (state IS NULL OR state - shown <> hidden)
+    mustBe: 0
+  - type: sql
+    name: race_groups_masked_where_race_mostly_unknown
+    description: No race group's figures where race or ethnicity is unknown for more than 20% of the place-year's
+      total (our mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic =
+      'all' THEN num_deaths END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_deaths
+      END) AS t_unknown FROM {object} WHERE cause = 'all' GROUP BY year, county_fips) t ON f.year = t.year
+      AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE t.t_all > 0 AND t.t_unknown > 0.2 * t.t_all
+      AND f.demographic IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander',
+      'multiracial') AND (f.age_adjusted_death_rate_per_100k IS NOT NULL OR f.death_rate_per_100k IS NOT
+      NULL OR f.num_deaths IS NOT NULL)
+    mustBe: 0
+  - type: sql
+    name: counts_null_only_where_race_mostly_unknown
+    description: num_deaths are NULL only on the race groups' rows of a place-year whose unknown share
+      is above 20% (the race mask).
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} f LEFT JOIN (SELECT year, county_fips, MAX(CASE WHEN demographic
+      = 'all' THEN num_deaths END) AS t_all, MAX(CASE WHEN demographic = 'race_unknown' THEN num_deaths
+      END) AS t_unknown FROM {object} WHERE cause = 'all' GROUP BY year, county_fips) t ON f.year = t.year
+      AND f.county_fips IS NOT DISTINCT FROM t.county_fips WHERE (f.num_deaths IS NULL) AND NOT (f.demographic
+      IN ('hispanic', 'white', 'black', 'asian', 'native_american', 'pacific_islander', 'multiracial')
+      AND COALESCE(t.t_all, 0) > 0 AND t.t_unknown > 0.2 * t.t_all)
+    mustBe: 0
+  - type: sql
+    name: county_populations_add_to_georgia
+    description: County populations add up to Georgia's for every group but race_unknown (the race mask
+      keeps them), so the pooled crude rate of all counties is Georgia's for all, male and female, and
+      for a race group in a year the race mask NULLs none of its county rows.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM (SELECT year, demographic, cause, SUM(CASE WHEN county_fips IS NULL THEN
+      num_population END) AS state, SUM(CASE WHEN county_fips IS NOT NULL THEN num_population END) AS
+      counties FROM {object} WHERE demographic <> 'race_unknown' GROUP BY year, demographic, cause) WHERE
+      state IS NULL OR counties IS NULL OR state <> counties
+    mustBe: 0
+  - type: sql
+    name: full_grid_every_year
+    description: Every year has 160 places x 11 groups x 16 causes = 28,160 rows.
+    dimension: completeness
+    query: SELECT COUNT(*) FROM (SELECT year, COUNT(*) AS n FROM {object} GROUP BY year) WHERE n <> 28160
+    mustBe: 0
+  - type: sql
+    name: tract_geoid_always_null
+    description: State and county rows only.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE tract_geoid IS NOT NULL
+    mustBe: 0
+  - type: sql
+    name: year_from_2000
+    description: No health topic goes back before 2000.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE year < 2000
+    mustBe: 0
+customProperties:
+- property: title
+  value: Dementia Deaths (Alzheimer's Disease and Related Dementias)
+- property: summary
+  value: Age-adjusted and crude death rates and deaths from Alzheimer's disease and related dementias
+    (OASIS's ADRD causes, nested), by race and ethnicity and sex, Georgia and its counties, 2000-2025
+    (DPH OASIS).
+- property: source
+  value: 'Georgia Department of Public Health, Office of Health Indicators for Planning (OHIP), OASIS
+    Data Table Tool, Alzheimer''s Disease and Related Dementia (ADRD) Mortality; population: OASIS population
+    module (Census Bureau estimates as OASIS publishes them)'
+- property: source_url
+  value: https://oasis.state.ga.us/dtt/mortalityadrd
+- property: update_frequency
+  value: annual
+- property: year_range
+  value: 2000-2025
+- property: schema_hash
+  value: b4d6b4a119422083818132877b77c818a2e9cf4ad1906ed073851da384f26982
+- property: available_years
+  value:
+  - 2000
+  - 2001
+  - 2002
+  - 2003
+  - 2004
+  - 2005
+  - 2006
+  - 2007
+  - 2008
+  - 2009
+  - 2010
+  - 2011
+  - 2012
+  - 2013
+  - 2014
+  - 2015
+  - 2016
+  - 2017
+  - 2018
+  - 2019
+  - 2020
+  - 2021
+  - 2022
+  - 2023
+  - 2024
+  - 2025
+- property: year_gaps
+  value: []

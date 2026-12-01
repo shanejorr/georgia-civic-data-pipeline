@@ -755,6 +755,7 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
     check) follow it.
     """
     write_data_dictionary(
+        version="1.1.0",
         output_dir=GOLD_DIR,
         name=TOPIC,
         description=(
@@ -1041,53 +1042,26 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
         update_frequency="annual",
         year_range=year_range,
         partitioned_by=["year"],
-        notes=[
-            (
-                "Two non-contiguous schema eras. Era A (2018-2020, "
-                "2023-2025): Score / Target / Flag. Era B (2021-2022): "
-                "ELP-only band movement. The Era B composite ELP rate is "
-                "published as `indicator_score` with `indicator = "
-                "'progress_towards_elp'`, so the ELP series is continuous "
-                "2018-2025."
-            ),
-            (
-                "indicator_score and indicator_target are 0-100 CCRPI scores "
-                "(exempt from the 0-1 percentage convention). The four "
-                "band-movement `pct_*` columns ARE 0-1 proportions "
-                "(bronze 0-100, divided by 100) and partition the EL "
-                "population."
-            ),
-            (
-                "The `100.00+` overage marker (2023 indicator score; "
-                "2021/2022 composite ELP rate) maps to exactly 100 before "
-                "the numeric cast — progress exceeded 100%, so the ceiling "
-                "value is preserved rather than NULLed."
-            ),
-            (
-                "indicator_target and ccrpi_flag are published ONLY for the "
-                "ELP indicator x english_learners cells, and never in "
-                "2020-2022. ELA/Math growth rows carry scores only."
-            ),
-            (
-                "Demographic coverage varies by design: ELA/Math rows span "
-                "10 demographic groups; ELP rows span all 10 groups in "
-                "2018 but only english_learners from 2019 on; 2020-2022 "
-                "(ELP-only releases) contain only english_learners."
-            ),
-            (
-                "Race uses the combined `asian_pacific_islander` bucket: "
-                "the source publishes the explicit `Asian/Pacific "
-                "Islander` label and never separate Asian or Pacific "
-                "Islander rows. The split keys are never emitted."
-            ),
-            (
-                "State-level rows have NULL district_code and school_code; "
-                "district rows have NULL school_code. Bronze `ALL` "
-                "sentinels become NULL. Names live in the dimension "
-                "tables, not in this fact table."
-            ),
-        ],
         quality_checks=[
+            {
+                "name": "ccrpi_flag_consistent_with_score_and_target",
+                "description": (
+                    "ccrpi_flag semantics: green = indicator_score met "
+                    "indicator_target (score >= target); yellow and red = score below "
+                    "target; a flag never appears without both a score and a target. "
+                    "The yellow-vs-red distinction is not derivable from these columns "
+                    "and is deliberately not asserted."
+                ),
+                "dimension": "consistency",
+                "query": (
+                    "SELECT COUNT(*) FROM {object} WHERE ccrpi_flag IS NOT NULL AND "
+                    "(indicator_score IS NULL OR indicator_target IS NULL OR "
+                    "(ccrpi_flag = 'green' AND indicator_score < indicator_target) OR "
+                    "(ccrpi_flag IN ('yellow', 'red') AND "
+                    "indicator_score >= indicator_target))"
+                ),
+                "mustBe": 0,
+            },
             {
                 "name": "band_movement_partitions_to_one",
                 "description": (
@@ -1251,6 +1225,29 @@ def _emit_contract_and_readme(year_range: tuple[int, int]) -> None:
                 "mustBe": 0,
             },
         ],
+        search_aliases={
+            "en": [
+                "student growth",
+                "academic growth",
+                "year-over-year growth",
+                "learning gains",
+                "english learner progress",
+                "english proficiency progress",
+                "ELP progress",
+                "reading and math growth",
+                "students in poverty",
+            ],
+            "es": [
+                "crecimiento estudiantil",
+                "progreso académico",
+                "mejora año tras año",
+                "avance en inglés",
+                "progreso de aprendices",
+                "crecimiento en lectura",
+                "ganancias de aprendizaje",
+                "estudiantes en pobreza",
+            ],
+        },
     )
 
 

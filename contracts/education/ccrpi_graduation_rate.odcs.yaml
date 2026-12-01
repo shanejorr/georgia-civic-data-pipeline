@@ -1,8 +1,8 @@
-apiVersion: v3.1.0
+apiVersion: v3.2.0
 kind: DataContract
 id: education.ccrpi_graduation_rate
 name: ccrpi_graduation_rate
-version: 1.0.0
+version: 1.2.0
 status: active
 domain: education
 tenant: georgia-public-data
@@ -10,11 +10,12 @@ description:
   purpose: 'Georgia high school graduation rates at the school, district, and state level by demographic
     subgroup, 2012-2025. A single `graduation_rate` column (0-1 scale) carries three distinct methodologies
     discriminated by `rate_type`: the federal adjusted 4-year cohort rate (2012-2025), the 5-year cohort
-    variant (2018-2024), and the Senate Bill 431 on-time rate (2021-2024, school-level only). `num_cohort`
-    and `num_graduates` carry the published denominator/numerator where a source ships them; CCRPI accountability
-    years add an improvement `indicator_target` and color `ccrpi_flag`. Sources span six release families
-    (CCRPI workbooks, legacy 2012-2014 releases, standalone 4-year and 5-year cohort releases, SB 431
-    on-time releases, and a GOSA-portal CSV that fills the 2023 4-year count gap), merged by source precedence.
+    variant (2017-2024, keyed to the cohort year so a year''s 4-year and 5-year rows describe the same
+    cohort), and the Senate Bill 431 on-time rate (2021-2024, school-level only). `num_cohort` and `num_graduates`
+    carry the published denominator/numerator where a source ships them; CCRPI accountability years add
+    an improvement `indicator_target` and color `ccrpi_flag`. Sources span six release families (CCRPI
+    workbooks, legacy 2012-2014 releases, standalone 4-year and 5-year cohort releases, SB 431 on-time
+    releases, and a GOSA-portal CSV that fills the 2023 4-year count gap), merged by source precedence.
     This topic publishes the underlying graduation rates by methodology and demographic; the CCRPI Graduation
     Rate component score as it feeds the accountability index (a distinct benchmarked value, not equal
     to the raw 4-year rate) — alongside the overall CCRPI score and the other four component scores —
@@ -22,8 +23,9 @@ description:
   usage: Star-schema fact table. Join the districts dimension on district_code; the schools dimension
     on district_code + school_code; the demographics dimension on demographic. Read directly with DuckDB
     over Parquet.
-  limitations: Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
-    District rows have NULL school_code.
+  limitations: 'Suppressed cells are NULL (not zero). State rows have NULL district_code and school_code.
+    District rows have NULL school_code. State-level rows begin in 2014: the 2012-2013 releases publish
+    school and district rows only.'
 tags:
 - education
 - georgia insights
@@ -109,17 +111,41 @@ schema:
       query: SELECT * FROM ccrpi_graduation_rate WHERE district_code = '601' AND year = 2025 LIMIT 100
     - description: Filter by rate_type = 4_year
       query: SELECT * FROM ccrpi_graduation_rate WHERE rate_type = '4_year' AND year = 2025 LIMIT 100
+  - property: search_aliases
+    value:
+      en:
+      - 4-year cohort
+      - 5-year cohort
+      - adjusted cohort rate
+      - on-time graduation
+      - Senate Bill 431
+      - diploma within four years
+      - ACGR
+      - students in poverty
+      es:
+      - graduación en cuatro años
+      - graduación en cinco años
+      - graduación a tiempo
+      - cohorte ajustada
+      - cohorte de cinco años
+      - diploma de secundaria
+      - estudiantes en pobreza
   properties:
   - name: year
     logicalType: integer
     physicalType: int
     required: true
-    description: Graduation (cohort end) calendar year. For `4_year` rows, the spring the cohort was due
-      to graduate; for `5_year` rows, the cohort's 4-year year + 1 had already passed (the rate is published
-      one year later but keyed to the cohort year measured); for `on_time` rows, the SB 431 graduation
-      year. Sourced from the bronze year column where one exists (CCRPI/legacy/on-time files; cross-checked
-      against the filename) and from the filename for the standalone cohort releases. The February 2018
-      standalone release carries 2017-cohort data and lands in 2017.
+    description: 'Graduation (cohort end) calendar year. For `4_year` rows, the spring the cohort was
+      due to graduate. For `5_year` rows, the COHORT year — the year that same cohort was due to graduate
+      on the 4-year schedule — never the year the 5-year rate was published (one year later), so a year''s
+      `4_year` and `5_year` rows describe the same cohort. The 2022+ CCRPI workbooks label their 5-year
+      slice with the cohort year already; the 2018-2020 workbooks label it with the CCRPI report year
+      and are re-keyed to year - 1 (their 5-year rows land in 2017-2019), and the standalone December
+      2021 5-year release is the 2020 cohort. The re-key rests on a cohort-alignment test the transform
+      re-runs every time: a 5-year rate cannot fall below its own cohort''s 4-year rate. For `on_time`
+      rows, the SB 431 graduation year. Sourced from the bronze year column where one exists (CCRPI/legacy/on-time
+      files; cross-checked against the filename) and from the filename for the standalone cohort releases.
+      The February 2018 standalone 4-year release carries 2017-cohort data and lands in 2017.'
     examples:
     - 2024
     customProperties:
@@ -182,24 +208,24 @@ schema:
     relationships:
     - to: demographics.demographic
     enum:
-    - 'active_duty'
-    - 'all'
-    - 'asian_pacific_islander'
-    - 'black'
-    - 'economically_disadvantaged'
-    - 'english_learners'
-    - 'female'
-    - 'foster_care'
-    - 'hispanic'
-    - 'homeless'
-    - 'male'
-    - 'migrant'
-    - 'multiracial'
-    - 'native_american'
-    - 'not_economically_disadvantaged'
-    - 'students_with_disabilities'
-    - 'students_without_disabilities'
-    - 'white'
+    - value: 'active_duty'
+    - value: 'all'
+    - value: 'asian_pacific_islander'
+    - value: 'black'
+    - value: 'economically_disadvantaged'
+    - value: 'english_learners'
+    - value: 'female'
+    - value: 'foster_care'
+    - value: 'hispanic'
+    - value: 'homeless'
+    - value: 'male'
+    - value: 'migrant'
+    - value: 'multiracial'
+    - value: 'native_american'
+    - value: 'not_economically_disadvantaged'
+    - value: 'students_with_disabilities'
+    - value: 'students_without_disabilities'
+    - value: 'white'
     customProperties:
     - property: column_role
       value: fk_demographic
@@ -214,6 +240,92 @@ schema:
       value: 'all'
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: 'active_duty'
+        first_year: 2023
+        last_year: 2023
+        rows: 68
+      - value: 'all'
+        first_year: 2012
+        last_year: 2025
+        rows: 15546
+      - value: 'asian_pacific_islander'
+        first_year: 2012
+        last_year: 2025
+        rows: 2898
+      - value: 'black'
+        first_year: 2012
+        last_year: 2025
+        rows: 13099
+      - value: 'economically_disadvantaged'
+        first_year: 2012
+        last_year: 2025
+        rows: 14995
+      - value: 'english_learners'
+        first_year: 2012
+        last_year: 2025
+        rows: 4011
+      - value: 'female'
+        first_year: 2023
+        last_year: 2023
+        rows: 621
+      - value: 'hispanic'
+        first_year: 2012
+        last_year: 2025
+        rows: 8769
+      - value: 'homeless'
+        first_year: 2023
+        last_year: 2023
+        rows: 154
+      - value: 'male'
+        first_year: 2023
+        last_year: 2023
+        rows: 619
+      - value: 'migrant'
+        first_year: 2023
+        last_year: 2023
+        rows: 14
+      - value: 'multiracial'
+        first_year: 2012
+        last_year: 2025
+        rows: 3814
+      - value: 'native_american'
+        first_year: 2012
+        last_year: 2025
+        rows: 148
+      - value: 'not_economically_disadvantaged'
+        first_year: 2023
+        last_year: 2023
+        rows: 380
+      - value: 'students_with_disabilities'
+        first_year: 2012
+        last_year: 2025
+        rows: 11627
+      - value: 'students_without_disabilities'
+        first_year: 2023
+        last_year: 2023
+        rows: 634
+      - value: 'white'
+        first_year: 2012
+        last_year: 2025
+        rows: 12634
+    - property: total_row_years
+      value:
+      - 2012
+      - 2013
+      - 2014
+      - 2015
+      - 2016
+      - 2017
+      - 2018
+      - 2019
+      - 2020
+      - 2021
+      - 2022
+      - 2023
+      - 2024
+      - 2025
     primaryKey: true
     primaryKeyPosition: 4
   - name: rate_type
@@ -221,15 +333,16 @@ schema:
     physicalType: string
     required: true
     description: 'Graduation-rate methodology: `4_year` (federal adjusted 4-year cohort rate, 2012-2025),
-      `5_year` (5-year cohort variant, 2018-2024), or `on_time` (SB 431 statutory measure — continuous
-      enrollment from Oct 1 of 9th grade — 2021-2024, school-level rows only). Denominator semantics differ
-      per type (see num_cohort).'
+      `5_year` (5-year cohort variant — the same cohort given one more year to graduate — 2017-2024, keyed
+      to the cohort year; see year), or `on_time` (SB 431 statutory measure — continuous enrollment from
+      Oct 1 of 9th grade — 2021-2024, school-level rows only). Denominator semantics differ per type (see
+      num_cohort).'
     examples:
     - '4_year'
     enum:
-    - '4_year'
-    - '5_year'
-    - 'on_time'
+    - value: '4_year'
+    - value: '5_year'
+    - value: 'on_time'
     customProperties:
     - property: column_role
       value: categorical
@@ -242,6 +355,20 @@ schema:
       value: false
     - property: key_metric_grain_contributor
       value: true
+    - property: value_coverage
+      value:
+      - value: '4_year'
+        first_year: 2012
+        last_year: 2025
+        rows: 52384
+      - value: '5_year'
+        first_year: 2017
+        last_year: 2024
+        rows: 29099
+      - value: 'on_time'
+        first_year: 2021
+        last_year: 2024
+        rows: 8548
     primaryKey: true
     primaryKeyPosition: 5
   - name: graduation_rate
@@ -320,11 +447,13 @@ schema:
     physicalType: double
     required: false
     description: 'CCRPI improvement target on the same 0-1 scale as graduation_rate (observed range [0.022,
-      0.9]). Published for 4-year and 5-year rows in 2018-2019 and 2023-2025 releases: years 2018, 2019,
-      2023, 2024 carry both rate types, 2022 carries 5-year only (the 2023 workbook''s prior-year slice;
-      the 2022 release itself omitted the column), 2025 carries 4-year only (its 5-year slice lands in
-      2024). 2020 is all NULL (COVID CCRPI suspension). NOT cross-topic comparable: each CCRPI topic''s
-      target inherits its companion metric''s scale (§16).'
+      0.9]). Published by the 2018, 2019, 2023, 2024 and 2025 CCRPI workbooks; because a workbook''s 5-year
+      rows are keyed to their cohort year (one year before the workbook), coverage by (year, rate_type)
+      is: `4_year` in 2018, 2019, 2023, 2024, 2025 and `5_year` in 2017, 2018, 2022, 2023, 2024. NULL
+      for the 2020 workbook''s rows (2020 4-year, 2019 5-year — all `NA` at source, COVID CCRPI suspension),
+      for the 2022 workbook''s rows (2022 4-year, 2021 5-year — the release omitted the column), and for
+      every non-CCRPI source and rate_type. NOT cross-topic comparable: each CCRPI topic''s target inherits
+      its companion metric''s scale (§16).'
     examples:
     - 0.8454
     customProperties:
@@ -335,8 +464,8 @@ schema:
     - property: unit
       value: proportion
     - property: null_meaning
-      value: Row outside CCRPI flag-bearing coverage (see description), suppressed (`TFS`), or the 2020
-        COVID suspension (all `NA` at source).
+      value: Row outside the CCRPI flag-bearing (year, rate_type) slices (see description), suppressed
+        (`TFS`), or the 2020 COVID suspension (all `NA` at source).
   - name: ccrpi_flag
     logicalType: string
     physicalType: string
@@ -349,9 +478,9 @@ schema:
     examples:
     - 'green'
     enum:
-    - 'green'
-    - 'red'
-    - 'yellow'
+    - value: 'green'
+    - value: 'red'
+    - value: 'yellow'
     customProperties:
     - property: column_role
       value: categorical
@@ -361,8 +490,8 @@ schema:
       value: CCRPI performance color (green/yellow/red) for whether the school met its graduation improvement
         target.
     - property: null_meaning
-      value: Row outside CCRPI flag-bearing coverage (same years as indicator_target), bronze `NA` (no
-        indicator_target to compare), or a non-CCRPI rate_type (`on_time`).
+      value: Row outside the CCRPI flag-bearing (year, rate_type) slices (same coverage as indicator_target),
+        bronze `NA` (no indicator_target to compare), or a non-CCRPI rate_type (`on_time`).
     - property: has_total
       value: false
   quality:
@@ -422,6 +551,33 @@ schema:
       'red', 'yellow')
     mustBe: 0
   - type: sql
+    name: ccrpi_flag_requires_target_and_rate
+    description: ccrpi_flag is derived by comparing graduation_rate against indicator_target, and the
+      source publishes Flag = NA whenever either operand is suppressed - so a flag never exists without
+      both. The converse (target present, flag NULL) is legitimate.
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE ccrpi_flag IS NOT NULL AND (indicator_target IS NULL OR
+      graduation_rate IS NULL)
+    mustBe: 0
+  - type: sql
+    name: counts_co_null_4_year
+    description: 'num_cohort and num_graduates are perfectly co-null on 4_year rows: the counts gate and
+      Family F''s lockstep TFS suppression make a split structurally impossible (0 split rows source-wide).'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE rate_type = '4_year' AND ((num_cohort IS NULL) <> (num_graduates
+      IS NULL))
+    mustBe: 0
+  - type: sql
+    name: counts_publication_coverage
+    description: 'Counts are published only inside their documented slices: 4_year rows for demographic
+      = ''all'' from 2015 on (all demographics in 2023 via the GOSA CSV) and every on_time row - never
+      on 5_year rows, 2012-2014, or non-''all'' demographics outside 2023.'
+    dimension: consistency
+    query: SELECT COUNT(*) FROM {object} WHERE (num_cohort IS NOT NULL OR num_graduates IS NOT NULL) AND
+      NOT ((rate_type = '4_year' AND year >= 2015 AND (demographic = 'all' OR year = 2023)) OR rate_type
+      = 'on_time')
+    mustBe: 0
+  - type: sql
     name: num_graduates_not_exceeding_num_cohort
     description: 'The numerator never exceeds the denominator on rows where both counts are published.
       Verified against bronze: 0 violations in every release family.'
@@ -468,13 +624,15 @@ schema:
   - type: sql
     name: indicator_target_flag_publication_coverage
     description: 'indicator_target and ccrpi_flag are non-NULL only in the CCRPI flag-bearing (year, rate_type)
-      slices: 2018/2019/2023/2024 both cohort types, 2022 5-year only (the 2022 release omitted the columns;
-      its 5-year slice arrives via the 2023 workbook), 2025 4-year only. This also pins the 2020 COVID
-      suppression (all NA at source) and that on_time rows never carry CCRPI constructs.'
+      slices. The 2018, 2019, 2023, 2024 and 2025 workbooks publish them; each workbook''s 4-year rows
+      sit in its own year and its 5-year rows one year earlier (cohort year), giving 4_year in 2018/2019/2023/2024/2025
+      and 5_year in 2017/2018/2022/2023/2024. This also pins the 2020 workbook''s COVID suppression (all
+      NA at source: 2020 4-year, 2019 5-year), the 2022 workbook''s omitted columns (2022 4-year, 2021
+      5-year), and that on_time rows never carry CCRPI constructs.'
     dimension: consistency
     query: SELECT COUNT(*) FROM {object} WHERE (indicator_target IS NOT NULL OR ccrpi_flag IS NOT NULL)
-      AND NOT ((year IN (2018, 2019, 2023, 2024) AND rate_type IN ('4_year', '5_year')) OR (year = 2022
-      AND rate_type = '5_year') OR (year = 2025 AND rate_type = '4_year'))
+      AND NOT ((year IN (2018, 2019, 2023, 2024, 2025) AND rate_type = '4_year') OR (year IN (2017, 2018,
+      2022, 2023, 2024) AND rate_type = '5_year'))
     mustBe: 0
 customProperties:
 - property: title
@@ -482,7 +640,7 @@ customProperties:
 - property: summary
   value: Georgia high school graduation rates by school, district, and demographic subgroup, 2012-2025.
 - property: source
-  value: Georgia Insights (GaDOE) / GOSA
+  value: Georgia Insights (GaDOE) / GOEWS (formerly GOSA)
 - property: source_url
   value: https://georgiainsights.gadoe.org/data-downloads/
 - property: update_frequency
